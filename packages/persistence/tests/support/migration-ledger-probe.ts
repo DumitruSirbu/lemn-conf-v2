@@ -5,6 +5,7 @@ import { readMigrationFiles } from "../../src/migration-files.js";
 import { assertSafeTestDatabaseUrl } from "../../src/test-database-url.js";
 import {
   FORGET_VERSIONS_SQL,
+  assertLedgerIsComplete,
   ledgerLevelFindings,
   organizationDefaultFindings,
   prepareSeedReapplyOn,
@@ -35,13 +36,20 @@ export async function readMigrationLedger(
   `) as LedgerRow[];
 }
 
-/** Makes applied migrations look unapplied, so a test can ask the runner to run them again. */
+/**
+ * Makes applied migrations look unapplied, so a test can ask the runner to run them again. Refuses, writing nothing, unless
+ * the ledger is complete: a runner a timed-out test left running would otherwise record rows over the ones forgotten
+ * here and leave a hole no run repairs (the M18 W9 M1 review). The read precedes the delete, so this narrows the race
+ * to one round trip rather than closing it.
+ */
 export async function forgetAppliedMigrations(
   databaseUrl: string,
   versions: readonly number[],
 ): Promise<void> {
   assertSafeTestDatabaseUrl(databaseUrl);
-  await neon(databaseUrl).query(FORGET_VERSIONS_SQL, [versions]);
+  const sql = neon(databaseUrl);
+  await assertLedgerIsComplete(sql);
+  await sql.query(FORGET_VERSIONS_SQL, [versions]);
 }
 
 /**

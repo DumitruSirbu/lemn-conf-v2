@@ -209,16 +209,24 @@ async function completeLedgerIfCleanPrefix(): Promise<void> {
   const ledger = await readMigrationLedger(testDatabaseUrl);
   const action = repairActionFor(ledger, FIRST_SEEDLESS_VERSION);
 
+  // Reported, never thrown: this runs in a `finally`, and a throw would replace the assertion that sent the arm here.
   if (action === "refuse") {
-    throw new Error(
-      `Refusing to repair a ledger that is not a clean prefix reaching 0035: ${ledgerLevelFindings(
+    console.error(
+      `[migrate.test] refusing to repair a ledger that is not a clean prefix reaching 0035: ${ledgerLevelFindings(
         ledger,
       )
         .slice(0, 5)
         .join("; ")}`,
     );
+    return;
   }
-  if (action === "run-the-runner") await runMigrations(testDatabaseUrl);
+  if (action === "run-the-runner") {
+    await runMigrations(testDatabaseUrl).catch((error: unknown) => {
+      console.error(
+        `[migrate.test] the repair's runner failed: ${describeMigrationFailure(error)}`,
+      );
+    });
+  }
 }
 
 /** A migration that was never written, one version below the first: pending under a ledger that records every other. */
