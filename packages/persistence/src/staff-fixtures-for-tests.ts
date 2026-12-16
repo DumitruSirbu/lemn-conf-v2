@@ -77,6 +77,8 @@ export interface StaffFixtureAccountSpec {
   readonly name?: string | null;
   /** An argon2id PHC string; the default is a hash no password matches. */
   readonly passwordHash?: string;
+  /** The organization the row belongs to: every tenant row names one, since no column default supplies it. */
+  readonly organizationId: OrganizationId;
 }
 
 export interface PlantedStaffFixtureAccount {
@@ -105,20 +107,22 @@ export async function plantStaffAccountForTests(
   const email = `${accountId.toLowerCase()}@example.invalid`;
   const passwordHash = spec.passwordHash ?? FIXTURE_PASSWORD_HASH;
   const name = spec.name === undefined ? "Fixture Account" : spec.name;
+  const { organizationId } = spec;
   const sql = openTestDatabase();
   await sql.transaction((transaction) => [
     transaction`
       insert into accounts (id, email, email_normal_form, email_verified_at, password_hash, role, locale,
-        privacy_notice_version, name)
+        privacy_notice_version, name, organization_id)
       values (${accountId}, ${email}, ${email}, now(), ${passwordHash}, ${spec.role}, ${FIXTURE_LOCALE},
-        ${FIXTURE_PRIVACY_NOTICE_VERSION}, ${name})
+        ${FIXTURE_PRIVACY_NOTICE_VERSION}, ${name}, ${organizationId}::bigint)
     `,
     ...(spec.sessionTokenHash === undefined
       ? []
       : [
           transaction`
-            insert into account_sessions (token_hash, account_id, absolute_expires_at)
-            values (${spec.sessionTokenHash}, ${accountId}, now() + ${SESSION_LIFETIME}::interval)
+            insert into account_sessions (token_hash, account_id, absolute_expires_at, organization_id)
+            values (${spec.sessionTokenHash}, ${accountId}, now() + ${SESSION_LIFETIME}::interval,
+              ${organizationId}::bigint)
           `,
         ]),
   ]);
@@ -136,6 +140,8 @@ export interface StaffFixtureDesignSpec {
   /** The account that owns the kitchen; refused for a visitor draft, which has no owner by definition. */
   readonly ownerAccountId?: string;
   readonly name?: string;
+  /** The organization the row belongs to: every tenant row names one, since no column default supplies it. */
+  readonly organizationId: OrganizationId;
 }
 
 interface DesignFlags {
@@ -180,13 +186,13 @@ export async function plantStaffDesignForTests(
   const visitorHash = spec.kind === "visitor-draft" ? randomDigest() : null;
   await openTestDatabase()`
     insert into designs (id, schema_version, document, account_id, name, sent_at, hidden_by_client_at,
-      deleted_by_client_at, visitor_hash)
+      deleted_by_client_at, visitor_hash, organization_id)
     values (${designId}, ${CURRENT_SCHEMA_VERSION}, ${JSON.stringify(KITCHEN_L_DESIGN)}::jsonb,
       ${spec.ownerAccountId ?? null}, ${spec.name ?? null},
       case when ${flags.isSent}::boolean then now() end,
       case when ${flags.isHiddenByClient}::boolean then now() end,
       case when ${flags.isDeletedByClient}::boolean then now() end,
-      ${visitorHash})
+      ${visitorHash}, ${spec.organizationId}::bigint)
   `;
   return designId;
 }
@@ -206,9 +212,8 @@ export interface StaffFixtureRequestSpec {
   /** The kitchen as it was sent: stored as the request's view-only copy, which the staff page shows as the copy as sent.
    *  Left out, the request has no copy. */
   readonly sentDocument?: Design;
-  /** The organization the row belongs to. Left out, the insert names no `organization_id` and the column's default
-   *  applies, so a caller written before organizations exist is unchanged. */
-  readonly organizationId?: OrganizationId;
+  /** The organization the row belongs to: every tenant row names one, since no column default supplies it. */
+  readonly organizationId: OrganizationId;
 }
 
 /** Plants the contact request a sent kitchen was sent with: the staff detail page shows the newest one for a design. */
@@ -238,16 +243,7 @@ export async function plantStaffRequestForTests(
   const sql = openTestDatabase();
   const { organizationId } = spec;
   await sql.transaction((transaction) => [
-    organizationId === undefined
-      ? transaction`
-      insert into contact_submissions (client_request_id, reference, design_id, design_revision, payload_digest,
-        name, phone, phone_normal_form, locality, channel, email, consent_text_version, locale, design_document,
-        priced)
-      values (${clientRequestId}, ${reference}, ${spec.designId}, ${designRevision}::bigint, ${randomDigest()},
-        'Fixture Client', ${FIXTURE_PHONE}, ${FIXTURE_PHONE}, ${FIXTURE_LOCALITY}, 'email', ${FIXTURE_REQUEST_EMAIL},
-        '1', ${FIXTURE_LOCALE}, ${EMPTY_JSON_OBJECT}::jsonb, ${priced}::jsonb)
-    `
-      : transaction`
+    transaction`
       insert into contact_submissions (client_request_id, reference, design_id, design_revision, payload_digest,
         name, phone, phone_normal_form, locality, channel, email, consent_text_version, locale, design_document,
         priced, organization_id)
@@ -258,13 +254,7 @@ export async function plantStaffRequestForTests(
     ...(spec.sentDocument === undefined
       ? []
       : [
-          organizationId === undefined
-            ? transaction`
-            insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document)
-            values (${randomDigest()}, ${clientRequestId}, ${CURRENT_SCHEMA_VERSION},
-              ${JSON.stringify(spec.sentDocument)}::jsonb)
-          `
-            : transaction`
+          transaction`
             insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document,
               organization_id)
             values (${randomDigest()}, ${clientRequestId}, ${CURRENT_SCHEMA_VERSION},
@@ -314,9 +304,8 @@ export interface StaffFixtureRequestStateSpec {
   readonly designId: string;
   readonly status: RequestStatus;
   readonly changedByAccountId: string;
-  /** The organization the row belongs to. Left out, the insert names no `organization_id` and the column's default
-   *  applies, so a caller written before organizations exist is unchanged. */
-  readonly organizationId?: OrganizationId;
+  /** The organization the row belongs to: every tenant row names one, since no column default supplies it. */
+  readonly organizationId: OrganizationId;
 }
 
 /** Plants the saved status of a kitchen's request; a kitchen has at most one row, so a second plant for it fails. */
@@ -335,24 +324,18 @@ export async function plantStaffRequestStateForTests(
 
   const sql = openTestDatabase();
   const { organizationId } = spec;
-  await (organizationId === undefined
-    ? sql`
-    insert into design_request_states (design_id, status, changed_by_account_id)
-    values (${spec.designId}, ${spec.status}, ${spec.changedByAccountId})
-  `
-    : sql`
+  await sql`
     insert into design_request_states (design_id, status, changed_by_account_id, organization_id)
     values (${spec.designId}, ${spec.status}, ${spec.changedByAccountId}, ${organizationId}::bigint)
-  `);
+  `;
 }
 
 export interface StaffFixtureNoteSpec {
   readonly designId: string;
   readonly authorAccountId: string;
   readonly body: string;
-  /** The organization the row belongs to. Left out, the insert names no `organization_id` and the column's default
-   *  applies, so a caller written before organizations exist is unchanged. */
-  readonly organizationId?: OrganizationId;
+  /** The organization the row belongs to: every tenant row names one, since no column default supplies it. */
+  readonly organizationId: OrganizationId;
 }
 
 /** Plants a staff note on a kitchen. Answers the note's id. */
@@ -371,15 +354,10 @@ export async function plantStaffNoteForTests(
   const noteId = newMarkedId(marker);
   const sql = openTestDatabase();
   const { organizationId } = spec;
-  await (organizationId === undefined
-    ? sql`
-    insert into design_notes (id, design_id, author_account_id, body)
-    values (${noteId}, ${spec.designId}, ${spec.authorAccountId}, ${spec.body})
-  `
-    : sql`
+  await sql`
     insert into design_notes (id, design_id, author_account_id, body, organization_id)
     values (${noteId}, ${spec.designId}, ${spec.authorAccountId}, ${spec.body}, ${organizationId}::bigint)
-  `);
+  `;
   return noteId;
 }
 
@@ -389,9 +367,8 @@ export interface StaffFixtureAuditEventSpec {
   /** Required exactly for the actions that name a kitchen, as the audit store requires it. */
   readonly designId?: string;
   readonly subjectAccountId?: string;
-  /** The organization the row belongs to. Left out, the insert names no `organization_id` and the column's default
-   *  applies, so a caller written before organizations exist is unchanged. */
-  readonly organizationId?: OrganizationId;
+  /** The organization the row belongs to: every tenant row names one, since no column default supplies it. */
+  readonly organizationId: OrganizationId;
 }
 
 /** Plants a staff audit row with no detail. Answers the event's id. */
@@ -409,17 +386,11 @@ export async function plantStaffAuditEventForTests(
   const eventId = newMarkedId(marker);
   const sql = openTestDatabase();
   const { organizationId } = spec;
-  await (organizationId === undefined
-    ? sql`
-    insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id)
-    values (${eventId}, ${spec.actorAccountId}, ${spec.action}, ${spec.designId ?? null},
-      ${spec.subjectAccountId ?? null})
-  `
-    : sql`
+  await sql`
     insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, organization_id)
     values (${eventId}, ${spec.actorAccountId}, ${spec.action}, ${spec.designId ?? null},
       ${spec.subjectAccountId ?? null}, ${organizationId}::bigint)
-  `);
+  `;
   return eventId;
 }
 
