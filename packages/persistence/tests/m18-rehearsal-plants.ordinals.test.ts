@@ -2,6 +2,7 @@
 // ordinals 1 to 9. Offline: no statement is sent anywhere.
 import { describe, expect, it } from "vitest";
 
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   MAX_PLANT_ORDINAL,
   plantStatementsFor,
@@ -12,7 +13,6 @@ import type {
 } from "./support/m18-rehearsal-plants.js";
 import { legacyPlantStatementsFor } from "./support/m18-rehearsal-plants-before-d10.js";
 
-const LEMNARIA_ID = 2;
 const FIRST_TEST_ID = 3;
 const FIRST_SINGLE_DIGIT = 1;
 const LAST_SINGLE_DIGIT = 9;
@@ -21,7 +21,7 @@ const REFERENCE_SHAPE = /^[0-9A-Z-]{6,32}$/;
 const DAY_KEY_SHAPE = /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 const ID_SHAPE = /^[A-Za-z0-9_-]{21}$/;
 
-const LEMNARIA: PlantedOrganization = { id: LEMNARIA_ID, ordinal: 1 };
+const LEMNARIA: PlantedOrganization = { id: LEMNARIA_ORGANIZATION, ordinal: 1 };
 const ALL: PlantedOrganizations = {
   lemnaria: LEMNARIA,
   a: { id: FIRST_TEST_ID, ordinal: 2 },

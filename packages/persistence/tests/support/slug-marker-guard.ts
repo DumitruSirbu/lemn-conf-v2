@@ -4,6 +4,18 @@ export const SHORTEST_SLUG_MARKER_LENGTH = 5;
 /** `like` reads these as pattern syntax (`\` escapes), so a marker holding one would match organizations it does not name. */
 const LIKE_PATTERN_CHARACTERS = /[%_\\]/;
 
+/** A table named in a cleanup's `extraTables` is interpolated into `delete from …`, so it must be a plain identifier. */
+const PLAIN_TABLE_IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
+
+/** Throws unless `table` is a lowercase unquoted identifier: no schema, quote, space or statement can ride along. */
+export function assertSafeTableIdentifier(table: string): void {
+  if (!PLAIN_TABLE_IDENTIFIER.test(table)) {
+    throw new Error(
+      `Refusing the table ${JSON.stringify(table)}: a cleanup's extra table is a plain lowercase identifier, since it is written into a delete statement.`,
+    );
+  }
+}
+
 /**
  * Throws unless `slugMarker` is a plain prefix: five characters or more, and no `like` wildcard or backslash. Cleanup
  * deletes every organization whose slug starts with the marker, so an empty marker deletes every test organization and

@@ -4,20 +4,19 @@ import { nanoid } from "nanoid";
 import { expect } from "vitest";
 
 import { NeonPresetRepository } from "../../src/neon-preset-repository.js";
-import { parseOrganizationId } from "../../src/organization-directory.js";
 import { openScopedExecutor } from "../../src/scoped-executor.js";
 import { PRESET_IS_LIVE_SQL } from "../../src/staff-preset-statements.js";
+import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 import { liveTestDatabaseUrl } from "./live-test-database.js";
 import type { LibraryMix } from "./preset-library-bound-support.js";
 
 const FILLER_HEIGHT_MM = 2600;
 
 /** Lemnaria, organization 2: the organization this library's inserts name, as the column has no default since `0055`. */
-const LEMNARIA_ORGANIZATION_ID = parseOrganizationId(2);
 
 /** An executor over the live test database for Lemnaria's rows, which every pre-M18 live suite reads and writes. */
 export function lemnariaPresetExecutor() {
-  return openScopedExecutor(LEMNARIA_ORGANIZATION_ID, liveTestDatabaseUrl);
+  return openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl);
 }
 
 export interface LivePresetLibrary {
@@ -45,7 +44,7 @@ export function livePresetLibrary(fillerWallMm: number): LivePresetLibrary {
   async function liveCount(): Promise<number> {
     const [row] = await sql().query(
       `select count(*)::int as live from presets
-       where ${PRESET_IS_LIVE_SQL} and organization_id = ${String(LEMNARIA_ORGANIZATION_ID)}`,
+       where ${PRESET_IS_LIVE_SQL} and organization_id = ${String(LEMNARIA_ORGANIZATION)}`,
     );
     return row?.["live"] as number;
   }
@@ -74,7 +73,7 @@ export function livePresetLibrary(fillerWallMm: number): LivePresetLibrary {
           when ${mix} = 'published' then 'published'
           when filler.position % 2 = 0 then 'hidden'
           else 'published'
-        end, ${LEMNARIA_ORGANIZATION_ID}::bigint
+        end, ${LEMNARIA_ORGANIZATION}::bigint
       from unnest(${fillerIds}::text[]) with ordinality as filler(id, position)
     `;
     expect(await liveCount()).toBe(count);

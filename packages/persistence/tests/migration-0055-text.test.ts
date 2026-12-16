@@ -5,7 +5,11 @@ import {
   executableStatementsOf,
   unattendedMigrationRefusals,
 } from "../src/migration-safety.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { PLATFORM_TABLES, TENANT_TABLES } from "./support/tenant-tables.js";
+
+const SET_DEFAULT_OF_DESIGNS = `alter table designs alter column organization_id set default ${String(LEMNARIA_ORGANIZATION)}`;
+const UPDATE_OF_DESIGNS = `update designs set organization_id = ${String(LEMNARIA_ORGANIZATION)}`;
 
 /**
  * Migration `0055` read as text, with no database (M18 W9, ADR 0197 decision 2). Its table list is compared with two
@@ -229,37 +233,31 @@ describe("the checks fail on a sabotaged copy", () => {
 
   it("reports a `set default 2` added", () => {
     const withSetDefault = sabotaged(
-      (sql) =>
-        `${sql}alter table designs alter column organization_id set default 2;\n`,
+      (sql) => `${sql}${SET_DEFAULT_OF_DESIGNS};\n`,
     );
 
     expect(findingsIn(withSetDefault)).toEqual([
-      "not a drop default of organization_id: alter table designs alter column organization_id set default 2",
+      `not a drop default of organization_id: ${SET_DEFAULT_OF_DESIGNS}`,
     ]);
   });
 
   it("reports a `set default 2` that takes the place of a drop, as the statement and as a missing table", () => {
     const swapped = sabotaged((sql) =>
-      sql.replace(
-        DESIGNS_LINE,
-        "alter table designs alter column organization_id set default 2;\n",
-      ),
+      sql.replace(DESIGNS_LINE, `${SET_DEFAULT_OF_DESIGNS};\n`),
     );
 
     expect(findingsIn(swapped)).toEqual([
       "TENANT_TABLES: designs is missing from the file",
       "0051's foreign keys: designs is missing from the file",
-      "not a drop default of organization_id: alter table designs alter column organization_id set default 2",
+      `not a drop default of organization_id: ${SET_DEFAULT_OF_DESIGNS}`,
     ]);
   });
 
   it("reports a write to data added", () => {
-    const withUpdate = sabotaged(
-      (sql) => `${sql}update designs set organization_id = 2;\n`,
-    );
+    const withUpdate = sabotaged((sql) => `${sql}${UPDATE_OF_DESIGNS};\n`);
 
     expect(findingsIn(withUpdate)).toEqual([
-      "not a drop default of organization_id: update designs set organization_id = 2",
+      `not a drop default of organization_id: ${UPDATE_OF_DESIGNS}`,
     ]);
   });
 

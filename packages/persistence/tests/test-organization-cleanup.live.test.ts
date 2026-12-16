@@ -766,8 +766,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SURVIVOR_SUITE_NAME, () => {
 
   /**
    * `removeStaffFixturesForTests` finds a staff scenario's rows by the marker their ids start with, with no
-   * organization predicate, so it is the one deleter here that is keyed by a run's marker (ruled for W9-6, D14; the
-   * reason and the collision odds are on `SURVIVOR_KEYS.staffMarkerTheRunIsHanded`). The survivor's staff rows carry
+   * organization predicate, so it is the one deleter here that is keyed by a run's marker (allowed by ADR 0151's
+   * marker reading; see its 2026-12-16 note). The survivor's staff rows carry
    * another marker, and its counter carries the scope's bucket key, which the organization-keyed counter delete must
    * leave. Both shapes of the call exist: the world's, with the counters' keys and their organization, and the bare
    * marker. A control: it is red if a marker delete ever reaches a row that does not carry the run's marker.

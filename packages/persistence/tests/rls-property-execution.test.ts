@@ -200,6 +200,38 @@ describe("W9-1's executor over a stand-in that breaks isolation in one way", () 
     },
   );
 
+  /**
+   * A deletes its designs, which cascades into its notes and leaves the model with only a bound on them (A held four).
+   * A leak that then shows A B's two notes fits under the bound, an update reaches them and settles the count at two, and
+   * the closing count agrees: only the organizations A sees name the leak, so the closing sweep must ask for them.
+   */
+  it("a leak absorbed under a cascade's bound is still reported by the closing sweep", async () => {
+    const run: PropertyRun = {
+      pick: { a: 0, b: 1, c: 2 },
+      tables: ["design_notes"],
+      noContextTables: [],
+      commands: [
+        { kind: "delete", table: "designs" },
+        { kind: "update", table: "design_notes" },
+      ],
+    };
+
+    const failure = await executeOnFreshWorld(
+      run,
+      "A sees B's rows once it has deleted",
+      new CoverageLedger(),
+    ).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(PropertyViolation);
+    expect((failure as PropertyViolation).step).toBe("the closing sweep");
+    expect((failure as PropertyViolation).message).toMatch(
+      /design_notes: A's context saw rows of organizations \[11\]/,
+    );
+  });
+
   it("the honest stand-in is the only one the same sweep passes", async () => {
     await expect(
       executeOnFreshWorld(

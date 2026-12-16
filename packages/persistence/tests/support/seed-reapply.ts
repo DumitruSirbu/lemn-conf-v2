@@ -1,6 +1,8 @@
 import type { NeonQueryFunction } from "@neondatabase/serverless";
 
 import { readMigrationFiles } from "../../src/migration-files.js";
+import { isContiguousSuffix } from "./ledger-forget-floor.js";
+import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 import { PLATFORM_TABLES, TENANT_TABLES } from "./tenant-tables.js";
 
 /**
@@ -20,7 +22,7 @@ export type ReapplySql = NeonQueryFunction<false, false>;
 
 /** Lemnaria's organization id: the default `0037` to `0042` gave every tenant table, and the one the break-glass
  *  runbook's after-`0055` form restores. Written only in test support; `src` never names it (M-4). */
-export const LEMNARIA_PRE_0055_DEFAULT_ORGANIZATION = 2;
+export const LEMNARIA_PRE_0055_DEFAULT_ORGANIZATION = LEMNARIA_ORGANIZATION;
 
 export const ORGANIZATION_DEFAULT_DROP_FILE_NAME =
   "0055_organization_has_no_default.sql";
@@ -123,13 +125,11 @@ function assertForgetIsHealable(versions: readonly number[]): void {
   const dropFile = onDisk.find(
     (file) => file.fileName === ORGANIZATION_DEFAULT_DROP_FILE_NAME,
   );
-  const sorted = [...new Set(versions)].sort((a, b) => a - b);
-  const first = sorted[0];
-  const isSuffix =
-    first !== undefined &&
-    sorted.length === lastVersion - first + 1 &&
-    sorted.every((version, index) => version === first + index);
-  if (!isSuffix || dropFile === undefined || first > dropFile.version) {
+  if (
+    !isContiguousSuffix(versions, lastVersion) ||
+    dropFile === undefined ||
+    Math.min(...versions) > dropFile.version
+  ) {
     throw new Error(
       `Refusing to restore the organization defaults while forgetting versions [${versions.join(", ")}]: a forget ` +
         `must be every version from some version up to ${String(lastVersion)} and must include ` +

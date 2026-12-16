@@ -38,7 +38,6 @@ import {
   designInRoomOf,
 } from "./support/staff-preset-fixtures.js";
 import {
-  LEMNARIA_ORGANIZATION_ID,
   LIVE_TEST_TIMEOUT_MS,
   lemnariaStaffPresetStore,
   liveIdsInTheDatabasesOrder,
@@ -229,7 +228,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const eventId = nanoid();
       const session = staff.session;
       const probe = new Client(liveTestDatabaseUrl);
-      const numberedScope = await recordingScopeOf(LEMNARIA_ORGANIZATION_ID);
+      const numberedScope = await recordingScopeOf(LEMNARIA_ORGANIZATION);
       await probe.connect();
       try {
         await probe.query("begin isolation level read committed");

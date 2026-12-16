@@ -180,14 +180,22 @@ class RunExecutor {
       viewpoint: "A",
       rows: await this.session.count(table, "A"),
     });
-    if (this.capabilitiesOf(table).canSelectOrganization) {
-      this.observe({
-        kind: "organizations",
-        table,
-        viewpoint: "A",
-        ids: await this.session.organizationIds(table, "A"),
-      });
-    }
+    await this.observeOrganizationsUnderA(table);
+  }
+
+  /**
+   * Which organizations A's context sees in a table, where `organization_id` may be read. The closing sweep asks too: a
+   * count after a cascade is only a bound, so a leak into the cascaded table can be absorbed into it, and only the
+   * organizations seen name it.
+   */
+  private async observeOrganizationsUnderA(table: string): Promise<void> {
+    if (!this.capabilitiesOf(table).canSelectOrganization) return;
+    this.observe({
+      kind: "organizations",
+      table,
+      viewpoint: "A",
+      ids: await this.session.organizationIds(table, "A"),
+    });
   }
 
   private async writeUnderA(table: string, verb: WriteVerb): Promise<void> {
@@ -291,6 +299,7 @@ class RunExecutor {
         viewpoint: "A",
         rows: await this.session.count(table, "A"),
       });
+      await this.observeOrganizationsUnderA(table);
     }
     await this.readBystanders(readable);
   }

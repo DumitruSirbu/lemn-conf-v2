@@ -22,23 +22,31 @@ export function assertNoSeedVersionIsForgotten(
 /**
  * Throws unless `versions` is one unbroken run ending at `lastVersion`, the highest file on disk and, the ledger being
  * complete, the highest applied. The runner refuses a ledger with a hole (`planPendingMigrations`), so `[40]` or
- * `[36, 38]` would strand every later run. Empty forgets nothing and passes. The same rule `seed-reapply.ts` applies to
- * a seed forget, which keeps it private; this one is for the raw forget.
+ * `[36, 38]` would strand every later run. Empty forgets nothing and passes. `seed-reapply.ts`
+ * applies the same `isContiguousSuffix` to a seed forget.
  */
 export function assertForgetIsContiguousSuffix(
   versions: readonly number[],
   lastVersion: number,
 ): void {
-  const sorted = [...new Set(versions)].sort((a, b) => a - b);
-  const first = sorted[0];
-  if (first === undefined) return;
-  const isSuffix =
-    sorted.length === lastVersion - first + 1 &&
-    sorted.every((version, index) => version === first + index);
-  if (!isSuffix) {
+  if (versions.length > 0 && !isContiguousSuffix(versions, lastVersion)) {
     throw new Error(
       `forgetAppliedMigrations refuses versions [${versions.join(", ")}]: a forget must be every version from one ` +
         `version up to ${String(lastVersion)}, or the ledger keeps a hole and no later run is accepted`,
     );
   }
+}
+
+/** True when `versions`, de-duplicated, are every version from their lowest up to `lastVersion`; false when empty. */
+export function isContiguousSuffix(
+  versions: readonly number[],
+  lastVersion: number,
+): boolean {
+  const sorted = [...new Set(versions)].sort((a, b) => a - b);
+  const first = sorted[0];
+  return (
+    first !== undefined &&
+    sorted.length === lastVersion - first + 1 &&
+    sorted.every((version, index) => version === first + index)
+  );
 }

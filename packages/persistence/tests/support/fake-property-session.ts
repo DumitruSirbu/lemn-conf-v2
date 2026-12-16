@@ -18,6 +18,7 @@ import type {
 export type Fault =
   | "none"
   | "A sees B's rows"
+  | "A sees B's rows once it has deleted"
   | "update reaches B"
   | "delete reaches B"
   | "insert accepted"
@@ -50,6 +51,8 @@ export function digestOf(texts: readonly string[]): string {
 }
 
 export class FakeApplicationSession implements PropertySession {
+  private hasDeleted = false;
+
   constructor(
     private readonly world: FakeWorld,
     private readonly fault: Fault,
@@ -90,6 +93,7 @@ export class FakeApplicationSession implements PropertySession {
     }
     const touched = this.reach(table, viewpoint, verb);
     if (verb === "delete") {
+      this.hasDeleted ||= viewpoint === "A" && touched.length > 0;
       this.removeRows(table, touched);
       this.cascadeFrom(table, touched);
     }
@@ -148,7 +152,11 @@ export class FakeApplicationSession implements PropertySession {
   private visible(table: string, viewpoint: Viewpoint): FakeRow[] {
     if (viewpoint === "none" || viewpoint === "empty") return [];
     const own = this.world.organizations[viewpoint];
-    const leaksB = viewpoint === "A" && this.fault === "A sees B's rows";
+    const leaksB =
+      viewpoint === "A" &&
+      (this.fault === "A sees B's rows" ||
+        (this.fault === "A sees B's rows once it has deleted" &&
+          this.hasDeleted));
     return this.rowsOf(table).filter(
       (row) =>
         row.organization === own ||

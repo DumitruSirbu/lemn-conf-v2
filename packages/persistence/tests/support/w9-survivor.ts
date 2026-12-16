@@ -2,7 +2,7 @@
 // no cleanup's marker, so only a cleanup that stopped naming the organization it was handed could reach a row of it.
 // Every row names `organization_id`, and each key a cleanup is handed is the key a survivor row carries too, so the
 // organization is the only thing that separates the two.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 
 import type { Client } from "@neondatabase/serverless";
 
@@ -10,14 +10,17 @@ import { SINGLETON_TABLES } from "./m18-contract-catalogue.js";
 import { clonedFromOrganizationTwo } from "./m18-singleton-clone.js";
 import { PNG_BYTES } from "./png-probe-bytes.js";
 import { rowsOf } from "./rows-of.js";
-import { FIRST_TEST_ORGANIZATION_ID } from "./test-organizations.js";
+import {
+  FIRST_TEST_ORGANIZATION_ID,
+  insertOrganizationVia,
+  randomSlugSuffix,
+} from "./test-organizations.js";
 
 /** No cleanup's marker is a prefix of this, or `removeMarkedOrganizations` could reach the survivor by its slug. */
 export const SURVIVOR_SLUG_PREFIX = "w9-survivor-";
 
 const SURVIVOR_ID_LENGTH = 21;
-const SLUG_RANDOM_BYTES = 5;
-const SURVIVOR_KIND = "manufacturer";
+const SURVIVOR_DISPLAY_NAME = "M18 W9 survivor";
 
 /** The eight characters a staff fixture marker is made of (`MARKER_SHAPE` in `staff-fixtures-for-tests.ts`). */
 export const SURVIVOR_STAFF_MARKER = "w9sv0001";
@@ -38,23 +41,16 @@ export const SURVIVOR_KEYS = {
   /** The marker every staff fixture id of the survivor starts with. */
   staffMarkerOfTheSurvivor: SURVIVOR_STAFF_MARKER,
   /**
-   * The marker a staff world hands `removeStaffFixturesForTests`. That delete stays keyed by the run's marker alone
-   * (D14, beside the CSP mark below; ruled for W9-6): none of its `MARKED_ROWS` predicates names `organization_id`. The
-   * marker is a fresh random eight-character prefix per run (`newStaffFixtureMarker`, 36 symbols), and a row a
-   * production user adds has a random nanoid id of 21 characters over 64 symbols, so a given production id starts with a
-   * given marker with probability 64^-8 (about 3.6e-15) per id, and a marker is drawn from 36^8 (about 2.8e12)
-   * values: no non-test organization's row carries a test run's marker. The survivor's staff rows carry another marker,
-   * as a production row would; its scope bucket key below equals the call's, since the counter delete is keyed by
-   * organization.
+   * The marker a staff world hands `removeStaffFixturesForTests`. That delete stays keyed by the run's marker alone:
+   * none of its `MARKED_ROWS` predicates names `organization_id`, which ADR 0151's marker reading allows (its
+   * 2026-12-16 note). The survivor's staff rows carry another marker, as a production row would, and its scope bucket key
+   * below equals the call's, since the counter delete is keyed by organization.
    */
   staffMarkerTheRunIsHanded: "w9rn0001",
   /**
-   * The writer mark the e2e teardown hands `deleteCspReportsForTests`: the keyed digest of the server it started. The
-   * delete stays keyed by mark alone (D14, the same exception kind as the staff marker above): the e2e server writes reports under several hosts' organizations, so an
-   * organization predicate would leave rows behind. A mark is a writing server's and no production writer holds a test
-   * run's, because `readCspReportWriterMark` (`apps/web/src/lib/server/csp/csp-report-writer-mark.ts`) digests a constant
-   * under the secret of the environment the server runs in, and `route.ts` stamps it on every row at `:105`. The
-   * survivor's report carries another mark, as a production server's would.
+   * The writer mark the e2e teardown hands `deleteCspReportsForTests`, the keyed digest of the server it started. That
+   * delete stays keyed by mark alone: ruled for W9-6, D14, the same exception as the staff marker above (the reasoning
+   * is on ADR 0151's 2026-12 note). The survivor's report carries another mark, as a production server's would.
    */
   cspMarkTheTeardownIsHanded: digestOf("csp-mark-the-teardown-is-handed"),
   cspMarkOfTheSurvivor: digestOf("csp-mark-of-the-survivor"),
@@ -178,8 +174,8 @@ function presetAndTranslationStatements(org: string): string[] {
   const staff = staffId("acct");
   return [
     `insert into presets (id, shape, wall_a_mm, height_mm, schema_version, design_document, thumbnail,
-         thumbnail_type, sort_position, organization_id)
-       values ('${staffId("preset")}', 'linear', 3000, 2400, 1, '{}', ${PNG_BYTES}, 'image/png', 1, ${org})`,
+         thumbnail_type, organization_id)
+       values ('${staffId("preset")}', 'linear', 3000, 2400, 1, '{}', ${PNG_BYTES}, 'image/png', ${org})`,
     `insert into preset_working_copies (design_id, preset_id, created_by_account_id, organization_id)
        values ('${staffId("design2")}', '${staffId("preset")}', '${staff}', ${org})`,
     `insert into translation_versions (id, sequence_number, texts, reviews, change_count,
@@ -209,27 +205,21 @@ export interface PlantedSurvivor {
 
 /** Inserts the organization as the owner and plants its rows; the id is checked to be a test-range id, never 2 or below. */
 export async function plantSurvivor(client: Client): Promise<PlantedSurvivor> {
-  const slug = `${SURVIVOR_SLUG_PREFIX}${randomHex()}`;
-  const [row] = await rowsOf(
-    client,
-    `insert into organizations (slug, kind, display_name)
-     values ($1, '${SURVIVOR_KIND}', 'M18 W9 survivor') returning id::text as id`,
-    [slug],
+  const slug = `${SURVIVOR_SLUG_PREFIX}${randomSlugSuffix()}`;
+  const id = await insertOrganizationVia(
+    (statement, values) => rowsOf(client, statement, values),
+    slug,
+    SURVIVOR_DISPLAY_NAME,
   );
-  const id = Number(row?.["id"]);
-  if (!(id >= FIRST_TEST_ORGANIZATION_ID)) {
+  if (id < FIRST_TEST_ORGANIZATION_ID) {
     throw new Error(
-      `the survivor organization was made with the id ${String(row?.["id"])}, below ${String(FIRST_TEST_ORGANIZATION_ID)}`,
+      `the survivor organization was made with the id ${String(id)}, below ${String(FIRST_TEST_ORGANIZATION_ID)}`,
     );
   }
   for (const statement of survivorStatements(id, slug)) {
     await client.query(statement);
   }
   return { id, slug };
-}
-
-function randomHex(): string {
-  return randomBytes(SLUG_RANDOM_BYTES).toString("hex");
 }
 
 /** The ids of survivors an interrupted run left, found by slug prefix and never below the first test id. */

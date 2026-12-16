@@ -4,7 +4,10 @@ import { neon } from "@neondatabase/serverless";
 
 import { parseOrganizationId } from "../../src/organization-directory.js";
 import type { OrganizationId } from "../../src/organization-directory.js";
-import { assertSafeSlugMarker } from "./slug-marker-guard.js";
+import {
+  assertSafeSlugMarker,
+  assertSafeTableIdentifier,
+} from "./slug-marker-guard.js";
 
 /** Two organizations a live suite makes for itself (ADR 0151): `kind = 'manufacturer'`, a slug of its own marker, ids from 3. */
 export interface TestOrganizationPair {
@@ -13,6 +16,7 @@ export interface TestOrganizationPair {
 }
 
 const SLUG_RANDOM_BYTES = 5;
+const TEST_ORGANIZATION_DISPLAY_NAME = "M18 live test";
 /** A statement that removes test organizations cannot reach an id below this one, so organization 2 is never touched. */
 export const FIRST_TEST_ORGANIZATION_ID = 3;
 
@@ -27,7 +31,7 @@ export async function createTestOrganizations(
 ): Promise<TestOrganizationPair> {
   assertSafeSlugMarker(slugMarker);
   await removeMarkedOrganizations(connectionUrl, slugMarker);
-  const slugBase = `${slugMarker}${randomBytes(SLUG_RANDOM_BYTES).toString("hex")}`;
+  const slugBase = `${slugMarker}${randomSlugSuffix()}`;
   const [a, b] = await Promise.all(
     ["a", "b"].map((suffix) =>
       insertOrganization(connectionUrl, `${slugBase}-${suffix}`),
@@ -39,16 +43,47 @@ export async function createTestOrganizations(
   return { a, b };
 }
 
-async function insertOrganization(
+/** The random part of a test organization's slug, after its marker: ten hex characters, so two runs never collide. */
+export function randomSlugSuffix(): string {
+  return randomBytes(SLUG_RANDOM_BYTES).toString("hex");
+}
+
+/** Runs one parameterised statement and returns its rows: a pooled query, or a session's, as the caller has one. */
+export type RunRowsQuery = (
+  statement: string,
+  values: unknown[],
+) => Promise<readonly Record<string, unknown>[]>;
+
+const INSERT_ORGANIZATION_SQL = `insert into organizations (slug, kind, display_name)
+  values ($1, 'manufacturer', $2) returning id::text as id`;
+
+/** Inserts one `manufacturer` organization through `run` and returns its id; a missing returned row throws. */
+export async function insertOrganizationVia(
+  run: RunRowsQuery,
+  slug: string,
+  displayName: string,
+): Promise<OrganizationId> {
+  const [row] = await run(INSERT_ORGANIZATION_SQL, [slug, displayName]);
+  if (row === undefined) {
+    throw new Error(
+      `the organization ${slug} was inserted but returned no row`,
+    );
+  }
+  return parseOrganizationId(row["id"]);
+}
+
+/** Inserts one test organization of `slug` (the caller's marker is already in it) and returns its id. */
+export function insertOrganization(
   connectionUrl: string,
   slug: string,
 ): Promise<OrganizationId> {
-  const rows = (await neon(connectionUrl)`
-    insert into organizations (slug, kind, display_name)
-    values (${slug}, 'manufacturer', 'M18 live test')
-    returning id::text as id
-  `) as { id: string }[];
-  return parseOrganizationId(rows[0]?.id);
+  const sql = neon(connectionUrl);
+  return insertOrganizationVia(
+    async (statement, values) =>
+      (await sql.query(statement, values)) as Record<string, unknown>[],
+    slug,
+    TEST_ORGANIZATION_DISPLAY_NAME,
+  );
 }
 
 /**
@@ -107,6 +142,7 @@ export async function removeMarkedOrganizations(
   extraTables: readonly string[] = [],
 ): Promise<void> {
   assertSafeSlugMarker(slugMarker);
+  extraTables.forEach(assertSafeTableIdentifier);
   const pattern = `${slugMarker}%`;
   const tables = [
     ...ORGANIZATION_CLEANUP_TABLES,
