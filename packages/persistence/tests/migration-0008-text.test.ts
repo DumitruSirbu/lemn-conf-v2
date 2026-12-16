@@ -39,6 +39,7 @@ const LATER_MIGRATIONS_READ_AGAINST_THE_RULE: readonly string[] = [
   "0051_organization_foreign_keys.sql",
   "0052_contact_and_digest_keys_contract.sql",
   "0054_enable_row_level_security.sql",
+  "0055_organization_has_no_default.sql",
 ];
 
 const ALLOWED_NAMES_BEFORE_A_PARENTHESIS = [
@@ -334,6 +335,26 @@ describe("migration 0008's text", () => {
     expect(rest).toEqual([
       "alter table contact_submissions enable row level security",
       "alter table contact_submissions force row level security",
+    ]);
+    expect(
+      [...PERSONAL_COLUMNS, ...UPDATABLE_COLUMNS].filter((column) =>
+        wordsOf(namingTheTable.join(" ")).has(column),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is named by 0055 only in the one statement that drops the default of its organization_id, which reads no personal column and not notified_at", () => {
+    const noDefault = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === "0055_organization_has_no_default.sql",
+    );
+    const namingTheTable = executableStatementsOf(noDefault?.sql ?? "").filter(
+      (statement) => /\bcontact_submissions\b/.test(statement),
+    );
+
+    expect(noDefault).toBeDefined();
+    expect(namingTheTable).toEqual([
+      "alter table contact_submissions alter column organization_id drop default",
     ]);
     expect(
       [...PERSONAL_COLUMNS, ...UPDATABLE_COLUMNS].filter((column) =>
