@@ -136,6 +136,7 @@ async function plantMember(
 ): Promise<WorldMember> {
   const cookieValue = mintSessionValue();
   const { accountId, email } = await plantStaffAccountForTests(marker, {
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     role,
     sessionTokenHash: sessionTokenHashOf(cookieValue),
   });
@@ -219,6 +220,7 @@ export async function plantSentKitchen(
   spec: SentKitchenSpec,
 ): Promise<string> {
   const designId = await plantStaffDesignForTests(world.marker, {
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     kind: "visible",
     ownerAccountId: world.client.accountId,
     name: spec.name,
@@ -228,6 +230,7 @@ export async function plantSentKitchen(
   }
   if (spec.hasRequest ?? true) {
     await plantStaffRequestForTests(world.marker, {
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       designId,
       ...(spec.sentCopy === undefined
         ? {}
@@ -244,6 +247,7 @@ export async function plantSentKitchen(
   }
   if (spec.status !== undefined) {
     await plantStaffRequestStateForTests(world.marker, {
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       designId,
       status: spec.status,
       changedByAccountId: world.operator.accountId,
@@ -251,6 +255,7 @@ export async function plantSentKitchen(
   }
   for (const body of spec.notes ?? []) {
     await plantStaffNoteForTests(world.marker, {
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       designId,
       authorAccountId: world.operator.accountId,
       body,
@@ -278,6 +283,7 @@ export function plantOtherKitchen(
   name: string,
 ): Promise<string> {
   return plantStaffDesignForTests(world.marker, {
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     kind,
     ...(kind === "visitor-draft"
       ? {}
@@ -298,6 +304,7 @@ export function plantAuditRow(
   },
 ): Promise<string> {
   return plantStaffAuditEventForTests(world.marker, {
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     actorAccountId: spec.actor.accountId,
     action: spec.action,
     ...(spec.designId === undefined ? {} : { designId: spec.designId }),

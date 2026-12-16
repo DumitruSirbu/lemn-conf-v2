@@ -530,3 +530,11 @@ ships"*. Decision 5's text is unchanged; its **mechanism** is amended as follows
   migration is pending"*) [coord, relayed].
 - **Still true, and recorded.** At §5.4 step 2 the ledger is at `0047` and `0048` to `0054` are pending and attended, so a
   `deploy.yml` run cannot be the step-2 deploy path (D7's consequence). Harmless while the hook is absent.
+
+## Dated note — 2026-12-16, M18 wave W9, on decision 5: the attended list grows to eight (the scribe; the earlier text is not edited)
+
+From [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) on branch `claude/m18-w9-no-default-55ed25`,
+**not merged**. `0055_organization_has_no_default.sql` (a dropped column default, which the screen refuses by default)
+joins `ATTENDED_MIGRATIONS`, which now holds **eight attended files, `0048` to `0055`**. On `lemn_conf_m18_w8a` at
+ledger 54, `migrate:attended-pending-check test` exited 1 naming only `0055`; after the apply it exited 0 [coord,
+relayed].

@@ -11,7 +11,8 @@ import {
   describeMigrationRun,
   runMigrations,
 } from "../src/migrate.js";
-import { databaseNameOf, openDatabase } from "../src/open-database.js";
+import type { MigrationRunSummary } from "../src/migrate.js";
+import { databaseNameOf } from "../src/open-database.js";
 import { checksumOfMigration } from "../src/migration-checksum.js";
 import {
   MigrationChecksumMismatchError,
@@ -20,20 +21,35 @@ import {
 } from "../src/migration-errors.js";
 import { readMigrationFiles } from "../src/migration-files.js";
 import type { MigrationFile } from "../src/migration-files.js";
+import { FIRST_SEEDLESS_VERSION } from "./support/ledger-forget-floor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import {
-  dropMigrationLedger,
   dropSynthesisedMigrationArtefacts,
+  findOrganizationDefaultFindings,
+  findReapplyAftermath,
   firstSynthesisedVersion,
   forgetAppliedMigrations,
   hasTable,
+  healReapplyAftermath,
+  prepareSeedReapply,
   readMigrationLedger,
+  readOrganizationColumns,
 } from "./support/migration-ledger-probe.js";
 import { REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS } from "./support/migration-reapply-timeout.js";
+import {
+  ORGANIZATION_DEFAULT_DROP_FILE_NAME,
+  ledgerLevelFindings,
+  repairActionFor,
+  seedReapplyStatements,
+} from "./support/seed-reapply.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive: this file drops the ledger, forgets its rows and synthesises versions, and no other
@@ -54,7 +70,7 @@ const SOURCE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
  * agree with the directory by construction and assert nothing.
  *
  * Everything destructive derives from disk instead — see `firstSynthesisedVersion` and
- * `VERSIONS_AFTER_THE_FIRST` — so a stale entry here fails an assertion rather than deleting a real
+ * `SEEDLESS_VERSIONS` — so a stale entry here fails an assertion rather than deleting a real
  * ledger row (review finding F3). The guard immediately below is ordered first in the file so it
  * runs before anything that writes.
  */
@@ -113,14 +129,36 @@ const ALL_MIGRATION_FILE_NAMES = [
   "0052_contact_and_digest_keys_contract.sql",
   "0053_csp_keys_contract.sql",
   "0054_enable_row_level_security.sql",
+  "0055_organization_has_no_default.sql",
 ];
 
-/** Every version after the first, read from disk. Forgetting a *suffix* of the ledger is the only
- *  shape the runner will re-apply: forget version 2 while a later one stays recorded and the run is
+/**
+ * The gap, concurrent and truncated arms forget only from `FIRST_SEEDLESS_VERSION` (`0009` to `0035` seed tenant tables
+ * naming no organization, which `0055` made fail 23502; ADR 0042 decision 4, 2026-12-15 notes; the M18 W9 plan, section
+ * 3.4), so they need neither a restored default nor a bypassing owner. An arm that re-runs a seed goes through
+ * `prepareSeedReapply`.
+ */
+const FIRST_SEEDLESS_FILE_NAME = "0036_create_organizations.sql";
+
+/** Every version from the first seedless one up, read from disk. Forgetting a *suffix* of the ledger is the only
+ *  shape the runner will re-apply: forget version 36 while a later one stays recorded and the run is
  *  refused for the gap, which is what the gap test below asserts deliberately. */
-const VERSIONS_AFTER_THE_FIRST = readMigrationFiles()
-  .map((migration) => migration.version)
-  .slice(1);
+const SEEDLESS_FILES = readMigrationFiles().filter(
+  (migration) => migration.version >= FIRST_SEEDLESS_VERSION,
+);
+const SEEDLESS_VERSIONS = SEEDLESS_FILES.map((migration) => migration.version);
+const SEEDLESS_FILE_NAMES = SEEDLESS_FILES.map(
+  (migration) => migration.fileName,
+);
+
+/** The files `0001` to `0054`: everything before the one that drops the defaults. */
+const FILES_BEFORE_THE_DEFAULT_DROP = readMigrationFiles().filter(
+  (migration) => migration.fileName < ORGANIZATION_DEFAULT_DROP_FILE_NAME,
+);
+
+const LAST_VERSION = Math.max(
+  ...readMigrationFiles().map((migration) => migration.version),
+);
 
 // Ordered first in the file, and deliberately: every describe below this one writes to the shared
 // test database, and a stale expectation is worth knowing about before any of that runs.
@@ -129,6 +167,17 @@ describe("this file's expectations match the migrations on disk", () => {
     expect(readMigrationFiles().map((migration) => migration.fileName)).toEqual(
       ALL_MIGRATION_FILE_NAMES,
     );
+  });
+
+  it("forgets only from 0036, and ends with the file that drops the defaults", () => {
+    const files = readMigrationFiles();
+
+    expect(SEEDLESS_FILES[0]?.fileName).toBe(FIRST_SEEDLESS_FILE_NAME);
+    expect(files.at(-1)?.fileName).toBe(ORGANIZATION_DEFAULT_DROP_FILE_NAME);
+    expect(SEEDLESS_FILE_NAMES.at(-1)).toBe(
+      ORGANIZATION_DEFAULT_DROP_FILE_NAME,
+    );
+    expect(FILES_BEFORE_THE_DEFAULT_DROP).toHaveLength(files.length - 1);
   });
 
   it("synthesises versions above every real one, so cleanup can never delete a real ledger row", () => {
@@ -140,6 +189,7 @@ describe("this file's expectations match the migrations on disk", () => {
     expect(realVersions).not.toContain(firstSynthesisedVersion());
   });
 });
+const BOOTSTRAP_ORGANIZATION_MARKER = "w9-bootstrap-";
 const ROLLBACK_PROBE_TABLE = "db004_rollback_probe";
 const LEDGER_ATOMICITY_PROBE_TABLE = "db004_ledger_atomicity_probe";
 const PROBE_TABLES = [ROLLBACK_PROBE_TABLE, LEDGER_ATOMICITY_PROBE_TABLE];
@@ -149,24 +199,61 @@ const PROBE_TABLES = [ROLLBACK_PROBE_TABLE, LEDGER_ATOMICITY_PROBE_TABLE];
 const PROBE_DOCUMENT = { probe: "db004-adoption" };
 
 /**
- * Once `0054` is applied, re-running files 0002 to 0053 seeds tenant tables with no `app.org_id` (0009, 0024, 0025,
- * 0029, 0034 and 0035 do), which row security refuses to any role it binds. The re-run stays green only because the
- * migration owner bypasses row security, so an arm that re-applies files asserts that first (ADR 0042 decision 4; the
- * M18 W8b plan, section 3.1) and fails here, naming the dependency, rather than inside a seed insert.
+ * Finishes a ledger a failed arm left as a clean prefix 1..k that reaches 0035, by running the runner: only files with no
+ * seed are pending, and nothing is forgotten. Runs in a `finally`, once every runner the arm started has settled. A
+ * hole, a row ahead of the files or a prefix that stops inside the seed files is refused and named instead: forgetting
+ * over a hole deletes rows a concurrent runner may just have committed, and a runner on the seed files needs the
+ * defaults restored (`repairActionFor`).
  */
-async function assertOwnerBypassesRowSecurity(): Promise<void> {
-  const sql = openDatabase(testDatabaseUrl, "TEST_DATABASE_URL");
-  const [role] = (await sql`
-    select current_user as role_name, (rolbypassrls or rolsuper) as bypasses_row_security
-    from pg_roles where rolname = current_user
-  `) as { role_name: string; bypasses_row_security: boolean }[];
+async function completeLedgerIfCleanPrefix(): Promise<void> {
+  const ledger = await readMigrationLedger(testDatabaseUrl);
+  const action = repairActionFor(ledger, FIRST_SEEDLESS_VERSION);
 
-  expect(
-    role?.bypasses_row_security,
-    `${role?.role_name ?? "the test role"} neither bypasses row security nor is a superuser: the re-run of ` +
-      `0002 to 0053 (ADR 0042 decision 4) seeds tenant tables with no app.org_id and needs a bypassing owner ` +
-      `once 0054 is applied (plan section 3.1)`,
-  ).toBe(true);
+  // Reported, never thrown: this runs in a `finally`, and a throw would replace the assertion that sent the arm here.
+  if (action === "refuse") {
+    console.error(
+      `[migrate.test] refusing to repair a ledger that is not a clean prefix reaching 0035: ${ledgerLevelFindings(
+        ledger,
+      )
+        .slice(0, 5)
+        .join("; ")}`,
+    );
+    return;
+  }
+  if (action === "run-the-runner") {
+    await runMigrations(testDatabaseUrl).catch((error: unknown) => {
+      console.error(
+        `[migrate.test] the repair's runner failed: ${describeMigrationFailure(error)}`,
+      );
+    });
+  }
+}
+
+/** A migration that was never written, one version below the first: pending under a ledger that records every other. */
+function versionZeroMigration(): MigrationFile {
+  return {
+    version: 0,
+    fileName: "0000_never_written.sql",
+    sql: "select 1",
+    checksum: "synthesised-0",
+  };
+}
+
+function summariesOrThrowFirstRejection(
+  runs: readonly [
+    PromiseSettledResult<MigrationRunSummary>,
+    PromiseSettledResult<MigrationRunSummary>,
+  ],
+): [MigrationRunSummary, MigrationRunSummary] {
+  const [first, second] = runs;
+  return [summaryOrThrow(first), summaryOrThrow(second)];
+}
+
+function summaryOrThrow(
+  run: PromiseSettledResult<MigrationRunSummary>,
+): MigrationRunSummary {
+  if (run.status === "rejected") throw run.reason as Error;
+  return run.value;
 }
 
 // Obviously fictional, and shaped like the real thing so the credential-redaction assertion has
@@ -211,18 +298,22 @@ describe("runMigrations against the live test database", () => {
     async () => {
       // This is exactly what the first run against the existing Neon databases does: no ledger, so
       // every migration is pending, every migration re-executes as the idempotent no-op it is, and
-      // the rows that were already there are untouched.
+      // the rows that were already there are untouched. The probe row names a test organization:
+      // `0055` removed the default that put it in Lemnaria, and nothing here needs organization 2.
       const sql = neon(testDatabaseUrl);
       const survivingId = `db004-adoption-${Date.now().toString()}`;
       const survivingHash = "a".repeat(64);
-      await sql`
-        insert into designs (id, schema_version, document, write_token_hash)
-        values (${survivingId}, 1, ${PROBE_DOCUMENT}, ${survivingHash})
-      `;
+      const organizations = await createTestOrganizations(
+        testDatabaseUrl,
+        BOOTSTRAP_ORGANIZATION_MARKER,
+      );
 
       try {
-        await assertOwnerBypassesRowSecurity();
-        await dropMigrationLedger(testDatabaseUrl);
+        await sql`
+          insert into designs (id, organization_id, schema_version, document, write_token_hash)
+          values (${survivingId}, ${organizations.a}, 1, ${PROBE_DOCUMENT}, ${survivingHash})
+        `;
+        await prepareSeedReapply(testDatabaseUrl, { kind: "drop-ledger" });
 
         const summary = await runMigrations(testDatabaseUrl);
 
@@ -233,13 +324,25 @@ describe("runMigrations against the live test database", () => {
         expect(ledger.map((row) => row.file_name)).toEqual(
           ALL_MIGRATION_FILE_NAMES,
         );
+        expect(await findReapplyAftermath(testDatabaseUrl)).toEqual([]);
         const survivors = (await sql`
           select write_token_hash from designs where id = ${survivingId}
         `) as { write_token_hash: string }[];
         expect(survivors[0]?.write_token_hash).toBe(survivingHash);
       } finally {
-        await sql`delete from designs where id = ${survivingId}`;
+        // Heal first: a failure after the helper leaves the ledger short (or gone) and the defaults at 2.
+        await healReapplyAftermath(testDatabaseUrl);
+        await removeMarkedOrganizations(
+          testDatabaseUrl,
+          BOOTSTRAP_ORGANIZATION_MARKER,
+        );
       }
+      // After the `finally`, not in it: a failed assertion there would hide the error that sent the test to cleanup.
+      const leftBehind = (await sql`
+        select (select count(*) from designs where id = ${survivingId})::int as designs,
+               (select count(*) from organizations where slug like ${`${BOOTSTRAP_ORGANIZATION_MARKER}%`})::int as organizations
+      `) as { designs: number; organizations: number }[];
+      expect(leftBehind).toEqual([{ designs: 0, organizations: 0 }]);
     },
     REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
   );
@@ -285,18 +388,34 @@ describe("runMigrations against the live test database", () => {
   it.skipIf(!hasLiveDatabase)(
     "refuses to migrate when the ledger has a gap, and migrates again once the gap is closed",
     async () => {
-      await assertOwnerBypassesRowSecurity();
-      await forgetAppliedMigrations(testDatabaseUrl, [2]);
+      // No bypassing-owner assertion here: nothing from 0036 on seeds a tenant table, so no row security or
+      // default is in play (the M18 W9 plan, D4).
+      try {
+        // The gap is provoked without writing one: a pending version 0 under recorded versions is refused by the
+        // plan (`planPendingMigrations`) before any statement runs, so no failure can leave a hole behind.
+        const ledgerBefore = await readMigrationLedger(testDatabaseUrl);
+        const refusal = await applyMigrations(testDatabaseUrl, [
+          versionZeroMigration(),
+          ...readMigrationFiles(),
+        ]).then(
+          () => undefined,
+          (failure: unknown) => failure,
+        );
+        expect(refusal).toBeInstanceOf(MigrationSequenceError);
+        expect((refusal as Error).message).toMatch(/skipped a migration/);
+        expect(await readMigrationLedger(testDatabaseUrl)).toEqual(
+          ledgerBefore,
+        );
 
-      await expect(runMigrations(testDatabaseUrl)).rejects.toThrow(
-        MigrationSequenceError,
-      );
-
-      // Repair through the production path rather than by hand: with every later version forgotten
-      // too there is no gap left, and the runner re-applies those files and re-records them.
-      await forgetAppliedMigrations(testDatabaseUrl, VERSIONS_AFTER_THE_FIRST);
-      const summary = await runMigrations(testDatabaseUrl);
-      expect(summary.applied).toEqual(ALL_MIGRATION_FILE_NAMES.slice(1));
+        // Then the production repair path: forget a suffix and re-apply it.
+        await forgetAppliedMigrations(testDatabaseUrl, SEEDLESS_VERSIONS);
+        const summary = await runMigrations(testDatabaseUrl);
+        expect(summary.applied).toEqual(SEEDLESS_FILE_NAMES);
+        expect(summary.applied).toContain(ORGANIZATION_DEFAULT_DROP_FILE_NAME);
+        expect(await findReapplyAftermath(testDatabaseUrl)).toEqual([]);
+      } finally {
+        await completeLedgerIfCleanPrefix();
+      }
     },
     REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
   );
@@ -304,21 +423,101 @@ describe("runMigrations against the live test database", () => {
   it.skipIf(!hasLiveDatabase)(
     "lets two concurrent runners apply each migration exactly once, the loser finding nothing to do",
     async () => {
-      await assertOwnerBypassesRowSecurity();
-      await forgetAppliedMigrations(testDatabaseUrl, VERSIONS_AFTER_THE_FIRST);
+      try {
+        await forgetAppliedMigrations(testDatabaseUrl, SEEDLESS_VERSIONS);
 
-      const [first, second] = await Promise.all([
-        runMigrations(testDatabaseUrl),
-        runMigrations(testDatabaseUrl),
-      ]);
+        // `allSettled`, so the `finally` below never runs while a runner is still committing: a rejection of one
+        // runner must not release the test with the other mid-way.
+        const runs = await Promise.allSettled([
+          runMigrations(testDatabaseUrl),
+          runMigrations(testDatabaseUrl),
+        ]);
+        const [first, second] = summariesOrThrowFirstRejection(runs);
 
-      // Which runner wins is a race; that each file is applied by exactly one of them is not.
-      expect([...first.applied, ...second.applied].sort()).toEqual(
-        ALL_MIGRATION_FILE_NAMES.slice(1),
-      );
-      expect((await readMigrationLedger(testDatabaseUrl)).length).toBe(
-        ALL_MIGRATION_FILE_NAMES.length,
-      );
+        // Which runner wins is a race; that each file is applied by exactly one of them is not.
+        const applied = [...first.applied, ...second.applied].sort();
+        expect(applied).toEqual(SEEDLESS_FILE_NAMES);
+        expect(applied).toContain(ORGANIZATION_DEFAULT_DROP_FILE_NAME);
+        expect((await readMigrationLedger(testDatabaseUrl)).length).toBe(
+          ALL_MIGRATION_FILE_NAMES.length,
+        );
+        expect(await findReapplyAftermath(testDatabaseUrl)).toEqual([]);
+      } finally {
+        await completeLedgerIfCleanPrefix();
+      }
+    },
+    REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
+  );
+
+  it.skipIf(!hasLiveDatabase)(
+    "leaves the defaults null when 0037 to 0042 run again, and drops nothing until 0055 does",
+    async () => {
+      // A full re-run cannot show this: 0055 runs last and would hide a default 0037 to 0042 had restored.
+      // So the files before 0055 are applied alone and the defaults read, then 0055 is applied by the runner.
+      try {
+        await forgetAppliedMigrations(testDatabaseUrl, SEEDLESS_VERSIONS);
+
+        const truncated = await applyMigrations(
+          testDatabaseUrl,
+          FILES_BEFORE_THE_DEFAULT_DROP,
+        );
+
+        expect(truncated.applied).toEqual(
+          SEEDLESS_FILE_NAMES.filter(
+            (name) => name !== ORGANIZATION_DEFAULT_DROP_FILE_NAME,
+          ),
+        );
+        expect(await findOrganizationDefaultFindings(testDatabaseUrl)).toEqual(
+          [],
+        );
+
+        const summary = await runMigrations(testDatabaseUrl);
+
+        expect(summary.applied).toEqual([ORGANIZATION_DEFAULT_DROP_FILE_NAME]);
+        expect(await findReapplyAftermath(testDatabaseUrl)).toEqual([]);
+      } finally {
+        await completeLedgerIfCleanPrefix();
+      }
+    },
+    REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
+  );
+
+  it.skipIf(!hasLiveDatabase)(
+    "changes neither the defaults nor the ledger when the helper's transaction fails after its statements",
+    async () => {
+      // Rolled back by a forced error, so nothing here commits. The statements are the helper's own
+      // (`seedReapplyStatements`), not a copy, so this is the transaction the helper sends.
+      const before = {
+        ledger: await readMigrationLedger(testDatabaseUrl),
+        columns: await readOrganizationColumns(testDatabaseUrl),
+      };
+      const statements = seedReapplyStatements({
+        kind: "forget",
+        versions: [LAST_VERSION],
+      });
+      try {
+        await expect(
+          neon(testDatabaseUrl).transaction((transaction) => [
+            ...statements.map(({ text, params }) =>
+              transaction.query(text, [...params]),
+            ),
+            transaction.query("select 1 / 0"),
+          ]),
+        ).rejects.toThrow(/division by zero/);
+
+        expect(await readMigrationLedger(testDatabaseUrl)).toEqual(
+          before.ledger,
+        );
+        expect(await readOrganizationColumns(testDatabaseUrl)).toEqual(
+          before.columns,
+        );
+        // The restore would have shown here: the starting state is defaults null.
+        expect(await findOrganizationDefaultFindings(testDatabaseUrl)).toEqual(
+          [],
+        );
+      } finally {
+        await completeLedgerIfCleanPrefix();
+      }
     },
     REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
   );

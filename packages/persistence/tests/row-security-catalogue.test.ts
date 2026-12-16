@@ -1,11 +1,18 @@
-import { describe, expect, it } from "vitest";
+import type { Client } from "@neondatabase/serverless";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   MEASURED_POLICY_TEXT,
+  organizationIdColumnDisagreements,
   POLICY_NAME,
+  readOrganizationColumnRows,
+  readOrganizationIdColumns,
+  readPolicyIdentities,
+  readRowSecurityCatalogue,
   rowSecurityDisagreements,
 } from "./support/row-security-catalogue.js";
 import type {
+  OrganizationIdColumnRow,
   PolicyRow,
   RowSecurityCatalogue,
   RowSecurityTableRow,
@@ -201,6 +208,169 @@ describe("rowSecurityDisagreements", () => {
         TENANT_TABLES,
       ),
     ).toEqual(["csp_reports is listed and is not in the catalogue"]);
+  });
+});
+
+describe("a listed table that is not forced, beside a clean catalogue", () => {
+  it("is reported by name when the table is one the list adds to the 27", () => {
+    const base = protectedCatalogue();
+    const catalogue: RowSecurityCatalogue = {
+      tables: [
+        ...base.tables,
+        { tableName: "synthetic_unforced", isEnabled: true, isForced: false },
+      ],
+      policies: [...base.policies, policyOn("synthetic_unforced")],
+    };
+
+    expect(
+      rowSecurityDisagreements(catalogue, [
+        ...TENANT_TABLES,
+        "synthetic_unforced",
+      ]),
+    ).toEqual(["synthetic_unforced does not have row security forced"]);
+  });
+});
+
+function cleanColumns(): OrganizationIdColumnRow[] {
+  return TENANT_TABLES.map((tableName) => ({
+    tableName,
+    isNullable: false,
+    defaultExpression: null,
+  }));
+}
+
+function withColumn(
+  columns: readonly OrganizationIdColumnRow[],
+  tableName: string,
+  difference: Partial<OrganizationIdColumnRow>,
+): OrganizationIdColumnRow[] {
+  return columns.map((column) =>
+    column.tableName === tableName ? { ...column, ...difference } : column,
+  );
+}
+
+describe("organizationIdColumnDisagreements (M-4, W9-3)", () => {
+  it("finds nothing when the 27 tables each have a not-null organization_id with no default", () => {
+    expect(
+      organizationIdColumnDisagreements(cleanColumns(), TENANT_TABLES),
+    ).toEqual([]);
+  });
+
+  it("reports a default left on one table, with its expression", () => {
+    const columns = withColumn(cleanColumns(), "presets", {
+      defaultExpression: "2",
+    });
+
+    expect(organizationIdColumnDisagreements(columns, TENANT_TABLES)).toEqual([
+      "presets.organization_id has a default (2), expected none",
+    ]);
+  });
+
+  it("reports every table that kept its default, not only the first", () => {
+    const columns = withColumn(
+      withColumn(cleanColumns(), "designs", { defaultExpression: "2" }),
+      "csp_reports",
+      { defaultExpression: "2" },
+    );
+
+    expect(
+      organizationIdColumnDisagreements(columns, TENANT_TABLES),
+    ).toHaveLength(2);
+  });
+
+  it("reports a nullable organization_id", () => {
+    const columns = withColumn(cleanColumns(), "accounts", {
+      isNullable: true,
+    });
+
+    expect(organizationIdColumnDisagreements(columns, TENANT_TABLES)).toEqual([
+      "accounts.organization_id is nullable, expected not null",
+    ]);
+  });
+
+  it("reports a listed table with no organization_id column", () => {
+    const columns = cleanColumns().filter(
+      ({ tableName }) => tableName !== "design_notes",
+    );
+
+    expect(organizationIdColumnDisagreements(columns, TENANT_TABLES)).toEqual([
+      "design_notes is listed and has no organization_id column",
+    ]);
+  });
+
+  it("reports a synthetic table with a default when the list adds it, and not when the list leaves it out", () => {
+    const columns = [
+      ...cleanColumns(),
+      {
+        tableName: "synthetic_defaulted",
+        isNullable: false,
+        defaultExpression: "2",
+      },
+    ];
+
+    expect(
+      organizationIdColumnDisagreements(columns, [
+        ...TENANT_TABLES,
+        "synthetic_defaulted",
+      ]),
+    ).toEqual([
+      "synthetic_defaulted.organization_id has a default (2), expected none",
+    ]);
+    expect(organizationIdColumnDisagreements(columns, TENANT_TABLES)).toEqual(
+      [],
+    );
+  });
+});
+
+/**
+ * A reader that ignored its schema argument would pass every `public` check and still be wrong for the `pg_temp`
+ * plants (the live file's detection). Here the argument is shown to reach the database as a bound value and to be the
+ * only schema in the statement.
+ */
+describe("the readers take the schema they are given", () => {
+  const SCHEMA = "pg_temp_7";
+
+  function recordingClient(): {
+    client: Client;
+    sent: { statement: string; values: unknown[] }[];
+  } {
+    const sent: { statement: string; values: unknown[] }[] = [];
+    const query = vi.fn((statement: string, values: unknown[]) => {
+      sent.push({ statement, values });
+      return Promise.resolve({ rows: [] });
+    });
+    return { client: { query } as unknown as Client, sent };
+  }
+
+  it.each<[string, (client: Client, schema?: string) => Promise<unknown>]>([
+    ["readRowSecurityCatalogue", readRowSecurityCatalogue],
+    ["readPolicyIdentities", readPolicyIdentities],
+    ["readOrganizationColumnRows", readOrganizationColumnRows],
+    ["readOrganizationIdColumns", readOrganizationIdColumns],
+  ])("%s binds the schema and names no other", async (_name, read) => {
+    const { client, sent } = recordingClient();
+
+    await read(client, SCHEMA);
+
+    expect(sent.length).toBeGreaterThan(0);
+    for (const { statement, values } of sent) {
+      expect(values).toEqual([SCHEMA]);
+      expect(statement).toContain("$1");
+      expect(statement).not.toMatch(/'public'/);
+    }
+  });
+
+  it.each<[string, (client: Client, schema?: string) => Promise<unknown>]>([
+    ["readRowSecurityCatalogue", readRowSecurityCatalogue],
+    ["readPolicyIdentities", readPolicyIdentities],
+    ["readOrganizationColumnRows", readOrganizationColumnRows],
+    ["readOrganizationIdColumns", readOrganizationIdColumns],
+  ])("%s reads public when no schema is given", async (_name, read) => {
+    const { client, sent } = recordingClient();
+
+    await read(client);
+
+    for (const { values } of sent) expect(values).toEqual(["public"]);
   });
 });
 

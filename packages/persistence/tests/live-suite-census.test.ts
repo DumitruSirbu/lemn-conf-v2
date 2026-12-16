@@ -557,7 +557,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8a S2b, QA1.6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 28 listed tables (the five singletons copied from organization 2's seeded row, a host of its own in organization_domains), and counts every organization's rows per table (organization 2's included), so another file's writes would move its counts",
+      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 28 listed tables (the five singletons copied from organization 2's seeded row, a host of its own in organization_domains), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
   },
   "migration-0051-0052-foreign-keys.live.test.ts": {
     gate: "live test database",
@@ -587,7 +587,25 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8b S3: reads public's row-security catalogue after 0054 and re-runs 0054's text, a drifted policy and a stray policy, each in a transaction it always rolls back; compares the catalogue with its start-of-file snapshot, so another file's DDL would move it",
+      "M18 W8b S3, W9-3: reads public's row-security catalogue after 0054, asserts after 0055 that no tenant organization_id has a default, and re-runs 0054's text, a drifted policy and a stray policy, each in a transaction it always rolls back; also plants three tables in the pg_temp of one session it opens, reads them through the readers' schema argument and drops them in finally, never creating anything in public; compares the catalogue with its start-of-file snapshot, so another file's DDL would move it",
+  },
+  "no-default.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 27 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 27 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
+  },
+  "no-default.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W9 S5, W9-2 (D1 c, D2): as the application role under context 2, one insert into designs that omits organization_id, under a fresh w9-nodefault- id, is refused 42501 by row-level security in a transaction forced to fail; the owner then finds no row with that id; calls no runner, so it is run alone",
+  },
+  "rls-isolation-property.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W9 S6, W9-1: as the application role, fast-check runs of raw unscoped select, update, delete and cross-organization insert, and no-context and empty-context probes, over random ordered pairs and a bystander from a pool of three test organizations (ordinals 10-12, ids from 3, marker w9-property-) that it plants and removes as the owner through MIGRATION_DATABASE_URL; every run is one session transaction that is always rolled back, and the other organizations' rows are read under their own context inside it; prints its seed and per-table coverage, so it is run alone",
   },
   "rls-organization-isolation.application-role.test.ts": {
     gate: "DATABASE_URL",

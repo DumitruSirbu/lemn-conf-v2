@@ -74,3 +74,17 @@ the helpers]. The rule here is unchanged: a test deletes the rows it added, by k
 organization it owns. The proof that **a planted row of a non-test organization survives** is M18 W9-6
 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 table, row 0151); it is not claimed by W1b. W1b's commit is `cd7fffb1`.
+
+## Dated note — 2026-12-16: the survivor proof, and two marker-keyed exceptions (M18 W9-6; the scribe; this record's text is not edited)
+
+From [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) (D14) on branch
+`claude/m18-w9-no-default-55ed25`, **not merged**. This is the proof the note above said W9-6 owes.
+
+- **The survivor organization** (slug prefix `w9-survivor-`, id 3 or more, no cleanup's marker) survives every cleanup
+  entry point.
+- **Two exceptions stay keyed by marker, not by organization:** the CSP writer mark (`deleteCspReportsForTests`), and
+  `removeStaffFixturesForTests`' marked-row delete. The second was not ruled in D14; it stays under this record's
+  reading of a test deleting the rows it added.
+- **The survivor arm proves marker separation only.** Under a marker-keyed delete it shows that another marker's rows
+  stay; it does not show an organization predicate.
+- **Odds.** The staff markers are 8 characters of `[a-z0-9]`.

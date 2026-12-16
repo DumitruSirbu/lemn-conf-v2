@@ -4,13 +4,13 @@ import type { NeonQueryFunction } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
 
 import { NeonStaffPresetStore } from "../../src/neon-staff-preset-store.js";
-import { parseOrganizationId } from "../../src/organization-directory.js";
 import type { OrganizationId } from "../../src/organization-directory.js";
 import { openScopedExecutor } from "../../src/scoped-executor.js";
 import type { StaffPresetStore } from "../../src/staff-preset-store.js";
 import { PRESET_ORDER_SQL } from "../../src/preset-statements.js";
 import { PRESET_IS_LIVE_SQL } from "../../src/staff-preset-statements.js";
 import { capturedScopeOf } from "./captured-scope.js";
+import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 import { liveTestDatabaseUrl } from "./live-test-database.js";
 import type { DeadSessionKind } from "./qa-m13-w1b-attack-contract.js";
 import { rejectionOf } from "./rejection-of.js";
@@ -30,12 +30,9 @@ const POLL_ATTEMPTS = 150;
 
 export type LiveSql = () => NeonQueryFunction<false, false>;
 
-/** The organization the owner credential's plain inserts land in: `0041`'s column default, until `0055` drops it. */
-export const LEMNARIA_ORGANIZATION_ID = parseOrganizationId(2);
-
 /** An executor over the live test database for Lemnaria's rows, which every pre-M18 live suite reads and writes. */
 export function lemnariaStaffExecutor() {
-  return openScopedExecutor(LEMNARIA_ORGANIZATION_ID, liveTestDatabaseUrl);
+  return openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl);
 }
 
 /** The staff preset store of Lemnaria over the live test database's owner credential. */
@@ -72,7 +69,7 @@ export function newLivePresetsWorld({
   sql,
   store,
   emailPrefix,
-  organizationId = LEMNARIA_ORGANIZATION_ID,
+  organizationId = LEMNARIA_ORGANIZATION,
 }: LiveWorldOptions): LivePresetsWorld {
   const accountIds: string[] = [];
   const presetIds: string[] = [];
@@ -278,7 +275,7 @@ export async function restorePositions(
 /** The live presets' ids as the database orders them, which is the order Step 1 reads. */
 export async function liveIdsInTheDatabasesOrder(
   sql: LiveSql,
-  organizationId: OrganizationId = LEMNARIA_ORGANIZATION_ID,
+  organizationId: OrganizationId = LEMNARIA_ORGANIZATION,
 ): Promise<string[]> {
   const rows = await sql().query(
     `select id from presets where ${PRESET_IS_LIVE_SQL} and organization_id = $1::bigint order by ${PRESET_ORDER_SQL}`,

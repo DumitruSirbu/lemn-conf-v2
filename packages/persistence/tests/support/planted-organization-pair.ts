@@ -16,11 +16,11 @@ import {
 import { TENANT_TABLES } from "./tenant-tables.js";
 
 /**
- * Ordinals no other file keeps rows under: the rolled-back plants of the foreign-key file use 4, 5, 6 and 9 inside
- * transactions that never commit, and the cleanup census keeps 7 and 8 only while it runs. Each application-role file
- * takes its own pair (ids such as `designs.id` and `accounts.email` are global, so two files that planted the same
- * ordinals would collide on a primary key if one's cleanup failed), and no ordinal may exceed 9 because the plants
- * build day keys from it.
+ * Who keeps rows under which ordinal (ids such as `designs.id` and `accounts.email` are global, so two files that
+ * planted the same ordinal would collide on a primary key if one's cleanup failed): 1 is Lemnaria; 2 and 3 the rehearsal
+ * and `qa-m18-w8b-on-conflict-do-nothing.application-role.test.ts`; 4 and 5 `rls-organization-isolation`; 6 and 9
+ * `rls-on-conflict` (9 also the stranger of the foreign-key file); 7 and 8 the cleanup census; 10 to 12 the W9-1
+ * property's pool. An ordinal runs from 1 to 28 (`MAX_PLANT_ORDINAL`) because the plants build day keys from it.
  */
 export interface PlantOrdinals {
   readonly a: number;
@@ -91,7 +91,7 @@ export async function ownerCountOf(
   return Number(row?.n);
 }
 
-async function assertEveryTableIsPlanted(
+export async function assertEveryTableIsPlanted(
   ownerUrl: string,
   organizations: readonly PlantedOrganization[],
 ): Promise<void> {

@@ -11,6 +11,7 @@ import {
 
 import { runMigrations } from "../src/migrate.js";
 import { openDatabaseSession } from "../src/open-database.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -20,6 +21,7 @@ import {
   AUDIT,
   NOTES,
   REQUEST_STATES,
+  type RowValues,
   type TableUnderProbe,
   migrationNamed,
 } from "./support/staff-tables-under-probe.js";
@@ -97,10 +99,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   }
 
   async function insertOutcomeKept(probed: TableUnderProbe): Promise<string> {
-    const columns = Object.keys(probed.validRow);
+    const stamped: RowValues = {
+      ...probed.validRow,
+      organization_id: String(LEMNARIA_ORGANIZATION),
+    };
+    const columns = Object.keys(stamped);
     await client.query(
       `insert into ${probed.table} (${columns.join(", ")}) values (${columns.map((_, i) => `$${String(i + 1)}`).join(", ")})`,
-      columns.map((column) => probed.validRow[column]),
+      columns.map((column) => stamped[column]),
     );
     return "accepted";
   }

@@ -200,8 +200,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     document: string;
   }): Promise<unknown> {
     return rejectionOf(sql()`
-      insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document)
-      values (${row.tokenHash}, ${row.clientRequestId}, ${CURRENT_SCHEMA_VERSION}, ${row.document}::jsonb)
+      insert into contact_submission_views (organization_id, token_hash, client_request_id, schema_version,
+        design_document)
+      values (${organizations.a}::bigint, ${row.tokenHash}, ${row.clientRequestId}, ${CURRENT_SCHEMA_VERSION},
+        ${row.document}::jsonb)
     `);
   }
 

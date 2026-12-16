@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runMigrations } from "../src/migrate.js";
 import { NeonOrganizationDirectory } from "../src/neon-organization-directory.js";
 import { EVERY } from "../src/organization-directory.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -26,7 +27,6 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 const SLUG_MARKER = "w1b-list-live-";
 const CONSUMER_ORGANIZATION_ID = 1;
-const LEMNARIA_ORGANIZATION_ID = 2;
 const OTHER_STATUS = "suspended";
 
 /**
@@ -64,7 +64,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     expect(ids).toEqual(
       expect.arrayContaining([
         CONSUMER_ORGANIZATION_ID,
-        LEMNARIA_ORGANIZATION_ID,
+        LEMNARIA_ORGANIZATION,
         organizations.a,
         organizations.b,
       ]),
@@ -76,7 +76,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     expect(ids).toEqual(
       expect.arrayContaining([
-        LEMNARIA_ORGANIZATION_ID,
+        LEMNARIA_ORGANIZATION,
         organizations.a,
         organizations.b,
       ]),

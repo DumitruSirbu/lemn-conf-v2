@@ -1,4 +1,4 @@
-// Live, as the database owner, after migration 0054 (M18 W8b-3, W8b-4, W8b-5): the catalogue judged against lists written out by hand, and 0054's text re-run, drifted and sabotaged. The owner holds BYPASSRLS, so nothing here shows the policy working: that is the application-role isolation file's. Every write is in a transaction that is always rolled back, and the last test reads the catalogue again to show the database is as this file found it.
+// Live, as the database owner, after migration 0054 (M18 W8b-3, W8b-4, W8b-5) and, for W9-3, after 0055: the catalogue judged against lists written out by hand, and 0054's text re-run, drifted and sabotaged. W9-3 is part of this file: no tenant `organization_id` has a default, and the catalogue readers are shown to read the schema they are given by planting three tables in this session's `pg_temp` (never in `public`). The owner holds BYPASSRLS, so nothing here shows the policy working: that is the application-role isolation file's. Every write to `public` is in a transaction that is always rolled back, the plants vanish with their session, and the last test reads the catalogue again to show the database is as this file found it.
 import { createHash } from "node:crypto";
 
 import type { Client } from "@neondatabase/serverless";
@@ -17,8 +17,11 @@ import {
 import { refuseUnlessMigration0054IsApplied } from "./support/migration-0054-ledger-guard.js";
 import {
   MEASURED_POLICY_TEXT,
+  organizationIdColumnDisagreements,
   POLICY_NAME,
+  PUBLIC_SCHEMA,
   readOrganizationColumnRows,
+  readOrganizationIdColumns,
   readPolicyIdentities,
   readRowSecurityCatalogue,
   rowSecurityDisagreements,
@@ -29,7 +32,10 @@ import type {
 } from "./support/row-security-catalogue.js";
 import { EXPECTED_CASCADE_KEYS } from "./support/cascade-keys.js";
 import { rowsOf } from "./support/rows-of.js";
-import { tenantTableDisagreements } from "./support/tenant-table-agreement.js";
+import {
+  ORGANIZATION_COLUMN_EXCLUSION,
+  tenantTableDisagreements,
+} from "./support/tenant-table-agreement.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -48,6 +54,16 @@ const APPLY_TIMEOUT_MS = 120_000;
 const LOCK_WAIT = "20s";
 const DRIFTED_TABLE = "designs";
 const STRAY_POLICY_TABLE = "presets";
+
+/** 0054's inline policy expression, written out here by hand; the catalogue reports it deparsed as MEASURED_POLICY_TEXT. */
+const INLINE_POLICY_EXPRESSION =
+  "(organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint))";
+
+/** The `pg_temp` plants (W9-3, D11): a table not forced, one with a default, and a control that is neither. */
+const UNFORCED_PLANT = "w9_plant_unforced";
+const DEFAULTED_PLANT = "w9_plant_defaulted";
+const CONTROL_PLANT = "w9_plant_control";
+const PLANTS = [UNFORCED_PLANT, DEFAULTED_PLANT, CONTROL_PLANT];
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   let catalogue: Client;
@@ -69,8 +85,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       (statement) => rowsOf(catalogue, statement),
       "migration-0054-catalogue",
     );
-    found = await readRowSecurityCatalogue(catalogue);
-    foundPolicies = await readPolicyIdentities(catalogue);
+    found = await readRowSecurityCatalogue(catalogue, PUBLIC_SCHEMA);
+    foundPolicies = await readPolicyIdentities(catalogue, PUBLIC_SCHEMA);
     // Printed so a run before and after the migration runner's re-apply shows, by one value, that no policy was re-created.
     console.info(
       `[migration-0054-catalogue] ${String(foundPolicies.length)} policies, object-id digest ${createHash(
@@ -102,7 +118,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   describe("W8b-3: the table lists and the catalogue agree", () => {
     it("every public table with an organization_id column is a listed tenant table or organization_domains, and every listed table has organization_id bigint not null", async () => {
-      const rows = await readOrganizationColumnRows(catalogue);
+      const rows = await readOrganizationColumnRows(catalogue, PUBLIC_SCHEMA);
 
       expect(rows.length).toBeGreaterThanOrEqual(TENANT_TABLES.length);
       expect(tenantTableDisagreements(rows)).toEqual([]);
@@ -137,19 +153,97 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     });
   });
 
+  describe("W9-3 (M-4, D11): no default on a tenant organization_id, and readers that read the schema they are given", () => {
+    it("after 0055, the 27 tenant organization_id columns of public have no default and are not null, both ways with the hand-written list and the list 0054 forces, and organization_domains has none", async () => {
+      const columns = await readOrganizationIdColumns(catalogue, PUBLIC_SCHEMA);
+      const tenantColumnNames = columns
+        .filter(({ tableName }) => tableName !== ORGANIZATION_COLUMN_EXCLUSION)
+        .map(({ tableName }) => tableName)
+        .sort();
+
+      expect(tenantColumnNames).toEqual([...TENANT_TABLES].sort());
+      expect(tenantColumnNames).toEqual([...tablesForcedBy0054()].sort());
+      expect(organizationIdColumnDisagreements(columns, TENANT_TABLES)).toEqual(
+        [],
+      );
+      const domains = columns.find(
+        ({ tableName }) => tableName === ORGANIZATION_COLUMN_EXCLUSION,
+      );
+      expect(
+        domains,
+        "organization_domains has an organization_id",
+      ).toBeDefined();
+      expect(domains?.defaultExpression).toBeNull();
+    });
+
+    it(
+      "reads pg_temp when told to: the unforced plant is reported unforced, the defaulted plant has a default, the control is reported for nothing, and public holds none of them",
+      async () => {
+        const session = await openPlantSession();
+        try {
+          await plantTemporaryTables(session);
+          const schema = await temporarySchemaOf(session);
+          const reads = await readEverythingIn(session, schema);
+
+          expect(
+            reads.catalogue.tables.map(({ tableName }) => tableName).sort(),
+            "the temporary schema holds the three plants and no tenant table",
+          ).toEqual([...PLANTS].sort());
+          expect(
+            reads.identities.map(({ tableName }) => tableName).sort(),
+          ).toEqual([...PLANTS].sort());
+          expect(rowSecurityDisagreements(reads.catalogue, PLANTS)).toEqual([
+            `${UNFORCED_PLANT} does not have row security forced`,
+          ]);
+          expect(
+            organizationIdColumnDisagreements(reads.columns, PLANTS),
+          ).toEqual([
+            `${DEFAULTED_PLANT}.organization_id has a default (2), expected none`,
+          ]);
+          expect(
+            reads.organizationRows.map(({ tableName, organizationId }) => [
+              tableName,
+              organizationId,
+            ]),
+          ).toEqual(
+            [...PLANTS]
+              .sort()
+              .map((name) => [name, { dataType: "bigint", isNullable: false }]),
+          );
+          const inPublic = await readRowSecurityCatalogue(
+            session,
+            PUBLIC_SCHEMA,
+          );
+          expect(
+            inPublic.tables.filter(({ tableName }) =>
+              PLANTS.includes(tableName),
+            ),
+            "no plant is in public",
+          ).toEqual([]);
+        } finally {
+          await dropPlantsAndEnd(session);
+        }
+      },
+      SETUP_TIMEOUT_MS,
+    );
+  });
+
   describe("W8b-4: 0054's text is re-runnable and repairs drift, in transactions that are always rolled back", () => {
     it(
       "re-running it leaves every policy's object id, text and both flags as they were, so the guard skipped",
       async () => {
         const outcome = await inRolledBackTransaction(async (client) => {
-          const before = await readPolicyIdentities(client);
-          const flagsBefore = await readRowSecurityCatalogue(client);
+          const before = await readPolicyIdentities(client, PUBLIC_SCHEMA);
+          const flagsBefore = await readRowSecurityCatalogue(
+            client,
+            PUBLIC_SCHEMA,
+          );
           await client.query(migration0054Sql());
           return {
             before,
-            after: await readPolicyIdentities(client),
+            after: await readPolicyIdentities(client, PUBLIC_SCHEMA),
             flagsBefore,
-            flagsAfter: await readRowSecurityCatalogue(client),
+            flagsAfter: await readRowSecurityCatalogue(client, PUBLIC_SCHEMA),
           };
         });
 
@@ -164,16 +258,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       "repairs a policy altered to using (true), by dropping and re-creating that one policy and no other",
       async () => {
         const outcome = await inRolledBackTransaction(async (client) => {
-          const before = await readPolicyIdentities(client);
+          const before = await readPolicyIdentities(client, PUBLIC_SCHEMA);
           await client.query(
             `alter policy ${POLICY_NAME} on ${DRIFTED_TABLE} using (true) with check (true)`,
           );
-          const drifted = await readPolicyIdentities(client);
+          const drifted = await readPolicyIdentities(client, PUBLIC_SCHEMA);
           await client.query(migration0054Sql());
           return {
             before,
             drifted,
-            repaired: await readPolicyIdentities(client),
+            repaired: await readPolicyIdentities(client, PUBLIC_SCHEMA),
           };
         });
 
@@ -222,8 +316,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
 
     it("left the catalogue as this file found it: the same policies with the same object ids, and the same flags", async () => {
-      expect(await readPolicyIdentities(catalogue)).toEqual(foundPolicies);
-      expect(await readRowSecurityCatalogue(catalogue)).toEqual(found);
+      expect(await readPolicyIdentities(catalogue, PUBLIC_SCHEMA)).toEqual(
+        foundPolicies,
+      );
+      expect(await readRowSecurityCatalogue(catalogue, PUBLIC_SCHEMA)).toEqual(
+        found,
+      );
     });
   });
 });
@@ -259,4 +357,79 @@ async function assertSearchPathIsPublicAlone(client: Client): Promise<void> {
       `current_schemas(false) is "${String(row?.["path"])}", not "public" alone: refusing to run 0054's text`,
     );
   }
+}
+
+async function openPlantSession(): Promise<Client> {
+  const session = openDatabaseSession(liveTestDatabaseUrl, "TEST_DATABASE_URL");
+  session.on("error", () => undefined);
+  await session.connect();
+  return session;
+}
+
+/** One session throughout: a temporary table is invisible to any other connection, which is why this is no HTTP call. */
+async function plantTemporaryTables(session: Client): Promise<void> {
+  await plantTable(session, UNFORCED_PLANT, {
+    isForced: false,
+    hasDefault: false,
+  });
+  await plantTable(session, DEFAULTED_PLANT, {
+    isForced: true,
+    hasDefault: true,
+  });
+  await plantTable(session, CONTROL_PLANT, {
+    isForced: true,
+    hasDefault: false,
+  });
+}
+
+async function plantTable(
+  session: Client,
+  name: string,
+  { isForced, hasDefault }: { isForced: boolean; hasDefault: boolean },
+): Promise<void> {
+  const defaultClause = hasDefault ? " default 2" : "";
+  await session.query(
+    `create temp table pg_temp.${name} (organization_id bigint not null${defaultClause})`,
+  );
+  await session.query(`alter table pg_temp.${name} enable row level security`);
+  if (isForced) {
+    await session.query(`alter table pg_temp.${name} force row level security`);
+  }
+  await session.query(
+    `create policy ${POLICY_NAME} on pg_temp.${name} as permissive for all to public
+       using ${INLINE_POLICY_EXPRESSION} with check ${INLINE_POLICY_EXPRESSION}`,
+  );
+}
+
+/** `pg_my_temp_schema()` is 0 before the session's first temporary object, so it is read after the plants exist. */
+async function temporarySchemaOf(session: Client): Promise<string> {
+  const [row] = await rowsOf(
+    session,
+    "select n.nspname as schema_name from pg_namespace n where n.oid = pg_my_temp_schema()",
+  );
+  const schema = row?.["schema_name"];
+  if (typeof schema !== "string" || !/^pg_temp_\d+$/.test(schema)) {
+    throw new Error(
+      `pg_my_temp_schema() named ${JSON.stringify(schema)}, not a temporary schema`,
+    );
+  }
+  return schema;
+}
+
+async function readEverythingIn(session: Client, schema: string) {
+  return {
+    catalogue: await readRowSecurityCatalogue(session, schema),
+    identities: await readPolicyIdentities(session, schema),
+    columns: await readOrganizationIdColumns(session, schema),
+    organizationRows: await readOrganizationColumnRows(session, schema),
+  };
+}
+
+async function dropPlantsAndEnd(session: Client): Promise<void> {
+  for (const name of PLANTS) {
+    await session
+      .query(`drop table if exists pg_temp.${name}`)
+      .catch(() => undefined);
+  }
+  await session.end().catch(() => undefined);
 }

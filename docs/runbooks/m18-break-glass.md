@@ -99,86 +99,16 @@ The statements are not typed by hand. A read-only `select` lists every `public` 
 listed table without it, means this runbook is out of date or the catalogue was changed by hand. Run nothing it emitted,
 and tell the owner.
 
-#### Before `0055` (the column still has its default)
+#### After `0055`: the current form, for a database whose ledger holds `0055`
 
-```sql
--- begin break-glass-generator before-0055
-with expected(table_name) as (
-  values
-    ('designs'),
-    ('design_share_links'),
-    ('design_thumbnails'),
-    ('design_notes'),
-    ('design_request_states'),
-    ('design_staff_seen'),
-    ('design_price_notices'),
-    ('accounts'),
-    ('account_sessions'),
-    ('account_email_tokens'),
-    ('contact_submissions'),
-    ('contact_submission_views'),
-    ('staff_audit_events'),
-    ('staff_change_digest_rounds'),
-    ('staff_change_digest_entries'),
-    ('price_book_versions'),
-    ('price_book_draft'),
-    ('catalogue_availability_head'),
-    ('catalogue_availability_changes'),
-    ('kitchen_defaults'),
-    ('presets'),
-    ('preset_working_copies'),
-    ('translation_versions'),
-    ('translation_draft'),
-    ('rate_limit_counters'),
-    ('csp_reports'),
-    ('csp_report_cursor')
-),
-actual as (
-  select
-    c.relname::text as table_name,
-    exists (
-      select 1 from pg_attribute a
-      where a.attrelid = c.oid and a.attname = 'organization_id' and a.attnum > 0 and not a.attisdropped
-    ) as has_organization_id
-  from pg_class c
-  join pg_namespace n on n.oid = c.relnamespace
-  where n.nspname = 'public' and c.relkind in ('r', 'p') and (c.relrowsecurity or c.relforcerowsecurity)
-),
-mismatch as (
-  select 'STOP: ' || a.table_name || ' has row security and is not in 0054''s list' as line, a.table_name
-  from actual a
-  where a.table_name not in (select table_name from expected)
-  union all
-  select 'STOP: ' || e.table_name || ' is in 0054''s list and has no row security' as line, e.table_name
-  from expected e
-  where e.table_name not in (select table_name from actual)
-  union all
-  select 'STOP: ' || a.table_name || ' has no organization_id column' as line, a.table_name
-  from actual a
-  where not a.has_organization_id
-)
-select line
-from (
-  select 0 as sort_group, m.table_name, m.line from mismatch m
-  union all
-  select 1, a.table_name, format('alter table public.%I no force row level security;', a.table_name)
-  from actual a where not exists (select 1 from mismatch)
-  union all
-  select 2, a.table_name, format('alter table public.%I disable row level security;', a.table_name)
-  from actual a where not exists (select 1 from mismatch)
-) as emitted
-order by table_name, sort_group
--- end break-glass-generator before-0055
-```
+This is the current form: after the merge, the ledger on every M18 database holds `0055`. `0055` leaves the tenant
+columns with no default, so disabling row security alone would leave inserts that name no organization failing
+`not null`. This form emits the third statement per table, which restores the default `2`. It is identical to the
+form below in everything but that statement.
 
-Before `0055` the column default is still `2` (`0037` to `0042`), so nothing needs restoring: the generator emits two
-statements per table and the default is left alone.
-
-#### After `0055` (W9 drops the default)
-
-`0055` leaves the tenant columns with no default, so disabling row security alone would leave inserts that name no
-organization failing `not null`. This form emits the third statement per table. It is identical to the form above in
-everything but that statement.
+After the disable, the default `2` is what lets two kinds of statement both work: M18 code, which names its
+organization, and pre-M18-era statements, which do not and land in Lemnaria. What keeps M18 code inside its own
+organization then is application scoping alone, the layer procedure (b) returns M18 to.
 
 ```sql
 -- begin break-glass-generator after-0055
@@ -253,6 +183,83 @@ order by table_name, sort_group
 -- end break-glass-generator after-0055
 ```
 
+#### Before `0055`: only for a database whose ledger ends at `0054`
+
+```sql
+-- begin break-glass-generator before-0055
+with expected(table_name) as (
+  values
+    ('designs'),
+    ('design_share_links'),
+    ('design_thumbnails'),
+    ('design_notes'),
+    ('design_request_states'),
+    ('design_staff_seen'),
+    ('design_price_notices'),
+    ('accounts'),
+    ('account_sessions'),
+    ('account_email_tokens'),
+    ('contact_submissions'),
+    ('contact_submission_views'),
+    ('staff_audit_events'),
+    ('staff_change_digest_rounds'),
+    ('staff_change_digest_entries'),
+    ('price_book_versions'),
+    ('price_book_draft'),
+    ('catalogue_availability_head'),
+    ('catalogue_availability_changes'),
+    ('kitchen_defaults'),
+    ('presets'),
+    ('preset_working_copies'),
+    ('translation_versions'),
+    ('translation_draft'),
+    ('rate_limit_counters'),
+    ('csp_reports'),
+    ('csp_report_cursor')
+),
+actual as (
+  select
+    c.relname::text as table_name,
+    exists (
+      select 1 from pg_attribute a
+      where a.attrelid = c.oid and a.attname = 'organization_id' and a.attnum > 0 and not a.attisdropped
+    ) as has_organization_id
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind in ('r', 'p') and (c.relrowsecurity or c.relforcerowsecurity)
+),
+mismatch as (
+  select 'STOP: ' || a.table_name || ' has row security and is not in 0054''s list' as line, a.table_name
+  from actual a
+  where a.table_name not in (select table_name from expected)
+  union all
+  select 'STOP: ' || e.table_name || ' is in 0054''s list and has no row security' as line, e.table_name
+  from expected e
+  where e.table_name not in (select table_name from actual)
+  union all
+  select 'STOP: ' || a.table_name || ' has no organization_id column' as line, a.table_name
+  from actual a
+  where not a.has_organization_id
+)
+select line
+from (
+  select 0 as sort_group, m.table_name, m.line from mismatch m
+  union all
+  select 1, a.table_name, format('alter table public.%I no force row level security;', a.table_name)
+  from actual a where not exists (select 1 from mismatch)
+  union all
+  select 2, a.table_name, format('alter table public.%I disable row level security;', a.table_name)
+  from actual a where not exists (select 1 from mismatch)
+) as emitted
+order by table_name, sort_group
+-- end break-glass-generator before-0055
+```
+
+This form is for a database that has not yet applied `0055`: its ledger ends at `0054` (read `migrate:status` first).
+There the column default is still `2` (`0037` to `0042`), so nothing needs restoring: the generator emits two statements
+per table and the default is left alone. On a database whose ledger holds `0055`, use the form above instead, because
+with no default and row security off an insert that names no organization fails `not null`.
+
 #### Measured output of the generator
 
 Measured on `lemn_conf_m18_w8a` on 2026-12-15 by the W8b coordinator session, as the role `staging-boss`
@@ -262,6 +269,9 @@ passed 21 of 21: it runs the generator in both forms against a planted extra tab
 disable then re-enable, all rolled back [coordinator-run, relayed].
 
 ### Run the emitted statements, in one timed transaction
+
+With the after-`0055` form, first take the read-only Lemnaria count in "After the after-`0055` form: what landed in
+Lemnaria during the window" below, and keep its rows for the comparison after the re-enable.
 
 1. Note the clock (or turn on `\timing` in `psql`). The time from the first statement to `commit;` goes in the record.
 2. Paste every emitted line, unedited and in the order emitted, between the wrapper's `set local` and `commit;`:
@@ -287,8 +297,8 @@ join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relkind in ('r', 'p') and (c.relrowsecurity or c.relforcerowsecurity)
 ```
 
-After `0055` also run this one. It must return **no rows**: every tenant column named `organization_id` holds the
-default `2`. (`organization_domains` is a platform table and is excluded.)
+Run this one too when you used the after-`0055` form. It must return **no rows**: every tenant column named
+`organization_id` holds the default `2`. (`organization_domains` is a platform table and is excluded.)
 
 ```sql
 select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default
@@ -300,17 +310,41 @@ where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organiza
   and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is distinct from '2'
 ```
 
-### Re-enable: execute `0054`'s file text, and the ledger stays untouched
+### Re-enable: execute the file texts, and the ledger stays untouched
 
 **Direct execution is only for re-enabling once the ledger already holds `0054`.** The first apply of `0054` is always the
 migration runner, in one invocation, never this. The ledger holds `0054`, so the runner would apply nothing now, and the
-file is frozen (ADR 0042: no edit, no checksum change).
+file is frozen (ADR 0042: no edit, no checksum change). The same holds for `0055`: the ledger holds it after the merge.
 
 **Wrap the file text as `begin;` then the text then `commit;`, in one session, with the default `search_path`** (set no
 `search_path`, and use no pooled or per-statement connection). The file has no transaction of its own: a guard that
 raises at table N would otherwise leave tables 1 to N-1 forced and the rest not. Inside the wrapper the raise rolls the
-whole file back. Run it as the owner, with the session wrapper's `set local` line first, and paste the file's text
-(`packages/persistence/src/migrations/0054_enable_row_level_security.sql`), unedited, where the comment stands:
+whole file back. Run it as the owner, with the session wrapper's `set local` line first, and paste each file's text
+(named below), unedited, where its comment stands.
+
+#### Ledger holds `0055` (the current form): `0054`'s text, then `0055`'s, in one transaction
+
+`0054`'s file is `packages/persistence/src/migrations/0054_enable_row_level_security.sql` and `0055`'s is
+`packages/persistence/src/migrations/0055_organization_has_no_default.sql`. Paste `0054`'s text, then `0055`'s, between
+the same `begin;` and `commit;`, so that row security is enforced again and the defaults are dropped again in one
+transaction:
+
+```sql
+begin;
+set local application_name = 'break-glass:<ticket>';
+-- 0054's file text, unedited
+-- 0055's file text, unedited
+commit;
+```
+
+The file's guard finds each policy still in place and unchanged, so the policy half does nothing and only `enable` and
+`force` act. `0055`'s `drop default` then acts on the columns the after-`0055` disable gave the default `2` back to.
+Never insert into `schema_migrations`, and never run the runner for this.
+
+#### Ledger ends at `0054` (the form before `0055`)
+
+Only for a database whose ledger ends at `0054`: paste `0054`'s file text alone, because the column default was never
+touched and `0055` is not applied there.
 
 ```sql
 begin;
@@ -319,15 +353,16 @@ set local application_name = 'break-glass:<ticket>';
 commit;
 ```
 
-The file's guard finds each policy still in place and unchanged, so the policy half does nothing and only `enable` and
-`force` act. **After `0055`**, also paste `0055`'s file text (the same directory) before the same `commit;`, so the
-defaults are dropped again. Never insert into `schema_migrations`, and never run the runner for this.
+The guard behaves as above. Never insert into `schema_migrations`, and never run the runner for this.
 
-Then run the W8-2 post-check: the catalogue query in the **After** section of `docs/runbooks/m18-deploy-order.md`. Expect
-27 rows, all `is_as_expected` true. **Stop** and tell the owner if any table is left unforced.
+#### Post-checks
 
-**After `0055`**, also run this read-only post-check. It must return **no rows**: every tenant `organization_id` column
-has no default again. A row means the paste of `0055`'s text did not take effect, so **stop** and tell the owner.
+Run the W8-2 post-check: the catalogue query in the **After** section of `docs/runbooks/m18-deploy-order.md`. Expect 27
+rows, all `is_as_expected` true. **Stop** and tell the owner if any table is left unforced.
+
+When the ledger holds `0055`, also run this read-only post-check. It must return **no rows**: every tenant
+`organization_id` default is null again, so no column has a default. A row means the paste of `0055`'s
+text did not take effect, so **stop** and tell the owner.
 
 ```sql
 select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default
@@ -338,6 +373,27 @@ left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
 where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped
   and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is not null
 ```
+
+#### After the after-`0055` form: what landed in Lemnaria during the window
+
+While the default `2` stood, any insert that named no organization landed in Lemnaria instead of failing. Re-enable
+does not move those rows. Run this read-only count as the owner **twice**: just before the disable and again after the
+re-enable post-checks pass. It gives Lemnaria's row count per tenant table.
+
+```sql
+select c.relname,
+  (xpath('/row/n/text()', query_to_xml(
+    format('select count(*) as n from public.%I where organization_id = 2', c.relname), false, true, '')))[1]::text::bigint
+    as lemnaria_rows
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+join pg_attribute a on a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped
+where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relname <> 'organization_domains'
+order by c.relname
+```
+
+A table whose count grew gained Lemnaria rows during the window. Name each such table and its increase in the
+record's reason, never the rows, and tell the owner. Which of those rows belong elsewhere is the owner's call.
 
 ## Break-glass record
 
@@ -390,3 +446,38 @@ and git history cannot be edited. The timing of a procedure (b) session goes in 
      `select count(*) from price_book_versions;` and `select count(*) from translation_versions;`.
   5. In one transaction, the file text of `0054`, unedited.
   6. The W8-2 catalogue query of the deploy-order runbook, read-only.
+
+### 2026-12-16: W9-7-drill
+
+- **Ticket:** W9-7-drill
+- **Date:** 2026-12-16
+- **Operator:** M18 W9 coordinator session
+- **Reason:** W8-5's repetition after `0055` (M18 W9 plan, D15), on `lemn_conf_m18_w8a` at ledger 55, as the role
+  `staging-boss` with `rolbypassrls` true (identity row: 27 tables with row security). The generator, form after
+  `0055`, emitted 81 lines and no `STOP:` line. Disable: 81 statements in one transaction, 4121 ms, sent one statement
+  per round trip from a script over one WebSocket session (W8b's 211 ms was 54 statements). Afterwards the
+  enabled-or-forced post-check returned 0 rows and all 27 tenant `organization_id` columns had the default `2`; the
+  application role with no context counted 1436 `price_book_versions` and 96 `translation_versions` (0 before), and
+  its insert into `designs` not naming the organization, in a transaction forced to fail, reached 22012 (the default
+  was live; 42501 before). The F-1 two-organization contract files run as the owner passed: 5 files, 298 of 298.
+  Re-enable: the text of `0054` then the text of `0055` in one transaction, 293 ms; afterwards the W8-2 catalogue
+  query returned 27 rows, all `is_as_expected` true, the defaults post-check returned 0 rows, the policy oid digest
+  was unchanged (ecaac46d0cfbc920), the application role with no context counted 0 again and its insert was refused
+  42501. The catalogue, no-default and break-glass test files as the owner passed 61 of 61, the isolation and
+  no-default files as the application role 89 of 89, and `migrate:status` reported level at 55.
+- **Statements:**
+
+  Each inside the session wrapper of this runbook, with the ticket as the application name.
+
+  1. The identity row of the preconditions, read-only.
+  2. The generator, form after `0055`, read-only: it emitted 81 lines.
+  3. In one transaction, every emitted line unedited and in order: per table of the list of `0054`, one each of
+     `alter table public.<table> no force row level security;`,
+     `alter table public.<table> disable row level security;` and the form's default restore on
+     `organization_id`, as the generator emits it.
+  4. Both post-checks of the disable, read-only.
+  5. As the application role with no organization context, before step 3, after it and after step 6, read-only:
+     `select count(*) from price_book_versions;` and `select count(*) from translation_versions;`; and, in a
+     transaction forced to fail, one insert into `designs` naming no organization.
+  6. In one transaction, the file text of `0054`, then the file text of `0055`, unedited.
+  7. The W8-2 catalogue query of the deploy-order runbook and the defaults post-check, read-only.

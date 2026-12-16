@@ -71,8 +71,7 @@ const PLANTED_MARK = aRunUniqueCreatedAt();
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
   const plantedIds: string[] = [];
-  // The designs the fixtures plant name no organization, so they are Lemnaria's, the organization the single-organization
-  // arms run as.
+  // The designs the fixtures plant name Lemnaria, the organization the single-organization arms run as.
   const readerOf = (organization: OrganizationId) =>
     new NeonKitchenUsageReader(
       openScopedExecutor(organization, liveTestDatabaseUrl),
@@ -98,8 +97,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const designId = nanoid();
     plantedIds.push(designId);
     await staff.sql()`
-      insert into designs (id, schema_version, document, deleted_by_client_at)
-      values (${designId}, ${schemaVersion}, ${JSON.stringify(document)}::jsonb,
+      insert into designs (organization_id, id, schema_version, document, deleted_by_client_at)
+      values (${LEMNARIA_ORGANIZATION}::bigint, ${designId}, ${schemaVersion}, ${JSON.stringify(document)}::jsonb,
         case when ${isDeletedByClient}::boolean then now() end)
     `;
     return designId;

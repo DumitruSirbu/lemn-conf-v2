@@ -26,7 +26,11 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
-import { forgetAppliedMigrations } from "./support/migration-ledger-probe.js";
+import {
+  findReapplyAftermath,
+  healReapplyAftermath,
+  prepareSeedReapply,
+} from "./support/migration-ledger-probe.js";
 import { REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS } from "./support/migration-reapply-timeout.js";
 import {
   createTestOrganizations,
@@ -564,9 +568,14 @@ describe("saveAuthorized is one statement, and the predicate is in it", () => {
 // version from 2 up: the runner refuses a ledger with a hole, so a later recorded migration would wedge the
 // shared test database. Read from disk, so a migration added later is in the list without anyone remembering to add it:
 // a hand-kept list stopped at 0007 and left 0008 recorded over a forgotten 2 to 7, which wedged the database.
-const WRITE_TOKEN_MIGRATION_VERSIONS = readMigrationFiles()
-  .map((migration) => migration.version)
-  .slice(1);
+// Forgetting from 2 re-runs the seed files, so it goes through `prepareSeedReapply`, which restores the organization
+// defaults `0055` removed in the same transaction (the M18 W9 plan, D5).
+const WRITE_TOKEN_MIGRATION_CHANGE = {
+  kind: "forget",
+  versions: readMigrationFiles()
+    .map((migration) => migration.version)
+    .slice(1),
+} as const;
 describe("the write-token migration actually executes", () => {
   const sql = hasLiveDatabase ? neon(testDatabaseUrl) : undefined;
 
@@ -582,26 +591,28 @@ describe("the write-token migration actually executes", () => {
     "re-adds the column after it is dropped, so a no-op run cannot pass",
     async () => {
       if (!sql) return;
-      // Forget the ledger rows before dropping the column, never after: a run killed between the two must leave only
-      // a forgotten tail, not a ledger claiming a missing column, which wedges every later run.
-      await forgetAppliedMigrations(
-        testDatabaseUrl,
-        WRITE_TOKEN_MIGRATION_VERSIONS,
-      );
-      await sql`alter table designs drop column if exists write_token_hash`;
-      expect(await writeTokenColumns()).toHaveLength(0);
+      try {
+        // Forget the ledger rows before dropping the column, never after: a run killed between the two must leave only
+        // a forgotten tail, not a ledger claiming a missing column, which wedges every later run.
+        await prepareSeedReapply(testDatabaseUrl, WRITE_TOKEN_MIGRATION_CHANGE);
+        await sql`alter table designs drop column if exists write_token_hash`;
+        expect(await writeTokenColumns()).toHaveLength(0);
 
-      const summary = await runMigrations(testDatabaseUrl);
-      expect(summary.applied).toEqual(
-        readMigrationFiles()
-          .slice(1)
-          .map((migration) => migration.fileName),
-      );
+        const summary = await runMigrations(testDatabaseUrl);
+        expect(summary.applied).toEqual(
+          readMigrationFiles()
+            .slice(1)
+            .map((migration) => migration.fileName),
+        );
 
-      const columns = await writeTokenColumns();
-      expect(columns).toHaveLength(1);
-      // Nullable, so rows predating the write token fail closed rather than being rejected at insert time.
-      expect(columns[0]?.is_nullable).toBe("YES");
+        expect(await findReapplyAftermath(testDatabaseUrl)).toEqual([]);
+        const columns = await writeTokenColumns();
+        expect(columns).toHaveLength(1);
+        // Nullable, so rows predating the write token fail closed rather than being rejected at insert time.
+        expect(columns[0]?.is_nullable).toBe("YES");
+      } finally {
+        await healReapplyAftermath(testDatabaseUrl);
+      }
     },
     REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
   );
@@ -618,20 +629,27 @@ describe("the write-token migration actually executes", () => {
       });
       try {
         // Forgotten first so the migrations re-execute against a populated table; otherwise the ledger skips them.
-        await forgetAppliedMigrations(
-          testDatabaseUrl,
-          WRITE_TOKEN_MIGRATION_VERSIONS,
-        );
+        await prepareSeedReapply(testDatabaseUrl, WRITE_TOKEN_MIGRATION_CHANGE);
 
         await runMigrations(testDatabaseUrl);
+        expect(await findReapplyAftermath(testDatabaseUrl)).toEqual([]);
 
         const rows = (await neon(testDatabaseUrl)`
           select write_token_hash from designs where id = ${id}
         `) as { write_token_hash: string | null }[];
         expect(rows[0]?.write_token_hash).toBe(CORRECT_TOKEN_HASH);
       } finally {
-        await neon(testDatabaseUrl)`delete from designs where id = ${id}`;
+        try {
+          await neon(testDatabaseUrl)`delete from designs where id = ${id}`;
+        } finally {
+          await healReapplyAftermath(testDatabaseUrl);
+        }
       }
+      // After the `finally`, not in it: a failed assertion there would hide the error that sent the test to cleanup.
+      const leftBehind = (await neon(testDatabaseUrl)`
+        select id from designs where id = ${id}
+      `) as { id: string }[];
+      expect(leftBehind).toEqual([]);
     },
     REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
   );

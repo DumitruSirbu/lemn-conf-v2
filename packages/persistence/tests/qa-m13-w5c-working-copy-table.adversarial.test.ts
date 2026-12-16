@@ -61,6 +61,7 @@ const workingCopies = migrations.find(({ version }) => version === 33);
 const TENANT_KEY_MIGRATION_VERSION = 41;
 const ORGANIZATION_FOREIGN_KEY_MIGRATION_VERSION = 51;
 const ROW_LEVEL_SECURITY_MIGRATION_VERSION = 54;
+const NO_DEFAULT_MIGRATION_VERSION = 55;
 
 describe("which source names preset_working_copies", () => {
   const namingFiles = sourceRoots()
@@ -71,17 +72,18 @@ describe("which source names preset_working_copies", () => {
     .map((path) => relative(REPOSITORY_ROOT, path))
     .sort();
 
-  it("is the migration that creates it, the one that adds its tenant key, its foreign key to the organizations, its row security, and the staff preset statements, and no other source of any package or app", () => {
+  it("is the migration that creates it, the one that adds its tenant key, its foreign key to the organizations, its row security, its dropped default, and the staff preset statements, and no other source of any package or app", () => {
     expect(namingFiles).toEqual([
       "packages/persistence/src/migrations/0033_create_preset_working_copies.sql",
       "packages/persistence/src/migrations/0041_add_organization_to_presets_and_translations.sql",
       "packages/persistence/src/migrations/0051_organization_foreign_keys.sql",
       "packages/persistence/src/migrations/0054_enable_row_level_security.sql",
+      "packages/persistence/src/migrations/0055_organization_has_no_default.sql",
       "packages/persistence/src/staff-preset-statements.ts",
     ]);
   });
 
-  it("is named by no other migration but 0041, 0051 and 0054, in a comment or a statement", () => {
+  it("is named by no other migration but 0041, 0051, 0054 and 0055, in a comment or a statement", () => {
     const others = migrations
       .filter(({ version }) => version !== 33)
       .filter(({ version }) => version !== TENANT_KEY_MIGRATION_VERSION)
@@ -89,6 +91,7 @@ describe("which source names preset_working_copies", () => {
         ({ version }) => version !== ORGANIZATION_FOREIGN_KEY_MIGRATION_VERSION,
       )
       .filter(({ version }) => version !== ROW_LEVEL_SECURITY_MIGRATION_VERSION)
+      .filter(({ version }) => version !== NO_DEFAULT_MIGRATION_VERSION)
       .filter(({ sql }) => sql.includes(TABLE))
       .map(({ fileName }) => fileName);
 
@@ -138,6 +141,20 @@ describe("which source names preset_working_copies", () => {
     expect(rest).toEqual([
       `alter table ${TABLE} enable row level security`,
       `alter table ${TABLE} force row level security`,
+    ]);
+  });
+
+  it("is named by 0055 only in the one statement that drops the default of its organization_id", () => {
+    const noDefault = migrations.find(
+      ({ version }) => version === NO_DEFAULT_MIGRATION_VERSION,
+    );
+    const statementsNamingTheTable = executableStatementsOf(
+      noDefault?.sql ?? "",
+    ).filter((statement) => statement.includes(TABLE));
+
+    expect(noDefault).toBeDefined();
+    expect(statementsNamingTheTable).toEqual([
+      `alter table ${TABLE} alter column organization_id drop default`,
     ]);
   });
 

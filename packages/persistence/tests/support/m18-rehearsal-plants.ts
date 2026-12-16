@@ -38,6 +38,8 @@ export const SEEDED_SINGLETON_TABLES: readonly string[] = SINGLETON_TABLES.map(
 );
 
 const ID_LENGTH = 21;
+/** The day key `2026-12-<ordinal>` stays a day every month has, and the reference `REH-000<ordinal>` stays nine characters. */
+export const MAX_PLANT_ORDINAL = 28;
 const TEST_ORGANIZATION_KIND = "manufacturer";
 
 export async function plantOrganizations(
@@ -110,6 +112,7 @@ export function plantStatementsFor(
   organization: PlantedOrganization,
   all: PlantedOrganizations,
 ): string[] {
+  assertOrdinalCanBePlanted(organization.ordinal);
   return [
     ...designStatements(organization),
     ...accountStatements(organization),
@@ -118,6 +121,18 @@ export function plantStatementsFor(
     ...presetAndTranslationStatements(organization, all),
     ...telemetryStatements(organization),
   ];
+}
+
+function assertOrdinalCanBePlanted(ordinal: number): void {
+  if (
+    !Number.isInteger(ordinal) ||
+    ordinal < 1 ||
+    ordinal > MAX_PLANT_ORDINAL
+  ) {
+    throw new Error(
+      `a plant ordinal is a whole number from 1 to ${String(MAX_PLANT_ORDINAL)}, not ${String(ordinal)}`,
+    );
+  }
 }
 
 function designStatements(o: PlantedOrganization): string[] {
@@ -156,14 +171,19 @@ function accountStatements(o: PlantedOrganization): string[] {
   ];
 }
 
+/** The day key and the reference are fixed-width, so an ordinal up to 28 (a day of December) is padded to two digits. */
+function twoDigits(ordinal: number): string {
+  return String(ordinal).padStart(2, "0");
+}
+
 function contactAndStaffStatements(o: PlantedOrganization): string[] {
   const org = String(o.id);
   const requestId = `rehearsal-request-${String(o.ordinal)}`;
-  const day = `2026-12-0${String(o.ordinal)}`;
+  const day = `2026-12-${twoDigits(o.ordinal)}`;
   return [
     `insert into contact_submissions (client_request_id, reference, payload_digest, name, phone, phone_normal_form,
          locality, channel, consent_text_version, locale, intent, organization_id)
-       values ('${requestId}', 'REH-0000${String(o.ordinal)}', '${sha256Of(o, "payload")}', 'Name', '+37369000000',
+       values ('${requestId}', 'REH-000${twoDigits(o.ordinal)}', '${sha256Of(o, "payload")}', 'Name', '+37369000000',
          '37369000000', 'Chisinau', 'phone', '2026.1', 'ro', 'callback', ${org})`,
     `insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document, organization_id)
        values ('${sha256Of(o, "view")}', '${requestId}', 1, '{}', ${org})`,

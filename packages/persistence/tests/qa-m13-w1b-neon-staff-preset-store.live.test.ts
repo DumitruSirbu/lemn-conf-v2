@@ -24,6 +24,7 @@ import {
   StaffPresetStoreError,
 } from "../src/staff-preset-store.js";
 import { forcedEventId } from "./support/forced-event-id.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -392,8 +393,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const { staff, ids, order } = await aLibraryOf(world, 3);
         const plantedId = nanoid();
         await sql()`
-          insert into staff_audit_events (id, actor_account_id, action, detail)
-          values (${plantedId}, ${staff.accountId}, 'preset-moved', ${JSON.stringify({ presetId: ids[0], from: 1, to: 1 })}::jsonb)
+          insert into staff_audit_events (organization_id, id, actor_account_id, action, detail)
+          values (${LEMNARIA_ORGANIZATION}::bigint, ${plantedId}, ${staff.accountId}, 'preset-moved', ${JSON.stringify({ presetId: ids[0], from: 1, to: 1 })}::jsonb)
         `;
         forcedEventId.next = plantedId;
         const versionsBefore = await rowVersions();
@@ -422,8 +423,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const presetId = await world.aPreset();
         const takenId = nanoid();
         await sql()`
-          insert into staff_audit_events (id, actor_account_id, action, detail)
-          values (${takenId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
+          insert into staff_audit_events (organization_id, id, actor_account_id, action, detail)
+          values (${LEMNARIA_ORGANIZATION}::bigint, ${takenId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
         `;
         forcedEventId.next = takenId;
 
@@ -453,8 +454,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const { staff, ids, order } = await aLibraryOf(world, 3);
         const takenId = nanoid();
         await sql()`
-          insert into staff_audit_events (id, actor_account_id, action, detail)
-          values (${takenId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId: ids[0] })}::jsonb)
+          insert into staff_audit_events (organization_id, id, actor_account_id, action, detail)
+          values (${LEMNARIA_ORGANIZATION}::bigint, ${takenId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId: ids[0] })}::jsonb)
         `;
         const versionsBefore = await rowVersions();
         const positionsBefore = await world.storedPositions();
@@ -527,11 +528,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         world.presetIds.push(...ids);
         await sql().query(
           `insert into presets (id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
-             thumbnail, thumbnail_type, status, sort_position, created_at)
+             thumbnail, thumbnail_type, status, sort_position, created_at, organization_id)
            select held.id, 'linear', 3200, null, null, 2600, 1, '{}'::jsonb, decode('${A_PNG_HEX}', 'hex'), 'image/png',
-             'published', null, timestamptz '2026-02-01' + held.rank * interval '1 minute'
+             'published', null, timestamptz '2026-02-01' + held.rank * interval '1 minute', $2::bigint
            from unnest($1::text[]) with ordinality as held(id, rank)`,
-          [ids],
+          [ids, LEMNARIA_ORGANIZATION],
         );
         return ids;
       }

@@ -308,10 +308,10 @@ describe("unattendedPipelineRefusals, the static rule of migrate:unattended-chec
     expect(refusals[0]).toContain("0099_one_too_many.sql");
   });
 
-  it("lists exactly the seven attended files, 0048 to 0054, each of which ships", () => {
+  it("lists exactly the eight attended files, 0048 to 0055, each of which ships", () => {
     const shipped = readMigrationFiles().map((file) => file.fileName);
 
-    expect(ATTENDED_MIGRATIONS).toHaveLength(7);
+    expect(ATTENDED_MIGRATIONS).toHaveLength(8);
     expect(ATTENDED_MIGRATIONS.map((name) => name.slice(0, 4))).toEqual([
       "0048",
       "0049",
@@ -320,6 +320,7 @@ describe("unattendedPipelineRefusals, the static rule of migrate:unattended-chec
       "0052",
       "0053",
       "0054",
+      "0055",
     ]);
     for (const name of ATTENDED_MIGRATIONS) expect(shipped).toContain(name);
   });
@@ -331,7 +332,7 @@ describe("migrate:unattended-check, the CLI", () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
-    expect(result.stdout).toContain("7 attended files recognised by name");
+    expect(result.stdout).toContain("8 attended files recognised by name");
   });
 
   it("is wired to the list rule and exits 1 on any refusal (pinned by text: the CLI reads the shipped directory)", () => {

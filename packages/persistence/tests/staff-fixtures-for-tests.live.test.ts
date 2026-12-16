@@ -5,7 +5,6 @@ import { nanoid } from "nanoid";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { NeonSessionStore } from "../src/neon-session-store.js";
-import { parseOrganizationId } from "../src/organization-directory.js";
 import { openScopedExecutor } from "../src/scoped-executor.js";
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 
@@ -28,6 +27,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes rows under markers only it mints and needs the schema intact while it does.
@@ -35,7 +35,7 @@ holdSharedTestSchemaLock();
 
 const SUITE_NAME = "staff fixtures for tests (live test database)";
 /** The planted counter is the one organization 2 holds: the staff scenario is Lemnaria's. */
-const ORGANIZATION_OF_THE_SCENARIO = parseOrganizationId(2);
+const ORGANIZATION_OF_THE_SCENARIO = LEMNARIA_ORGANIZATION;
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 const IDLE_LIFETIMES = {
@@ -96,33 +96,36 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   }): Promise<void> {
     const appDesignId = nanoid();
     await sql()`
-      insert into designs (id, schema_version, document, account_id, sent_at)
-      values (${appDesignId}, 1, '{}'::jsonb, ${spec.clientId}, now())
-    `;
-    await sql()`insert into design_share_links (token_hash, design_id) values (${randomDigest()}, ${appDesignId})`;
-    await sql()`
-      insert into design_notes (id, design_id, author_account_id, body)
-      values (${nanoid()}, ${appDesignId}, ${spec.operatorId}, 'written by the application')
+      insert into designs (id, schema_version, document, account_id, sent_at, organization_id)
+      values (${appDesignId}, 1, '{}'::jsonb, ${spec.clientId}, now(), ${ORGANIZATION_OF_THE_SCENARIO}::bigint)
     `;
     await sql()`
-      insert into staff_audit_events (id, actor_account_id, action, design_id)
-      values (${nanoid()}, ${spec.operatorId}, 'kitchen-opened', ${spec.designId})
+      insert into design_share_links (token_hash, design_id, organization_id)
+      values (${randomDigest()}, ${appDesignId}, ${ORGANIZATION_OF_THE_SCENARIO}::bigint)
     `;
     await sql()`
-      insert into staff_audit_events (id, actor_account_id, action)
-      values (${nanoid()}, ${spec.operatorId}, 'kitchens-listed')
+      insert into design_notes (id, design_id, author_account_id, body, organization_id)
+      values (${nanoid()}, ${appDesignId}, ${spec.operatorId}, 'written by the application', ${ORGANIZATION_OF_THE_SCENARIO}::bigint)
     `;
     await sql()`
-      insert into design_staff_seen (design_id, seen_revision, seen_by_account_id)
-      values (${spec.designId}, 1, ${spec.operatorId})
+      insert into staff_audit_events (id, actor_account_id, action, design_id, organization_id)
+      values (${nanoid()}, ${spec.operatorId}, 'kitchen-opened', ${spec.designId}, ${ORGANIZATION_OF_THE_SCENARIO}::bigint)
     `;
     await sql()`
-      insert into account_sessions (token_hash, account_id, absolute_expires_at)
-      values (${randomDigest()}, ${spec.clientId}, now() + interval '1 day')
+      insert into staff_audit_events (id, actor_account_id, action, organization_id)
+      values (${nanoid()}, ${spec.operatorId}, 'kitchens-listed', ${ORGANIZATION_OF_THE_SCENARIO}::bigint)
     `;
     await sql()`
-      insert into account_email_tokens (token_hash, account_id, purpose, expires_at)
-      values (${randomDigest()}, ${spec.clientId}, 'confirm-email', now() + interval '1 day')
+      insert into design_staff_seen (design_id, seen_revision, seen_by_account_id, organization_id)
+      values (${spec.designId}, 1, ${spec.operatorId}, ${ORGANIZATION_OF_THE_SCENARIO}::bigint)
+    `;
+    await sql()`
+      insert into account_sessions (token_hash, account_id, absolute_expires_at, organization_id)
+      values (${randomDigest()}, ${spec.clientId}, now() + interval '1 day', ${ORGANIZATION_OF_THE_SCENARIO}::bigint)
+    `;
+    await sql()`
+      insert into account_email_tokens (token_hash, account_id, purpose, expires_at, organization_id)
+      values (${randomDigest()}, ${spec.clientId}, 'confirm-email', now() + interval '1 day', ${ORGANIZATION_OF_THE_SCENARIO}::bigint)
     `;
   }
 
@@ -134,26 +137,37 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       .digest("hex");
     const rateLimitKey = randomDigest();
     const operator = await plantStaffAccountForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       role: "operator",
       sessionTokenHash: operatorHash,
     });
-    const client = await plantStaffAccountForTests(marker, { role: "client" });
+    const client = await plantStaffAccountForTests(marker, {
+      role: "client",
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
+    });
     const designId = await plantStaffDesignForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       kind: "visible",
       ownerAccountId: client.accountId,
     });
-    await plantStaffRequestForTests(marker, { designId });
+    await plantStaffRequestForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
+      designId,
+    });
     await plantStaffRequestStateForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       designId,
       status: "contacted",
       changedByAccountId: operator.accountId,
     });
     await plantStaffNoteForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       designId,
       authorAccountId: operator.accountId,
       body: "planted note",
     });
     await plantStaffAuditEventForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       actorAccountId: operator.accountId,
       action: "note-added",
       designId,
@@ -197,6 +211,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const marker = freshMarker();
     const tokenHash = randomDigest();
     const administrator = await plantStaffAccountForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       role: "administrator",
       sessionTokenHash: tokenHash,
     });
@@ -227,16 +242,25 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   it("plants the four kinds of kitchen so that staff see the visible and the hidden, and neither the deleted nor the visitor's draft", async () => {
     const marker = freshMarker();
-    const client = await plantStaffAccountForTests(marker, { role: "client" });
+    const client = await plantStaffAccountForTests(marker, {
+      role: "client",
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
+    });
     const visible = await plantStaffDesignForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       kind: "visible",
       ownerAccountId: client.accountId,
     });
-    const hidden = await plantStaffDesignForTests(marker, { kind: "hidden" });
+    const hidden = await plantStaffDesignForTests(marker, {
+      kind: "hidden",
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
+    });
     const deleted = await plantStaffDesignForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       kind: "client-deleted",
     });
     const draft = await plantStaffDesignForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       kind: "visitor-draft",
     });
 
@@ -259,12 +283,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   it("removes only the rows of its own marker, leaving a neighbour's scenario whole", async () => {
     const mine = freshMarker();
     const neighbour = freshMarker();
-    await plantStaffAccountForTests(mine, { role: "operator" });
+    await plantStaffAccountForTests(mine, {
+      role: "operator",
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
+    });
     const neighbourOperator = await plantStaffAccountForTests(neighbour, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       role: "operator",
       sessionTokenHash: randomDigest(),
     });
     await plantStaffDesignForTests(neighbour, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       kind: "visible",
       ownerAccountId: neighbourOperator.accountId,
     });
@@ -283,10 +312,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   it("finds that deleting an account alone leaves its kitchen behind, which is why removal names designs by owner", async () => {
     const marker = freshMarker();
-    const client = await plantStaffAccountForTests(marker, { role: "client" });
+    const client = await plantStaffAccountForTests(marker, {
+      role: "client",
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
+    });
     const appDesignId = nanoid();
     await sql()`
-      insert into designs (id, schema_version, document, account_id) values (${appDesignId}, 1, '{}'::jsonb, ${client.accountId})
+      insert into designs (id, schema_version, document, account_id, organization_id)
+      values (${appDesignId}, 1, '{}'::jsonb, ${client.accountId}, ${ORGANIZATION_OF_THE_SCENARIO}::bigint)
     `;
     await sql()`delete from accounts where id = ${client.accountId}`;
 
@@ -299,14 +332,19 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   it("plants a request at a revision with a stored total and a copy as sent, and saves the kitchen again so it moves past the request", async () => {
     const marker = freshMarker();
-    const client = await plantStaffAccountForTests(marker, { role: "client" });
+    const client = await plantStaffAccountForTests(marker, {
+      role: "client",
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
+    });
     const designId = await plantStaffDesignForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       kind: "visible",
       ownerAccountId: client.accountId,
     });
     const sentDocument = { ...KITCHEN_L_DESIGN, placements: [] };
 
     await plantStaffRequestForTests(marker, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       designId,
       designRevision: "3",
       pricedTotalMinor: 5_820_000,
@@ -342,6 +380,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const mine = freshMarker();
     const neighbour = freshMarker();
     const neighbourDesign = await plantStaffDesignForTests(neighbour, {
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
       kind: "visible",
     });
 
@@ -350,6 +389,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     ).rejects.toThrow(/no kitchen of this marker/u);
     await expect(
       plantStaffRequestForTests(neighbour, {
+        organizationId: ORGANIZATION_OF_THE_SCENARIO,
         designId: neighbourDesign,
         designRevision: "01",
       }),

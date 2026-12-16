@@ -23,6 +23,7 @@ import {
   deletedEntryOf,
 } from "../src/staff-preset-store.js";
 import { forcedEventId } from "./support/forced-event-id.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -37,7 +38,6 @@ import {
   designInRoomOf,
 } from "./support/staff-preset-fixtures.js";
 import {
-  LEMNARIA_ORGANIZATION_ID,
   LIVE_TEST_TIMEOUT_MS,
   lemnariaStaffPresetStore,
   liveIdsInTheDatabasesOrder,
@@ -148,8 +148,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const seen = await liveIdsInTheDatabasesOrder(sql);
       const takenId = nanoid();
       await sql()`
-        insert into staff_audit_events (id, actor_account_id, action, detail)
-        values (${takenId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId: ids[0] })}::jsonb)
+        insert into staff_audit_events (organization_id, id, actor_account_id, action, detail)
+        values (${LEMNARIA_ORGANIZATION}::bigint, ${takenId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId: ids[0] })}::jsonb)
       `;
       const positionsBefore = await world.storedPositions();
       forcedEventId.next = takenId;
@@ -228,7 +228,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const eventId = nanoid();
       const session = staff.session;
       const probe = new Client(liveTestDatabaseUrl);
-      const numberedScope = await recordingScopeOf(LEMNARIA_ORGANIZATION_ID);
+      const numberedScope = await recordingScopeOf(LEMNARIA_ORGANIZATION);
       await probe.connect();
       try {
         await probe.query("begin isolation level read committed");
