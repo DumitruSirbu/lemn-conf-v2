@@ -587,7 +587,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8b S3: reads public's row-security catalogue after 0054 and re-runs 0054's text, a drifted policy and a stray policy, each in a transaction it always rolls back; compares the catalogue with its start-of-file snapshot, so another file's DDL would move it",
+      "M18 W8b S3, W9-3: reads public's row-security catalogue after 0054, asserts after 0055 that no tenant organization_id has a default, and re-runs 0054's text, a drifted policy and a stray policy, each in a transaction it always rolls back; also plants three tables in the pg_temp of one session it opens, reads them through the readers' schema argument and drops them in finally, never creating anything in public; compares the catalogue with its start-of-file snapshot, so another file's DDL would move it",
   },
   "rls-organization-isolation.application-role.test.ts": {
     gate: "DATABASE_URL",
