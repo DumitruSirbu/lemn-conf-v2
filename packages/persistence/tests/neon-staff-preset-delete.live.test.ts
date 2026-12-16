@@ -23,6 +23,7 @@ import {
   deletedEntryOf,
 } from "../src/staff-preset-store.js";
 import { forcedEventId } from "./support/forced-event-id.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -148,8 +149,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const seen = await liveIdsInTheDatabasesOrder(sql);
       const takenId = nanoid();
       await sql()`
-        insert into staff_audit_events (id, actor_account_id, action, detail)
-        values (${takenId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId: ids[0] })}::jsonb)
+        insert into staff_audit_events (organization_id, id, actor_account_id, action, detail)
+        values (${LEMNARIA_ORGANIZATION}::bigint, ${takenId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId: ids[0] })}::jsonb)
       `;
       const positionsBefore = await world.storedPositions();
       forcedEventId.next = takenId;

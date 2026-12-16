@@ -239,8 +239,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const designId = await aDesignId();
       const pair = await currentPair(await newWorld());
       const insertOf = (versionId: string, revision: string) => staff.sql()`
-        insert into design_price_notices (design_id, acknowledged_version_id, acknowledged_availability_revision)
-        values (${designId}, ${versionId}, ${revision}::bigint)
+        insert into design_price_notices (organization_id, design_id, acknowledged_version_id,
+          acknowledged_availability_revision)
+        values (${LEMNARIA_ORGANIZATION}::bigint, ${designId}, ${versionId}, ${revision}::bigint)
       `;
 
       await expect(insertOf("not a version id", "0")).rejects.toMatchObject({

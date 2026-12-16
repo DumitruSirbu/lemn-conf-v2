@@ -129,10 +129,11 @@ async function ringSizeOfLemnaria(): Promise<number> {
 function insertRaw(columns: CspReportColumns): Promise<unknown> {
   return neon(testDatabaseUrl)`
     insert into csp_reports (
-      slot, report_number, received_at, writer_mark, directive, blocked, source,
+      organization_id, slot, report_number, received_at, writer_mark, directive, blocked, source,
       line_number, column_number, page, locale, origin, disposition, status_code
     ) values (
-      ${columns.slot}, ${columns.report_number}, now(), ${columns.writer_mark}, ${columns.directive},
+      ${ORGANIZATION_WITH_CURSOR}::bigint, ${columns.slot}, ${columns.report_number}, now(), ${columns.writer_mark},
+      ${columns.directive},
       ${columns.blocked}, ${columns.source}, ${columns.line_number}, ${columns.column_number}, ${columns.page},
       ${columns.locale}, ${columns.origin}, ${columns.disposition}, ${columns.status_code}
     ) on conflict (organization_id, slot) do nothing
@@ -148,9 +149,11 @@ function placeForeignRow(): Promise<unknown> {
   });
   return neon(testDatabaseUrl)`
     insert into csp_reports (
-      slot, report_number, received_at, writer_mark, directive, blocked, page, locale, origin, disposition
+      organization_id, slot, report_number, received_at, writer_mark, directive, blocked, page, locale, origin,
+      disposition
     ) values (
-      ${slot}, ${reportNumber}, now(), ${FOREIGN_MARK}, 'other', 'inline', 'other', 'none', 'none', 'report'
+      ${ORGANIZATION_WITH_CURSOR}::bigint, ${slot}, ${reportNumber}, now(), ${FOREIGN_MARK}, 'other', 'inline', 'other',
+      'none', 'none', 'report'
     ) on conflict (organization_id, slot) do nothing
   `;
 }

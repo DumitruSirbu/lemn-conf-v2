@@ -141,8 +141,9 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
       endsAt: Date;
     }): Promise<unknown> {
       return neon(testDatabaseUrl)`
-        insert into rate_limit_counters (bucket_key, window_start, window_end, hits)
-        values (${row.key}, ${SHARED_WINDOW.startsAt.toISOString()}, ${row.endsAt.toISOString()}, ${row.hits})
+        insert into rate_limit_counters (organization_id, bucket_key, window_start, window_end, hits)
+        values (${organizations.a}::bigint, ${row.key}, ${SHARED_WINDOW.startsAt.toISOString()},
+          ${row.endsAt.toISOString()}, ${row.hits})
       `;
     }
 

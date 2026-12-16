@@ -12,7 +12,7 @@ import type { LibraryMix } from "./preset-library-bound-support.js";
 
 const FILLER_HEIGHT_MM = 2600;
 
-/** The organization the owner credential's plain inserts land in: `0041`'s column default, until `0055` drops it. */
+/** Lemnaria, organization 2: the organization this library's inserts name, as the column has no default since `0055`. */
 const LEMNARIA_ORGANIZATION_ID = parseOrganizationId(2);
 
 /** An executor over the live test database for Lemnaria's rows, which every pre-M18 live suite reads and writes. */
@@ -66,7 +66,7 @@ export function livePresetLibrary(fillerWallMm: number): LivePresetLibrary {
     madeIds.push(...fillerIds);
     await sql()`
       insert into presets (id, shape, wall_a_mm, height_mm, schema_version, design_document, thumbnail,
-        thumbnail_type, status)
+        thumbnail_type, status, organization_id)
       select filler.id, 'linear', ${fillerWallMm}::integer, ${FILLER_HEIGHT_MM}::integer, 1, '{}'::jsonb,
         decode('010203', 'hex'), 'image/png',
         case
@@ -74,7 +74,7 @@ export function livePresetLibrary(fillerWallMm: number): LivePresetLibrary {
           when ${mix} = 'published' then 'published'
           when filler.position % 2 = 0 then 'hidden'
           else 'published'
-        end
+        end, ${LEMNARIA_ORGANIZATION_ID}::bigint
       from unnest(${fillerIds}::text[]) with ordinality as filler(id, position)
     `;
     expect(await liveCount()).toBe(count);

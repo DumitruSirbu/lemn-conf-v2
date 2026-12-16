@@ -30,7 +30,7 @@ const POLL_ATTEMPTS = 150;
 
 export type LiveSql = () => NeonQueryFunction<false, false>;
 
-/** The organization the owner credential's plain inserts land in: `0041`'s column default, until `0055` drops it. */
+/** Lemnaria, organization 2: the organization this world's inserts name, as the column has no default since `0055`. */
 export const LEMNARIA_ORGANIZATION_ID = parseOrganizationId(2);
 
 /** An executor over the live test database for Lemnaria's rows, which every pre-M18 live suite reads and writes. */

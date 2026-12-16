@@ -12,6 +12,7 @@ import {
   setVisibilityStatement,
 } from "../src/staff-preset-statements.js";
 import { madeFromKitchenEntryOf } from "../src/staff-preset-store.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -120,8 +121,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         world.keepForCleanup(presetId);
         const takenEventId = nanoid();
         await sql()`
-          insert into staff_audit_events (id, actor_account_id, action, detail)
-          values (${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
+          insert into staff_audit_events (organization_id, id, actor_account_id, action, detail)
+          values (${LEMNARIA_ORGANIZATION}::bigint, ${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
         `;
         const before = await world.statusOf(presetId);
         const connection = sql();
@@ -176,8 +177,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       accountId: string;
     }) =>
       sql()`
-        insert into preset_working_copies (design_id, preset_id, created_by_account_id)
-        values (${columns.designId}, ${columns.presetId}, ${columns.accountId})
+        insert into preset_working_copies (organization_id, design_id, preset_id, created_by_account_id)
+        values (${LEMNARIA_ORGANIZATION}::bigint, ${columns.designId}, ${columns.presetId}, ${columns.accountId})
       `;
 
     it(
@@ -294,8 +295,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const presetId = await world.aPreset();
         const takenEventId = nanoid();
         await sql()`
-          insert into staff_audit_events (id, actor_account_id, action, detail)
-          values (${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
+          insert into staff_audit_events (organization_id, id, actor_account_id, action, detail)
+          values (${LEMNARIA_ORGANIZATION}::bigint, ${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
         `;
         const connection = sql();
         const scope = await liveScope();
@@ -331,8 +332,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         expect(next).not.toEqual(order);
         const takenEventId = nanoid();
         await sql()`
-          insert into staff_audit_events (id, actor_account_id, action, detail)
-          values (${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId: mover })}::jsonb)
+          insert into staff_audit_events (organization_id, id, actor_account_id, action, detail)
+          values (${LEMNARIA_ORGANIZATION}::bigint, ${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId: mover })}::jsonb)
         `;
         const positionsBefore = await world.storedPositions();
         const connection = sql();

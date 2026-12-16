@@ -44,8 +44,23 @@ const HOLD_SECONDS = 4;
 const HEAD_START_MS = 1_000;
 
 const INSERT_WITH_NO_AUDIT_ROW = `insert into translation_versions
-  (id, sequence_number, texts, reviews, change_count, published_by_account_id)
-  values ($1, $2, '{}'::jsonb, '{}'::jsonb, 0, $3)`;
+  (id, sequence_number, texts, reviews, change_count, published_by_account_id, organization_id)
+  values ($1, $2, '{}'::jsonb, '{}'::jsonb, 0, $3, ${String(LEMNARIA_ORGANIZATION)})`;
+
+/**
+ * Migration 0034's seed was written before the tenant column existed, so run again it names no organization, and the
+ * column has no default since 0055. It is run here for Lemnaria, whose version 1 it is.
+ */
+function seedNamingLemnaria(seed: string): string {
+  const named = seed
+    .replace("(id, sequence_number,", "(organization_id, id, sequence_number,")
+    .replace("values (", `values (${String(LEMNARIA_ORGANIZATION)}, `);
+  expect(named).toMatch(
+    /^insert into translation_versions\s+\(organization_id, id,/,
+  );
+  expect(named).toMatch(/values \(\d+, 'translationVersion001'/);
+  return named;
+}
 
 /**
  * `NeonTranslationStore` against the test database, with the contract the fake also passes, and what only a database can
@@ -148,7 +163,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       );
       expect(seed).toMatch(/^insert into translation_versions/);
 
-      await staff.sql().query(seed);
+      await staff.sql().query(seedNamingLemnaria(seed));
 
       const rows = await staff.sql()`
         select id, texts, reviews, change_count, published_by_account_id

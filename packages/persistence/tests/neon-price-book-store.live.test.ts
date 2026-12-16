@@ -551,7 +551,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     ) {
       const auditId = nanoid();
       await staff.sql()`
-        insert into staff_audit_events (id, actor_account_id, action) values (${auditId}, ${member.accountId}, 'audit-viewed')
+        insert into staff_audit_events (organization_id, id, actor_account_id, action)
+        values (${LEMNARIA_ORGANIZATION}::bigint, ${auditId}, ${member.accountId}, 'audit-viewed')
       `;
       minted.queue.push(
         ...Array.from({ length: mintsBeforeTheAudit }, () => nanoid()),
