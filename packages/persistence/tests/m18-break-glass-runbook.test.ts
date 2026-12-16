@@ -46,6 +46,13 @@ function generatorOf(form: "before-0055" | "after-0055"): string {
 }
 
 /** The `### Entries` section: every entry, to the end of the file. */
+/** The record's entries, one string each, from its `### <date>: <ticket>` heading to the next. */
+function entriesIn(recordText: string): string[] {
+  return entriesOf(recordText)
+    .split(/^(?=### \d{4}-\d{2}-\d{2}: )/m)
+    .filter((entry) => entry.startsWith("### "));
+}
+
 function entriesOf(record: string): string {
   return record.slice(record.indexOf("### Entries") + "### Entries".length);
 }
@@ -493,7 +500,7 @@ describe("the Break-glass record (D9, Q5)", () => {
   });
 
   it("holds the W8b-16 drill as its first entry, in the template's fields, with its timings", () => {
-    const entries = entriesOf(record);
+    const [entries = ""] = entriesIn(record);
     const firstEntry = collapseWhitespace(entries);
 
     expect(firstEntry).toMatch(/^### 2026-12-15: W8b-16-drill /);
@@ -513,6 +520,34 @@ describe("the Break-glass record (D9, Q5)", () => {
     expect(
       [...entries.matchAll(/^- \*\*(.+?):\*\*/gm)].map((match) => match[1]),
     ).toEqual(RECORD_ENTRY_FIELDS);
+  });
+
+  it("holds the W9-7 drill after 0055 as its second entry, in the template's fields, with its timings", () => {
+    const [, entry = ""] = entriesIn(record);
+    const secondEntry = collapseWhitespace(entry);
+
+    expect(secondEntry).toMatch(/^### 2026-12-16: W9-7-drill /);
+    expect(secondEntry).toContain("- **Ticket:** W9-7-drill");
+    expect(secondEntry).toContain("- **Operator:** M18 W9 coordinator session");
+    expect(secondEntry).toContain("81 statements in one transaction, 4121 ms");
+    expect(secondEntry).toContain(
+      "all 27 tenant `organization_id` columns had the default `2`",
+    );
+    expect(secondEntry).toContain(
+      "the text of `0054` then the text of `0055` in one transaction, 293 ms",
+    );
+    expect(secondEntry).toContain("the defaults post-check returned 0 rows");
+    expect(secondEntry).toContain("ecaac46d0cfbc920");
+    expect(
+      [...entry.matchAll(/^- \*\*(.+?):\*\*/gm)].map((match) => match[1]),
+    ).toEqual(RECORD_ENTRY_FIELDS);
+  });
+
+  it("splits the record into exactly its dated entries, so each one's fields are checked alone", () => {
+    expect(entriesIn(record).map((entry) => entry.split("\n")[0])).toEqual([
+      "### 2026-12-15: W8b-16-drill",
+      "### 2026-12-16: W9-7-drill",
+    ]);
   });
 
   it("keeps every entry free of an e-mail address, a quoted literal and a URL (S1.1)", () => {

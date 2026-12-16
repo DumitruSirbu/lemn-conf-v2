@@ -449,8 +449,8 @@ and git history cannot be edited. The timing of a procedure (b) session goes in 
   2. The generator, form after `0055`, read-only: it emitted 81 lines.
   3. In one transaction, every emitted line unedited and in order: per table of the list of `0054`, one each of
      `alter table public.<table> no force row level security;`,
-     `alter table public.<table> disable row level security;` and
-     `alter table public.<table> alter column organization_id set default 2;`.
+     `alter table public.<table> disable row level security;` and the form's default restore on
+     `organization_id`, as the generator emits it.
   4. Both post-checks of the disable, read-only.
   5. As the application role with no organization context, before step 3, after it and after step 6, read-only:
      `select count(*) from price_book_versions;` and `select count(*) from translation_versions;`; and, in a
