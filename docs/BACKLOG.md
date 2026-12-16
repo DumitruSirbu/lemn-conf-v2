@@ -437,6 +437,7 @@ status corrections, in one of these two files:
 | 404 | Inserts during the seed-reapply window can strand organization-2 rows | open.md — recorded 2026-12-16 (M18 W9 close); test databases only |
 | 405 | The break-glass identity row could show `search_path` | open.md — recorded 2026-12-16 (M18 W9 close; security N-d) |
 | 406 | A QA agent re-ran live source mutations one at a time after auto mode denied them as a batch | open.md — recorded 2026-12-16 (M18 W9 close); process incident |
+| 407 | The W5 cross-linked-rows race test failed once with an organization-2 row in its count | open.md — recorded 2026-12-16 (M18 post-merge CI); flaky, passes alone |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

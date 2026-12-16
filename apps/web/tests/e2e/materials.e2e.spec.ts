@@ -76,6 +76,7 @@ import {
   discardDraft,
   expectNoSidewaysScroll,
   expectTargetsLargeEnough,
+  expectThePriceCountersWereTheServers,
   priceRateLimitKeysOf,
   test,
 } from "./support/price-dashboard-session";
@@ -124,10 +125,7 @@ test.afterAll(async () => {
   };
   const removed = await removeStaffFixturesForTests(signedIn.marker, scope);
   const left = await countStaffFixturesForTests(signedIn.marker, scope);
-  expect(
-    removed.rateLimitCounters,
-    "the price routes' counters were found under the keys computed here, so they are the server's",
-  ).toBeGreaterThan(0);
+  expectThePriceCountersWereTheServers(removed.rateLimitCounters);
   expect(left, "rows left behind").toEqual(NOTHING_LEFT);
 });
 
@@ -736,7 +734,7 @@ test.describe("the materials screens on a phone, 390 x 844", () => {
       ).toHaveCount(0);
     });
 
-    test("D5F: the page of a switched-off material says so, with the number of saved kitchens, and the banner's button asks to switch it on", async ({
+    test("D5F: the page of a switched-off material says so, with the number of saved kitchens, and the page's switch, not the banner, asks to switch it on", async ({
       page,
     }) => {
       await openMaterial(page, MDF);
@@ -770,12 +768,9 @@ test.describe("the materials screens on a phone, 390 x 844", () => {
       await expectNoSidewaysScroll(page, "D5F");
       await shootForReview(page, "390-d5f-mdf-inactive");
 
-      await banner
-        .getByRole("button", {
-          name: romanian("priceDashboard.common.activate"),
-          exact: true,
-        })
-        .tap();
+      // Since M12 W5 the banner only states the status; switching on is the page's availability button.
+      await expect(banner.getByRole("button")).toHaveCount(0);
+      await availabilityAction(page).tap();
       await itemDialogOf(page)
         .getByRole("button", { name: CONFIRM_SWITCH_ON(), exact: true })
         .tap();

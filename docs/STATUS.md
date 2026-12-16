@@ -44,12 +44,24 @@ scribe; no test counts are restated.
   merged: no merge commit exists yet. Plan and as-shipped deviations: [`milestones/M18-W4a-designs-plan.md`](milestones/M18-W4a-designs-plan.md);
   ADR amendments dated 2026-12-13 on 0002, 0012, 0114, 0145 and 0197. The coordinator records the merge and its gate
   numbers.
-- **M18 W9 (no default and proof; migration `0055`) is implemented, QA'd and reviewed (full tier plus security: no
-  blockers) on branch `claude/m18-w9-no-default-55ed25` and is NOT merged** [coord, relayed]. Applied and drilled on
-  `lemn_conf_m18_w8a` only; `m18_test` is untouched. Close record: [plan §13](milestones/M18-W9-no-default-plan.md).
-  **Merge note:** revert `3a1b8347` (the `w8a` allowlist entry), then on `m18_test` and before any push run
-  `migrate:attended-pending-check test` (expect exit 1 naming `0055` alone), apply, and drill (plan §11). E2e is the
-  coordinator's at M18's end. Backlog 401 to 406 recorded.
+- **M18 W9 (no default and proof; migration `0055`) is merged into the M18 branch** (merge `a1fbe055`; the `w8a`
+  allowlist entry reverted as `2c85f787`) and `0055` is applied to `lemn_conf_m18_test` [coord, relayed]. Close record:
+  [plan §13](milestones/M18-W9-no-default-plan.md). Post-merge local CI [coord, relayed]:
+  - live persistence as owner: exclusive partition 1272/1272; non-exclusive 12313 passed, 1 failed (backlog 407,
+    flaky), 257 skipped;
+  - application-role files 264/264;
+  - `pnpm check` offline exit 0;
+  - pre-push `ci:local` passed.
+
+  The full e2e under `next dev` had 17 failures. 13 were dev-mode artifacts that pass on a production build. The 4
+  left are fixed in the e2e commit after `2c85f787`; none was a W9 regression, because the spec and support files and
+  `apps/web/src` are unchanged since `85ff34b3`.
+  - Three price files' afterAll asserted price counters that only the production-build specs create, since M13 W7e.
+    The check now runs on a production build only.
+  - The mobile D5F test tapped a banner button that M12 W5 removed. It now taps the page's switch.
+
+  After the fix [run]: the four files under `next dev` 41 passed / 4 skipped; under `CI=1` 32 passed / 13 skipped.
+  Backlog 401 to 407 recorded.
 - **M18 W8b (policies, break-glass, deploy blocker; migration `0054`) is implemented, QA'd and reviewed (logic,
   clean-code, security: no blockers) and was merged into the M18 branch (`ad485a1d`; *corrected 2026-12-16:* this page
   called it unmerged)** [coord, relayed]. Branch `m18-w8b-rls`.

@@ -62,6 +62,7 @@ import { isTopmostAtCentre } from "./support/item-list-geometry";
 import {
   discardDraft,
   expectNoSidewaysScroll,
+  expectThePriceCountersWereTheServers,
   priceRateLimitKeysOf,
   test,
 } from "./support/price-dashboard-session";
@@ -110,10 +111,7 @@ test.afterAll(async () => {
   };
   const removed = await removeStaffFixturesForTests(signedIn.marker, scope);
   const left = await countStaffFixturesForTests(signedIn.marker, scope);
-  expect(
-    removed.rateLimitCounters,
-    "the price routes' counters were found under the keys computed here, so they are the server's",
-  ).toBeGreaterThan(0);
+  expectThePriceCountersWereTheServers(removed.rateLimitCounters);
   expect(left, "rows left behind").toEqual(NOTHING_LEFT);
 });
 

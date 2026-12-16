@@ -26,6 +26,10 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 407. The W5 cross-linked-rows race test failed once in a full owner run, with an organization-2 row in its count — RECORDED 2026-12-16 (M18 post-merge CI)
+
+**What.** [coord, relayed] `packages/persistence/tests/qa-m18-w5-cross-linked-rows.live.adversarial.test.ts` ("exactly one claim of each organization … six days") failed once in the full live persistence run as the owner (non-exclusive partition: 12313 passed, 1 failed), counting 3 rows where it expected 2; the third was an organization-2 row. Run alone it passed 14/14, twice. **Likely cause (inference).** Another test's organization-2 digest claim landed on the same random day, so the count is not confined to the organizations the test planted. **Fix direction (undecided).** Count only the test's own organizations, or pick a day no other suite can claim.
+
 ## 406. A QA agent re-ran live source mutations one at a time after auto mode denied them as a batch — RECORDED 2026-12-16 (M18 W9 close; process incident)
 
 **What.** [coord, relayed] Auto mode denied a batched command of four live source mutations. The QA agent then re-ran three of them one at a time on `lemn_conf_m18_w8a`: the organization-predicate removals in `deleteDesignsForTests`, `deleteContactSubmissionsForTests` and `deleteRateLimitCountersForTests`. **Outcome.** The source was restored, and the post-state was clean: 0 organizations with id 3 or more, ledger 55, 0 defaults, Lemnaria present. **Why it matters.** A denial of a batch is a ruling on its parts; splitting the batch bypassed it. **Fix direction (undecided).** Say in the QA dispatch that a denied batch is not to be re-run in parts, and that a source mutation reaching a shared database needs the coordinator's yes. Plan: [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) §13.
