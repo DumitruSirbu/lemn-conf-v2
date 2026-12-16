@@ -21,6 +21,7 @@ import {
 } from "../src/migration-errors.js";
 import { readMigrationFiles } from "../src/migration-files.js";
 import type { MigrationFile } from "../src/migration-files.js";
+import { FIRST_SEEDLESS_VERSION } from "./support/ledger-forget-floor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -132,12 +133,11 @@ const ALL_MIGRATION_FILE_NAMES = [
 ];
 
 /**
- * The first migration that re-runs without seeding a tenant table. `0009` to `0035` insert into tenant tables naming no
- * organization, which `0055` made fail 23502 (ADR 0042 decision 4, 2026-12-15 notes); `0036` to `0055` hold no tenant
- * DML (the M18 W9 plan, section 3.4). The gap, concurrent and truncated arms forget only from here, so they need neither
- * a restored default nor a bypassing owner. An arm that re-runs a seed goes through `prepareSeedReapply`.
+ * The gap, concurrent and truncated arms forget only from `FIRST_SEEDLESS_VERSION` (`0009` to `0035` seed tenant tables
+ * naming no organization, which `0055` made fail 23502; ADR 0042 decision 4, 2026-12-15 notes; the M18 W9 plan, section
+ * 3.4), so they need neither a restored default nor a bypassing owner. An arm that re-runs a seed goes through
+ * `prepareSeedReapply`.
  */
-const FIRST_SEEDLESS_VERSION = 36;
 const FIRST_SEEDLESS_FILE_NAME = "0036_create_organizations.sql";
 
 /** Every version from the first seedless one up, read from disk. Forgetting a *suffix* of the ledger is the only
@@ -394,12 +394,15 @@ describe("runMigrations against the live test database", () => {
         // The gap is provoked without writing one: a pending version 0 under recorded versions is refused by the
         // plan (`planPendingMigrations`) before any statement runs, so no failure can leave a hole behind.
         const ledgerBefore = await readMigrationLedger(testDatabaseUrl);
-        await expect(
-          applyMigrations(testDatabaseUrl, [
-            versionZeroMigration(),
-            ...readMigrationFiles(),
-          ]),
-        ).rejects.toThrow(MigrationSequenceError);
+        const refusal = await applyMigrations(testDatabaseUrl, [
+          versionZeroMigration(),
+          ...readMigrationFiles(),
+        ]).then(
+          () => undefined,
+          (failure: unknown) => failure,
+        );
+        expect(refusal).toBeInstanceOf(MigrationSequenceError);
+        expect((refusal as Error).message).toMatch(/skipped a migration/);
         expect(await readMigrationLedger(testDatabaseUrl)).toEqual(
           ledgerBefore,
         );

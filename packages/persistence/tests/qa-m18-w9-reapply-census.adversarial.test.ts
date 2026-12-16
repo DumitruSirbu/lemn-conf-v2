@@ -6,6 +6,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { readMigrationFiles } from "../src/migration-files.js";
+import { FIRST_SEEDLESS_VERSION } from "./support/ledger-forget-floor.js";
 
 /**
  * Adversarial QA of W9-0b.5 (the M18 W9 plan, D5 and the QA charge: "a reapply site not in the census"). The census in
@@ -177,10 +178,15 @@ describe("a raw forget never reaches a seed file", () => {
       "utf8",
     );
 
-    expect(first).toContain("const FIRST_SEEDLESS_VERSION = 36;");
-    expect(versions).toContain(36);
+    expect(first).toMatch(
+      /import \{[^}]*\bFIRST_SEEDLESS_VERSION\b[^}]*\} from "\.\/support\/ledger-forget-floor\.js";/,
+    );
+    expect(first).not.toMatch(/const FIRST_SEEDLESS_VERSION\b/);
+    expect(versions).toContain(FIRST_SEEDLESS_VERSION);
     expect(
-      readMigrationFiles().find((file) => file.version === 36)?.fileName,
+      readMigrationFiles().find(
+        (file) => file.version === FIRST_SEEDLESS_VERSION,
+      )?.fileName,
     ).toBe("0036_create_organizations.sql");
   });
 

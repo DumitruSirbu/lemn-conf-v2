@@ -3,7 +3,10 @@ import { neon } from "@neondatabase/serverless";
 import { describeMigrationFailure, runMigrations } from "../../src/migrate.js";
 import { readMigrationFiles } from "../../src/migration-files.js";
 import { assertSafeTestDatabaseUrl } from "../../src/test-database-url.js";
-import { assertNoSeedVersionIsForgotten } from "./ledger-forget-floor.js";
+import {
+  assertForgetIsContiguousSuffix,
+  assertNoSeedVersionIsForgotten,
+} from "./ledger-forget-floor.js";
 import {
   FORGET_VERSIONS_SQL,
   assertLedgerIsComplete,
@@ -39,8 +42,8 @@ export async function readMigrationLedger(
 
 /**
  * Makes applied migrations look unapplied, so a test can ask the runner to run them again. Refuses, before any
- * connection, a version below the first seedless one (`ledger-forget-floor.ts`): a seed re-run goes through
- * `prepareSeedReapply`. Refuses, writing nothing, unless the ledger is complete: a runner a timed-out test left running would otherwise record rows over the ones forgotten
+ * connection, a version below the first seedless one (`ledger-forget-floor.ts`), which is a seed re-run and goes through
+ * `prepareSeedReapply`, and any list that is not one unbroken run up to the last file. Refuses, writing nothing, unless the ledger is complete: a runner a timed-out test left running would otherwise record rows over the ones forgotten
  * here and leave a hole no run repairs (the M18 W9 M1 review). The read precedes the delete, so this narrows the race
  * to one round trip rather than closing it.
  */
@@ -49,6 +52,7 @@ export async function forgetAppliedMigrations(
   versions: readonly number[],
 ): Promise<void> {
   assertNoSeedVersionIsForgotten(versions);
+  assertForgetIsContiguousSuffix(versions, lastMigrationVersion());
   assertSafeTestDatabaseUrl(databaseUrl);
   const sql = neon(databaseUrl);
   await assertLedgerIsComplete(sql);
@@ -148,8 +152,13 @@ export async function dropSynthesisedMigrationArtefacts(
  * helper written to prevent the wedge would have caused it.
  */
 export function firstSynthesisedVersion(): number {
-  const versions = readMigrationFiles().map((migration) => migration.version);
-  return Math.max(...versions) + 1;
+  return lastMigrationVersion() + 1;
+}
+
+function lastMigrationVersion(): number {
+  return Math.max(
+    ...readMigrationFiles().map((migration) => migration.version),
+  );
 }
 
 function quoteIdentifier(name: string): string {

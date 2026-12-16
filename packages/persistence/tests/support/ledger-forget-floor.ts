@@ -2,8 +2,7 @@
  * The first migration that re-runs without seeding a tenant table. `0009` to `0035` insert into tenant tables naming no
  * organization, which `0055` made fail 23502, so forgetting one of them leaves a ledger the runner can never complete
  * unless the column default is restored in the same transaction (the M18 W9 plan, D5; `prepareSeedReapply`). `0036` to
- * `0055` hold no tenant DML. `migrate.test.ts` and `migration-ledger-probe.test.ts` write the same number for their own
- * arms; `ledger-forget-floor.test.ts` fails when any of them disagrees with this one.
+ * `0055` hold no tenant DML. The one definition: `migrate.test.ts` and `migration-ledger-probe.test.ts` import it.
  */
 export const FIRST_SEEDLESS_VERSION = 36;
 
@@ -16,6 +15,30 @@ export function assertNoSeedVersionIsForgotten(
     throw new Error(
       `forgetAppliedMigrations refuses version ${seeded.join(", ")}: a version below ${String(FIRST_SEEDLESS_VERSION)} ` +
         `re-runs a seed file that names no organization, so it must go through prepareSeedReapply`,
+    );
+  }
+}
+
+/**
+ * Throws unless `versions` is one unbroken run ending at `lastVersion`, the highest file on disk and, the ledger being
+ * complete, the highest applied. The runner refuses a ledger with a hole (`planPendingMigrations`), so `[40]` or
+ * `[36, 38]` would strand every later run. Empty forgets nothing and passes. The same rule `seed-reapply.ts` applies to
+ * a seed forget, which keeps it private; this one is for the raw forget.
+ */
+export function assertForgetIsContiguousSuffix(
+  versions: readonly number[],
+  lastVersion: number,
+): void {
+  const sorted = [...new Set(versions)].sort((a, b) => a - b);
+  const first = sorted[0];
+  if (first === undefined) return;
+  const isSuffix =
+    sorted.length === lastVersion - first + 1 &&
+    sorted.every((version, index) => version === first + index);
+  if (!isSuffix) {
+    throw new Error(
+      `forgetAppliedMigrations refuses versions [${versions.join(", ")}]: a forget must be every version from one ` +
+        `version up to ${String(lastVersion)}, or the ledger keeps a hole and no later run is accepted`,
     );
   }
 }

@@ -388,6 +388,19 @@ describe("a predicate that names organization_id without constraining it", () =>
   );
 });
 
+describe("an organization_id that is not the target table's", () => {
+  it.fails(
+    "is not told apart: update … from u where u.organization_id passes the check",
+    () => {
+      expect(
+        findingsOf(
+          "update designs set note = 'x' from other u where designs.id = u.id and u.organization_id = 3;",
+        ),
+      ).not.toEqual([]);
+    },
+  );
+});
+
 describe("the cut-off version", () => {
   const hole = "delete from designs;";
 

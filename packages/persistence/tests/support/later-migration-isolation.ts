@@ -1,17 +1,10 @@
 import type { MigrationFile } from "../../src/migration-files.js";
 import { executableStatementsOf } from "../../src/migration-safety.js";
 import { migration0054Sql } from "./migration-0054-tables.js";
-import { TENANT_TABLES } from "./tenant-tables.js";
+import { PLATFORM_TABLES, TENANT_TABLES } from "./tenant-tables.js";
 
 /** The last migration written before this rule: a file after it is held to the rule (M18 W9-4, ADR 0197 decision 2). */
 const LAST_UNCHECKED_VERSION = 55;
-
-/** Tables that carry no organization, written out by hand and never read from the catalogue (ADR 0197 decision 9). */
-const PLATFORM_TABLE_ALLOWLIST: readonly string[] = [
-  "organizations",
-  "organization_domains",
-  "schema_migrations",
-];
 
 export type IsolationRule =
   | "table-without-isolation"
@@ -58,8 +51,8 @@ const SUBQUERY_OPENING = /^\s*(?:select|with|values)\b/;
 const SINGLE_QUOTED_STRING = /'(?:[^']|'')*'/g;
 
 /**
- * Every way a migration after `afterVersion` opens a hole under row security: a new table, not on the platform
- * allowlist, that the same file does not enable, force and give the canonical `organization_isolation` policy; or an
+ * Every way a migration after `afterVersion` opens a hole under row security: a new table, not a platform table
+ * (`PLATFORM_TABLES`), that the same file does not enable, force and give the canonical `organization_isolation` policy; or an
  * `insert`, `update` or `delete` on a tenant table (listed, or created by the file) that does not name its
  * organization. A DML keyword is read wherever it begins a statement or a parenthesised group, so a CTE prefix
  * (`with s as (…) update …`) and a data-modifying CTE body (`with x as (insert into …)`) are read too.
@@ -68,7 +61,11 @@ const SINGLE_QUOTED_STRING = /'(?:[^']|'')*'/g;
  * - a statement inside a `do` block or a function body, a `merge into`, a `copy … from`, a `truncate`;
  * - a `create table` inside a `do` block;
  * - a predicate that names `organization_id` and does not constrain it (`where organization_id is not null`,
- *   `organization_id = organization_id`): a lexical check cannot judge what a predicate means.
+ *   `organization_id = organization_id`): a lexical check cannot judge what a predicate means;
+ * - an `update … from u where u.organization_id = …`, whose `where` names the other table's column and not the target's
+ *   (any `organization_id` in the `where` passes);
+ * - a second permissive policy on a table the file creates, beside the canonical one (`using (true)` under another
+ *   name): W9-3's exactly-one-policy catalogue check is the backstop, not this function.
  */
 export function laterMigrationIsolationFindings(
   files: readonly MigrationFile[],
@@ -139,56 +136,55 @@ function endOfEnclosingGroup(text: string, from: number): number {
   return text.length;
 }
 
+interface DmlRule {
+  readonly rule: IsolationRule;
+  readonly pattern: RegExp;
+  /** Whether the statement, matched by `pattern`, constrains itself to an organization. */
+  readonly namesOrganization: (
+    match: RegExpExecArray,
+    statement: string,
+  ) => boolean;
+}
+
+const isFilteredByOrganization = (_match: RegExpExecArray, statement: string) =>
+  ORGANIZATION_COLUMN.test(topLevelWhereOf(statement));
+
+const DML_RULES: readonly DmlRule[] = [
+  {
+    rule: "insert-without-organization",
+    pattern: INSERT,
+    namesOrganization: (match) => namesOrganizationColumn(match[2] ?? ""),
+  },
+  {
+    rule: "update-without-organization",
+    pattern: UPDATE,
+    namesOrganization: isFilteredByOrganization,
+  },
+  {
+    rule: "delete-without-organization",
+    pattern: DELETE,
+    namesOrganization: isFilteredByOrganization,
+  },
+];
+
+/** A DML statement on a tenant table that does not name its organization; a statement of any other kind has none. */
 function dmlViolationOf(
   statement: string,
   tenantTables: ReadonlySet<string>,
 ): Violation | undefined {
-  const insert = INSERT.exec(statement);
-  if (insert !== null) {
-    const table = nameOf(insert[1] ?? "");
+  for (const { rule, pattern, namesOrganization } of DML_RULES) {
+    const match = pattern.exec(statement);
+    if (match === null) continue;
+    const table = nameOf(match[1] ?? "");
     const isViolation =
-      tenantTables.has(table) && !namesOrganization(insert[2] ?? "");
-    return isViolation
-      ? { rule: "insert-without-organization", table }
-      : undefined;
-  }
-  const update = UPDATE.exec(statement);
-  if (update !== null) {
-    return rowFilterViolationOf(
-      update,
-      "update-without-organization",
-      statement,
-      tenantTables,
-    );
-  }
-  const deletion = DELETE.exec(statement);
-  if (deletion !== null) {
-    return rowFilterViolationOf(
-      deletion,
-      "delete-without-organization",
-      statement,
-      tenantTables,
-    );
+      tenantTables.has(table) && !namesOrganization(match, statement);
+    return isViolation ? { rule, table } : undefined;
   }
   return undefined;
 }
 
-/** An `update` or `delete` on a tenant table is a violation unless its own `where` mentions `organization_id`. */
-function rowFilterViolationOf(
-  match: RegExpExecArray,
-  rule: IsolationRule,
-  statement: string,
-  tenantTables: ReadonlySet<string>,
-): Violation | undefined {
-  const table = nameOf(match[1] ?? "");
-  const isViolation =
-    tenantTables.has(table) &&
-    !ORGANIZATION_COLUMN.test(topLevelWhereOf(statement));
-  return isViolation ? { rule, table } : undefined;
-}
-
 /** True when the text after the table is `(columns…) …` with `organization_id` among them; `values`/`select` is not. */
-function namesOrganization(afterTable: string): boolean {
+function namesOrganizationColumn(afterTable: string): boolean {
   const columns = /^\((?!\s*(?:select|with|values)\b)([^()]*)\)/.exec(
     afterTable,
   );
@@ -285,9 +281,7 @@ function canonicalPolicyExpression(): string {
 function createdTableOf(statement: string): string[] {
   const reference = CREATE_TABLE.exec(statement)?.[1];
   const table = reference === undefined ? undefined : nameOf(reference);
-  return table === undefined || PLATFORM_TABLE_ALLOWLIST.includes(table)
-    ? []
-    : [table];
+  return table === undefined || PLATFORM_TABLES.includes(table) ? [] : [table];
 }
 
 /** `public."designs"` is `designs`. */

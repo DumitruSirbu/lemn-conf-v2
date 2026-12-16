@@ -6,6 +6,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { readMigrationFiles } from "../src/migration-files.js";
+import { FIRST_SEEDLESS_VERSION } from "./support/ledger-forget-floor.js";
 import {
   ORGANIZATION_DEFAULT_DROP_FILE_NAME,
   assertLedgerIsComplete,
@@ -578,7 +579,6 @@ describe("repairActionFor: what a finally may do to a ledger it finds", () => {
   const files = readMigrationFiles();
   const ledgerOf = (rows: typeof files) =>
     rows.map((file) => ({ version: file.version, file_name: file.fileName }));
-  const FIRST_SEEDLESS_VERSION = 36;
 
   it("does nothing for a complete ledger", () => {
     expect(repairActionFor(ledgerOf(files), FIRST_SEEDLESS_VERSION)).toBe(
@@ -587,7 +587,7 @@ describe("repairActionFor: what a finally may do to a ledger it finds", () => {
   });
 
   it.each([
-    ["through 0035", 35],
+    ["through the last seed file", FIRST_SEEDLESS_VERSION - 1],
     ["through 0054", files.length - 1],
   ])(
     "runs the runner, forgetting nothing, for a clean prefix %s",
@@ -609,8 +609,8 @@ describe("repairActionFor: what a finally may do to a ledger it finds", () => {
       ledgerOf(files.filter((file) => file.version !== 40)),
     ],
     [
-      "a hole at 0036 with later rows recorded",
-      ledgerOf(files.filter((file) => file.version !== 36)),
+      "a hole at the first seedless version with later rows recorded",
+      ledgerOf(files.filter((file) => file.version !== FIRST_SEEDLESS_VERSION)),
     ],
     [
       "a row ahead of the files",
