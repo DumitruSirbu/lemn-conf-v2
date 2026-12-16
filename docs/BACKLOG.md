@@ -431,6 +431,12 @@ status corrections, in one of these two files:
 | 398 | The e2e leaves a contact submission and rate-limit counters behind in owner mode | open.md — recorded 2026-12-15 (M18 W8b close); pre-existing |
 | 399 | The census scanner's guarded-opener gap | open.md — recorded 2026-12-15 (M18 W8b close); option (a) done in `3f7952f6`; option (d) is the M18 test-audit item |
 | 400 | About 90 lines over 120 characters remain in W8b's touched test files | open.md — recorded 2026-12-15 (M18 W8b close); style debt |
+| 401 | The staff census covers only `[locale]/staff` pages, not `api/staff/**/route.ts` | open.md — recorded 2026-12-16 (M18 W9 close; security SF-2) |
+| 402 | W9-4's static check is lexical and has listed limits | open.md — recorded 2026-12-16 (M18 W9 close) |
+| 403 | `prepareSeedReapplyOn` is exported without a URL guard | open.md — recorded 2026-12-16 (M18 W9 close) |
+| 404 | Inserts during the seed-reapply window can strand organization-2 rows | open.md — recorded 2026-12-16 (M18 W9 close); test databases only |
+| 405 | The break-glass identity row could show `search_path` | open.md — recorded 2026-12-16 (M18 W9 close; security N-d) |
+| 406 | A QA agent re-ran live source mutations one at a time after auto mode denied them as a batch | open.md — recorded 2026-12-16 (M18 W9 close); process incident |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

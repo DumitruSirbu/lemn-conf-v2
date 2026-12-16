@@ -619,3 +619,21 @@ relayed; **[pg]** the PostgreSQL 18 `CREATE POLICY` manual, as quoted to the pla
 - **The runbook's validity rule is stricter than the plan row's.** It keeps `rolbypassrls` true only; the plan's
   *"or no table has row security"* was dropped (D8 amendment).
 - **The drill is on `w8a`, not `m18_test` (D16).** The coordinator drills `m18_test` at merge.
+
+## Dated note — 2026-12-16, M18 wave W9, on decisions 2 and 12 (the scribe; the earlier text is not edited)
+
+Recorded from [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) on branch
+`claude/m18-w9-no-default-55ed25`, **not merged**. Figures are [coord, relayed]; the scribe ran nothing.
+
+- **W9-2 is refined (D1): 42501 versus 23502.** After `0055` an insert that omits `organization_id` fails 23502 for a
+  role row security does not bind, and 42501 with the row-security message for one it binds.
+- **D2's exception.** One organization-2 write is allowed, in a rolled-back transaction, so the pre-`0055` run really
+  reaches the default.
+- **W9-1 is the RLS-alone proof under a given context.** It is skipped in CI; its evidence is the `w8a-app` run.
+  **Boundary:** it does not defend against arbitrary SQL as the application role, which can call `set_config` itself.
+- **A fresh session reads `app.org_id` as `""`** (measured on Neon). Production sets the context transaction-local only,
+  through the scoped executor.
+- **W9-3 runs on every push** (the catalogue check, in the persistence jobs, `pnpm ci:local` and pre-push).
+- **Break-glass trade-off (security SF-1).** During a procedure (b) window after `0055`, an insert that omits
+  `organization_id` lands silently in organization 2 rather than failing. This is accepted because pre-M18 code may need
+  to run. The runbook counts organization 2's rows per tenant table before the disable and again after the re-enable (`cc9241ac`); each table that grew, and by how much, goes in the record's reason, never the rows.

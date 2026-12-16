@@ -318,3 +318,74 @@ not absorb it. Then one runner invocation, the W9-2 and catalogue files as the o
    checked under B's context in the transaction, not by an owner count, which cannot see uncommitted writes.
 4. **Ruling 5 (D14):** the existing census's survivor is marked, so W9-6 adds an unmarked one; inline test deletes are Out.
 5. **Parent W9-2** is refined by D1; **parent W9-6**'s "every cleanup" is scoped to the shared entry points.
+
+## 13. W9 close (2026-12-16, scribe) — as shipped
+
+**Status:** implemented, QA'd, reviewed. **Not merged**: the coordinator merges. Branch
+`claude/m18-w9-no-default-55ed25`. Figures are the coordinator's runs, quoted from their output.
+Commits, oldest first, from `git log --oneline 85ff34b3..HEAD`:
+- `3a1b8347`: W9-0, `lemn_conf_m18_w8a` rejoins the allowlist. **Temporary: revert at the merge.**
+- `1f55dbb8`, `a385c7ce`: the plan, and the architect's corrections.
+- `2b376b30` (S2), `7705ea19` (S7), `3a0bb8d3` (S1, `0055`), `ed1ba983` (W9-5), `1a630997` (S3), `a8dc58c9` (S4).
+- `259f55f9` (W9-2), `c4a33b40` (W9-6), `b6269417` and `f7392cca` (the M1 fix and re-check), `2955ec35` (W9-1).
+- `349c0d2c` (W9-8, runbooks), `ae1fd691` (fresh session `""`), `49d00bf5` and `7fdb0109` (W9-7 drill).
+- `1643f3e0`: QA fix round, with QA's four adversarial files.
+- `cc9241ac`, `094692a3`, `8a655cb3`: the review fix round.
+- The close commit: these docs.
+
+**Migration apply, on `lemn_conf_m18_w8a` (ledger 54).**
+- Before the apply, `migrate:attended-pending-check test` exited 1, naming only `0055`. Owner no-default file: 29 failed /
+  11 passed. App role: "expected '22012' to be '42501'" (W9-2.4's falsification, as planned).
+- The apply: "[migrate] applied 0055_organization_has_no_default.sql against lemn_conf_m18_w8a (54 already applied)", exit 0,
+  14.1 s. The pending check then exited 0.
+- After the apply: owner no-default plus catalogue 40/40; app-role no-default 3/3; app-role set (6 files) 248/248.
+- Full owner persistence suite on `w8a`: "Test Files 1 failed | 393 passed | 7 skipped (401)", 3 failed / 13420 passed.
+  The 3 reds were census registration, since fixed; the census then passed 8/8.
+- Full offline persistence suite at `1643f3e0`: 312 passed, 95 skipped, 0 failed (10941 tests).
+
+**W9-1 (property, `w8a-app`), after the organization-move command.** Seed 220366309: 8/8, 20 runs in 66 s, 2086
+statements. Earlier seed 1011495086: 8/8.
+
+**Drill W9-7 on `w8a`, after-`0055` form.**
+- The generator emitted 81 lines, 0 STOP.
+- Disable: one transaction, 4121 ms. Post-check: 0 RLS rows, 27 defaults = 2.
+- While disabled: the app role read with no context (`price_book_versions` 1436); an insert omitting the organization got
+  22012 in the probe; the F-1 contracts as owner passed 298/298.
+- Re-enable, `0054` then `0055` in one transaction: 293 ms. Policy digest unchanged; defaults 0 rows; ledger 55; 42501 again.
+- Post-drill: owner 61/61, app 89/89.
+
+**QA.** Verdict RED only in W9-4 (CTE DML and subquery `organization_id`). Gaps found: the forget had no floor; no
+organization-move command; `removeMarkedOrganizations` had no marker guard. All fixed in `1643f3e0`, with QA's four
+adversarial files.
+
+**Review.** Full tier plus security. No blockers. Should-fix items were addressed in a follow-up fix round
+(`cc9241ac`, `094692a3`, `8a655cb3`). After it, live on `w8a`: the changed owner files
+(cleanup, organization directory, staff-preset delete, `migrate`, the two configuration-repository reapply files,
+`no-default.live`) 7 files, 145/145; W9-1 as the application role, seed 1006831925, 8/8, 20 runs in 62 s, 2026
+statements. Offline persistence suite at `8a655cb3`: 312 passed, 95 skipped, 0 failed (10969 tests).
+
+**Deviations, with rationale (adds to §12).**
+1. **D13 / W9-5.** The answer for a foreign staff session on another host is the expired-session login redirect
+   (`/ro/account/login?reason=session-expired`), equal to an unknown cookie, not "no cookie". The census covers 19 staff
+   pages, not 10, checked both ways.
+2. **D4.** The gap arm uses a synthetic pending version-0 file and writes nothing; it does not forget `[36]`. It now also
+   matches `/skipped a migration/`.
+3. **W9-0b.5.** `dropMigrationLedger` was removed; every seed re-run goes through `prepareSeedReapply`.
+4. **D2.** The id prefix is `w9-nodefault-`, not `w9nd`. The W9-2 files print the ledger level rather than asserting it.
+5. **D14.** The staff-fixture marked-row delete stays keyed by marker under ADR 0151's reading; D14 did not rule it.
+6. The repair after the concurrent arm never forgets.
+7. `0031`'s preset index is recreated inside the seed-reapply transaction.
+8. A fresh Neon session reads `app.org_id` as `""` (measured); the checker accepts `""` or null.
+9. W9-1 has a fixed sweep plus an organization-move command, added after QA.
+10. The forget floor is 36, with a contiguous-suffix rule.
+11. A slug-marker guard was added to `removeMarkedOrganizations`.
+12. **W9-4's lexical limits:** `do`/`function` bodies, `merge`, `copy`, `truncate`, a `create table` inside `do`, a
+    non-constraining predicate, a second permissive policy, and `update … from` (backlog 402).
+13. **Not run:** e2e fixture paths. The coordinator runs e2e at M18's end.
+
+**Documentation updated.** ADR notes dated 2026-12-16 on 0042, 0096, 0151 and 0197; the parent plan's dated amendments;
+STATUS; backlog 401 to 406. Runbooks (`m18-deploy-order.md`, `m18-break-glass.md`) are the coordinator's and are not
+edited by the scribe.
+
+**Deferred.** Backlog 401 to 406 (above), for the M18 test audit unless the entry names another owner. The merge note is
+§11: revert `3a1b8347`, then apply and drill on `m18_test` before any push.

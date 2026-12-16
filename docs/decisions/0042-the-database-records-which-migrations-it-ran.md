@@ -299,3 +299,22 @@ From [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-pla
   reapply passes today because the staging owner `staging-boss` holds `BYPASSRLS` [coord, 2026-12-15]. This is the second
   reapply limit beside `0055`'s (the limit-2 note above), and W9 decides both together.
 
+## Dated note — 2026-12-16, M18 wave W9, on decision 4: it survives `0055`, under two stated preconditions (the scribe; the earlier text is not edited)
+
+From [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) (D4–D6, §12, §14) on branch
+`claude/m18-w9-no-default-55ed25`, **not merged**. Figures are [coord, relayed]; the scribe ran nothing. This closes the
+W8a limit-2 note and the W8b note above, both of which left the decision to W9.
+
+- **The adoption path is unreachable on a ledgered database.** A database that ran `0055` ran it through the runner, so
+  it has a ledger.
+- **A re-run of a seed file needs two preconditions:** a default on the seeded columns, and an owner that bypasses row
+  security. The seed-reapply helper establishes both atomically: 27 `set default 2`, plus `0031`'s preset index when
+  needed, plus the ledger change, in **one transaction**. Two calls would leave a state no run repairs.
+- **Seedless arms forget only from 36, and only as a contiguous suffix.** They re-run no seed, so they need neither
+  precondition.
+- **The D6 arm.** A truncated apply up to `0054` keeps the 27 defaults null; the runner then applies `0055` alone. This
+  shows that re-running `0037`-`0042` does not restore a default, which a full re-run could not show because `0055`
+  runs last.
+- **The owner relies on `BYPASSRLS` after `0054`.** Measured [coord]: row-security `WITH CHECK` fires before `NOT NULL`,
+  so the application role gets 42501 and the bypassing owner gets 23502.
+

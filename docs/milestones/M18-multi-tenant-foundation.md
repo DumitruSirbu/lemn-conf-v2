@@ -854,6 +854,18 @@ re-ran nothing].
   Migration `0054` was applied and drilled on `w8a` only. Open: S0.1 on preview and production; the `m18_test` apply and
   drill at merge.
 
+## Dated amendments, 2026-12-16 (W9 close; the text above is not edited)
+
+Recorded from [`M18-W9-no-default-plan.md`](M18-W9-no-default-plan.md) §12 and §13 [coord, relayed; the scribe re-ran
+nothing]. W9 is on branch `claude/m18-w9-no-default-55ed25`, **not merged**.
+
+- **W9-2 (per D1).** After `0055` an insert that omits `organization_id` fails 23502 for a role row security does not
+  bind (the owner), and 42501 with the row-security message for the application role. The §5.1 row `0055`'s "fails
+  `not null`" carries this as a footnote.
+- **W8-5.** The break-glass drill was repeated after `0055` on `lemn_conf_m18_w8a` (W9-7; plan §13).
+- **§6 W9 row.** The production files include `packages/persistence/src/staff-fixtures-for-tests.ts` (D8) besides
+  `0055` and `attended-migrations.ts`.
+
 ## 12. Review disposition (2026-12-11)
 
 The review's findings, each checked against source at `8c977f4b` before acting. Migration numbers in this table are
