@@ -182,9 +182,9 @@ quoted in the session record.
 ## Step 2: merge, so that M18 code deploys
 
 Merge and deploy **through the merge (Vercel's Git integration), not through `deploy.yml`**. At this point `0048` to
-`0054` are pending and attended, so a `deploy.yml` run is expected to refuse before `Migrate`: the new step *Refuse a
-pending migration that needs an operator* runs `migrate:attended-pending-check` and exits 1 naming them. The pipeline is
-therefore not step 2's deploy path (ADR 0096 decision 5; plan D7).
+`0055` (eight attended files) are pending, so a `deploy.yml` run is expected to refuse before `Migrate`: the new step
+*Refuse a pending migration that needs an operator* runs `migrate:attended-pending-check` and exits 1 naming them.
+The pipeline is therefore not step 2's deploy path (ADR 0096 decision 5; plan D7).
 
 **Pre-check B, the deployed commit read back.** Open the deployment Vercel reports as current for the environment and
 read its Git commit SHA. Compare it with `git rev-parse <merge commit>` run in your checkout.
@@ -216,12 +216,12 @@ that `packages/persistence/tests/m18-deploy-order-runbook.test.ts` compares with
 ## Pre-check C: before steps 3 to 5
 
 1. `pnpm --filter @lemnaria/persistence run migrate:status <environment>`, from the merge commit. It exits 1 here
-   because `0048` to `0054` are pending: read the ledger and the pending list it prints, not the exit code.
-   **Stop** before steps 3 to 5 unless the ledger ends at `0047` and the files pending are exactly `0048` to `0054`
-   (`0048` to `0055` once W9 lands `0055`).
+   because `0048` to `0055` are pending: read the ledger and the pending list it prints, not the exit code.
+   **Stop** before steps 3 to 5 unless the ledger ends at `0047` and the files pending are exactly `0048` to `0055`
+   (eight attended files).
 2. `pnpm --filter @lemnaria/persistence run migrate:attended-pending-check <environment>`, from the merge commit. It
-   **refuses (exit 1) while an attended file is pending**, and must name exactly those same files. It is the
-   pipeline's refusal, run by hand.
+   **refuses (exit 1) while an attended file is pending**, and must name exactly those same eight files, `0048` to
+   `0055`. It is the pipeline's refusal, run by hand.
    **Stop** if it names any other file, or none.
 3. Run the identity row above, then open `docs/runbooks/m18-contract-preflight.sql` **from the merge commit** and run
    its two statements as the owner, in the same SQL editor session. The pre-flight is not pasted here: two copies
@@ -238,7 +238,7 @@ forced row security the owner is bound unless it holds `BYPASSRLS`, which is wha
 pnpm --filter @lemnaria/persistence run migrate <environment>
 ```
 
-One invocation, from the merge commit, applies `0048` to `0054` (`0055` once W9 lands it), each file in its own
+One invocation, from the merge commit, applies `0048` to `0055` (eight attended files), each file in its own
 transaction. Quote its output and its duration. Do not run it twice in parts.
 
 ## After
@@ -356,22 +356,42 @@ transaction. Quote its output and its duration. Do not run it twice in parts.
    pruned table has a surviving row of T0 or earlier outside organization `2`, if any orphan count is above 0, or if any
    violation count is above 0: delete nothing, write down what you saw, and the owner decides. A count above step 0's is
    not a stop: new rows are expected. A pruned table's count below step 0's is not a stop either.
+4. **No tenant `organization_id` has a default.** `0055` dropped the default `2` that `0037` to `0042` gave each of the
+   27 columns, so a statement that names no organization now fails instead of landing in Lemnaria. Run this read-only,
+   as the owner (it is the catalogue clause of `migration-0054-catalogue.live.test.ts`, as a query). It must return
+   **no rows**; `organization_domains` is a platform table and is excluded:
+
+   ```sql
+   select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default
+   from pg_attribute a
+   join pg_class c on c.oid = a.attrelid
+   join pg_namespace n on n.oid = c.relnamespace
+   left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+   where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped
+     and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is not null
+   ```
+
+   **Stop** if it returns any row: a tenant column still has a default, so `0055` did not take effect on it. Delete
+   nothing, and the owner decides.
 
 ## If M18 code misbehaves under the policies
 
-Go to `docs/runbooks/m18-break-glass.md`, procedure (b). It disables row security and restores the column default
-(after `0055`), which returns M18 to application scoping alone, the layer the F-1 cases proved. A data loss goes to
-step 0's restore point. **After step 3, a code rollback means re-deploying M18 code, never pre-M18 code.**
+Go to `docs/runbooks/m18-break-glass.md`, procedure (b). It disables row security and, in its after-`0055` form (the current
+one), restores the column default, which returns M18 to application scoping alone, the layer the F-1 cases proved. A
+data loss goes to step 0's restore point. **After step 3, a code rollback means re-deploying M18 code, never pre-M18 code.**
 
 ## Merge note, for the coordinator (not the owner)
 
-Before applying `0054` to `lemn_conf_m18_test`, run the pipeline's refusal against it read-only, from the merge
-candidate:
+On `lemn_conf_m18_test`, from the merge candidate and **before any push** (a CI run of the M18 pull request would apply
+`0055` through the live suites' `runMigrations`), run the pipeline's refusal against it read-only:
 
 ```bash
 pnpm --filter @lemnaria/persistence run migrate:attended-pending-check test
 ```
 
-Expect **exit 1 naming `0054` alone** (the ledger there was measured at 53 on 2026-12-15). If it names `0048` to `0054`
-the ledger is at 47, and that is reported, not absorbed. It reads the ledger only. The `m18_test` drill of
-`docs/runbooks/m18-break-glass.md` is the coordinator's too.
+Expect **exit 1 naming `0055` alone**. It reads the ledger only. If it names `0054` too, `0054`'s apply there is still
+owed: stop and report it, and do not absorb it. Then, in this order:
+
+1. One runner invocation (`migrate test`), which applies `0055`.
+2. The W9-2 and catalogue files, as the owner.
+3. The `m18_test` drill of `docs/runbooks/m18-break-glass.md`, in its after-`0055` form (the current one).

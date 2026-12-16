@@ -63,6 +63,49 @@ function sqlBlocksHolding(fragment: string): string[] {
   return fencedBlocksOf(runbook).filter((block) => block.includes(fragment));
 }
 
+const CURRENT_FORM_HEADING =
+  "#### After `0055`: the current form, for a database whose ledger holds `0055`";
+const BEFORE_FORM_HEADING =
+  "#### Before `0055`: only for a database whose ledger ends at `0054`";
+const CURRENT_RE_ENABLE_HEADING =
+  "#### Ledger holds `0055` (the current form): `0054`'s text, then `0055`'s, in one transaction";
+const OLD_RE_ENABLE_HEADING =
+  "#### Ledger ends at `0054` (the form before `0055`)";
+
+const MIGRATION_0054_FILE =
+  "packages/persistence/src/migrations/0054_enable_row_level_security.sql";
+const MIGRATION_0055_FILE =
+  "packages/persistence/src/migrations/0055_organization_has_no_default.sql";
+
+function nonBlankLines(block: string): string[] {
+  return block
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+}
+
+/** The statements of the one fenced block under a heading, up to the next heading of the same depth or higher. */
+function blockStatementsUnder(
+  text: string,
+  heading: string,
+  nextHeading: string,
+): string[] {
+  const blocks = fencedBlocksOf(textBetween(text, heading, nextHeading));
+  if (blocks.length !== 1) {
+    throw new Error(
+      `${heading} holds ${String(blocks.length)} blocks, expected 1`,
+    );
+  }
+  return nonBlankLines(blocks[0] ?? "");
+}
+
+/** The generator forms in the order the runbook shows them: the current form must come first. */
+function formsInOrderOf(text: string): string[] {
+  return [...text.matchAll(/-- begin break-glass-generator (\S+)/g)].map(
+    (match) => match[1] ?? "",
+  );
+}
+
 describe("the generator select compares the catalogue with 0054's list (W8b-15)", () => {
   const generators = [
     ["before 0055", BEFORE_0055],
@@ -150,6 +193,47 @@ describe("the disable covers no force, disable and set default (W8b-15)", () => 
     expect(outsideAfter0055).not.toMatch(/set default 2/i);
   });
 
+  it("shows the after-0055 form first and marks it current; the before-0055 form is for a ledger that ends at 0054", () => {
+    expect(runbook).toContain(CURRENT_FORM_HEADING);
+    expect(runbook).toContain(BEFORE_FORM_HEADING);
+    expect(formsInOrderOf(runbook)).toEqual(["after-0055", "before-0055"]);
+    expect(flatRunbook).toContain(
+      "after the merge, the ledger on every M18 database holds `0055`",
+    );
+    expect(flatRunbook).toContain(
+      "This form is for a database that has not yet applied `0055`: its ledger ends at `0054`",
+    );
+  });
+
+  it("the form-order check bites: swapping the two forms is reported", () => {
+    const swapped = runbook
+      .replaceAll(
+        "break-glass-generator after-0055",
+        "break-glass-generator TMP",
+      )
+      .replaceAll(
+        "break-glass-generator before-0055",
+        "break-glass-generator after-0055",
+      )
+      .replaceAll(
+        "break-glass-generator TMP",
+        "break-glass-generator before-0055",
+      );
+
+    expect(formsInOrderOf(swapped)).not.toEqual(["after-0055", "before-0055"]);
+  });
+
+  it("says that after the disable the default 2 lets M18 code and pre-M18-era statements both work, on application scoping alone", () => {
+    const afterForm = collapseWhitespace(
+      textBetween(runbook, CURRENT_FORM_HEADING, "```sql"),
+    );
+
+    expect(afterForm).toContain(
+      "the default `2` is what lets two kinds of statement both work: M18 code, which names its organization, and pre-M18-era statements, which do not and land in Lemnaria",
+    );
+    expect(afterForm).toContain("application scoping alone");
+  });
+
   it("leaves the policies in place and never touches the ledger", () => {
     expect(runbook).not.toMatch(/drop policy/i);
     expect(runbook).not.toMatch(/insert into schema_migrations/i);
@@ -157,24 +241,68 @@ describe("the disable covers no force, disable and set default (W8b-15)", () => 
     expect(flatRunbook).toContain("Never insert into `schema_migrations`");
   });
 
-  it("re-enables by executing 0054's file text, and 0055's after W9", () => {
-    expect(runbook).toContain(
-      "packages/persistence/src/migrations/0054_enable_row_level_security.sql",
-    );
-    expect(flatRunbook).toContain("also paste `0055`'s file text");
+  it("names both migration files by path, so the re-enable has two texts to paste", () => {
+    expect(runbook).toContain(MIGRATION_0054_FILE);
+    expect(runbook).toContain(MIGRATION_0055_FILE);
   });
 
-  it("wraps the direct execution of 0054's text as begin, the file text, commit, in one default-search_path session", () => {
+  it("re-enables, once the ledger holds 0055, with 0054's text then 0055's in one begin ... commit transaction", () => {
+    const current = blockStatementsUnder(
+      runbook,
+      CURRENT_RE_ENABLE_HEADING,
+      OLD_RE_ENABLE_HEADING,
+    );
+
+    expect(current).toEqual([
+      "begin;",
+      "set local application_name = 'break-glass:<ticket>';",
+      "-- 0054's file text, unedited",
+      "-- 0055's file text, unedited",
+      "commit;",
+    ]);
+    expect(flatRunbook).toContain(
+      "Paste `0054`'s text, then `0055`'s, between the same `begin;` and `commit;`",
+    );
+  });
+
+  it("the current re-enable check bites: a block that drops 0055's text, or reverses the two, is not the current form", () => {
+    const withoutZero055 = runbook.replace(
+      "-- 0055's file text, unedited\n",
+      "",
+    );
+    const reversed = runbook.replace(
+      "-- 0054's file text, unedited\n-- 0055's file text, unedited\n",
+      "-- 0055's file text, unedited\n-- 0054's file text, unedited\n",
+    );
+
+    for (const sabotaged of [withoutZero055, reversed]) {
+      expect(
+        blockStatementsUnder(
+          sabotaged,
+          CURRENT_RE_ENABLE_HEADING,
+          OLD_RE_ENABLE_HEADING,
+        ),
+      ).not.toEqual([
+        "begin;",
+        "set local application_name = 'break-glass:<ticket>';",
+        "-- 0054's file text, unedited",
+        "-- 0055's file text, unedited",
+        "commit;",
+      ]);
+    }
+  });
+
+  it("keeps the 0054-only re-enable, labelled for a ledger that ends at 0054, as begin, the file text, commit, in one default-search_path session", () => {
     const reEnable = collapseWhitespace(
       textBetween(runbook, "### Re-enable:", "## Break-glass record"),
     );
-    const wrapperBlock = sqlBlocksHolding("-- 0054's file text, unedited");
+    const statements = blockStatementsUnder(
+      runbook,
+      OLD_RE_ENABLE_HEADING,
+      "#### Post-checks",
+    );
 
-    expect(wrapperBlock).toHaveLength(1);
-    const statements = (wrapperBlock[0] ?? "")
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line !== "");
+    expect(sqlBlocksHolding("-- 0054's file text, unedited")).toHaveLength(2);
     expect(statements).toEqual([
       "begin;",
       "set local application_name = 'break-glass:<ticket>';",
@@ -310,7 +438,7 @@ describe("procedure (a): a bypassing role is not confined by set_config, and (a2
   });
 });
 
-describe("after 0055 the re-enable checks that organization_id has no default again (R1.5)", () => {
+describe("once the ledger holds 0055 the re-enable checks that organization_id has no default again (R1.5, W9-8)", () => {
   const reEnable = textBetween(
     runbook,
     "### Re-enable:",
@@ -322,7 +450,7 @@ describe("after 0055 the re-enable checks that organization_id has no default ag
 
   it("runs the catalogue query of pg_attrdef and expects no rows", () => {
     expect(collapseWhitespace(reEnable)).toContain(
-      "also run this read-only post-check. It must return **no rows**: every tenant `organization_id` column has no default again.",
+      "When the ledger holds `0055`, also run this read-only post-check. It must return **no rows**: every tenant `organization_id` default is null again, so no column has a default.",
     );
     expect(noDefaultQuery).toBe(
       "select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is not null",

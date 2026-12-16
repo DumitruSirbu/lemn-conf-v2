@@ -64,10 +64,11 @@ const STOP_SENTENCES: readonly string[] = [
   "**Stop** before step 1 unless step 0's instant",
   "**Stop** before step 2 unless step 1 left the ledger at `0047`",
   "**Stop** before steps 3 to 5 if the SHA differs from the merge commit",
-  "**Stop** before steps 3 to 5 unless the ledger ends at `0047` and the files pending are exactly `0048` to `0054`",
+  "**Stop** before steps 3 to 5 unless the ledger ends at `0047` and the files pending are exactly `0048` to `0055`",
   "**Stop** if it names any other file, or none",
   "**Stop** on any other answer",
   "**Stop** if any recount differs from step 0's count or max id",
+  "**Stop** if it returns any row: a tenant column still has a default",
 ];
 
 const STEP_HEADINGS: readonly string[] = [
@@ -95,6 +96,16 @@ function positionOf(text: string, fragment: string): number {
   if (position === -1) throw new Error(`not found: ${fragment}`);
   return position;
 }
+
+/** The upper file of every "`0048` to `00NN`" range a text names as pending, in order of appearance. */
+function pendingRangeEndsOf(text: string): string[] {
+  return [...collapseWhitespace(text).matchAll(/`0048` to `(\d{4})`/g)].map(
+    (match) => match[1] ?? "",
+  );
+}
+
+const NO_DEFAULT_QUERY =
+  "select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is not null";
 
 function expectAscending(positions: readonly number[]): void {
   expect(positions).toEqual([...positions].sort((a, b) => a - b));
@@ -161,14 +172,72 @@ describe("the deploy-order runbook (W8b-14)", () => {
     expect(runbook).not.toContain("://");
   });
 
-  it("tells the coordinator to expect exit 1 naming 0054 alone on the test database", () => {
+  it("tells the coordinator to expect exit 1 naming 0055 alone on the test database, before any push, and to stop if it names 0054 too", () => {
     const mergeNote = collapseWhitespace(
       runbook.slice(positionOf(runbook, "## Merge note, for the coordinator")),
     );
 
     expect(mergeNote).toContain("migrate:attended-pending-check test");
-    expect(mergeNote).toContain("exit 1 naming `0054` alone");
+    expect(mergeNote).toContain("exit 1 naming `0055` alone");
+    expect(mergeNote).not.toContain("naming `0054` alone");
     expect(mergeNote).toContain("lemn_conf_m18_test");
+    expect(mergeNote).toContain("**before any push**");
+    expect(mergeNote).toContain(
+      "If it names `0054` too, `0054`'s apply there is still owed: stop and report it, and do not absorb it.",
+    );
+  });
+
+  it("orders the merge note: the read-only check, one runner invocation, the W9-2 and catalogue files, then the after-0055 drill", () => {
+    const mergeNote = collapseWhitespace(
+      runbook.slice(positionOf(runbook, "## Merge note, for the coordinator")),
+    );
+
+    expectAscending(
+      [
+        "migrate:attended-pending-check test",
+        "One runner invocation (`migrate test`)",
+        "The W9-2 and catalogue files, as the owner",
+        "in its after-`0055` form (the current one)",
+      ].map((fragment) => positionOf(mergeNote, fragment)),
+    );
+  });
+
+  it("names the eight attended files, 0048 to 0055, wherever steps 2 to 5 name the files pending", () => {
+    const step2 = collapseWhitespace(
+      textBetween(runbook, "## Step 2: merge", "**Pre-check B"),
+    );
+    const preCheckC = collapseWhitespace(
+      textBetween(runbook, "## Pre-check C", "## Steps 3 to 5"),
+    );
+    const steps3to5 = collapseWhitespace(
+      textBetween(runbook, "## Steps 3 to 5", "## After"),
+    );
+
+    expect(step2).toContain(
+      "`0048` to `0055` (eight attended files) are pending",
+    );
+    expect(preCheckC).toContain("because `0048` to `0055` are pending");
+    expect(preCheckC).toContain(
+      "the files pending are exactly `0048` to `0055` (eight attended files)",
+    );
+    expect(preCheckC).toContain(
+      "must name exactly those same eight files, `0048` to `0055`",
+    );
+    expect(steps3to5).toContain(
+      "applies `0048` to `0055` (eight attended files)",
+    );
+  });
+
+  it("names no range of pending files that ends before 0055, and the range check reports one that does", () => {
+    const stepsTwoToFive = textBetween(runbook, "## Step 2: merge", "## After");
+    const sabotaged = stepsTwoToFive.replace(
+      "applies `0048` to `0055`",
+      "applies `0048` to `0054`",
+    );
+
+    expect(pendingRangeEndsOf(stepsTwoToFive)).toEqual(Array(5).fill("0055"));
+    expect(flatRunbook).not.toContain("once W9 lands");
+    expect(pendingRangeEndsOf(sabotaged)).toContain("0054");
   });
 
   it("lists step 1b's grant sections by headings that exist in the grants runbook", () => {
@@ -185,6 +254,47 @@ describe("the deploy-order runbook (W8b-14)", () => {
     for (const heading of named) {
       expect(grantsHeadings).toContain(heading);
     }
+  });
+});
+
+describe("the After section's check that no tenant organization_id has a default (W9-8)", () => {
+  const afterSection = textBetween(
+    runbook,
+    "## After",
+    "## If M18 code misbehaves",
+  );
+  const item4 = textBetween(
+    afterSection,
+    "4. **No tenant `organization_id` has a default.**",
+    "**Stop** if it returns",
+  );
+
+  it("runs the read-only pg_attrdef query for tenant columns with a default and expects no rows", () => {
+    const queries = fencedBlocksOf(item4).map(collapseWhitespace);
+
+    expect(queries).toEqual([NO_DEFAULT_QUERY]);
+    expect(collapseWhitespace(item4)).toContain("It must return **no rows**");
+    expect(collapseWhitespace(item4)).toContain(
+      "`organization_domains` is a platform table and is excluded",
+    );
+  });
+
+  it("is reached after the recounts, as item 4 of the After section", () => {
+    expectAscending([
+      positionOf(afterSection, "3. M-3's recount"),
+      positionOf(
+        afterSection,
+        "4. **No tenant `organization_id` has a default.**",
+      ),
+    ]);
+  });
+
+  it("the query check bites: a query that tests for the default 2 instead of any default is not the reviewed text", () => {
+    const sabotaged = collapseWhitespace(
+      fencedBlocksOf(item4)[0] ?? "",
+    ).replace("is not null", "is distinct from '2'");
+
+    expect(sabotaged).not.toBe(NO_DEFAULT_QUERY);
   });
 });
 
