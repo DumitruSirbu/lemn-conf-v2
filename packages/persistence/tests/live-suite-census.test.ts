@@ -601,6 +601,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M18 W9 S5, W9-2 (D1 c, D2): as the application role under context 2, one insert into designs that omits organization_id, under a fresh w9-nodefault- id, is refused 42501 by row-level security in a transaction forced to fail; the owner then finds no row with that id; calls no runner, so it is run alone",
   },
+  "rls-isolation-property.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W9 S6, W9-1: as the application role, fast-check runs of raw unscoped select, update, delete and cross-organization insert, and no-context and empty-context probes, over random ordered pairs and a bystander from a pool of three test organizations (ordinals 10-12, ids from 3, marker w9-property-) that it plants and removes as the owner through MIGRATION_DATABASE_URL; every run is one session transaction that is always rolled back, and the other organizations' rows are read under their own context inside it; prints its seed and per-table coverage, so it is run alone",
+  },
   "rls-organization-isolation.application-role.test.ts": {
     gate: "DATABASE_URL",
     lock: "none",
