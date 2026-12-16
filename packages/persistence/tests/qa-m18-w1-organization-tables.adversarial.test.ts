@@ -40,6 +40,11 @@ const SWEEP_TIMEOUT_MS = 180_000;
 
 type Sql = NeonQueryFunction<false, false>;
 type Row = Record<string, unknown>;
+/** The fields of a database refusal that a test reads. */
+interface Refusal {
+  code?: string;
+  column?: string;
+}
 
 /** Migrations 0036 to 0042, read from disk as the runner reads them. */
 function w1Files(): MigrationFile[] {
@@ -261,17 +266,28 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       ]);
     });
 
-    it("lets an insert that omits the column land in organization 2, and removes what it wrote", async () => {
+    // Until 0055 this insert landed in organization 2 by the column's default. 0055 removed the default (M18 W9-2, D1), so as
+    // the owner, whom row security does not bind, the omission is now refused not-null; the application role's 42501 is
+    // no-default.application-role.test.ts.
+    it("refuses an insert that omits the column, not-null on organization_id, and removes anything it wrote", async () => {
       const key = randomBytes(32).toString("hex");
 
       try {
-        const rows = await sql.query(
-          `insert into rate_limit_counters (bucket_key, window_start, window_end, hits)
+        const refusal = await sql
+          .query(
+            `insert into rate_limit_counters (bucket_key, window_start, window_end, hits)
            values ($1, now(), now() + interval '1 minute', 1) returning organization_id::int as organization_id`,
-          [key],
-        );
+            [key],
+          )
+          .then(
+            () => undefined,
+            (rejection: unknown) => rejection as Refusal,
+          );
 
-        expect(rows).toEqual([{ organization_id: 2 }]);
+        expect(refusal).toMatchObject({
+          code: NOT_NULL_VIOLATION,
+          column: "organization_id",
+        });
       } finally {
         await sql.query(
           `delete from rate_limit_counters where bucket_key = $1`,

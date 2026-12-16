@@ -589,6 +589,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M18 W8b S3, W9-3: reads public's row-security catalogue after 0054, asserts after 0055 that no tenant organization_id has a default, and re-runs 0054's text, a drifted policy and a stray policy, each in a transaction it always rolls back; also plants three tables in the pg_temp of one session it opens, reads them through the readers' schema argument and drops them in finally, never creating anything in public; compares the catalogue with its start-of-file snapshot, so another file's DDL would move it",
   },
+  "no-default.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 27 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 27 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
+  },
+  "no-default.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W9 S5, W9-2 (D1 c, D2): as the application role under context 2, one insert into designs that omits organization_id, under a fresh w9-nodefault- id, is refused 42501 by row-level security in a transaction forced to fail; the owner then finds no row with that id; calls no runner, so it is run alone",
+  },
   "rls-organization-isolation.application-role.test.ts": {
     gate: "DATABASE_URL",
     lock: "none",
