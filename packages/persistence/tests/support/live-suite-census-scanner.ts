@@ -60,9 +60,9 @@ interface ImportBinding {
 const DATABASE_URL_SOURCE =
   /liveTestDatabaseUrl|isLiveTestDatabaseConfigured|resolveTestDatabaseUrl|readDatabaseUrl|readMigrationDatabaseUrl|process\.env\["(?:TEST_|MIGRATION_)?DATABASE_URL"\]/;
 const APPLICATION_DATABASE_GATE = 'Boolean(process.env["DATABASE_URL"])';
-/** T-J7's destructive pattern: schema mutation, ledger surgery, or a whole-table aggregate. */
+/** T-J7's destructive pattern: schema mutation, ledger surgery (W9's seed-reapply helper included), or a whole-table aggregate. */
 const DESTRUCTIVE_PATTERN =
-  /alter table|drop |forgetAppliedMigrations|dropMigrationLedger|dropSynthesisedMigrationArtefacts|count\(\*\)/i;
+  /alter table|drop |forgetAppliedMigrations|dropMigrationLedger|prepareSeedReapply|dropSynthesisedMigrationArtefacts|count\(\*\)/i;
 /** Calling or constructing any of these opens a database connection: the driver's entry points and
  *  the package's own connecting entry points. */
 const CONNECTION_OPENERS: ReadonlySet<string> = new Set([

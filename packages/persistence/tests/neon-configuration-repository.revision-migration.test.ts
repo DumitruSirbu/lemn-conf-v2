@@ -10,7 +10,11 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
-import { forgetAppliedMigrations } from "./support/migration-ledger-probe.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
+import {
+  findReapplyAftermath,
+  prepareSeedReapply,
+} from "./support/migration-ledger-probe.js";
 import { REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS } from "./support/migration-reapply-timeout.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -68,20 +72,22 @@ describe("the design-revision migration (WEB-003)", () => {
         // leaves only a forgotten tail that the next `runMigrations` re-applies. The other order leaves
         // the ledger claiming a missing column and wedges every later run.
         // Forget every version from REVISION_VERSION up: forgetting 4 while a later migration stays
-        // recorded is a gap the runner refuses.
-        await forgetAppliedMigrations(
-          testDatabaseUrl,
-          REVISION_AND_LATER_VERSIONS,
-        );
+        // recorded is a gap the runner refuses. From 4 the re-run seeds tenant tables, so the forget goes
+        // through `prepareSeedReapply`, which restores the defaults `0055` removed in the same transaction.
+        await prepareSeedReapply(testDatabaseUrl, {
+          kind: "forget",
+          versions: REVISION_AND_LATER_VERSIONS,
+        });
         await sql`alter table designs drop column if exists revision`;
         await sql`
-          insert into designs (id, schema_version, document, write_token_hash)
-          values (${legacyId}, 1, ${KITCHEN_L_DESIGN}, ${"c".repeat(64)})
+          insert into designs (id, organization_id, schema_version, document, write_token_hash)
+          values (${legacyId}, ${LEMNARIA_ORGANIZATION}, 1, ${KITCHEN_L_DESIGN}, ${"c".repeat(64)})
         `;
 
         const summary = await runMigrations(testDatabaseUrl);
 
         expect(summary.applied).toEqual(REVISION_AND_LATER_FILE_NAMES);
+        expect(await findReapplyAftermath(testDatabaseUrl)).toEqual([]);
         const rows = (await sql`
           select revision::text as revision from designs where id = ${legacyId}
         `) as { revision: string }[];
@@ -92,6 +98,11 @@ describe("the design-revision migration (WEB-003)", () => {
         await runMigrations(testDatabaseUrl);
         await sql`delete from designs where id = ${legacyId}`;
       }
+      // After the `finally`, not in it: a failed assertion there would hide the error that sent the test to cleanup.
+      const leftBehind = (await sql`
+        select id from designs where id = ${legacyId}
+      `) as { id: string }[];
+      expect(leftBehind).toEqual([]);
     },
     REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
   );

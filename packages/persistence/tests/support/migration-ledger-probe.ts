@@ -2,6 +2,13 @@ import { neon } from "@neondatabase/serverless";
 
 import { readMigrationFiles } from "../../src/migration-files.js";
 import { assertSafeTestDatabaseUrl } from "../../src/test-database-url.js";
+import {
+  FORGET_VERSIONS_SQL,
+  ledgerLevelFindings,
+  organizationDefaultFindings,
+  prepareSeedReapplyOn,
+} from "./seed-reapply.js";
+import type { LedgerChange, OrganizationColumnRow } from "./seed-reapply.js";
 
 /**
  * Direct reads and writes against `schema_migrations`, for tests that have to put a database into a
@@ -27,21 +34,68 @@ export async function readMigrationLedger(
   `) as LedgerRow[];
 }
 
-/** Puts the database back to the one state the runner has to bootstrap from: no ledger. */
-export async function dropMigrationLedger(databaseUrl: string): Promise<void> {
-  assertSafeTestDatabaseUrl(databaseUrl);
-  await neon(databaseUrl)`drop table if exists schema_migrations`;
-}
-
 /** Makes applied migrations look unapplied, so a test can ask the runner to run them again. */
 export async function forgetAppliedMigrations(
   databaseUrl: string,
   versions: readonly number[],
 ): Promise<void> {
   assertSafeTestDatabaseUrl(databaseUrl);
-  await neon(databaseUrl)`
-    delete from schema_migrations where version = any(${versions}::integer[])
-  `;
+  await neon(databaseUrl).query(FORGET_VERSIONS_SQL, [versions]);
+}
+
+/**
+ * The one way to make the runner re-run `0009`, `0024`, `0025`, `0029`, `0034` and `0035`: those seed files name no
+ * organization, so after `0055` they need the column default back, and the ledger must be forgotten in the same
+ * transaction as the restore. Two calls leave a window in which a failure strands the ledger (the M18 W9 plan, D5).
+ * Dropping the ledger, the bootstrap arm's starting state, is `{ kind: "drop-ledger" }`. Asserts a bypassing role and no shared preset position first; see `seed-reapply.ts`.
+ *
+ * Reapplies that re-run no seed (a forget from version 36 on) use {@link forgetAppliedMigrations} instead.
+ */
+export async function prepareSeedReapply(
+  databaseUrl: string,
+  change: LedgerChange,
+): Promise<void> {
+  assertSafeTestDatabaseUrl(databaseUrl);
+  await prepareSeedReapplyOn(neon(databaseUrl), change);
+}
+
+/** Every `public` table with an `organization_id` column, and whether that column has a default (`pg_attrdef`). */
+export async function readOrganizationColumns(
+  databaseUrl: string,
+): Promise<OrganizationColumnRow[]> {
+  assertSafeTestDatabaseUrl(databaseUrl);
+  return (await neon(databaseUrl)`
+    select c.relname as table_name, d.oid is not null as has_default
+    from pg_attribute a
+    join pg_class c on c.oid = a.attrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+    where n.nspname = 'public' and c.relkind in ('r', 'p')
+      and a.attname = 'organization_id' and not a.attisdropped
+    order by c.relname
+  `) as OrganizationColumnRow[];
+}
+
+/** What is wrong with the 27 defaults: empty when every tenant table's `organization_id` has none. */
+export async function findOrganizationDefaultFindings(
+  databaseUrl: string,
+): Promise<string[]> {
+  return organizationDefaultFindings(
+    await readOrganizationColumns(databaseUrl),
+  );
+}
+
+/**
+ * What a reapply must leave behind: a complete ledger and no `organization_id` default. Empty when it did. A reapply
+ * test ends with `expect(await findReapplyAftermath(url)).toEqual([])`.
+ */
+export async function findReapplyAftermath(
+  databaseUrl: string,
+): Promise<string[]> {
+  return [
+    ...ledgerLevelFindings(await readMigrationLedger(databaseUrl)),
+    ...(await findOrganizationDefaultFindings(databaseUrl)),
+  ];
 }
 
 /**
