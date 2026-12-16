@@ -18,6 +18,7 @@ export type CommandKind =
   | "update"
   | "delete"
   | "insertForeign"
+  | "moveToForeign"
   | "emptyContext";
 
 export const COMMAND_KINDS: readonly CommandKind[] = [
@@ -25,6 +26,7 @@ export const COMMAND_KINDS: readonly CommandKind[] = [
   "update",
   "delete",
   "insertForeign",
+  "moveToForeign",
   "emptyContext",
 ];
 
@@ -33,7 +35,7 @@ export type ForeignTarget = "B" | "C";
 export interface Command {
   readonly kind: CommandKind;
   readonly table: string;
-  /** Whose id an `insertForeign` command names under A's context. */
+  /** Whose id an `insertForeign` or `moveToForeign` command names under A's context. */
   readonly target?: ForeignTarget;
 }
 
@@ -62,6 +64,8 @@ export interface TableCapabilities {
   /** `DELETE` and a `SELECT` to read the other organizations back with. */
   readonly canDelete: boolean;
   readonly canInsert: boolean;
+  /** `UPDATE` and `SELECT` on `organization_id`: what `update … set organization_id = B where organization_id = A` needs. */
+  readonly canMove: boolean;
 }
 
 /** The facts of `tenant-table-grants.ts`' `TableGrants` the property uses, restated so this module imports nothing live. */
@@ -72,6 +76,8 @@ export interface GrantFacts {
   readonly canInsert: boolean;
   readonly canDelete: boolean;
   readonly updatableColumn: string | undefined;
+  /** `UPDATE` on `organization_id`; absent means not granted. */
+  readonly canMoveBetweenOrganizations?: boolean;
 }
 
 export function capabilitiesOf(grants: GrantFacts): TableCapabilities {
@@ -82,6 +88,9 @@ export function capabilitiesOf(grants: GrantFacts): TableCapabilities {
     updatableColumn: grants.canSelect ? grants.updatableColumn : undefined,
     canDelete: grants.canDelete && grants.canSelect,
     canInsert: grants.canInsert,
+    canMove:
+      grants.canMoveBetweenOrganizations === true &&
+      grants.canSelectOrganization,
   };
 }
 
@@ -94,6 +103,7 @@ export function kindsAvailableOn(
   if (capabilities.updatableColumn !== undefined) kinds.push("update");
   if (capabilities.canDelete) kinds.push("delete");
   if (capabilities.canInsert) kinds.push("insertForeign");
+  if (capabilities.canMove) kinds.push("moveToForeign");
   if (capabilities.canSelect || capabilities.canInsert) {
     kinds.push("emptyContext");
   }
@@ -112,6 +122,9 @@ export function operationsNotGranted(
   if (!capabilities.canDelete)
     missing.push("delete (or no select to read back)");
   if (!capabilities.canInsert) missing.push("insert");
+  if (!capabilities.canMove) {
+    missing.push("update of organization_id (no move to another organization)");
+  }
   if (!capabilities.canSelectOrganization) {
     missing.push("select on organization_id (no distinct-organization probe)");
   }
@@ -137,7 +150,7 @@ function commandsOf(
     .filter(({ table }) => tables.includes(table))
     .filter((entry) => kindsAvailableOn(entry).includes(kind))
     .flatMap(({ table }): Command[] =>
-      kind === "insertForeign"
+      kind === "insertForeign" || kind === "moveToForeign"
         ? (["B", "C"] as const).map((target) => ({ kind, table, target }))
         : [{ kind, table }],
     );
@@ -148,6 +161,7 @@ const KIND_WEIGHTS: Readonly<Record<CommandKind, number>> = {
   update: 3,
   delete: 2,
   insertForeign: 3,
+  moveToForeign: 2,
   emptyContext: 2,
 };
 
@@ -212,7 +226,7 @@ export function runArbitrary(
 
 /**
  * The run that gives every table its floor: under no context first, then on each table a select, an unscoped update,
- * an insert naming another organization and an empty-context probe, then each table's delete, children before the
+ * an insert naming another organization, a move of its rows to another organization and an empty-context probe, then each table's delete, children before the
  * parents they cascade from (`deleteOrder` lists children first; a table it lacks goes last). Fixed, so each table's
  * coverage never depends on the seed.
  */
@@ -226,10 +240,18 @@ export function sweepRunOf(
   const perTable = capabilities.flatMap((entry, index) => {
     const kinds = kindsAvailableOn(entry);
     const target: ForeignTarget = index % 2 === 0 ? "B" : "C";
-    return (["select", "update", "insertForeign", "emptyContext"] as const)
+    return (
+      [
+        "select",
+        "update",
+        "insertForeign",
+        "moveToForeign",
+        "emptyContext",
+      ] as const
+    )
       .filter((kind) => kinds.includes(kind))
       .map((kind) =>
-        kind === "insertForeign"
+        kind === "insertForeign" || kind === "moveToForeign"
           ? { kind, table: entry.table, target }
           : { kind, table: entry.table },
       );

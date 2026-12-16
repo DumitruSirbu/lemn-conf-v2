@@ -87,6 +87,34 @@ describe("a file after 0055 that holds no hole", () => {
       "delete from designs where organization_id = 3 and id = 'a';",
     ],
     [
+      "a CTE-prefixed insert naming organization_id",
+      "with s as (select 1 as v) insert into designs (id, organization_id) select 'x', 3 from s;",
+    ],
+    [
+      "a CTE-prefixed update whose where names organization_id",
+      "with s as (select 'a' as id) update designs set note = 'x' from s where designs.id = s.id and designs.organization_id = 3;",
+    ],
+    [
+      "a CTE-prefixed delete whose where names organization_id",
+      "with s as (select 'a' as id) delete from designs using s where designs.organization_id = 3 and designs.id = s.id;",
+    ],
+    [
+      "a data-modifying CTE body that names organization_id",
+      "with x as (insert into designs (id, organization_id) values ('a', 3) returning id) select id from x;",
+    ],
+    [
+      "an on conflict do update, which is not a statement of its own",
+      "insert into designs (id, organization_id) values ('a', 3) on conflict (id) do update set note = 'x';",
+    ],
+    [
+      "a where whose organization_id sits in a plain parenthesised group",
+      "update designs set note = 'x' where (organization_id = 3 and id = 'x');",
+    ],
+    [
+      "a where that names organization_id beside a subquery",
+      "delete from designs where organization_id = 3 and id in (select id from other where flag);",
+    ],
+    [
       "an update with no organization on a table that is not a tenant table",
       "update scratch set note = 'x';",
     ],
@@ -237,6 +265,51 @@ describe("a file after 0055 that opens a hole", () => {
       ["delete-without-organization", "designs"],
     ],
     [
+      "a CTE-prefixed insert with no column list",
+      "with s as (select 1 as v) insert into designs select * from s;",
+      ["insert-without-organization", "designs"],
+    ],
+    [
+      "a CTE-prefixed update with no organization in its where",
+      "with s as (select 'a' as id) update designs set note = 'x' from s where designs.id = s.id;",
+      ["update-without-organization", "designs"],
+    ],
+    [
+      "a CTE-prefixed delete with no organization in its where",
+      "with s as (select 'a' as id) delete from designs using s where designs.id = s.id;",
+      ["delete-without-organization", "designs"],
+    ],
+    [
+      "an insert inside a data-modifying CTE body",
+      "with x as (insert into designs (id) values ('a') returning id) select id from x;",
+      ["insert-without-organization", "designs"],
+    ],
+    [
+      "a delete inside a data-modifying CTE body",
+      "with x as (delete from designs where id = 'a' returning id) select id from x;",
+      ["delete-without-organization", "designs"],
+    ],
+    [
+      "an update inside a second CTE",
+      "with a as (select 1), x as (update presets set note = 'x' where id = 'a' returning id) select id from x;",
+      ["update-without-organization", "presets"],
+    ],
+    [
+      "an update whose only organization_id is inside a subquery of its where",
+      "update designs set note = 'x' where id in (select id from other where organization_id = 3);",
+      ["update-without-organization", "designs"],
+    ],
+    [
+      "a delete whose only organization_id is inside an exists subquery",
+      "delete from designs where exists (select 1 from other where other.organization_id = 3);",
+      ["delete-without-organization", "designs"],
+    ],
+    [
+      "a delete whose only organization_id is inside a nested subquery",
+      "delete from designs where id in (select id from (select id from other where organization_id = 3) o);",
+      ["delete-without-organization", "designs"],
+    ],
+    [
       "a delete with no where",
       "delete from csp_reports;",
       ["delete-without-organization", "csp_reports"],
@@ -277,7 +350,17 @@ describe("a file after 0055 that opens a hole", () => {
     ]);
   });
 
-  it("reports every hole of a file, one finding per statement", () => {
+  it("reports each DML statement of one SQL statement, not only the first", () => {
+    const sql =
+      "with a as (delete from designs where id = 'a' returning id), b as (delete from presets where id = 'b' returning id) select 1;";
+
+    expect(findingsOf(sql)).toEqual([
+      ["delete-without-organization", "designs"],
+      ["delete-without-organization", "presets"],
+    ]);
+  });
+
+  it("reports every hole of a file", () => {
     const sql = `create table fittings (organization_id bigint not null);
       insert into designs values ('a');
       delete from presets;`;
@@ -288,6 +371,21 @@ describe("a file after 0055 that opens a hole", () => {
       ["delete-without-organization", "presets"],
     ]);
   });
+});
+
+/**
+ * What a lexical check cannot judge: a predicate that names `organization_id` and does not constrain it. `it.fails`
+ * records the gap, and turns red the day the check learns to read it (the module's doc comment lists every limit).
+ */
+describe("a predicate that names organization_id without constraining it", () => {
+  it.fails(
+    "is not judged: where organization_id is not null passes the check",
+    () => {
+      expect(
+        findingsOf("delete from designs where organization_id is not null;"),
+      ).not.toEqual([]);
+    },
+  );
 });
 
 describe("the cut-off version", () => {

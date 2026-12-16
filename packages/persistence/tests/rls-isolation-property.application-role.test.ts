@@ -3,7 +3,8 @@
 // of the 27 tenant tables. Each run draws a distinct ordered pair (A, B) and the bystander C, a table subset (or all 27)
 // and a sequence of raw unscoped statements sent as the application role in ONE session transaction that is always
 // rolled back: selects, an `update … set c = c` and a `delete from` with no `where organization_id`, inserts naming
-// another organization, and the empty context; a run may open under no context before anything is set. A model, held by
+// another organization, a move of A's rows to another organization (`set organization_id`, only on the tables whose
+// grants allow it), and the empty context; a run may open under no context before anything is set. A model, held by
 // the pure checker of `support/rls-property-model.ts`, expects what each answer must be; B's and C's rows are read
 // under their own context inside the same transaction (count and an md5 of the rows), never by an owner count, which
 // cannot see uncommitted changes. Only an operation the role is granted is sent, and every table's coverage, granted or

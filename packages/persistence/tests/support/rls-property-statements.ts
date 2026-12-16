@@ -29,6 +29,15 @@ export function unscopedStatementFor(
   return `update ${access.table} set ${quoted(column)} = ${quoted(column)}`;
 }
 
+/** A's own rows pointed at another organization: the policy's `WITH CHECK` must refuse the new row. */
+export function moveStatementFor(
+  table: string,
+  fromOrganization: number,
+  toOrganization: number,
+): string {
+  return `update ${table} set organization_id = ${String(toOrganization)} where organization_id = ${String(fromOrganization)}`;
+}
+
 /** The count and an md5 over the text of every visible row's readable columns, in the order of that text. */
 export function digestStatementFor(access: TableAccess): string {
   if (access.readableColumns.length === 0) {

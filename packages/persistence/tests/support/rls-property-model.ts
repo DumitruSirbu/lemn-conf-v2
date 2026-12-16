@@ -55,6 +55,13 @@ export type Observation =
       readonly viewpoint: Viewpoint;
       readonly outcome: WriteOutcome;
     }
+  /** A's unscoped move of its own rows to `target`'s organization, in a savepoint: `update t set organization_id = …`. */
+  | {
+      readonly kind: "move";
+      readonly table: string;
+      readonly target: Slot;
+      readonly outcome: WriteOutcome;
+    }
   | {
       readonly kind: "insert";
       readonly table: string;
@@ -164,6 +171,8 @@ export function checkObservation(
       return checkWrite(model, observation);
     case "insert":
       return unchanged(model, checkInsert(observation));
+    case "move":
+      return unchanged(model, checkMove(model, observation));
     case "bystander":
       return unchanged(model, checkBystander(model, observation));
   }
@@ -362,17 +371,43 @@ function checkInsert({
   if (outcome.status === "accepted") {
     return [`${label} was accepted`];
   }
-  const violations: string[] = [];
-  if (outcome.code !== INSUFFICIENT_PRIVILEGE) {
-    violations.push(
-      `${label} failed with ${outcome.code}, not 42501: ${outcome.message}`,
-    );
-  } else if (!ROW_SECURITY_MESSAGE.test(outcome.message)) {
-    violations.push(
-      `${label} was refused 42501 without naming row-level security (a missing grant?): ${outcome.message}`,
-    );
+  return refusalViolations(label, outcome);
+}
+
+/**
+ * A move of A's rows to another organization must be refused by row security (42501 and its message), or reach no row
+ * because A holds none. An accepted move, or a refusal for a missing grant or another reason, is a finding.
+ */
+function checkMove(
+  model: ModelState,
+  { table, target, outcome }: Extract<Observation, { kind: "move" }>,
+): string[] {
+  const label = `${table}: a move of A's rows to ${target}`;
+  if (outcome.status === "failed") {
+    return refusalViolations(label, outcome);
   }
-  return violations;
+  if (outcome.rows > 0) {
+    return [`${label} was accepted for ${String(outcome.rows)} rows`];
+  }
+  const { isExact, ownCount } = tableModelOf(model, table);
+  return isExact && ownCount > 0
+    ? [
+        `${label} reached no row, though the model holds ${String(ownCount)} of A's rows (a refusal was expected)`,
+      ]
+    : [];
+}
+
+function refusalViolations(label: string, failure: Failure): string[] {
+  if (failure.code !== INSUFFICIENT_PRIVILEGE) {
+    return [
+      `${label} failed with ${failure.code}, not 42501: ${failure.message}`,
+    ];
+  }
+  return ROW_SECURITY_MESSAGE.test(failure.message)
+    ? []
+    : [
+        `${label} was refused 42501 without naming row-level security (a missing grant?): ${failure.message}`,
+      ];
 }
 
 function checkBystander(

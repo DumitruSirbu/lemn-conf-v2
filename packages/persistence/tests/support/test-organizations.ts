@@ -4,6 +4,7 @@ import { neon } from "@neondatabase/serverless";
 
 import { parseOrganizationId } from "../../src/organization-directory.js";
 import type { OrganizationId } from "../../src/organization-directory.js";
+import { assertSafeSlugMarker } from "./slug-marker-guard.js";
 
 /** Two organizations a live suite makes for itself (ADR 0151): `kind = 'manufacturer'`, a slug of its own marker, ids from 3. */
 export interface TestOrganizationPair {
@@ -24,6 +25,7 @@ export async function createTestOrganizations(
   connectionUrl: string,
   slugMarker: string,
 ): Promise<TestOrganizationPair> {
+  assertSafeSlugMarker(slugMarker);
   await removeMarkedOrganizations(connectionUrl, slugMarker);
   const slugBase = `${slugMarker}${randomBytes(SLUG_RANDOM_BYTES).toString("hex")}`;
   const [a, b] = await Promise.all(
@@ -96,13 +98,15 @@ export const ORGANIZATION_CLEANUP_TABLES: readonly string[] = [
  * so it cannot reach organization 2 or any row of a production user (ADR 0151).
  *
  * `ORGANIZATION_CLEANUP_TABLES` is always cleared in full, so a caller's partial list can no longer leave orphans.
- * A table in `extraTables` that the list does not name is cleared after it.
+ * A table in `extraTables` that the list does not name is cleared after it. A marker that is empty, shorter than five
+ * characters or holds a `like` wildcard or backslash is refused before any query (`slug-marker-guard.ts`).
  */
 export async function removeMarkedOrganizations(
   connectionUrl: string,
   slugMarker: string,
   extraTables: readonly string[] = [],
 ): Promise<void> {
+  assertSafeSlugMarker(slugMarker);
   const pattern = `${slugMarker}%`;
   const tables = [
     ...ORGANIZATION_CLEANUP_TABLES,

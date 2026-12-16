@@ -57,6 +57,7 @@ const GRANTS: GrantFacts[] = Object.keys(ROWS_PER_TABLE).map((table) => ({
   canInsert: true,
   canDelete: true,
   updatableColumn: "status",
+  canMoveBetweenOrganizations: table === "designs" || table === "accounts",
 }));
 const CAPABILITIES: TableCapabilities[] = GRANTS.map(capabilitiesOf);
 const CAPABILITIES_BY_TABLE = new Map(
@@ -167,6 +168,8 @@ describe("W9-1's executor over a stand-in that breaks isolation in one way", () 
       /an unscoped delete affected under A's context reached/,
     ],
     ["insert accepted", /was accepted/],
+    ["move accepted", /a move of A's rows to [BC] was accepted for \d+ rows/],
+    ["move refused by a missing grant", /without naming row-level security/],
     ["insert refused by a missing grant", /without naming row-level security/],
     ["a fresh session carries an organization", /carries an organization/],
     ["bystander read under A", /not B's own context|not C's own context/],

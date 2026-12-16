@@ -34,6 +34,7 @@ import type {
 } from "./support/rls-property-model.js";
 import {
   digestStatementFor,
+  moveStatementFor,
   unscopedStatementFor,
 } from "./support/rls-property-statements.js";
 import type { TableAccess } from "./support/rls-property-statements.js";
@@ -117,6 +118,12 @@ function honestTrace(): Observation[] {
       viewpoint: "B",
       seen: B_ROWS,
     },
+    {
+      kind: "move",
+      table: "alone",
+      target: "B",
+      outcome: ROW_SECURITY_REFUSAL,
+    },
   ];
 }
 
@@ -131,7 +138,7 @@ describe("the model's checker: an honest trace", () => {
   it("reports nothing, over every kind of observation", () => {
     const trace = honestTrace();
 
-    expect(new Set(trace.map(({ kind }) => kind)).size).toBe(6);
+    expect(new Set(trace.map(({ kind }) => kind)).size).toBe(7);
     expect(checkTrace(freshModel(), trace)).toEqual([]);
   });
 });
@@ -406,6 +413,89 @@ describe("the model's checker: each way isolation can fail is reported", () => {
   });
 });
 
+describe("the model's checker: a move of A's rows to another organization", () => {
+  const MOVE_AT = 12;
+
+  it("an accepted move is reported, whatever the number of rows", () => {
+    for (const rows of [1, 2]) {
+      const violations = checkTrace(
+        freshModel(),
+        withReplaced(MOVE_AT, {
+          kind: "move",
+          table: "alone",
+          target: "B",
+          outcome: { status: "affected", rows },
+        }),
+      );
+
+      expect(violations, String(rows)).toEqual([
+        expect.stringMatching(
+          /a move of A's rows to B was accepted for \d+ rows/,
+        ),
+      ]);
+    }
+  });
+
+  it("a move that reaches no row while the model holds A's rows is reported: A's rows went missing", () => {
+    const violations = checkTrace(
+      freshModel(),
+      withReplaced(MOVE_AT, {
+        kind: "move",
+        table: "alone",
+        target: "C",
+        outcome: { status: "affected", rows: 0 },
+      }),
+    );
+
+    expect(violations).toEqual([
+      expect.stringMatching(/reached no row, though the model holds 1/),
+    ]);
+  });
+
+  it("a move that reaches no row is right when A holds none, and when a cascade may have taken them", () => {
+    const afterDelete = checkObservation(freshModel(), {
+      kind: "write",
+      table: "parents",
+      verb: "delete",
+      viewpoint: "A",
+      outcome: { status: "affected", rows: 2 },
+    }).model;
+    const none = (table: string) =>
+      checkObservation(afterDelete, {
+        kind: "move",
+        table,
+        target: "B",
+        outcome: { status: "affected", rows: 0 },
+      }).violations;
+
+    expect(none("parents")).toEqual([]);
+    expect(none("children")).toEqual([]);
+  });
+
+  it("a move refused for a missing grant, or by a foreign key, is not row security", () => {
+    for (const [code, message, finding] of [
+      [
+        "42501",
+        "permission denied for table alone",
+        /without naming row-level security/,
+      ],
+      ["23503", "violates foreign key", /failed with 23503, not 42501/],
+    ] as const) {
+      const violations = checkTrace(
+        freshModel(),
+        withReplaced(MOVE_AT, {
+          kind: "move",
+          table: "alone",
+          target: "B",
+          outcome: { status: "failed", code, message },
+        }),
+      );
+
+      expect(violations, code).toEqual([expect.stringMatching(finding)]);
+    }
+  });
+});
+
 describe("the model's checker: A's own rows through deletes and cascades", () => {
   it("a delete under A refused by a no-action key changes nothing: the rows are still counted", () => {
     const refused = checkObservation(freshModel(), {
@@ -523,6 +613,7 @@ function grantsOf(
     canInsert: true,
     canDelete: true,
     updatableColumn: "status",
+    canMoveBetweenOrganizations: false,
     ...overrides,
   };
 }
@@ -531,7 +622,7 @@ const CHILDREN_FIRST = ["design_notes", "designs", "accounts"];
 
 const CAPABILITIES: TableCapabilities[] = [
   grantsOf("design_notes"),
-  grantsOf("designs"),
+  grantsOf("designs", { canMoveBetweenOrganizations: true }),
   grantsOf("accounts", { canDelete: false }),
   grantsOf("presets", { updatableColumn: undefined }),
   grantsOf("csp_report_cursor", { canInsert: false, canDelete: false }),
@@ -555,9 +646,11 @@ describe("the generator: which commands a table may be sent", () => {
       "update",
       "delete",
       "insertForeign",
+      "moveToForeign",
       "emptyContext",
     ]);
     expect(kindsAvailableOn(by("accounts"))).not.toContain("delete");
+    expect(kindsAvailableOn(by("accounts"))).not.toContain("moveToForeign");
     expect(kindsAvailableOn(by("presets"))).not.toContain("update");
     expect(kindsAvailableOn(by("csp_report_cursor"))).toEqual([
       "select",
@@ -570,6 +663,7 @@ describe("the generator: which commands a table may be sent", () => {
     ]);
     expect(operationsNotGranted(by("accounts"))).toEqual([
       expect.stringMatching(/^delete/),
+      expect.stringMatching(/^update of organization_id/),
     ]);
     expect(operationsNotGranted(by("staff_audit_events")).join(";")).toMatch(
       /select.*update.*delete/,
@@ -608,7 +702,7 @@ describe("the generator: runs drawn under a seed", () => {
           command.kind,
         );
         expect(command.target !== undefined).toBe(
-          command.kind === "insertForeign",
+          command.kind === "insertForeign" || command.kind === "moveToForeign",
         );
       }
     }
@@ -686,6 +780,12 @@ describe("the statements the live session sends", () => {
       'update designs set "document" = "document"',
     );
     expect(unscopedStatementFor(access, "delete")).toBe("delete from designs");
+  });
+
+  it("a move names A's organization in its where and the target's in its set", () => {
+    expect(moveStatementFor("designs", 10, 11)).toBe(
+      "update designs set organization_id = 11 where organization_id = 10",
+    );
   });
 
   it("the digest covers the readable columns only, quoted, and never the whole row", () => {

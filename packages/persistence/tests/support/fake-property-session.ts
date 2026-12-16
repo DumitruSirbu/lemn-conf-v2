@@ -22,12 +22,14 @@ export type Fault =
   | "delete reaches B"
   | "insert accepted"
   | "insert refused by a missing grant"
+  | "move accepted"
+  | "move refused by a missing grant"
   | "a fresh session carries an organization"
   | "bystander read under A"
   | "cascade crosses organizations";
 
 interface FakeRow {
-  readonly organization: number;
+  organization: number;
   text: string;
 }
 
@@ -92,6 +94,22 @@ export class FakeApplicationSession implements PropertySession {
       this.cascadeFrom(table, touched);
     }
     return Promise.resolve({ status: "affected", rows: touched.length });
+  }
+
+  moveToOrganization(table: string, target: Slot): Promise<WriteOutcome> {
+    const own = this.visible(table, "A");
+    if (own.length === 0)
+      return Promise.resolve({ status: "affected", rows: 0 });
+    if (this.fault === "move accepted") {
+      for (const row of own)
+        row.organization = this.world.organizations[target];
+      return Promise.resolve({ status: "affected", rows: own.length });
+    }
+    const message =
+      this.fault === "move refused by a missing grant"
+        ? `permission denied for table ${table}`
+        : `new row violates row-level security policy for table "${table}"`;
+    return Promise.resolve({ status: "failed", code: "42501", message });
   }
 
   insertNaming(table: string): Promise<InsertOutcome> {

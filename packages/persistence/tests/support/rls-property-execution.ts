@@ -35,6 +35,8 @@ export interface PropertySession {
     verb: WriteVerb,
     viewpoint: Viewpoint,
   ): Promise<WriteOutcome>;
+  /** `update t set organization_id = <target> where organization_id = <A>` under A, in a savepoint kept only on success. */
+  moveToOrganization(table: string, target: Slot): Promise<WriteOutcome>;
   /** The table's probe insert naming `target`, in a savepoint; an insert that was accepted is reported, not hidden. */
   insertNaming(
     table: string,
@@ -164,6 +166,8 @@ class RunExecutor {
         return this.writeUnderA(table, "delete");
       case "insertForeign":
         return this.insertNamingForeign(command);
+      case "moveToForeign":
+        return this.moveToForeign(command);
       case "emptyContext":
         return this.probeWithoutRows(table, "empty");
     }
@@ -217,6 +221,19 @@ class RunExecutor {
       target,
       outcome: await this.session.insertNaming(table, "A", target),
     });
+  }
+
+  private async moveToForeign({ table, target }: Command): Promise<void> {
+    if (target === undefined) {
+      throw new Error(`a moveToForeign command on ${table} names no target`);
+    }
+    this.observe({
+      kind: "move",
+      table,
+      target,
+      outcome: await this.session.moveToOrganization(table, target),
+    });
+    await this.readBystanders([table]);
   }
 
   /** What a context that names no organization may do on a table: see no row, change none, insert none. */

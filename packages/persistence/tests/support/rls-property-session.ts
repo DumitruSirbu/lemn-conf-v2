@@ -15,6 +15,7 @@ import type {
 import type { PropertySession } from "./rls-property-execution.js";
 import {
   digestStatementFor,
+  moveStatementFor,
   unscopedStatementFor,
 } from "./rls-property-statements.js";
 import type { TableAccess } from "./rls-property-statements.js";
@@ -99,6 +100,16 @@ export class ApplicationRoleSession implements PropertySession {
     await this.enter(viewpoint);
     const statement = unscopedStatementFor(this.accessTo(table), verb);
     const reply = await this.inSavepoint(statement);
+    return reply.status === "failed"
+      ? reply
+      : { status: "affected", rows: reply.rows };
+  }
+
+  async moveToOrganization(table: string, target: Slot): Promise<WriteOutcome> {
+    await this.enter("A");
+    const reply = await this.inSavepoint(
+      moveStatementFor(table, this.organizations.A, this.organizations[target]),
+    );
     return reply.status === "failed"
       ? reply
       : { status: "affected", rows: reply.rows };

@@ -52,13 +52,23 @@ const CREATE_POLICY = new RegExp(
   "g",
 );
 const ORGANIZATION_COLUMN = /\borganization_id\b/;
+/** A DML keyword that begins a statement or a parenthesised group: not `do update`, `for update`, `on delete`. */
+const DML_START = /(?<=(?:^|[()])\s*)(?:insert into|update|delete from)\b/g;
+const SUBQUERY_OPENING = /^\s*(?:select|with|values)\b/;
 const SINGLE_QUOTED_STRING = /'(?:[^']|'')*'/g;
 
 /**
  * Every way a migration after `afterVersion` opens a hole under row security: a new table, not on the platform
  * allowlist, that the same file does not enable, force and give the canonical `organization_isolation` policy; or an
  * `insert`, `update` or `delete` on a tenant table (listed, or created by the file) that does not name its
- * organization. Lexical, like the unattended screen: a `do` block, or a `with … insert`, is not read.
+ * organization. A DML keyword is read wherever it begins a statement or a parenthesised group, so a CTE prefix
+ * (`with s as (…) update …`) and a data-modifying CTE body (`with x as (insert into …)`) are read too.
+ *
+ * Lexical, like the unattended screen, so these stay unread (the QA file records each as a surviving `it.fails`):
+ * - a statement inside a `do` block or a function body, a `merge into`, a `copy … from`, a `truncate`;
+ * - a `create table` inside a `do` block;
+ * - a predicate that names `organization_id` and does not constrain it (`where organization_id is not null`,
+ *   `organization_id = organization_id`): a lexical check cannot judge what a predicate means.
  */
 export function laterMigrationIsolationFindings(
   files: readonly MigrationFile[],
@@ -77,16 +87,17 @@ function findingsOfFile(
   const statements = executableStatementsOf(file.sql);
   const created = statements.flatMap(createdTableOf);
   const tenantTables = new Set([...TENANT_TABLES, ...created]);
-  return statements.flatMap((statement) => {
-    const violation = violationOf(statement, {
+  return statements.flatMap((statement) =>
+    violationsOf(statement, {
       tenantTables,
       isIsolated: (table) =>
         isIsolatedIn(table, statements, canonicalExpression),
-    });
-    return violation === undefined
-      ? []
-      : [{ fileName: file.fileName, ...violation, statement }];
-  });
+    }).map((violation) => ({
+      fileName: file.fileName,
+      ...violation,
+      statement,
+    })),
+  );
 }
 
 interface FileContext {
@@ -94,17 +105,38 @@ interface FileContext {
   readonly isIsolated: (table: string) => boolean;
 }
 
-function violationOf(
-  statement: string,
-  context: FileContext,
-): Violation | undefined {
+function violationsOf(statement: string, context: FileContext): Violation[] {
   const [createdTable] = createdTableOf(statement);
   if (createdTable !== undefined) {
     return context.isIsolated(createdTable)
-      ? undefined
-      : { rule: "table-without-isolation", table: createdTable };
+      ? []
+      : [{ rule: "table-without-isolation", table: createdTable }];
   }
-  return dmlViolationOf(statement, context.tenantTables);
+  return dmlSegmentsOf(statement).flatMap((segment) => {
+    const violation = dmlViolationOf(segment, context.tenantTables);
+    return violation === undefined ? [] : [violation];
+  });
+}
+
+/**
+ * Each DML statement of a statement, from its keyword to the end of the parenthesis group that holds it (or of the
+ * statement), so a CTE body is read as the statement it is and a CTE prefix is not part of the one it precedes.
+ */
+function dmlSegmentsOf(statement: string): string[] {
+  const text = statement.replace(SINGLE_QUOTED_STRING, "''");
+  return [...text.matchAll(DML_START)].map((start) =>
+    text.slice(start.index, endOfEnclosingGroup(text, start.index)),
+  );
+}
+
+function endOfEnclosingGroup(text: string, from: number): number {
+  let depth = 0;
+  for (let index = from; index < text.length; index += 1) {
+    if (text[index] === "(") depth += 1;
+    else if (text[index] === ")" && depth === 0) return index;
+    else if (text[index] === ")") depth -= 1;
+  }
+  return text.length;
 }
 
 function dmlViolationOf(
@@ -164,8 +196,9 @@ function namesOrganization(afterTable: string): boolean {
 }
 
 /**
- * What lies between the statement's own `where` and its `returning`, outside any parenthesis and string; empty when it
- * has no `where`. A subquery's `where`, or an `organization_id` only returned, is not the statement's.
+ * What lies between the statement's own `where` and its `returning`, outside any string and any subquery; empty when it
+ * has no `where`. A subquery's `where` or `organization_id`, or an `organization_id` only returned, is not the
+ * statement's. A plain parenthesised group (`where (organization_id = 3 and id = 'x')`) is kept.
  */
 function topLevelWhereOf(statement: string): string {
   const withoutStrings = statement.replace(SINGLE_QUOTED_STRING, "''");
@@ -179,9 +212,26 @@ function topLevelWhereOf(statement: string): string {
     else if (depth === 0 && token[0] === "where")
       whereEnd = token.index + token[0].length;
     else if (depth === 0 && whereEnd !== undefined)
-      return withoutStrings.slice(whereEnd, token.index);
+      return withoutSubqueries(withoutStrings.slice(whereEnd, token.index));
   }
-  return whereEnd === undefined ? "" : withoutStrings.slice(whereEnd);
+  return whereEnd === undefined
+    ? ""
+    : withoutSubqueries(withoutStrings.slice(whereEnd));
+}
+
+/** The text with every parenthesis group that opens with `select`, `with` or `values` removed, however deeply nested. */
+function withoutSubqueries(text: string): string {
+  let result = "";
+  let index = 0;
+  while (index < text.length) {
+    if (text[index] === "(" && SUBQUERY_OPENING.test(text.slice(index + 1))) {
+      index = endOfEnclosingGroup(text, index + 1) + 1;
+    } else {
+      result += text.charAt(index);
+      index += 1;
+    }
+  }
+  return result;
 }
 
 function isIsolatedIn(
