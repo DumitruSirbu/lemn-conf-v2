@@ -11,6 +11,7 @@ import {
   describeMigrationRun,
   runMigrations,
 } from "../src/migrate.js";
+import type { MigrationRunSummary } from "../src/migrate.js";
 import { databaseNameOf } from "../src/open-database.js";
 import { checksumOfMigration } from "../src/migration-checksum.js";
 import {
@@ -32,6 +33,7 @@ import {
   firstSynthesisedVersion,
   forgetAppliedMigrations,
   hasTable,
+  healReapplyAftermath,
   prepareSeedReapply,
   readMigrationLedger,
   readOrganizationColumns,
@@ -40,6 +42,7 @@ import { REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS } from "./support/migration-reapply-
 import {
   ORGANIZATION_DEFAULT_DROP_FILE_NAME,
   ledgerLevelFindings,
+  repairActionFor,
   seedReapplyStatements,
 } from "./support/seed-reapply.js";
 import {
@@ -196,17 +199,53 @@ const PROBE_TABLES = [ROLLBACK_PROBE_TABLE, LEDGER_ATOMICITY_PROBE_TABLE];
 const PROBE_DOCUMENT = { probe: "db004-adoption" };
 
 /**
- * Puts a short or holed ledger back, from version 36 only. Runs in a `finally`, so a failed assertion cannot leave the
- * shared database refusing every later run: a forgotten suffix is re-applied, a hole is closed by forgetting the rest.
- * Safe for what `FIRST_SEEDLESS_VERSION` says, and a no-op read when the ledger is complete.
+ * Finishes a ledger a failed arm left as a clean prefix 1..k that reaches 0035, by running the runner: only files with no
+ * seed are pending, and nothing is forgotten. Runs in a `finally`, once every runner the arm started has settled. A
+ * hole, a row ahead of the files or a prefix that stops inside the seed files is refused and named instead: forgetting
+ * over a hole deletes rows a concurrent runner may just have committed, and a runner on the seed files needs the
+ * defaults restored (`repairActionFor`).
  */
-async function repairSeedlessSuffixIfShort(): Promise<void> {
-  if (
-    ledgerLevelFindings(await readMigrationLedger(testDatabaseUrl)).length === 0
-  )
-    return;
-  await forgetAppliedMigrations(testDatabaseUrl, SEEDLESS_VERSIONS);
-  await runMigrations(testDatabaseUrl);
+async function completeLedgerIfCleanPrefix(): Promise<void> {
+  const ledger = await readMigrationLedger(testDatabaseUrl);
+  const action = repairActionFor(ledger, FIRST_SEEDLESS_VERSION);
+
+  if (action === "refuse") {
+    throw new Error(
+      `Refusing to repair a ledger that is not a clean prefix reaching 0035: ${ledgerLevelFindings(
+        ledger,
+      )
+        .slice(0, 5)
+        .join("; ")}`,
+    );
+  }
+  if (action === "run-the-runner") await runMigrations(testDatabaseUrl);
+}
+
+/** A migration that was never written, one version below the first: pending under a ledger that records every other. */
+function versionZeroMigration(): MigrationFile {
+  return {
+    version: 0,
+    fileName: "0000_never_written.sql",
+    sql: "select 1",
+    checksum: "synthesised-0",
+  };
+}
+
+function summariesOrThrowFirstRejection(
+  runs: readonly [
+    PromiseSettledResult<MigrationRunSummary>,
+    PromiseSettledResult<MigrationRunSummary>,
+  ],
+): [MigrationRunSummary, MigrationRunSummary] {
+  const [first, second] = runs;
+  return [summaryOrThrow(first), summaryOrThrow(second)];
+}
+
+function summaryOrThrow(
+  run: PromiseSettledResult<MigrationRunSummary>,
+): MigrationRunSummary {
+  if (run.status === "rejected") throw run.reason as Error;
+  return run.value;
 }
 
 // Obviously fictional, and shaped like the real thing so the credential-redaction assertion has
@@ -283,6 +322,8 @@ describe("runMigrations against the live test database", () => {
         `) as { write_token_hash: string }[];
         expect(survivors[0]?.write_token_hash).toBe(survivingHash);
       } finally {
+        // Heal first: a failure after the helper leaves the ledger short (or gone) and the defaults at 2.
+        await healReapplyAftermath(testDatabaseUrl);
         await removeMarkedOrganizations(
           testDatabaseUrl,
           BOOTSTRAP_ORGANIZATION_MARKER,
@@ -342,23 +383,27 @@ describe("runMigrations against the live test database", () => {
       // No bypassing-owner assertion here: nothing from 0036 on seeds a tenant table, so no row security or
       // default is in play (the M18 W9 plan, D4).
       try {
-        await forgetAppliedMigrations(testDatabaseUrl, [
-          FIRST_SEEDLESS_VERSION,
-        ]);
-
-        await expect(runMigrations(testDatabaseUrl)).rejects.toThrow(
-          MigrationSequenceError,
+        // The gap is provoked without writing one: a pending version 0 under recorded versions is refused by the
+        // plan (`planPendingMigrations`) before any statement runs, so no failure can leave a hole behind.
+        const ledgerBefore = await readMigrationLedger(testDatabaseUrl);
+        await expect(
+          applyMigrations(testDatabaseUrl, [
+            versionZeroMigration(),
+            ...readMigrationFiles(),
+          ]),
+        ).rejects.toThrow(MigrationSequenceError);
+        expect(await readMigrationLedger(testDatabaseUrl)).toEqual(
+          ledgerBefore,
         );
 
-        // Repair through the production path rather than by hand: with every later version forgotten
-        // too there is no gap left, and the runner re-applies those files and re-records them.
+        // Then the production repair path: forget a suffix and re-apply it.
         await forgetAppliedMigrations(testDatabaseUrl, SEEDLESS_VERSIONS);
         const summary = await runMigrations(testDatabaseUrl);
         expect(summary.applied).toEqual(SEEDLESS_FILE_NAMES);
         expect(summary.applied).toContain(ORGANIZATION_DEFAULT_DROP_FILE_NAME);
         expect(await findReapplyAftermath(testDatabaseUrl)).toEqual([]);
       } finally {
-        await repairSeedlessSuffixIfShort();
+        await completeLedgerIfCleanPrefix();
       }
     },
     REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
@@ -370,10 +415,13 @@ describe("runMigrations against the live test database", () => {
       try {
         await forgetAppliedMigrations(testDatabaseUrl, SEEDLESS_VERSIONS);
 
-        const [first, second] = await Promise.all([
+        // `allSettled`, so the `finally` below never runs while a runner is still committing: a rejection of one
+        // runner must not release the test with the other mid-way.
+        const runs = await Promise.allSettled([
           runMigrations(testDatabaseUrl),
           runMigrations(testDatabaseUrl),
         ]);
+        const [first, second] = summariesOrThrowFirstRejection(runs);
 
         // Which runner wins is a race; that each file is applied by exactly one of them is not.
         const applied = [...first.applied, ...second.applied].sort();
@@ -384,7 +432,7 @@ describe("runMigrations against the live test database", () => {
         );
         expect(await findReapplyAftermath(testDatabaseUrl)).toEqual([]);
       } finally {
-        await repairSeedlessSuffixIfShort();
+        await completeLedgerIfCleanPrefix();
       }
     },
     REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
@@ -417,7 +465,7 @@ describe("runMigrations against the live test database", () => {
         expect(summary.applied).toEqual([ORGANIZATION_DEFAULT_DROP_FILE_NAME]);
         expect(await findReapplyAftermath(testDatabaseUrl)).toEqual([]);
       } finally {
-        await repairSeedlessSuffixIfShort();
+        await completeLedgerIfCleanPrefix();
       }
     },
     REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
@@ -457,7 +505,7 @@ describe("runMigrations against the live test database", () => {
           [],
         );
       } finally {
-        await repairSeedlessSuffixIfShort();
+        await completeLedgerIfCleanPrefix();
       }
     },
     REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,

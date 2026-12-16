@@ -13,6 +13,7 @@ import {
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   findReapplyAftermath,
+  healReapplyAftermath,
   prepareSeedReapply,
 } from "./support/migration-ledger-probe.js";
 import { REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS } from "./support/migration-reapply-timeout.js";
@@ -95,8 +96,11 @@ describe("the design-revision migration (WEB-003)", () => {
       } finally {
         // Unconditional: a dropped column or forgotten ledger row wedges every other suite sharing
         // this database.
-        await runMigrations(testDatabaseUrl);
-        await sql`delete from designs where id = ${legacyId}`;
+        try {
+          await sql`delete from designs where id = ${legacyId}`;
+        } finally {
+          await healReapplyAftermath(testDatabaseUrl);
+        }
       }
       // After the `finally`, not in it: a failed assertion there would hide the error that sent the test to cleanup.
       const leftBehind = (await sql`

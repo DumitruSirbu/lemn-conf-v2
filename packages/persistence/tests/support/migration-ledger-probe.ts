@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 
+import { describeMigrationFailure, runMigrations } from "../../src/migrate.js";
 import { readMigrationFiles } from "../../src/migration-files.js";
 import { assertSafeTestDatabaseUrl } from "../../src/test-database-url.js";
 import {
@@ -159,4 +160,30 @@ export async function hasTable(
     where table_schema = 'public' and table_name = ${tableName}
   `) as { present: number }[];
   return rows.length === 1;
+}
+
+/**
+ * For a `finally` after a reapply: when the ledger is short or a default is back (or the ledger or catalogue cannot be
+ * read, as after a dropped ledger), runs the migration runner, which re-applies the forgotten suffix and `0055`. A heal
+ * that itself fails is reported on stderr, not thrown: the failure that sent the test to cleanup is the one to see, and
+ * a thrown error here would replace it. Does nothing when the aftermath is empty.
+ */
+export async function healReapplyAftermath(databaseUrl: string): Promise<void> {
+  assertSafeTestDatabaseUrl(databaseUrl);
+  try {
+    if ((await aftermathOrUnreadable(databaseUrl)).length === 0) return;
+    await runMigrations(databaseUrl);
+  } catch (error) {
+    console.error(
+      `[reapply heal failed] ${describeMigrationFailure(error)}. The ledger may be short: run the migration runner.`,
+    );
+  }
+}
+
+async function aftermathOrUnreadable(databaseUrl: string): Promise<string[]> {
+  try {
+    return await findReapplyAftermath(databaseUrl);
+  } catch {
+    return ["the ledger or the catalogue could not be read"];
+  }
 }

@@ -25,6 +25,12 @@ export const LEMNARIA_PRE_0055_DEFAULT_ORGANIZATION = 2;
 export const ORGANIZATION_DEFAULT_DROP_FILE_NAME =
   "0055_organization_has_no_default.sql";
 
+/** `0031`'s index statement, byte for byte (a test compares it with the file). `0050` drops the index again. */
+export const PRESET_SORT_POSITION_INDEX_SQL =
+  "create unique index if not exists presets_sort_position_unique\n" +
+  "  on presets (sort_position) where sort_position is not null";
+const PRESET_INDEX_FILE_NAME = "0031_add_preset_sort_position.sql";
+
 export const DROP_LEDGER_SQL = "drop table if exists schema_migrations";
 export const FORGET_VERSIONS_SQL =
   "delete from schema_migrations where version = any($1::integer[])";
@@ -70,11 +76,40 @@ export function ledgerStatementFor(change: LedgerChange): ReapplyStatement {
   return { text: FORGET_VERSIONS_SQL, params: [change.versions] };
 }
 
-/** Everything the one transaction runs: the 27 restores, then the ledger change. */
+/**
+ * `0031`'s unique index, when the change makes the runner re-run `0031` (a dropped ledger, or a forget reaching version
+ * 31). Inside the helper's transaction it fails the whole transaction if two presets share a position, and from the
+ * commit until the heal re-runs `0050` it makes a concurrent shared-position write fail at its writer instead of
+ * stranding the heal at `0031` (ADR 0042, 2026-12-15 note, limit 1).
+ */
+export function presetIndexStatements(
+  change: LedgerChange,
+): ReapplyStatement[] {
+  return reRunsPresetIndexFile(change)
+    ? [{ text: PRESET_SORT_POSITION_INDEX_SQL, params: [] }]
+    : [];
+}
+
+function reRunsPresetIndexFile(change: LedgerChange): boolean {
+  if (change.kind === "drop-ledger") return true;
+  const indexFile = readMigrationFiles().find(
+    (file) => file.fileName === PRESET_INDEX_FILE_NAME,
+  );
+  if (indexFile === undefined) {
+    throw new Error(`${PRESET_INDEX_FILE_NAME} is no longer on disk`);
+  }
+  return change.versions.some((version) => version <= indexFile.version);
+}
+
+/** Everything the one transaction runs: the 27 restores, the preset index if `0031` re-runs, then the ledger change. */
 export function seedReapplyStatements(
   change: LedgerChange,
 ): ReapplyStatement[] {
-  return [...restoreDefaultStatements(), ledgerStatementFor(change)];
+  return [
+    ...restoreDefaultStatements(),
+    ...presetIndexStatements(change),
+    ledgerStatementFor(change),
+  ];
 }
 
 /**
@@ -104,9 +139,11 @@ function assertForgetIsHealable(versions: readonly number[]): void {
 }
 
 /**
- * Checks both preconditions on `sql`, then restores the 27 defaults and changes the ledger in **one** transaction.
- * Nothing is written when a precondition fails, and the second precondition is not read when the first fails (a
- * non-bypassing role would read a filtered `presets`).
+ * Checks the three preconditions on `sql` (a bypassing role, a complete ledger, no shared preset position), then
+ * restores the 27 defaults, adds `0031`'s index if it re-runs, and changes the ledger in **one** transaction. Nothing is
+ * written when a precondition fails, and a later precondition is not read when an earlier one fails (a non-bypassing role
+ * would read a filtered `presets`). The ledger must be complete because a runner left running by a timed-out test
+ * commits rows of its own: forgetting over it would leave a hole.
  */
 export async function prepareSeedReapplyOn(
   sql: ReapplySql,
@@ -114,6 +151,7 @@ export async function prepareSeedReapplyOn(
 ): Promise<void> {
   const statements = seedReapplyStatements(change);
   await assertRoleBypassesRowSecurity(sql);
+  await assertLedgerIsComplete(sql);
   await assertNoSharedPresetPosition(sql);
   await sql.transaction((transaction) =>
     statements.map(({ text, params }) => transaction.query(text, [...params])),
@@ -139,6 +177,21 @@ export async function assertRoleBypassesRowSecurity(
       `${role?.role_name ?? "the test role"} neither bypasses row security nor is a superuser: the re-run of ` +
         `0002 to 0053 (ADR 0042 decision 4) seeds tenant tables with no app.org_id and needs a bypassing owner ` +
         `once 0054 is applied (plan section 3.1)`,
+    );
+  }
+}
+
+/** Read-only: the ledger records every file on disk and nothing else, so a forget starts from a level ledger. */
+export async function assertLedgerIsComplete(sql: ReapplySql): Promise<void> {
+  const ledger = (await sql`
+    select version, file_name from schema_migrations order by version
+  `) as LedgerLevelRow[];
+  const findings = ledgerLevelFindings(ledger);
+
+  if (findings.length > 0) {
+    throw new Error(
+      `The migration ledger is not complete, so nothing is forgotten over it (a runner may still be running): ` +
+        findings.slice(0, 5).join("; "),
     );
   }
 }
@@ -220,4 +273,29 @@ export function ledgerLevelFindings(
     .filter((row) => !files.some((file) => file.version === row.version))
     .map((row) => `${row.file_name}: recorded, but no such file on disk`);
   return [...unrecorded, ...unknown];
+}
+
+/**
+ * What a test's `finally` may do to a ledger it finds short: `"nothing"` when it is complete; `"run-the-runner"` when it
+ * is a clean prefix 1..k that reaches `firstSeedlessVersion - 1` (only files with no seed are pending, so the runner
+ * alone finishes it, and nothing is forgotten); `"refuse"` for a hole, a row ahead of the files, a renamed file or a
+ * prefix that stops inside the seed files. Forgetting over a hole could delete rows a concurrent runner just committed.
+ */
+export type LedgerRepair = "nothing" | "run-the-runner" | "refuse";
+
+export function repairActionFor(
+  ledger: readonly LedgerLevelRow[],
+  firstSeedlessVersion: number,
+): LedgerRepair {
+  if (ledgerLevelFindings(ledger).length === 0) return "nothing";
+  const files = readMigrationFiles();
+  const isPrefix = [...ledger]
+    .sort((a, b) => a.version - b.version)
+    .every(
+      (row, index) =>
+        files[index]?.version === row.version &&
+        files[index].fileName === row.file_name,
+    );
+  const reachesTheSeedlessFiles = ledger.length >= firstSeedlessVersion - 1;
+  return isPrefix && reachesTheSeedlessFiles ? "run-the-runner" : "refuse";
 }

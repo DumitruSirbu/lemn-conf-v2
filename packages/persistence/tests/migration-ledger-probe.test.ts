@@ -8,12 +8,15 @@ import { describe, expect, it } from "vitest";
 import { readMigrationFiles } from "../src/migration-files.js";
 import {
   ORGANIZATION_DEFAULT_DROP_FILE_NAME,
+  assertLedgerIsComplete,
   assertNoSharedPresetPosition,
   assertRoleBypassesRowSecurity,
   ledgerLevelFindings,
   ledgerStatementFor,
   organizationDefaultFindings,
   prepareSeedReapplyOn,
+  presetIndexStatements,
+  repairActionFor,
   restoreDefaultStatements,
   seedReapplyStatements,
 } from "./support/seed-reapply.js";
@@ -86,8 +89,16 @@ function recordingDriver(readReplies: readonly Row[][]): RecordingDriver {
 const BYPASSING_OWNER: Row[] = [
   { role_name: "owner", bypasses_row_security: true },
 ];
+const COMPLETE_LEDGER: Row[] = readMigrationFiles().map((file) => ({
+  version: file.version,
+  file_name: file.fileName,
+}));
 const NO_SHARED_POSITION: Row[] = [];
-const PRECONDITIONS_HOLD = [BYPASSING_OWNER, NO_SHARED_POSITION];
+const PRECONDITIONS_HOLD = [
+  BYPASSING_OWNER,
+  COMPLETE_LEDGER,
+  NO_SHARED_POSITION,
+];
 
 function isRead(text: string): boolean {
   return text.trim().toLowerCase().startsWith("select");
@@ -108,6 +119,19 @@ function expectedRestoreText(table: string): string {
   return `alter table public.${table} alter column organization_id set default 2`;
 }
 
+/** `0031`'s statement as the file spells it. Hand-written here and compared with the file below. */
+const EXPECTED_PRESET_INDEX_TEXT =
+  "create unique index if not exists presets_sort_position_unique\n" +
+  "  on presets (sort_position) where sort_position is not null";
+const PRESET_INDEX_VERSION = 31;
+
+function expectedIndexStatements(change: LedgerChange): ReapplyStatement[] {
+  const reRuns0031 =
+    change.kind === "drop-ledger" ||
+    change.versions.some((version) => version <= PRESET_INDEX_VERSION);
+  return reRuns0031 ? [{ text: EXPECTED_PRESET_INDEX_TEXT, params: [] }] : [];
+}
+
 function expectedLedgerStatement(change: LedgerChange): ReapplyStatement {
   return change.kind === "drop-ledger"
     ? { text: "drop table if exists schema_migrations", params: [] }
@@ -119,7 +143,7 @@ function expectedLedgerStatement(change: LedgerChange): ReapplyStatement {
 
 /**
  * Findings against a recording of the helper: empty means every write is in **one** transaction call, that call holds
- * the 27 restores and the ledger change and nothing else, and both reads came first. A second call, a bare write, a
+ * the 27 restores, `0031`'s index when it re-runs and the ledger change and nothing else, and the three reads came first. A second call, a bare write, a
  * write before a read or a short list each leave a state a crash can strand.
  */
 function strandWindowFindings(
@@ -142,8 +166,8 @@ function strandWindowFindings(
   for (const write of statements.filter((event) => !isRead(event.text))) {
     findings.push(`a write outside the transaction: ${write.text}`);
   }
-  if (statements.filter((event) => isRead(event.text)).length !== 2) {
-    findings.push("expected exactly the two precondition reads");
+  if (statements.filter((event) => isRead(event.text)).length !== 3) {
+    findings.push("expected exactly the three precondition reads");
   }
   const firstTransactionAt = events.findIndex(
     (event) => event.kind === "transaction",
@@ -170,6 +194,7 @@ function transactionContentFindings(
       text: expectedRestoreText(table),
       params: [],
     })),
+    ...expectedIndexStatements(change),
     expectedLedgerStatement(change),
   ];
   const sameStatements =
@@ -177,7 +202,7 @@ function transactionContentFindings(
   return sameStatements
     ? []
     : [
-        `the transaction holds ${String(transaction.statements.length)} statements, not the 27 restores and the ledger change`,
+        `the transaction holds ${String(transaction.statements.length)} statements, not the 27 restores, 0031's index when it re-runs, and the ledger change`,
       ];
 }
 
@@ -205,7 +230,13 @@ type Reapply = (sql: ReapplySql, change: LedgerChange) => Promise<void>;
 
 async function readPreconditions(sql: ReapplySql): Promise<void> {
   await assertRoleBypassesRowSecurity(sql);
+  await assertLedgerIsComplete(sql);
   await assertNoSharedPresetPosition(sql);
+}
+
+/** What the restore half of a correct transaction holds: the 27 restores and, when `0031` re-runs, its index. */
+function restoresAndIndex(change: LedgerChange): ReapplyStatement[] {
+  return [...restoreDefaultStatements(), ...presetIndexStatements(change)];
 }
 
 function sendAsOneTransaction(
@@ -220,14 +251,14 @@ function sendAsOneTransaction(
 /** The helper written the way D5 rejected: restore and ledger change as two transaction calls. */
 const restoreThenForgetInTwoCalls: Reapply = async (sql, change) => {
   await readPreconditions(sql);
-  await sendAsOneTransaction(sql, restoreDefaultStatements());
+  await sendAsOneTransaction(sql, restoresAndIndex(change));
   await sendAsOneTransaction(sql, [ledgerStatementFor(change)]);
 };
 
 /** Restore in a transaction, ledger change on its own: a crash between them leaves defaults 2 and a complete ledger. */
 const restoreThenBareLedgerChange: Reapply = async (sql, change) => {
   await readPreconditions(sql);
-  await sendAsOneTransaction(sql, restoreDefaultStatements());
+  await sendAsOneTransaction(sql, restoresAndIndex(change));
   const { text, params } = ledgerStatementFor(change);
   await sql.query(text, [...params]);
 };
@@ -237,7 +268,7 @@ const bareLedgerChangeThenRestore: Reapply = async (sql, change) => {
   await readPreconditions(sql);
   const { text, params } = ledgerStatementFor(change);
   await sql.query(text, [...params]);
-  await sendAsOneTransaction(sql, restoreDefaultStatements());
+  await sendAsOneTransaction(sql, restoresAndIndex(change));
 };
 
 /** One call, but the write goes out before the preconditions are read. */
@@ -251,8 +282,28 @@ const oneCallMissingATable: Reapply = async (sql, change) => {
   await readPreconditions(sql);
   await sendAsOneTransaction(sql, [
     ...restoreDefaultStatements().slice(1),
+    ...presetIndexStatements(change),
     ledgerStatementFor(change),
   ]);
+};
+
+/** One call without `0031`'s index: shared positions then fail the heal at 0031 and strand the ledger. */
+const oneCallWithoutThePresetIndex: Reapply = async (sql, change) => {
+  await readPreconditions(sql);
+  await sendAsOneTransaction(sql, [
+    ...restoreDefaultStatements(),
+    ledgerStatementFor(change),
+  ]);
+};
+
+/** The index created on its own, after the transaction: the window it exists to close stays open until then. */
+const presetIndexAfterTheTransaction: Reapply = async (sql, change) => {
+  await readPreconditions(sql);
+  await sendAsOneTransaction(sql, [
+    ...restoreDefaultStatements(),
+    ledgerStatementFor(change),
+  ]);
+  for (const { text } of presetIndexStatements(change)) await sql.query(text);
 };
 
 const SABOTAGED_COPIES: readonly (readonly [string, Reapply, string])[] = [
@@ -279,7 +330,17 @@ const SABOTAGED_COPIES: readonly (readonly [string, Reapply, string])[] = [
   [
     "one call that leaves a table out",
     oneCallMissingATable,
-    "the transaction holds 27 statements, not the 27 restores and the ledger change",
+    "the transaction holds 28 statements, ",
+  ],
+  [
+    "one call without 0031's index",
+    oneCallWithoutThePresetIndex,
+    "the transaction holds 28 statements, ",
+  ],
+  [
+    "0031's index sent on its own after the transaction",
+    presetIndexAfterTheTransaction,
+    "a write outside the transaction: create unique index",
   ],
 ];
 
@@ -292,9 +353,9 @@ async function recordingOf(
   return driver.events;
 }
 
-describe("the seed-reapply helper sends one transaction after its two reads (W9-0b.4)", () => {
+describe("the seed-reapply helper sends one transaction after its three reads (W9-0b.4)", () => {
   it.each(CHANGES)(
-    "sends the 27 restores and the ledger change as one call, %s",
+    "sends the 27 restores, the index when 0031 re-runs and the ledger change as one call, %s",
     async (_name, change) => {
       const events = await recordingOf(prepareSeedReapplyOn, change);
 
@@ -302,12 +363,13 @@ describe("the seed-reapply helper sends one transaction after its two reads (W9-
       expect(events.map((event) => event.kind)).toEqual([
         "statement",
         "statement",
+        "statement",
         "transaction",
       ]);
     },
   );
 
-  it("reads the bypass first and the preset positions second, and writes only afterwards", async () => {
+  it("reads the bypass, then the ledger, then the preset positions, and writes only afterwards", async () => {
     const events = await recordingOf(prepareSeedReapplyOn, {
       kind: "drop-ledger",
     });
@@ -316,7 +378,8 @@ describe("the seed-reapply helper sends one transaction after its two reads (W9-
       event.kind === "statement" ? [event.text] : [],
     );
     expect(reads[0]).toContain("rolbypassrls");
-    expect(reads[1]).toContain("sort_position");
+    expect(reads[1]).toContain("schema_migrations");
+    expect(reads[2]).toContain("sort_position");
   });
 
   it.each(SABOTAGED_COPIES)(
@@ -369,6 +432,7 @@ describe("a precondition that fails sends no write", () => {
   it("refuses two presets that share a sort position, naming it, and writes nothing", async () => {
     const driver = recordingDriver([
       BYPASSING_OWNER,
+      COMPLETE_LEDGER,
       [{ sort_position: 3 }, { sort_position: 7 }],
     ]);
 
@@ -379,8 +443,42 @@ describe("a precondition that fails sends no write", () => {
     expect(driver.events.map((event) => event.kind)).toEqual([
       "statement",
       "statement",
+      "statement",
     ]);
   });
+
+  it.each([
+    [
+      "the last file unrecorded, as after a timed-out run",
+      COMPLETE_LEDGER.slice(0, -1),
+    ],
+    ["a hole at 0040", COMPLETE_LEDGER.filter((row) => row["version"] !== 40)],
+    [
+      "a row ahead of the files",
+      [
+        ...COMPLETE_LEDGER,
+        { version: LAST_VERSION + 1, file_name: "9999_ahead.sql" },
+      ],
+    ],
+    ["an empty ledger", []],
+  ])(
+    "refuses a ledger that is not complete, %s, and writes nothing",
+    async (_name, ledger) => {
+      const driver = recordingDriver([BYPASSING_OWNER, ledger]);
+
+      await expect(
+        prepareSeedReapplyOn(driver.sql, {
+          kind: "forget",
+          versions: FORGET_VERSIONS,
+        }),
+      ).rejects.toThrow(/migration ledger is not complete/);
+
+      expect(driver.events.map((event) => event.kind)).toEqual([
+        "statement",
+        "statement",
+      ]);
+    },
+  );
 
   it.each([
     ["version 2 alone", [2]],
@@ -434,6 +532,101 @@ describe("the 27 restores", () => {
       .join("\n");
 
     expect(text).not.toContain("organization_domains");
+  });
+});
+
+describe("0031's index inside the transaction", () => {
+  const forgetFrom = (version: number): LedgerChange => ({
+    kind: "forget",
+    versions: FORGET_VERSIONS.filter((candidate) => candidate >= version),
+  });
+
+  it("is the statement 0031 spells, byte for byte", () => {
+    const file = readMigrationFiles().find(
+      (migration) => migration.version === PRESET_INDEX_VERSION,
+    );
+
+    expect(file?.fileName).toBe("0031_add_preset_sort_position.sql");
+    expect(file?.sql).toContain(`${EXPECTED_PRESET_INDEX_TEXT};`);
+    expect(presetIndexStatements({ kind: "drop-ledger" })).toEqual([
+      { text: EXPECTED_PRESET_INDEX_TEXT, params: [] },
+    ]);
+  });
+
+  it.each([
+    ["dropping the ledger", { kind: "drop-ledger" } as LedgerChange, 1],
+    ["forgetting from 0002", forgetFrom(2), 1],
+    ["forgetting from 0031", forgetFrom(PRESET_INDEX_VERSION), 1],
+    ["forgetting from 0032", forgetFrom(PRESET_INDEX_VERSION + 1), 0],
+    ["forgetting from 0036", forgetFrom(36), 0],
+  ])("is sent when %s re-runs 0031, and only then", (_name, change, count) => {
+    expect(presetIndexStatements(change)).toHaveLength(count);
+  });
+
+  it("sits after the restores and before the ledger change, in the one transaction", () => {
+    const texts = seedReapplyStatements(forgetFrom(2)).map(
+      (statement) => statement.text,
+    );
+
+    expect(texts).toHaveLength(29);
+    expect(texts[27]).toBe(EXPECTED_PRESET_INDEX_TEXT);
+    expect(texts[28]).toContain("delete from schema_migrations");
+  });
+});
+
+describe("repairActionFor: what a finally may do to a ledger it finds", () => {
+  const files = readMigrationFiles();
+  const ledgerOf = (rows: typeof files) =>
+    rows.map((file) => ({ version: file.version, file_name: file.fileName }));
+  const FIRST_SEEDLESS_VERSION = 36;
+
+  it("does nothing for a complete ledger", () => {
+    expect(repairActionFor(ledgerOf(files), FIRST_SEEDLESS_VERSION)).toBe(
+      "nothing",
+    );
+  });
+
+  it.each([
+    ["through 0035", 35],
+    ["through 0054", files.length - 1],
+  ])(
+    "runs the runner, forgetting nothing, for a clean prefix %s",
+    (_name, through) => {
+      expect(
+        repairActionFor(
+          ledgerOf(files.slice(0, through)),
+          FIRST_SEEDLESS_VERSION,
+        ),
+      ).toBe("run-the-runner");
+    },
+  );
+
+  it.each([
+    ["a prefix that stops inside the seed files", ledgerOf(files.slice(0, 8))],
+    ["an empty ledger", []],
+    [
+      "a hole at 0040, as a concurrent runner leaves one",
+      ledgerOf(files.filter((file) => file.version !== 40)),
+    ],
+    [
+      "a hole at 0036 with later rows recorded",
+      ledgerOf(files.filter((file) => file.version !== 36)),
+    ],
+    [
+      "a row ahead of the files",
+      [
+        ...ledgerOf(files),
+        { version: files.length + 1, file_name: "9999.sql" },
+      ],
+    ],
+    [
+      "a renamed file",
+      ledgerOf(files.slice(0, 40)).map((row) =>
+        row.version === 40 ? { ...row, file_name: "0040_renamed.sql" } : row,
+      ),
+    ],
+  ])("refuses %s", (_name, ledger) => {
+    expect(repairActionFor(ledger, FIRST_SEEDLESS_VERSION)).toBe("refuse");
   });
 });
 
@@ -525,14 +718,13 @@ const GUARDED_CALLEES = [
  * `forgetAppliedMigrations(…, [2])` in a file already listed must turn this red as surely as one in a new file.
  *
  * `prepareSeedReapply` is the only way to re-run a seed file: the bootstrap arm and both configuration-repository files.
- * The raw `forgetAppliedMigrations` callers forget from 0036 only (gap, concurrent and truncated arms, and the repair
- * that closes them), where nothing seeds a tenant table. `dropMigrationLedger` no longer exists: dropping the ledger is
+ * The raw `forgetAppliedMigrations` callers forget from 0036 only (gap, concurrent and truncated arms), where nothing seeds a tenant table. `dropMigrationLedger` no longer exists: dropping the ledger is
  * `prepareSeedReapply`'s `drop-ledger` change, and the name stays watched so a function re-added under it is counted.
  */
 const EXPECTED_CALL_SITES: Readonly<
   Record<string, Readonly<Record<string, number>>>
 > = {
-  "migrate.test.ts": { forgetAppliedMigrations: 5, prepareSeedReapply: 1 },
+  "migrate.test.ts": { forgetAppliedMigrations: 3, prepareSeedReapply: 1 },
   "neon-configuration-repository.adversarial.test.ts": {
     prepareSeedReapply: 2,
   },
