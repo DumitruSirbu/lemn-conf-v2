@@ -356,13 +356,24 @@ describe("the model's checker: each way isolation can fail is reported", () => {
     }
   });
 
-  it("a session whose 'no context' is already the empty string", () => {
+  it("a fresh session that already carries an organization", () => {
+    const violations = checkTrace(
+      freshModel(),
+      withReplaced(0, { kind: "unsetContext", value: "4" }),
+    );
+
+    expect(violations).toEqual([
+      expect.stringMatching(/carries an organization/),
+    ]);
+  });
+
+  it("accepts a fresh session that reads the empty string, which the policy treats as no organization", () => {
     const violations = checkTrace(
       freshModel(),
       withReplaced(0, { kind: "unsetContext", value: "" }),
     );
 
-    expect(violations).toEqual([expect.stringMatching(/not unset/)]);
+    expect(violations).toEqual([]);
   });
 
   it("a write that fails for any reason but a foreign key on a delete under A", () => {

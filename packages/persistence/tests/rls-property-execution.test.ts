@@ -168,7 +168,7 @@ describe("W9-1's executor over a stand-in that breaks isolation in one way", () 
     ],
     ["insert accepted", /was accepted/],
     ["insert refused by a missing grant", /without naming row-level security/],
-    ["no context is the empty context", /not unset/],
+    ["a fresh session carries an organization", /carries an organization/],
     ["bystander read under A", /not B's own context|not C's own context/],
     [
       "cascade crosses organizations",

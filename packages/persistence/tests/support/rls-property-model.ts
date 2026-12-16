@@ -34,7 +34,7 @@ export type WriteOutcome =
 export type InsertOutcome = { readonly status: "accepted" } | Failure;
 
 export type Observation =
-  /** `current_setting('app.org_id', true)` on a session before anything set it. */
+  /** `current_setting('app.org_id', true)` on a session before anything set it: null or `""`, never an organization. */
   | { readonly kind: "unsetContext"; readonly value: string | null }
   | {
       readonly kind: "count";
@@ -195,11 +195,17 @@ function describeViewpoint(viewpoint: Viewpoint): string {
   return `${viewpoint}'s context`;
 }
 
+/**
+ * A fresh session's `app.org_id` must name no organization. Unset (null) and the empty string are the same to the policy,
+ * whose `nullif(…, '')` makes both null: measured on Neon on 2026-12-16, a new WebSocket session can read `""`, because a
+ * pooled backend keeps the placeholder that an earlier transaction-local `set_config` created. A non-empty value would be
+ * a real leak: an organization carried into a session that never set one.
+ */
 function checkUnsetContext(value: string | null): string[] {
-  return value === null
+  return value === null || value === ""
     ? []
     : [
-        `a session before any set_config reads app.org_id as ${JSON.stringify(value)}, not unset: "no context" would be the empty context`,
+        `a session before any set_config reads app.org_id as ${JSON.stringify(value)}: it carries an organization it never set`,
       ];
 }
 

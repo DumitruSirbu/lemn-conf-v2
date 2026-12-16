@@ -22,7 +22,7 @@ export type Fault =
   | "delete reaches B"
   | "insert accepted"
   | "insert refused by a missing grant"
-  | "no context is the empty context"
+  | "a fresh session carries an organization"
   | "bystander read under A"
   | "cascade crosses organizations";
 
@@ -55,7 +55,7 @@ export class FakeApplicationSession implements PropertySession {
 
   readUnsetContext(): Promise<string | null> {
     return Promise.resolve(
-      this.fault === "no context is the empty context" ? "" : null,
+      this.fault === "a fresh session carries an organization" ? "4" : null,
     );
   }
 
