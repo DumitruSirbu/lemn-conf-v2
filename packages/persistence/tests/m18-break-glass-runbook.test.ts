@@ -11,6 +11,9 @@ import {
 } from "./support/m18-runbook-text.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 
+const LEMNARIA_WINDOW_COUNT_HEADING =
+  "#### After the after-`0055` form: what landed in Lemnaria during the window";
+
 /**
  * The break-glass runbook read as text, with no database (M18 W8b, W8b-15). The generator's STOP compares the catalogue
  * with the generator's own literal list, so that list is checked against two sources that are not the runbook: the
@@ -449,7 +452,7 @@ describe("once the ledger holds 0055 the re-enable checks that organization_id h
   const reEnable = textBetween(
     runbook,
     "### Re-enable:",
-    "## Break-glass record",
+    LEMNARIA_WINDOW_COUNT_HEADING,
   );
   const noDefaultQuery = collapseWhitespace(
     fencedBlocksOf(reEnable).at(-1) ?? "",
@@ -461,6 +464,39 @@ describe("once the ledger holds 0055 the re-enable checks that organization_id h
     );
     expect(noDefaultQuery).toBe(
       "select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is not null",
+    );
+  });
+});
+
+describe("after the after-0055 form, Lemnaria's row count is taken before the disable and after the re-enable (W9 security SF-1)", () => {
+  const countSection = textBetween(
+    runbook,
+    LEMNARIA_WINDOW_COUNT_HEADING,
+    "## Break-glass record",
+  );
+  const countQuery = collapseWhitespace(
+    fencedBlocksOf(countSection).at(-1) ?? "",
+  );
+
+  it("says to run the read-only count twice, before the disable and after the re-enable post-checks", () => {
+    expect(collapseWhitespace(countSection)).toContain(
+      "Run this read-only count as the owner **twice**: just before the disable and again after the re-enable post-checks pass.",
+    );
+  });
+
+  it("counts organization 2's rows in every public table with an organization_id column except organization_domains", () => {
+    expect(countQuery).toContain(
+      "format('select count(*) as n from public.%I where organization_id = 2', c.relname)",
+    );
+    expect(countQuery).toContain(
+      "where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relname <> 'organization_domains'",
+    );
+    expect(countQuery).not.toMatch(/\b(insert|update|delete|alter|drop)\b/i);
+  });
+
+  it("records each grown table and its increase, never the rows", () => {
+    expect(collapseWhitespace(countSection)).toContain(
+      "Name each such table and its increase in the record's reason, never the rows, and tell the owner.",
     );
   });
 });

@@ -371,6 +371,27 @@ where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organiza
   and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is not null
 ```
 
+#### After the after-`0055` form: what landed in Lemnaria during the window
+
+While the default `2` stood, any insert that named no organization landed in Lemnaria instead of failing. Re-enable
+does not move those rows. Run this read-only count as the owner **twice**: just before the disable and again after the
+re-enable post-checks pass. It gives Lemnaria's row count per tenant table.
+
+```sql
+select c.relname,
+  (xpath('/row/n/text()', query_to_xml(
+    format('select count(*) as n from public.%I where organization_id = 2', c.relname), false, true, '')))[1]::text::bigint
+    as lemnaria_rows
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+join pg_attribute a on a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped
+where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relname <> 'organization_domains'
+order by c.relname
+```
+
+A table whose count grew gained Lemnaria rows during the window. Name each such table and its increase in the
+record's reason, never the rows, and tell the owner. Which of those rows belong elsewhere is the owner's call.
+
 ## Break-glass record
 
 One dated entry per session, appended below and committed to git, whichever procedure ran. Copy the template.
