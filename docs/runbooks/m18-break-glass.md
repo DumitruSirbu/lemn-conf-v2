@@ -270,6 +270,9 @@ disable then re-enable, all rolled back [coordinator-run, relayed].
 
 ### Run the emitted statements, in one timed transaction
 
+With the after-`0055` form, first take the read-only Lemnaria count in "After the after-`0055` form: what landed in
+Lemnaria during the window" below, and keep its rows for the comparison after the re-enable.
+
 1. Note the clock (or turn on `\timing` in `psql`). The time from the first statement to `commit;` goes in the record.
 2. Paste every emitted line, unedited and in the order emitted, between the wrapper's `set local` and `commit;`:
 
