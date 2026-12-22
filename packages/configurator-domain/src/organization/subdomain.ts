@@ -3,6 +3,7 @@ import { RESERVED_SUBDOMAINS } from "./reserved-subdomains.js";
 /** The `organizations_slug_is_a_dns_label` check of the `organizations` table. */
 const DNS_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
+/** In characters: the product's own limits, inside the 63 the table allows. */
 export const SUBDOMAIN_MIN_LENGTH = 3;
 export const SUBDOMAIN_MAX_LENGTH = 40;
 
@@ -20,8 +21,9 @@ export type SubdomainJudgement =
   | { readonly ok: true; readonly slug: string }
   | { readonly ok: false; readonly code: SubdomainRefusalCode };
 
-/** Judges `candidate` exactly as given: nothing is trimmed or normalised, so an accepted `slug` is the input. */
-export function judgeSubdomain(candidate: string): SubdomainJudgement {
+/** Judges request text exactly as given: nothing is trimmed or normalised, so an accepted `slug` is the input. */
+export function judgeSubdomain(candidate: unknown): SubdomainJudgement {
+  if (typeof candidate !== "string") return { ok: false, code: "invalid" };
   // Before the shape, so that "ADMIN" and the two-letter "ro" answer `reserved`.
   if (isReservedInAnyCase(candidate)) return { ok: false, code: "reserved" };
   if (!isSubdomainShape(candidate)) return { ok: false, code: "invalid" };

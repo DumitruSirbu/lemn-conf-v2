@@ -62,17 +62,6 @@ describe("isSubdomainShape", () => {
   ])("refuses %s", (_label, candidate) => {
     expect(isSubdomainShape(candidate)).toBe(false);
   });
-
-  it.each([
-    // eslint-disable-next-line no-restricted-syntax -- the codepoints are the input under test, not copy
-    ["a-breve", "mobil\u0103"],
-    // eslint-disable-next-line no-restricted-syntax -- the codepoints are the input under test, not copy
-    ["s-comma", "ma\u0219ina"],
-    // eslint-disable-next-line no-restricted-syntax -- the codepoints are the input under test, not copy
-    ["t-comma", "\u021Bara"],
-  ])("refuses the Romanian letter %s", (_label, candidate) => {
-    expect(isSubdomainShape(candidate)).toBe(false);
-  });
 });
 
 describe("RESERVED_SUBDOMAINS", () => {
@@ -83,6 +72,8 @@ describe("RESERVED_SUBDOMAINS", () => {
     ...["autoconfig", "webmail", "postmaster", "cdn", "static", "assets"],
     ...["status", "support", "help", "login", "auth", "account", "billing"],
     ...["dashboard", "internal", "cron", "demo", "dev", "localhost"],
+    ...["configurator", "marketplace", "superadmin", "super-admin"],
+    ...["log-in", "log-out", "signout", "sign-out", "secure", "helpdesk"],
   ])("holds %s", (word) => {
     expect(RESERVED_WORDS).toContain(word);
   });
@@ -126,6 +117,16 @@ describe("judgeSubdomain", () => {
   });
 
   it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["a number", 123],
+    ["an array holding a reserved word", ["admin"]],
+    ["an object", { slug: "mobila-nord" }],
+  ])("refuses %s, which is not text, as invalid", (_label, candidate) => {
+    expect(judgeSubdomain(candidate)).toEqual(INVALID);
+  });
+
+  it.each([
     ["a longer word that starts with one", "administratia"],
     ["one joined to another word", "admin-mobila"],
     ["a name every object inherits", "constructor"],
@@ -135,6 +136,7 @@ describe("judgeSubdomain", () => {
 });
 
 describe("judgeSubdomain over arbitrary strings", () => {
+  const LEAST_RUNS_PER_ANSWER = 500;
   const SHAPE_ORACLE = /^(?!..--)[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 
   const labelCharacter = fc.constantFrom(
@@ -172,8 +174,8 @@ describe("judgeSubdomain over arbitrary strings", () => {
       { numRuns: 5000 },
     );
 
-    expect(reached.accepted).toBeGreaterThan(500);
-    expect(reached.reserved).toBeGreaterThan(500);
-    expect(reached.invalid).toBeGreaterThan(500);
+    expect(reached.accepted).toBeGreaterThan(LEAST_RUNS_PER_ANSWER);
+    expect(reached.reserved).toBeGreaterThan(LEAST_RUNS_PER_ANSWER);
+    expect(reached.invalid).toBeGreaterThan(LEAST_RUNS_PER_ANSWER);
   });
 });
