@@ -1,0 +1,278 @@
+# ADR 0201 — A new organization is created in one transaction by a narrow insert-only role without BYPASSRLS, and a database guard keeps that role out of existing organizations
+
+Status: **Proposed — 2026-12-23.** For the owner to accept (M23 gate E6, question Q10). Nothing here is built. While it
+is Proposed it amends no record; *What this would amend* lists what changes on acceptance.
+Date: 2026-12-23
+Type: Decision (architect's design for an owner intent)
+Milestone: M23 W4 ([plan](../milestones/M23-organization-sign-up.md) §5.4); consumed by M20 W6 (staff invitations)
+
+**Evidence tiers.** **[owner]** the owner, 2026-12-11, relayed by the coordinator. **[src]** read in this tree at
+`2bdb50af`; paths under `packages/persistence/src` unless named. **[doc]** a dated record or report. **[inf]** the
+architect's reasoning, with the probe that would falsify it (*What stays an inference*).
+
+## Context
+
+The owner chose open sign-up: a manufacturer fills in a form, confirms an e-mail and has a working configurator
+[owner, OD-15]. So a public request ends in a new organization with an administrator. Two accepted records stand in the
+way.
+
+- ADR 0197 d5 sends the creation of an organization "through a separate role with `BYPASSRLS` that the public
+  application never loads" [doc].
+- ADR 0172 D7 says the application cannot write `accounts.role`, so every account it creates is a client [doc].
+
+Four facts shape the answer.
+
+- **Creating an organization does not need to cross organizations.** Its id can be drawn first. Every row is then
+  written under that id's own context, which the policy allows [inf; P1, P3a].
+- **A transaction is one non-interactive HTTP batch.** A statement that matches no row does not stop the next one. A
+  statement must raise an error to abort the batch [src: `scoped-executor.ts`].
+- **The existing price-book seed updates the draft.** `seedPriceBookStatement` (`price-book-statements.ts:404-442`) needs
+  `UPDATE` on `price_book_draft`, so an insert-only role cannot run it [src].
+- **The active price book and the active translations are the highest `sequence_number`**
+  (`price-book-statements.ts:50`, `translation-statements.ts:41`) [src]. Whoever can insert a version can replace what an
+  organization shows.
+
+The measured facts and the census are in the W0 reports:
+[Cloudflare and next-intl](../research/2026-12-platform/m23-w0/02-cloudflare-and-next-intl.md) and
+[source re-check](../research/2026-12-platform/m23-w0/03-source-recheck-and-census.md).
+
+### Sweep of earlier records
+
+| Record | What it says | How this record treats it |
+| --- | --- | --- |
+| ADR 0197 d2, d7, d10 | Every statement names its organization; the context is set first; a policy backs both | Kept. Provisioning is one more scoped transaction |
+| ADR 0197 d3 | An organization is found by host or kind, never by a literal | Kept |
+| ADR 0197 d5 | Creation uses a `BYPASSRLS` role the public application never loads | Would be amended (creation only) |
+| ADR 0197 d9 | There are three platform tables | Would be extended by `organization_signups` |
+| ADR 0172 D7 | The application cannot write `role`; an injection can still reach staff access through sessions and hashes | Would be amended: a second role may insert it. `app_designs` still cannot |
+| M18 W3 ruling (h) | An `OrganizationId` is minted only from a directory row | Would be extended by one minting point |
+| ADR 0178, 0162, 0188 | The singletons and translation version 1 are seeded by migrations | Kept for organization 2; a new organization's rows are seeded here with the same literals |
+| ADR 0008 | Database roles are created by SQL, owner-run | Kept |
+| ADR 0151 | Tests use organizations with id 3 or more | Kept |
+
+## Decisions
+
+### 1. A second role, `app_provisioning`, with no BYPASSRLS
+
+`LOGIN NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`. It owns nothing. Its connection string is a new,
+add-only variable, `PROVISIONING_DATABASE_URL`. **One module reads that variable: the provisioning store.** A census
+test fails on a second reader. A deployment without the variable cannot create organizations.
+
+### 2. Exact grants
+
+By column, and nothing else. The [probe's setup file](../research/2026-12-platform/m23-w0/provisioning-probe-owner-setup.sql)
+holds the same `INSERT` columns except for the rows marked *new*.
+
+| Table | Grant to `app_provisioning` |
+| --- | --- |
+| `organizations` | `INSERT (id, slug, kind, display_name)`; `SELECT (id, created_at)` *new*, for the guard of decision 5; `USAGE` on `organizations_id_seq` |
+| `organization_domains` | `INSERT (host, organization_id, kind, verified_at, is_canonical)` |
+| `accounts` | `INSERT (organization_id, id, email, email_normal_form, email_verified_at, password_hash, role, locale, privacy_notice_version)` |
+| `organization_settings` *new* | `INSERT (organization_id, locales, default_locale, display_name, notification_address)` |
+| `csp_report_cursor` | `INSERT (organization_id, singleton, last_number)` |
+| `catalogue_availability_head` | `INSERT (organization_id, singleton, revision)` |
+| `kitchen_defaults` | `INSERT (organization_id, singleton, revision, defaults)` |
+| `translation_versions` | `INSERT (organization_id, id, sequence_number, texts, reviews, change_count)` |
+| `translation_draft` | `INSERT (organization_id, singleton, revision, changes)` |
+| `price_book_versions` | `INSERT (organization_id, id, sequence_number, label, note, book, change_summary, change_count, published_by_account_id)` |
+| `price_book_draft` | `INSERT (organization_id, singleton, revision, changes, base_version_id)` |
+| `organization_signups` *new* | `SELECT (id, token_hash, slug, display_name, email, email_normal_form, password_hash, locales, default_locale, consent_version, expires_at, consumed_at, organization_id)`; `UPDATE (consumed_at, organization_id, email, email_normal_form, password_hash)` |
+
+- **`organizations.status`, `is_fallback_for_unmapped_hosts` and `created_at` are left out on purpose.** Their defaults
+  are then the only values the role can write: active, not the fallback, created now. Decision 5 depends on the third.
+- **The three `uses_deployment_…` flags of `organization_settings` are left out too** (`notification_address`,
+  `shop_phone`, `origin`). They default to false. Otherwise the role could create an organization that uses Lemnaria's
+  inbox, phone or links.
+- **No `SELECT`, `UPDATE` or `DELETE` on any tenant table.** So no seed uses `returning` or `on conflict`.
+- The privilege test asserts this exact set as the role itself, in both directions.
+
+### 3. One transaction, guarded first and consumed last
+
+`allocateOrganizationId()` runs `nextval` on the identity sequence as its own statement. A gap after a failure is
+harmless. The store mints the `OrganizationId` from that answer.
+
+Then one scoped transaction at the default isolation level, in this order:
+
+1. `set_config('app.org_id', <new id>, true)`, sent by the executor.
+2. **The guard.** It locks the sign-up row and aborts unless exactly one live row is found:
+
+   ```sql
+   with live as (
+     select id from organization_signups
+     where id = $signup and consumed_at is null and expires_at > now()
+     for update
+   )
+   select power(case when (select count(*) from live) = 1 then 1 else 0 end, -1) as is_sign_up_live
+   ```
+
+   `power(0, -1)` raises `2201F`, the repository's existing abort (`price-book-statements.ts:382`) [src]. The lock makes a
+   second submit of the same link wait and then find no live row.
+3. `organizations`, then `organization_domains`, then `accounts`, each as `insert … select` from the locked sign-up
+   row. The password hash goes from table to table and never passes through the process.
+4. `organization_settings`; the singletons; `translation_versions` number 1; `price_book_versions` number 1;
+   `translation_draft`; `price_book_draft` with `base_version_id` already set.
+5. **Last: consume and erase.** One `update` sets `consumed_at` and `organization_id` and sets `email`,
+   `email_normal_form` and `password_hash` to null.
+
+Any error rolls back every step, the consume included. There is no `on conflict do nothing` anywhere: a conflict must
+fail the batch, because a skipped insert would leave a partly made organization.
+
+**The price book** is the platform template passed through `stampedWithVersion` (`seed-price-book.ts:92`), inserted by a
+new insert-only statement. `seedPriceBookStatement` stays as it is for the owner-run seed.
+
+### 4. A lost reply is settled by reading the sign-up row
+
+The executor's default policy sends a transaction again after a transient failure. Here the call says
+`repeat: "never"`.
+
+`consumed_at` and `organization_id` commit together with the organization, so **the sign-up row is the proof**. No write
+before the transaction is needed. After a lost reply, a `2201F` or a unique violation, `app_provisioning` reads the row
+of this token:
+
+| The row says | The visitor sees |
+| --- | --- |
+| Consumed, with an organization | Always the redirect to that organization's login: after a lost reply, on a double submit and on a later replay |
+| Live, and the slug or host exists in the directory | "This address was taken; start again" |
+| Live, and neither exists | "Try again" with the same link. Never "taken" |
+| Expired or absent | The expired-link page |
+
+The three cases of the first row look the same in the database, so they get one answer. The redirect holds no secret,
+and whoever holds the token created the organization. The answer never depends on the name of a violated constraint.
+
+### 5. A database guard keeps the role out of existing organizations
+
+**The problem.** The role chooses `app.org_id` itself, so the policy accepts any organization it names. Row security
+stops an accident here. It does not stop a process that holds the credential. Without a guard, such a process could:
+
+- insert an administrator into any organization, Lemnaria included;
+- insert a higher `price_book_versions` number, and so replace Lemnaria's prices;
+- insert a higher `translation_versions` number, and so replace Lemnaria's texts;
+- map a new host to an existing organization (`organization_domains` has no policy).
+
+The singletons of an existing organization are protected by their primary keys only where the row already exists.
+
+**The guard, recommended.** One `SECURITY INVOKER` trigger function, `before insert for each row`, on **every table with
+an `organization_id` that the role may insert into**. When `current_user` is `app_provisioning`, it raises unless the
+row's organization was created in this same transaction:
+
+```sql
+exists (select 1 from public.organizations where id = new.organization_id and created_at = now())
+```
+
+`created_at` defaults to `now()`, which is the transaction's own start time. The role holds no grant to write that
+column, so it cannot forge it [inf; P7]. The function reads only `organizations (id, created_at)`, so it needs no
+`SECURITY DEFINER`. It raises `P0001`, which a test can tell from a missing grant or a policy refusal, both `42501`.
+
+- Other roles return at once. Client registration and the owner's seeds behave as before.
+- The function names the role by a literal. A renamed role would switch the guard off, so the privilege test asserts
+  that `PROVISIONING_DATABASE_URL` connects as exactly `app_provisioning`.
+- A `before` trigger runs before the policy's check. So for an existing organization this guard answers first, and the
+  policy is what refuses a row that names an organization other than the context.
+- A catalogue test compares the guarded tables with the tables the role may insert into, both ways.
+- It needs an attended migration. These would be the repository's first trigger and first function [src: none in
+  `migrations/`]. M18's static migration check and the break-glass runbook must be read against them in W4.
+
+**M20's invitations** insert an account into an organization that already exists, so this guard refuses them. M20 W6
+extends the function by one clause: the row's organization and e-mail match a live invitation. M20 writes that in its
+own record. This record grants nothing for it in advance.
+
+**What remains, and what the owner accepts.** Whoever controls the public process can still:
+
+- create any number of new organizations, each with its own administrator, and take names;
+- read and alter pending sign-ups, e-mails and password hashes included;
+- **map a host that nobody has mapped yet to an organization it just created.** So every host that serves Lemnaria must
+  be in `organization_domains` before the variable is set on that deployment. The primary key then protects it;
+- do everything `app_designs` can do, which includes forging a session for an existing administrator (the accepted
+  residual of ADR 0172 D7).
+
+So the guard returns the risk for existing organizations to the level ADR 0172 D7 already accepts. **It does not make a
+compromised process safe.** What bounds the rest: one importer module, bound parameters only, tagged-template SQL, the
+platform rate limits, the suspend command and security review of W4 and W5.
+
+### 6. Personal data in a sign-up row
+
+- **On success** the e-mail and the hash are erased in the transaction that consumes the row (decision 3). A table check
+  enforces it: a consumed row has null `email`, `email_normal_form` and `password_hash`, and an organization.
+- **On expiry** (24 hours) the row is deleted, by the nightly prune or earlier by a new sign-up for the same name.
+  Personal data of an unconfirmed sign-up therefore lives at most about 48 hours.
+- A consumed row keeps its token hash, slug and organization id for 7 days, so an old link still leads to the login. Then
+  the prune deletes it, and the link gets the expired-link page.
+
+**An expired row must not hold its name.** The unique index covers unconsumed rows, and an index cannot test the clock.
+So the submit deletes an expired, unconsumed row with the same slug in the same batch, before its insert.
+
+**`app_designs` on `organization_signups`:**
+
+- `INSERT (id, token_hash, slug, display_name, email, email_normal_form, password_hash, locales, default_locale,
+  consent_version, expires_at)`. Not `consumed_at`, `organization_id` or `created_at`.
+- `SELECT (slug, expires_at, consumed_at)`: enough for availability, take-over and prune. **It cannot read back an
+  e-mail, a hash or a token hash.**
+- `DELETE`. Postgres cannot limit a delete by column or by age, so an injection there could delete pending sign-ups. The
+  harm is a repeated form.
+
+## Alternatives considered
+
+- **The `BYPASSRLS` role of ADR 0197 d5, loaded by the public process.** Rejected. It would read and write every
+  organization's rows. Creation needs none of that.
+- **A `SECURITY DEFINER` function owned by the table owner.** The public role would hold only `EXECUTE`, which is a
+  smaller surface. Rejected for now. The function would run with the owner's rights, so one mistake in it has the widest
+  reach. It would hold the seeds as PL/pgSQL beside the TypeScript the rest of the code uses. The owner's row-security
+  standing also differs between databases. It is the fallback if P7 fails.
+- **A separate provisioning process or worker.** This is the only option that keeps the credential out of the public
+  process. Rejected for the launch: it needs a second deployment, a queue and a waiting page, and the worker would still
+  act on what the public process writes. Reconsider before gate G2, or when a second operation needs the role.
+- **Owner-approved creation.** Safest, and rejected by the owner: sign-up is open [owner, OD-15].
+- **Guarding only `accounts`.** Rejected. It leaves prices, texts and hosts open.
+- **Allowing an administrator insert where the organization has none.** Rejected. Organization 1 may have none, so the
+  rule would leave it open.
+- **A restrictive policy for the role instead of a trigger.** Rejected. `create policy … to app_provisioning` fails on a
+  database without the role, it breaks the "exactly one canonical policy" checks, and `organization_domains` has no
+  row security to attach it to.
+- **Comparing `xmin` with the current transaction.** Rejected. `created_at` says the same with an ordinary column.
+- **Letting a missing sign-up row fail through a foreign key.** Works, but gives an error that a real defect could also
+  give, and takes no lock first.
+- **Recording the drawn id on the sign-up row before the transaction.** Not needed (decision 4), and it adds a write
+  that can itself be lost.
+
+## What stays an inference
+
+The probe files exist and **have not been run**
+([script](../research/2026-12-platform/m23-w0/provisioning-probe.mts)). M23 W4 may not be dispatched before P0 to P5 pass
+on M23's test database.
+
+| Claim | Falsified by |
+| --- | --- |
+| The role is narrow and owns nothing | P0 |
+| `nextval` works for it over Neon HTTP | P1 |
+| An explicit id does not collide with a later default id | P2 |
+| The insert-only seed passes every policy and grant | P3a; P3b shows today's seed statement is refused |
+| A foreign or missing context is refused by policy | P4a, P4b, P4c |
+| The grant set is exact | P5 |
+| The guard statement aborts the whole batch, and a second submit waits and then aborts | P6, owed: written in W4, because `organization_signups` does not exist yet |
+| The trigger allows a seed into the new organization and refuses each guarded table for an existing one, under `SECURITY INVOKER` | P7, owed in W4 |
+| A commit whose reply was dropped is reported as success | P8, owed in W4 |
+
+## What this would amend
+
+Only on acceptance, by dated notes written by the scribe with W4's close:
+
+- **ADR 0197 d5:** creating an organization uses `app_provisioning`, without `BYPASSRLS`, inside the public application.
+  Reconciling billing and purging keep d5's text.
+- **ADR 0197 d9:** `organization_signups` is a further platform table. (The counter table of d13 comes from M23 W3 and
+  does not depend on this record.)
+- **ADR 0172 D7:** the application's own role still cannot write `role`. A second role may insert it, for an
+  organization's first administrator. Promoting an account stays an owner act.
+- **M18 W3 ruling (h):** the provisioning store is a second place that mints an `OrganizationId`, from the sequence.
+
+## Open
+
+- The owner accepts, or changes, the residual in decision 5.
+- The 7 days of decision 6 is a proposal. No rule requires that figure.
+
+## Consequences
+
+- Open sign-up works without any role that can read across organizations.
+- W4 carries two migrations: the sign-up table, and the attended guard.
+- Every later table that a new organization needs a row in must be added to the seed, the grant, the guard and the
+  privilege test. The tests of decisions 2 and 5 fail until it is.
+- The database refuses what M20's invitations need until M20 says, in its own record, why it may.
