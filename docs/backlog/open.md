@@ -26,6 +26,14 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 409. The M18 test audit was partial: about 390 web and several persistence test files were only searched — RECORDED 2026-12-23 (M18 close)
+
+**What.** The three reports in `docs/test-audits/2026-12-22-m18-close-*.md` cover the riskiest files. Not covered: about 390 of 438 changed web test files beyond their titles, the persistence files listed under *Not covered* in the "remaining" report, every live arm (read, never mutated), and 34 isolation-titled fake tests left unsettled. **Consequence:** the next audit must not take `3021a3a8` as a full baseline. Also left by the reports: the near-duplicates, `update only` / `delete from only`, and an `enable` or `force` on another table counting toward a new table (L7, L20, L21). **Owner:** unassigned.
+
+## 408. A staff mint whose exemption lookup lapses is counted against the customer's bucket — RECORDED 2026-12-23 (M18 close; by design, test made tolerant)
+
+**What.** `staff-limits.desktop.e2e.spec.ts` failed once in a full run: the customer's 20th mint answered 429. The second server counts under its own secret, so no other test shares the bucket. The likely cause *[inference: that run's server output was not kept]* is the exemption lookup's 250 ms deadline, which fails toward limiting (ADR 0187 d3). The journey now accepts at most three such hits, and only when the server logged `session-read` `unavailable`; injected reported lapses pass and an unreported counted mint fails *[run, 2026-12-22]*. **Open question:** whether 250 ms is right on a loaded production server. **Owner:** unassigned.
+
 ## 407. The W5 cross-linked-rows race test failed once in a full owner run, with an organization-2 row in its count — RECORDED 2026-12-16 (M18 post-merge CI)
 
 **What.** [coord, relayed] `packages/persistence/tests/qa-m18-w5-cross-linked-rows.live.adversarial.test.ts` ("exactly one claim of each organization … six days") failed once in the full live persistence run as the owner (non-exclusive partition: 12313 passed, 1 failed), counting 3 rows where it expected 2; the third was an organization-2 row. Run alone it passed 14/14, twice. **Likely cause (inference).** Another test's organization-2 digest claim landed on the same random day, so the count is not confined to the organizations the test planted. **Fix direction (undecided).** Count only the test's own organizations, or pick a day no other suite can claim.

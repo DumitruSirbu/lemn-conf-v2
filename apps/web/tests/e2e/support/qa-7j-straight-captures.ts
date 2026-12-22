@@ -19,7 +19,7 @@ const CAPTURE_DIR =
 const ROOM = "/ro/configurator/room";
 
 /** The owner's own witness (ADR 0130's G7) plus both approved-range ends (ADR 0108 Amendment G). */
-const WIDTHS_MM = [1200, 3700, 6000] as const;
+export const WIDTHS_MM = [1200, 3700, 6000] as const;
 
 const PRESETS = [
   ["overview", ro.configure.cameraPresets.overview],
@@ -91,45 +91,35 @@ async function captureEveryPreset(
   designId: string,
   prefix: string,
 ): Promise<void> {
+  await page.goto(`/ro/d/${designId}`);
+  await waitForSettleAfter(page, 0);
   for (const [slug, label] of PRESETS) {
-    await page.goto(`/ro/d/${designId}`);
-    await waitForSettleAfter(page, 0);
     await standAt(page, label);
     await capture(page, `${prefix}-${slug}`);
   }
 }
 
 /**
- * Every width in `WIDTHS_MM`, at both declared cabinet depths, `overview` and `wallA` — 12
- * screenshots per viewport, `${viewport}-${widthMm}-${depthMm}-${preset}.png`. `mintedIds` is the
- * caller's own array — the caller's `afterAll` deletes it.
+ * One width at both declared cabinet depths, `overview` and `wallA`: four screenshots,
+ * `${viewport}-${widthMm}-${depthMm}-${preset}.png`. The caller runs one test per width of `WIDTHS_MM`, so each has a
+ * budget of its own. `mintedIds` is the caller's own array, which its `afterAll` deletes.
  */
-export async function runStraightCaptureSet(
+export async function captureStraightKitchen(
   page: Page,
-  viewport: "mobile" | "desktop",
-  mintedIds: string[],
+  kitchen: {
+    readonly viewport: "mobile" | "desktop";
+    readonly wallAMm: number;
+    readonly mintedIds: string[];
+  },
 ): Promise<void> {
   const errors = trackPageErrors(page);
+  const prefix = `${kitchen.viewport}-${String(kitchen.wallAMm)}`;
+  const { designId } = await composeLinearThroughStepOne(page, kitchen.wallAMm);
+  kitchen.mintedIds.push(designId);
 
-  for (const wallAMm of WIDTHS_MM) {
-    const { designId } = await composeLinearThroughStepOne(page, wallAMm);
-    mintedIds.push(designId);
-
-    await captureEveryPreset(
-      page,
-      designId,
-      `${viewport}-${String(wallAMm)}-600`,
-    );
-
-    await page.goto(`/ro/d/${designId}`);
-    await waitForSettleAfter(page, 0);
-    await chooseDepth(page, "700");
-    await captureEveryPreset(
-      page,
-      designId,
-      `${viewport}-${String(wallAMm)}-700`,
-    );
-  }
+  await captureEveryPreset(page, designId, `${prefix}-600`);
+  await chooseDepth(page, "700");
+  await captureEveryPreset(page, designId, `${prefix}-700`);
 
   expect(errors).toEqual([]);
 }

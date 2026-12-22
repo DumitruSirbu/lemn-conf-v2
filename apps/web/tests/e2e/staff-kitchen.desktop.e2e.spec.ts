@@ -203,7 +203,16 @@ test("a status saved from a page that read an older one is refused as changed me
     );
 
     await statusSelect(page).selectOption("closed");
+    // The sentence changes once the page has re-read the kitchen, so the assertion's clock starts at that answer and
+    // not at the press: the refusal and the re-read are two round trips to the database before it.
+    const reread = page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" &&
+        new URL(response.url()).pathname ===
+          `/api/staff/kitchens/${conflictId}`,
+    );
     await statusSaveButton(page).click();
+    expect((await reread).ok(), "the page read the kitchen again").toBe(true);
 
     await expect(page.getByTestId("staff-status-control")).toContainText(
       romanian("staffActions.statusChangedMeanwhile"),

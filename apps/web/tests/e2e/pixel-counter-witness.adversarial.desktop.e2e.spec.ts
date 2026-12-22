@@ -21,7 +21,7 @@ import {
 import { readSelection } from "./support/panel";
 import {
   MARK_MIN_RED_EXCESS_OVER_ANY_FINISH,
-  capturePatch,
+  captureCanvasOnly,
   captureCanvasOnlyEach,
   countChangedPixels,
   countPixelsIn,
@@ -200,10 +200,11 @@ async function selectInRail(page: Page, id: string): Promise<void> {
   }).toPass({ timeout: 5000 });
 }
 
+/** The scene's own pixels: the controls and the room card lie over the canvas, and their text would be counted as wood. */
 async function wholeCanvas(page: Page): Promise<CapturedPatch> {
   const box = await page.locator("canvas").boundingBox();
   if (!box) throw new Error("the scene canvas has no layout box");
-  return capturePatch(page, {
+  return captureCanvasOnly(page, {
     x: Math.round(box.x),
     y: Math.round(box.y),
     width: Math.round(box.width),

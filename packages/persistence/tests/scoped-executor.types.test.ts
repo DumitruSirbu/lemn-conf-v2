@@ -5,6 +5,7 @@ import {
   storeThumbnailStatement,
 } from "../src/design-thumbnail-statements.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
+import * as scopedExecutorModule from "../src/scoped-executor.js";
 import type { StatementScope } from "../src/scoped-executor.js";
 import {
   newRecordingExecutor,
@@ -14,7 +15,7 @@ import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 
 /**
  * W3-2 (M18 plan section 7): a statement builder cannot be called with an organization other than its executor's. The
- * builder's organization is its scope's, and only an executor makes a scope. The four attempts below are compile-time
+ * builder's organization is its scope's, and only an executor makes a scope. The three attempts below are compile-time
  * facts: `pnpm typecheck` includes this file, so an attempt that stopped being an error turns an unused
  * `@ts-expect-error` into the error that fails it. They sit in a function nothing calls, because at run time each would
  * be a call that was never meant to work.
@@ -41,14 +42,14 @@ export function attemptsToNameAnotherOrganization(scope: Scope): void {
   // @ts-expect-error the input carries no organization: it is the scope's
   storeThumbnailStatement(scope, { ...WRITE, organizationId: other });
 
-  // @ts-expect-error a scope is made by an executor: a literal holding another id is not one
-  const forged: Scope = { organizationId: other, sql: recordedStatement };
-
-  // @ts-expect-error a scope is not constructible outside the executor: its class is a type here, not a value
-  const made = new StatementScope(other, recordedStatement);
+  // @ts-expect-error a scope is made by an executor: a literal with every public member is not one
+  const forged: Scope = {
+    organizationId: other,
+    sql: recordedStatement,
+    isRetry: false,
+  };
 
   loadOwnThumbnailStatement(forged, { accountId: "A", designId: "D" });
-  loadOwnThumbnailStatement(made, { accountId: "A", designId: "D" });
 }
 
 describe("a statement builder's organization", () => {
@@ -62,5 +63,9 @@ describe("a statement builder's organization", () => {
     const [, statement] = transactions[0]?.statements ?? [];
     expect(statement?.values).toContain(EXECUTOR_ORGANIZATION);
     expect(statement?.values).not.toContain(ANOTHER_ORGANIZATION);
+  });
+
+  it("comes from a scope only the executor can construct: the module exports the class as a type, not a value", () => {
+    expect(Object.keys(scopedExecutorModule)).not.toContain("StatementScope");
   });
 });

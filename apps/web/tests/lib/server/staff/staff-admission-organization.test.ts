@@ -10,8 +10,9 @@ import {
   captureConsole,
   freshAccountWorld,
 } from "../../../support/account-world";
-import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { serveRequestsFrom } from "../../../support/request-world";
 import { signedInAs } from "../../../support/staff-world";
+import { ACME, ACME_HOST } from "../organization/directory-for-tests";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -19,11 +20,13 @@ vi.mock("@/lib/server/account/session-store-instance", () =>
   ),
 );
 
-/** An admitted staff request carries the organization the admission itself resolved, so no caller asks the host again. */
+/** An admitted staff request carries the organization the admission itself resolved, so no caller asks the host again.
+ *  The host is another organization's, never Lemnaria's: an unnamed host falls back to it, which a constant would match. */
 
 beforeEach(() => {
   freshAccountWorld();
   captureConsole();
+  serveRequestsFrom(ACME_HOST);
 });
 
 const ADMISSIONS = [
@@ -46,7 +49,7 @@ describe.each(ADMISSIONS)("%s", (_name, admit) => {
 
     expect(admission.kind).toBe("admitted");
     if (admission.kind === "admitted") {
-      expect(admission.organization).toBe(LEMNARIA_ORGANIZATION_ID);
+      expect(admission.organization).toBe(ACME.id);
     }
   });
 });

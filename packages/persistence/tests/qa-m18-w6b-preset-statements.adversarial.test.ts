@@ -32,7 +32,11 @@ import {
   planKitchenPreset,
   planReplacement,
 } from "../src/staff-preset-store.js";
-import { tenantTablesWithoutOrganization } from "./support/organization-predicate-check.js";
+import { organizationPositionsOf } from "./support/organization-bound-positions.js";
+import {
+  tenantReferenceCount,
+  tenantTablesWithoutOrganization,
+} from "./support/organization-predicate-check.js";
 import { aPresetIn, neighbourhoodOf } from "./support/preset-order-model.js";
 import { builtStatement } from "./support/preset-library-bound-support.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
@@ -47,8 +51,8 @@ import {
  * M18 W6b-10, adversarially. Two sweeps over every builder of Table A's preset half:
  *
  * 1. The text never holds the organization: built under two organizations the statement is the same words, and the two
- *    parameter lists differ exactly where the organization stands (so it is bound, never spliced, and bound wherever the
- *    text names it).
+ *    parameter lists differ exactly where the text names the organization: in every predicate and every inserted
+ *    organization column, and nowhere else (so it is bound, never spliced, and a position bound to a constant shows).
  * 2. Every organization predicate is load-bearing: take out each one alone (or the organization column of each insert)
  *    and the statement rule's check must name a table. A predicate whose removal goes unnoticed is either redundant or a
  *    blind spot of the check; both are findings.
@@ -228,6 +232,7 @@ describe.each(BUILDERS)("%s", (_name, build) => {
       isDeepStrictEqual(value, two.values[index]) ? [] : [index],
     );
     expect(differing.length).toBeGreaterThan(0);
+    expect(differing).toEqual(organizationPositionsOf(one.numberedText));
     for (const index of differing) {
       expect(one.values[index]).toBe(ORGANIZATION_ONE);
       expect(two.values[index]).toBe(ORGANIZATION_TWO);
@@ -252,6 +257,7 @@ describe.each(BUILDERS)("%s", (_name, build) => {
   it("ties every tenant table to the organization in the statement as built", async () => {
     const statement = await builtStatement(build, ORGANIZATION_ONE);
 
+    expect(tenantReferenceCount(statement)).toBeGreaterThan(0);
     expect(
       tenantTablesWithoutOrganization(statement, ORGANIZATION_ONE),
     ).toEqual([]);

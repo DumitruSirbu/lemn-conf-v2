@@ -279,12 +279,12 @@ describe("the answer cache against an uncached oracle", () => {
     await fc.assert(
       fc.asyncProperty(stepsOfARun, async (steps) => {
         const cached = directoryWithFallback();
-        const oracle = directoryWithFallback();
         for (const { host, waitMs } of steps) {
           vi.advanceTimersByTime(waitMs);
 
           const withCache = await idOfHost(host, cached);
-          const withoutCache = await idOfHost(host, oracle);
+          // Answers are cached per directory, so a directory made for one ask has no cache to share.
+          const withoutCache = await idOfHost(host, directoryWithFallback());
 
           expect(withCache, host).toBe(withoutCache);
         }
