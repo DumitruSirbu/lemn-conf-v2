@@ -190,6 +190,11 @@ from main reaches the shared database, and the first live or CI run would apply 
 4. Prove it: the guard refuses `lemnaria_test` and `lemn-conf-v2-staging`, and CI prints the line that names M23's
    database.
 
+**Changed 2026-12-23.** M18's session confirmed that M18 keeps `lemn_conf_m18_test` until its PR is merged and archived,
+and that `0056` there would stop its suites. So M23 needs a database of its own; the name proposed to the owner is
+`lemn_conf_m23_test`, **not approved and not created**. Until then CI gives M23's branches an empty
+`TEST_DATABASE_URL`, so their live jobs fail and reach nothing. Read "M23's test database" that way in this plan.
+
 **S0 is reverted in M23's last commit before its merge to main**, named in the message as "REVERT BEFORE M23's MERGE".
 Tier: Light, with the security reviewer reading the CI change. Reading: M18 plan `:831`; `environments-and-resources.md`,
 *M18 databases* and *Test-database isolation*; ADR 0006, 0054; backlog 320.
