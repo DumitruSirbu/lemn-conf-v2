@@ -2297,7 +2297,10 @@ a column and two indexes and need no grant.
   where table_schema = 'public' and table_name in ('organizations', 'organization_domains')
   group by table_name order by table_name;
 
-  -- Expect organization_domains: c = 5, f = 1, p = 1; organizations: c = 4, p = 1, u = 1.
+  -- Expect, after 0036 and before 0056: organization_domains: c = 5, f = 1, p = 1; organizations: c = 4, p = 1, u = 1.
+  -- Expect, once 0056 is applied (it adds organization_domains_host_alphabet and organizations_id_is_positive, one
+  -- check each): organization_domains: c = 6, f = 1, p = 1; organizations: c = 5, p = 1, u = 1. Its unique index
+  -- organization_domains_one_canonical is an index, not a pg_constraint row, so no 'u' row is added.
   select conrelid::regclass::text as table_name, contype, count(*) as constraints
   from pg_constraint
   where conrelid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)
