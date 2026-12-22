@@ -437,7 +437,7 @@ describe("the cut-off version", () => {
 describe("the real migrations", () => {
   const realFiles = readMigrationFiles();
 
-  it("hold no hole after 0055 (today there is no such file, and a later one must keep this empty)", () => {
+  it("hold no hole after 0055 (today that is 0056 alone, and a later one must keep this empty)", () => {
     expect(laterMigrationIsolationFindings(realFiles)).toEqual([]);
   });
 

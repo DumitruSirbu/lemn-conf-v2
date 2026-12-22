@@ -1,9 +1,14 @@
 import {
+  OrganizationDirectoryError,
   UNMAPPED_HOST,
   isAdmittedBy,
   isStoredHostShape,
+  readableOrganizationOf,
 } from "./organization-directory.js";
 import type {
+  HostDirectory,
+  HostDirectoryEntry,
+  HostDirectorySource,
   HostResolution,
   Organization,
   OrganizationDirectory,
@@ -26,15 +31,25 @@ export interface FakeDomain {
 }
 
 /**
- * In-memory `OrganizationDirectory`: the same answers as `NeonOrganizationDirectory` for the same two tables, and it
- * refuses to be made with contents the tables would refuse: a second consumer or fallback organization, a duplicate id,
- * slug or host, and a host mapped to an organization that does not exist.
+ * In-memory `OrganizationDirectory` and `HostDirectorySource`: the same answers as `NeonOrganizationDirectory` for the
+ * same two tables, and it refuses to be made with contents the tables would refuse: a second consumer or fallback
+ * organization, a duplicate id, slug or host, and a host mapped to an organization that does not exist.
+ *
+ * It reads an organization with the rule the Neon directory reads a row by, so a test plants an unreadable one by
+ * handing in a field the table would refuse (a kind of `"tenant" as never`): `resolveHost` and `listOrganizations`
+ * then throw `unexpected-answer` for it, and `readHostDirectory` marks it `"unreadable"`, as Neon does.
  */
-export class FakeOrganizationDirectory implements OrganizationDirectory {
+export class FakeOrganizationDirectory
+  implements OrganizationDirectory, HostDirectorySource
+{
   private readonly organizations: readonly FakeOrganization[];
   private readonly organizationIdByHost: ReadonlyMap<
     string,
     Organization["id"]
+  >;
+  private readonly hostsByOrganizationId: ReadonlyMap<
+    Organization["id"],
+    readonly string[]
   >;
 
   constructor(contents: FakeOrganizationDirectoryContents) {
@@ -46,6 +61,7 @@ export class FakeOrganizationDirectory implements OrganizationDirectory {
         organizationId,
       ]),
     );
+    this.hostsByOrganizationId = hostsByOrganizationOf(contents.domains);
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- the Neon directory's promise, with nothing to wait for.
@@ -62,32 +78,61 @@ export class FakeOrganizationDirectory implements OrganizationDirectory {
   ): Promise<readonly Organization[]> {
     return this.organizations
       .filter((organization) => isAdmittedBy(filter, organization))
-      .map(publicFieldsOf)
+      .map(readableOrThrow)
       .sort((left, right) => left.id - right.id);
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await -- the Neon directory's promise, with nothing to wait for.
+  async readHostDirectory(): Promise<HostDirectory> {
+    return [...this.organizations]
+      .sort((left, right) => left.id - right.id)
+      .map((organization) => this.entryOf(organization));
+  }
+
+  private entryOf(organization: FakeOrganization): HostDirectoryEntry {
+    return {
+      organization: readableOrganizationOf(organization),
+      hosts: [...(this.hostsByOrganizationId.get(organization.id) ?? [])],
+      isFallbackForUnmappedHosts: organization.isFallbackForUnmappedHosts,
+    };
   }
 
   private organizationMappedTo(host: string): Organization | undefined {
     const organizationId = this.organizationIdByHost.get(host);
     const found = this.organizations.find(({ id }) => id === organizationId);
-    return found === undefined ? undefined : publicFieldsOf(found);
+    return found === undefined ? undefined : readableOrThrow(found);
   }
 
   private fallbackOrganization(): Organization | undefined {
     const found = this.organizations.find(
       ({ isFallbackForUnmappedHosts }) => isFallbackForUnmappedHosts,
     );
-    return found === undefined ? undefined : publicFieldsOf(found);
+    return found === undefined ? undefined : readableOrThrow(found);
   }
 }
 
-function publicFieldsOf({
-  id,
-  slug,
-  kind,
-  displayName,
-  status,
-}: FakeOrganization): Organization {
-  return { id, slug, kind, displayName, status };
+/** A copy of the organization's public fields; an unreadable one is the failure Neon gives for its row. */
+function readableOrThrow(organization: FakeOrganization): Organization {
+  const readable = readableOrganizationOf(organization);
+  if (readable === "unreadable") {
+    throw new OrganizationDirectoryError("unexpected-answer");
+  }
+  return readable;
+}
+
+/** The hosts of each organization in code-unit order, the order the Neon directory answers them in. */
+function hostsByOrganizationOf(
+  domains: readonly FakeDomain[],
+): ReadonlyMap<Organization["id"], readonly string[]> {
+  const hostsById = new Map<Organization["id"], string[]>();
+  for (const { host, organizationId } of domains) {
+    hostsById.set(organizationId, [
+      ...(hostsById.get(organizationId) ?? []),
+      host,
+    ]);
+  }
+  for (const hosts of hostsById.values()) hosts.sort();
+  return hostsById;
 }
 
 function requireContentsTheTablesWouldHold({

@@ -6,12 +6,16 @@ import type { FakeOrganization } from "../src/fake-organization-directory.js";
 import {
   EVERY,
   InvalidOrganizationIdError,
+  OrganizationDirectoryError,
   UNMAPPED_HOST,
   isStoredHostShape,
   isUnmappedHost,
   parseOrganizationId,
 } from "../src/organization-directory.js";
-import type { HostResolution } from "../src/organization-directory.js";
+import type {
+  HostResolution,
+  OrganizationKind,
+} from "../src/organization-directory.js";
 
 /** Test organizations carry ids of 3 and above, never 2 (ADR 0151): a statement that forgets its organization lands in 2. */
 const CONSUMER = anOrganization({ id: 1, slug: "platform", kind: "consumer" });
@@ -439,5 +443,126 @@ describe("FakeOrganizationDirectory.listOrganizations", () => {
 
     expect(first).toEqual(publicFields(FALLBACK));
     expect(first).not.toHaveProperty("isFallbackForUnmappedHosts");
+  });
+});
+
+/** A field the table would refuse, put where the type forbids it, as a driver's row would hold it. */
+function unreadable(organization: FakeOrganization): FakeOrganization {
+  return { ...organization, kind: "tenant" as unknown as OrganizationKind };
+}
+
+describe("FakeOrganizationDirectory.readHostDirectory", () => {
+  it("answers every organization in id order, of any status, with its hosts in code-unit order and its fallback flag", async () => {
+    const suspendedFallback = {
+      ...FALLBACK,
+      status: "suspended",
+    };
+    const directory = directoryOf(
+      [SOUTH, suspendedFallback, CONSUMER, NORTH],
+      [
+        ["www.north.example", NORTH],
+        ["a-north.example", NORTH],
+        ["north.example", NORTH],
+        ["south.example", SOUTH],
+      ],
+    );
+
+    expect(await directory.readHostDirectory()).toEqual([
+      {
+        organization: publicFields(CONSUMER),
+        hosts: [],
+        isFallbackForUnmappedHosts: false,
+      },
+      {
+        organization: publicFields(suspendedFallback),
+        hosts: [],
+        isFallbackForUnmappedHosts: true,
+      },
+      {
+        organization: publicFields(NORTH),
+        hosts: ["a-north.example", "north.example", "www.north.example"],
+        isFallbackForUnmappedHosts: false,
+      },
+      {
+        organization: publicFields(SOUTH),
+        hosts: ["south.example"],
+        isFallbackForUnmappedHosts: false,
+      },
+    ]);
+  });
+
+  it("answers an empty list for a directory with no organization, and no fallback flag when none is the fallback", async () => {
+    expect(await directoryOf([]).readHostDirectory()).toEqual([]);
+    const entries = await directoryOf([NORTH, SOUTH]).readHostDirectory();
+    expect(
+      entries.map(
+        ({ isFallbackForUnmappedHosts }) => isFallbackForUnmappedHosts,
+      ),
+    ).toEqual([false, false]);
+  });
+
+  it("answers an organization the table would refuse as unreadable, with its hosts and flag kept, and leaves its neighbours readable", async () => {
+    const directory = directoryOf(
+      [unreadable(FALLBACK), NORTH],
+      [
+        ["lemnaria.example", FALLBACK],
+        ["north.example", NORTH],
+      ],
+    );
+
+    expect(await directory.readHostDirectory()).toEqual([
+      {
+        organization: "unreadable",
+        hosts: ["lemnaria.example"],
+        isFallbackForUnmappedHosts: true,
+      },
+      {
+        organization: publicFields(NORTH),
+        hosts: ["north.example"],
+        isFallbackForUnmappedHosts: false,
+      },
+    ]);
+  });
+
+  it("answers an organization of an id the directory refuses as unreadable", async () => {
+    const zero = { ...NORTH, id: 0 as FakeOrganization["id"] };
+
+    const [entry] = await directoryOf([zero]).readHostDirectory();
+
+    expect(entry?.organization).toBe("unreadable");
+  });
+
+  it("gives the unreadable organization's hosts and the fallback the same failure Neon gives, and lists it nowhere", async () => {
+    const directory = directoryOf(
+      [unreadable(FALLBACK), NORTH],
+      [
+        ["lemnaria.example", FALLBACK],
+        ["north.example", NORTH],
+      ],
+    );
+
+    await expect(directory.resolveHost("lemnaria.example")).rejects.toThrow(
+      OrganizationDirectoryError,
+    );
+    await expect(directory.resolveHost("unmapped.example")).rejects.toThrow(
+      OrganizationDirectoryError,
+    );
+    await expect(
+      directory.listOrganizations({ kinds: EVERY, statuses: EVERY }),
+    ).rejects.toThrow(OrganizationDirectoryError);
+    expect(await directory.resolveHost("north.example")).toEqual(
+      publicFields(NORTH),
+    );
+  });
+
+  it("answers fresh data each time: a caller that edits an answer changes no later one", async () => {
+    const directory = directoryOf([NORTH], [["north.example", NORTH]]);
+
+    const [first] = await directory.readHostDirectory();
+    (first?.hosts as string[]).push("evil.example");
+
+    const [second] = await directory.readHostDirectory();
+    expect(second?.hosts).toEqual(["north.example"]);
+    expect(second).not.toBe(first);
   });
 });

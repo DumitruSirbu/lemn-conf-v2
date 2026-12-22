@@ -12,6 +12,7 @@ import {
 } from "./support/live-test-database.js";
 import {
   createTestOrganizations,
+  randomSlugSuffix,
   removeMarkedOrganizations,
 } from "./support/test-organizations.js";
 import type { TestOrganizationPair } from "./support/test-organizations.js";
@@ -28,14 +29,23 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 const SLUG_MARKER = "w1b-list-live-";
 const CONSUMER_ORGANIZATION_ID = 1;
 const OTHER_STATUS = "suspended";
+const FALLBACK_ORGANIZATION_ID = 2;
 
 /**
- * `listOrganizations` against the test database: what a fake and a mocked driver cannot show, that the statement's
- * array parameters and flags select the rows the filter names. Two organizations are made here (ids from 3); the
- * second is given another status. Nothing else is written, and `afterAll` removes those two (ADR 0151).
+ * `listOrganizations` and `readHostDirectory` against the test database: what a fake and a mocked driver cannot show,
+ * that the statements' array parameters, flags and join select the rows the contract names. Two organizations are made
+ * here (ids from 3); the second is given another status, and the first is mapped to three hosts. Nothing else is
+ * written, and `afterAll` removes those two and their hosts (ADR 0151).
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   let organizations: TestOrganizationPair;
+  const hostSuffix = randomSlugSuffix();
+  // `-`, `.` and `_` in the order of a code unit; a collation may order them another way, and the answer must not.
+  const MAPPED_HOSTS_IN_ORDER = [
+    `${hostSuffix}-a.example`,
+    `${hostSuffix}.b.example`,
+    `${hostSuffix}_c.example`,
+  ];
   const directory = () => new NeonOrganizationDirectory(liveTestDatabaseUrl);
   const idsListed = async (
     filter: Parameters<NeonOrganizationDirectory["listOrganizations"]>[0],
@@ -49,6 +59,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
     await neon(liveTestDatabaseUrl)`
       update organizations set status = ${OTHER_STATUS} where id = ${organizations.b}
+    `;
+    await neon(liveTestDatabaseUrl)`
+      insert into organization_domains (host, organization_id, kind)
+      select host, ${organizations.a}, 'custom' from unnest(${[...MAPPED_HOSTS_IN_ORDER].reverse()}::text[]) as host
     `;
   });
 
@@ -112,6 +126,75 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       kind: "manufacturer",
       displayName: "M18 live test",
       status: OTHER_STATUS,
+    });
+  });
+
+  describe("readHostDirectory", () => {
+    const entryOf = async (id: number) =>
+      (await directory().readHostDirectory()).find(
+        ({ organization }) =>
+          organization !== "unreadable" && organization.id === id,
+      );
+
+    it("answers every organization in id order, the consumer platform, the fallback and a suspended one included", async () => {
+      const ids = (await directory().readHostDirectory()).map(
+        ({ organization }) =>
+          organization === "unreadable" ? undefined : organization.id,
+      );
+
+      expect(ids).toEqual(
+        [...ids].sort((left, right) => (left ?? 0) - (right ?? 0)),
+      );
+      expect(ids).toEqual(
+        expect.arrayContaining([
+          CONSUMER_ORGANIZATION_ID,
+          FALLBACK_ORGANIZATION_ID,
+          organizations.a,
+          organizations.b,
+        ]),
+      );
+    });
+
+    it("answers the hosts of a mapped organization in code-unit order, and none for an organization nobody mapped", async () => {
+      expect((await entryOf(organizations.a))?.hosts).toEqual(
+        MAPPED_HOSTS_IN_ORDER,
+      );
+      expect((await entryOf(organizations.b))?.hosts).toEqual([]);
+    });
+
+    it("answers a suspended organization with its status untouched, and the fallback flag as the table holds it", async () => {
+      expect((await entryOf(organizations.b))?.organization).toMatchObject({
+        status: OTHER_STATUS,
+      });
+      expect(
+        (await entryOf(FALLBACK_ORGANIZATION_ID))?.isFallbackForUnmappedHosts,
+      ).toBe(true);
+      expect((await entryOf(organizations.a))?.isFallbackForUnmappedHosts).toBe(
+        false,
+      );
+    });
+
+    it("answers the fields of the organizations it names as listOrganizations does (the pair, 1 and 2 alone: other suites add organizations beside this one)", async () => {
+      const named = [
+        CONSUMER_ORGANIZATION_ID,
+        FALLBACK_ORGANIZATION_ID,
+        organizations.a,
+        organizations.b,
+      ];
+      const isNamed = ({ id }: { id: number }) => named.includes(id);
+      const listed = await directory().listOrganizations({
+        kinds: EVERY,
+        statuses: EVERY,
+      });
+      const fromTheHostDirectory = (
+        await directory().readHostDirectory()
+      ).flatMap(({ organization }) =>
+        organization === "unreadable" ? [] : [organization],
+      );
+
+      expect(fromTheHostDirectory.filter(isNamed)).toEqual(
+        listed.filter(isNamed),
+      );
     });
   });
 });

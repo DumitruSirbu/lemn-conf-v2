@@ -683,11 +683,17 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "adversarial QA of M18 W1: reads the whole catalogue, applies 0036 to 0042 to scratch tables inside a transaction it always rolls back, and writes organizations, domains and one counter row under the mark qa-m18-w1- that only it removes",
   },
+  "migration-0056.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W1 S1: applies 0036 and 0056 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of that schema, writes nothing to public and never touches public.schema_migrations",
+  },
   "neon-organization-directory.live.test.ts": {
     gate: "live test database",
     lock: "shared",
     reason:
-      "lists organizations through the directory over two organizations it creates (ids from 3) and asserts on those and on ids 1 and 2 alone, never a whole-table figure, removes the two when it finishes and needs the schema intact (M18 wave W1b)",
+      "lists organizations and reads the host directory over two organizations it creates (ids from 3, one mapped to three hosts) and asserts on those and on ids 1 and 2 alone, never a whole-table figure, removes the two and their hosts when it finishes and needs the schema intact (M18 wave W1b, M23 W1 S1)",
   },
   "neon-rate-limit-totals.live.test.ts": {
     gate: "live test database",

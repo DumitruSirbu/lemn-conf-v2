@@ -114,6 +114,11 @@ const FORGET_VERSIONS = readMigrationFiles()
   .slice(1);
 const LAST_VERSION = Math.max(...FORGET_VERSIONS);
 
+/** Every version from the file that drops the defaults up to the last file: the shortest forget the runner can heal. */
+const VERSIONS_FROM_THE_DEFAULT_DROP = readMigrationFiles()
+  .filter((file) => file.fileName >= ORGANIZATION_DEFAULT_DROP_FILE_NAME)
+  .map((file) => file.version);
+
 /** Hand-written, not built from `seed-reapply.ts`'s constants: the statements the break-glass runbook's after-`0055`
  *  form emits for each of the 27 tables. */
 function expectedRestoreText(table: string): string {
@@ -222,8 +227,8 @@ const CHANGES: readonly (readonly [string, LedgerChange])[] = [
     { kind: "forget", versions: FORGET_VERSIONS.slice(2) },
   ],
   [
-    "forgetting only the last version",
-    { kind: "forget", versions: [LAST_VERSION] },
+    "forgetting only from the file that drops the defaults",
+    { kind: "forget", versions: VERSIONS_FROM_THE_DEFAULT_DROP },
   ],
 ];
 
@@ -485,6 +490,10 @@ describe("a precondition that fails sends no write", () => {
     ["version 2 alone", [2]],
     ["version 36 alone, with later versions left recorded", [36]],
     [
+      "the last version alone, which leaves the file that drops the defaults recorded",
+      [LAST_VERSION],
+    ],
+    [
       "a hole in the middle",
       FORGET_VERSIONS.filter((version) => version !== 40),
     ],
@@ -512,10 +521,14 @@ describe("a precondition that fails sends no write", () => {
       (file) => file.fileName === ORGANIZATION_DEFAULT_DROP_FILE_NAME,
     );
 
-    expect(dropFile?.version).toBe(LAST_VERSION);
+    expect(dropFile?.version).toBe(Math.min(...VERSIONS_FROM_THE_DEFAULT_DROP));
+    expect(VERSIONS_FROM_THE_DEFAULT_DROP.at(-1)).toBe(LAST_VERSION);
     expect(
-      ledgerStatementFor({ kind: "forget", versions: [LAST_VERSION] }).params,
-    ).toEqual([[LAST_VERSION]]);
+      ledgerStatementFor({
+        kind: "forget",
+        versions: VERSIONS_FROM_THE_DEFAULT_DROP,
+      }).params,
+    ).toEqual([VERSIONS_FROM_THE_DEFAULT_DROP]);
   });
 });
 
@@ -686,8 +699,10 @@ describe("ledgerLevelFindings", () => {
   });
 
   it("reports each file the ledger lacks", () => {
+    const lastFileName = readMigrationFiles().at(-1)?.fileName;
+
     expect(ledgerLevelFindings(completeLedger.slice(0, -1))).toEqual([
-      `${ORGANIZATION_DEFAULT_DROP_FILE_NAME}: not recorded in the ledger`,
+      `${lastFileName ?? "no file"}: not recorded in the ledger`,
     ]);
     expect(ledgerLevelFindings([])).toHaveLength(completeLedger.length);
   });

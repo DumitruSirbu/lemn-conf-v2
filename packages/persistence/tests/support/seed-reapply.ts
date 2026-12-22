@@ -16,7 +16,8 @@ import { PLATFORM_TABLES, TENANT_TABLES } from "./tenant-tables.js";
  * a forgotten ledger re-run fails 23502 at `0009`, and a ledger stranded at 1..8 fails there forever (ADR 0042
  * decision 4 and its 2026-12-15 notes; the M18 W9 plan, D5). One transaction therefore restores the default and
  * forgets the ledger together, so the only states a failure can leave are *defaults null, ledger complete* and
- * *defaults 2, ledger short*. The runner heals the second by re-applying `0055`, the last file of every forgotten suffix.
+ * *defaults 2, ledger short*. The runner heals the second by re-applying `0055`, which every healable forget reaches
+ * back to, and the files after it.
  */
 export type ReapplySql = NeonQueryFunction<false, false>;
 

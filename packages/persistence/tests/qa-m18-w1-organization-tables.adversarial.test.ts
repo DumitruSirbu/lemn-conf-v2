@@ -59,6 +59,11 @@ const INDEXES_OF_0042: readonly string[] = [
   "csp_reports_organization_slot_unique",
 ];
 
+/** The one index of 0056: at most one canonical host per organization, on the host map that carries an organization_id. */
+const INDEXES_OF_0056: readonly string[] = [
+  "organization_domains_one_canonical",
+];
+
 /** The expand indexes of 0043 to 0047, written out and not read from the files, so that a renamed or dropped one fails here. */
 const INDEXES_OF_THE_0043_TO_0047_EXPANDS: readonly string[] = [
   "designs_organization_id_unique",
@@ -137,6 +142,18 @@ async function applyFresh(client: Client, version: number): Promise<void> {
   await client.query(fileOf(version).sql);
 }
 
+/** `0056` adds checks and one index to these two tables after `0036`; the deployed tables carry them. */
+const HOST_AND_ID_CHECKS_FILE_NAME = "0056_organization_host_and_id_checks.sql";
+
+async function applyHostAndIdChecks(client: Client): Promise<void> {
+  const file = readMigrationFiles().find(
+    ({ fileName }) => fileName === HOST_AND_ID_CHECKS_FILE_NAME,
+  );
+  if (file === undefined)
+    throw new Error(`no migration ${HOST_AND_ID_CHECKS_FILE_NAME}`);
+  await client.query(file.sql);
+}
+
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   let sql: Sql;
 
@@ -200,7 +217,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(stray).toEqual([]);
     });
 
-    it("has no index touching organization_id other than the two of 0042 and the sixteen expand indexes of 0043 to 0047 (rate_limit_counters in particular has none)", async () => {
+    it("has no index touching organization_id other than the two of 0042, the sixteen expand indexes of 0043 to 0047 and the canonical host index of 0056 (rate_limit_counters in particular has none)", async () => {
       const indexes = (await sql.query(
         `select i.indexrelid::regclass::text as name
          from pg_index i
@@ -212,7 +229,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       )) as { name: string }[];
 
       expect(indexes.map(({ name }) => name).sort()).toEqual(
-        [...INDEXES_OF_0042, ...INDEXES_OF_THE_0043_TO_0047_EXPANDS].sort(),
+        [
+          ...INDEXES_OF_0042,
+          ...INDEXES_OF_THE_0043_TO_0047_EXPANDS,
+          ...INDEXES_OF_0056,
+        ].sort(),
       );
     });
 
@@ -436,7 +457,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
 
     it(
-      "matches the deployed tables: the same columns, defaults, identity, constraints and indexes",
+      "matches the deployed tables, with 0056 applied after 0036: the same columns, defaults, identity, constraints and indexes",
       async () => {
         const normalised = (value: unknown) =>
           JSON.stringify(value)
@@ -459,6 +480,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         const fromTheFile = await inScratchSchema(async (client) => {
           await applyFresh(client, 36);
+          await applyHostAndIdChecks(client);
           return rowsOf(client, shapeQuery(SCRATCH_SCHEMA));
         });
 

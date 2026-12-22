@@ -62,6 +62,39 @@ export interface Organization {
   readonly status: string;
 }
 
+/** The fields of one `organizations` row as a reader holds them, before any of them is checked. */
+export interface UncheckedOrganizationFields {
+  readonly id: unknown;
+  readonly slug: unknown;
+  readonly kind: unknown;
+  readonly displayName: unknown;
+  readonly status: unknown;
+}
+
+/**
+ * The organization the fields describe, or `"unreadable"` when any of them breaks the directory's rules: an id that is
+ * not a whole number of at least 1, a kind the table does not allow, a field that is not text. One rule for the Neon and
+ * the fake directory, so a row one of them cannot read the other cannot read either.
+ */
+export function readableOrganizationOf(
+  fields: UncheckedOrganizationFields,
+): Organization | "unreadable" {
+  const { id, slug, kind, displayName, status } = fields;
+  if (
+    typeof slug !== "string" ||
+    !isOrganizationKind(kind) ||
+    typeof displayName !== "string" ||
+    typeof status !== "string"
+  ) {
+    return "unreadable";
+  }
+  try {
+    return { id: parseOrganizationId(id), slug, kind, displayName, status };
+  } catch {
+    return "unreadable";
+  }
+}
+
 /** The answer for a host that maps to no organization when none is the fallback: a value, never `null`. */
 export const UNMAPPED_HOST = Object.freeze({ kind: "unmapped-host" } as const);
 

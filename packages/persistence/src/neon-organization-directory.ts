@@ -8,12 +8,14 @@ import { openApplicationDatabase } from "./open-application-database.js";
 import {
   OrganizationDirectoryError,
   UNMAPPED_HOST,
-  isOrganizationKind,
   isStoredHostShape,
-  parseOrganizationId,
+  readableOrganizationOf,
 } from "./organization-directory.js";
 import { EVERY } from "./organization-directory.js";
 import type {
+  HostDirectory,
+  HostDirectoryEntry,
+  HostDirectorySource,
   HostResolution,
   Organization,
   OrganizationDirectory,
@@ -24,11 +26,14 @@ import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 type ApplicationSql = NeonQueryFunction<false, false>;
 
 /**
- * `OrganizationDirectory` on Neon Postgres, reading `organizations` and `organization_domains` (migration `0036`), the
- * two tables with no organization of their own. One read-only statement, so a transient failure is retried; a failure
- * is the directory error with a built cause and no driver text.
+ * `OrganizationDirectory` and `HostDirectorySource` on Neon Postgres, reading `organizations` and
+ * `organization_domains` (migration `0036`), the two tables with no organization of their own. Every method is one
+ * read-only statement, so a transient failure is retried; a failure is the directory error with a built cause and no
+ * driver text.
  */
-export class NeonOrganizationDirectory implements OrganizationDirectory {
+export class NeonOrganizationDirectory
+  implements OrganizationDirectory, HostDirectorySource
+{
   private readonly sql: ApplicationSql;
 
   /**
@@ -60,6 +65,16 @@ export class NeonOrganizationDirectory implements OrganizationDirectory {
   ): Promise<readonly Organization[]> {
     const rows = await this.rowsOf(() => listStatement(this.sql, filter));
     return rows.map(organizationFrom);
+  }
+
+  /**
+   * Every organization, of any status, with its hosts and the fallback flag, from one statement. A row that breaks the
+   * directory's rules is `"unreadable"` with its hosts and flag kept: it fails its own hosts and no other, and is
+   * never thrown and never left out. Only a failure to ask, or a reply that is not rows, throws.
+   */
+  async readHostDirectory(): Promise<HostDirectory> {
+    const rows = await this.rowsOf(() => hostDirectoryStatement(this.sql));
+    return hostDirectoryFrom(rows);
   }
 
   private async rowsOf(
@@ -121,6 +136,17 @@ function listStatement(
   `;
 }
 
+/** One row per host, and one row with no host for an organization that has none, so no organization is left out. */
+function hostDirectoryStatement(sql: ApplicationSql) {
+  return sql`
+    select o.id::text as id, o.slug, o.kind, o.display_name, o.status,
+      o.is_fallback_for_unmapped_hosts, d.host
+    from organizations o
+    left join organization_domains d on d.organization_id = o.id
+    order by o.id
+  `;
+}
+
 function openOrRefuse(connectionUrl: string | undefined): ApplicationSql {
   if (connectionUrl !== undefined)
     return openApplicationDatabase(connectionUrl);
@@ -142,22 +168,67 @@ function failureFrom(failure: unknown): OrganizationDirectoryError {
 }
 
 function organizationFrom(row: Row): Organization {
-  const { id, slug, kind, display_name: displayName, status } = row;
-  if (
-    typeof slug !== "string" ||
-    !isOrganizationKind(kind) ||
-    typeof displayName !== "string" ||
-    typeof status !== "string"
-  ) {
+  const organization = readableOrganizationOf(organizationFieldsOf(row));
+  if (organization === "unreadable") {
     throw new OrganizationDirectoryError("unexpected-answer");
   }
-  return { id: idFrom(id), slug, kind, displayName, status };
+  return organization;
 }
 
-function idFrom(value: unknown): Organization["id"] {
-  try {
-    return parseOrganizationId(value);
-  } catch {
-    throw new OrganizationDirectoryError("unexpected-answer");
+function organizationFieldsOf(row: Row) {
+  const { id, slug, kind, display_name: displayName, status } = row;
+  return { id, slug, kind, displayName, status };
+}
+
+/** What the rows of one organization say, before they are judged: grouped on the id as the database sent it. */
+interface OrganizationRows {
+  readonly firstRow: Row;
+  readonly hosts: string[];
+  isHostReadable: boolean;
+}
+
+/** Groups by the raw id text, so a bad id keeps its own hosts; the order is that of the statement, by id. */
+function hostDirectoryFrom(rows: readonly Row[]): HostDirectory {
+  const groups = new Map<unknown, OrganizationRows>();
+  for (const row of rows) {
+    const { id } = row;
+    const group = groups.get(id) ?? {
+      firstRow: row,
+      hosts: [],
+      isHostReadable: true,
+    };
+    groups.set(id, group);
+    addHostOf(row, group);
   }
+  return Array.from(groups.values(), entryOf);
+}
+
+function addHostOf(row: Row, group: OrganizationRows): void {
+  const { host } = row;
+  if (host === null || host === undefined) return;
+  if (typeof host === "string") group.hosts.push(host);
+  else group.isHostReadable = false;
+}
+
+function entryOf({
+  firstRow,
+  hosts,
+  isHostReadable,
+}: OrganizationRows): HostDirectoryEntry {
+  const { is_fallback_for_unmapped_hosts: fallbackFlag } = firstRow;
+  const isFlagReadable = typeof fallbackFlag === "boolean";
+  return {
+    organization:
+      isHostReadable && isFlagReadable
+        ? readableOrganizationOf(organizationFieldsOf(firstRow))
+        : "unreadable",
+    hosts: hosts.sort(compareByCodeUnit),
+    isFallbackForUnmappedHosts: fallbackFlag === true,
+  };
+}
+
+/** The database's collation orders `-`, `.` and `_` as it pleases, so the order of hosts is made here, once. */
+function compareByCodeUnit(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
 }
