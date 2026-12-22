@@ -581,7 +581,7 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 
 ## 9. Owner questions (recorded with the recommendation)
 
-The *Blocks* column names the first wave that needs the answer. Only Q1 touches W1, and its recommendation is the
+The *Blocks* column names the first wave that needs the answer. Only Q1 and Q13 touch W1, and Q1's recommendation is the
 default.
 
 | # | Question | Recommendation | Blocks |
