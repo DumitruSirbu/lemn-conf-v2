@@ -353,7 +353,7 @@ test("gives a cabinet back to the kitchen's colour, and it then tracks two furth
     "true",
   );
 
-  await page.getByTestId("panel-close").tap();
+  await page.getByTestId("panel-done").tap();
 
   // **Two global changes, not one.** A clear that wrote the current global colour into the key
   // instead of deleting it would satisfy the first and fail the second.

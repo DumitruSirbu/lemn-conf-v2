@@ -479,7 +479,7 @@ export async function closeSheet(page: Page): Promise<void> {
 
 async function dismissSheet(page: Page): Promise<void> {
   if ((await page.getByTestId("editor-panel").count()) === 0) return;
-  await press(page, page.getByTestId("panel-close"));
+  await press(page, page.getByTestId("panel-done"));
 }
 
 /** The offer row of `buildId`, in the replace list of an occupied slot or the insert list of a void. */

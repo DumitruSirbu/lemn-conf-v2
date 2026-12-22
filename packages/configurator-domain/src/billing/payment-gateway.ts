@@ -1,5 +1,5 @@
 // One provider-neutral port, one adapter per provider, chosen by a routing table in configuration (roadmap §3
-// "P3's payment port", ADR 0199). The types encode what maib's documented behaviour forces on every adapter.
+// "P3's payment port", ADR 0200). The types encode what maib's documented behaviour forces on every adapter.
 
 export const PAYMENT_STATUSES = Object.freeze([
   "pending",

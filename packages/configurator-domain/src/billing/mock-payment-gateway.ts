@@ -26,7 +26,7 @@ import {
 } from "./payment-gateway.js";
 
 // A full adapter of the port, not a bypass: staging and tests run checkout, the signed callback, the event
-// dedupe and the ledger entry exactly as a real provider's would (backlog 383, roadmap §3, ADR 0199). Signing
+// dedupe and the ledger entry exactly as a real provider's would (backlog 383, roadmap §3, ADR 0200). Signing
 // and ids are injected so the domain stays I/O-free. Production configuration must refuse `provider === "mock"`;
 // that startup check belongs to apps/web.
 

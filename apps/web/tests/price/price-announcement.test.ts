@@ -143,7 +143,7 @@ function flagRegionOf(markup: string, testId: string): string {
 
 describe.each([
   ["the price bar", barMarkup],
-  ["§9's footer", panelMarkup],
+  ["§9's sheet header", panelMarkup],
 ])("%s announces its total politely", (_surface, render) => {
   it("makes the figure a live region, and exactly one of them", () => {
     const markup = render(priceOf(KITCHEN_L_DESIGN));
@@ -171,12 +171,13 @@ describe.each([
   });
 });
 
-/** **The surface the flagged sentence is on since ADR 0104 decision 8b**, and §9's footer, which did
- *  not move. The bar is no longer one of them: the owner ruled the sentence out of the top bar, so
- *  the assertion that it is *not* there is what the bar owes now — see below. */
+/** **The surface the flagged sentence is on since ADR 0104 decision 8b**, and §9's sheet, whose
+ *  region moved from the footer to the header with the same id (ADR 0199 decision 3). The bar is
+ *  no longer one of them: the owner ruled the sentence out of the top bar, so the assertion that it
+ *  is *not* there is what the bar owes now — see below. */
 describe.each([
   ["the scene's flagged total", flaggedTotalMarkup, "price-bar-flag-region"],
-  ["§9's footer", panelMarkup, "panel-price-flag-region"],
+  ["§9's sheet header", panelMarkup, "panel-price-flag-region"],
 ])("%s carries the flag's own region", (_surface, render, regionTestId) => {
   it("keeps the warning's region mounted while there is nothing to say", () => {
     // The region has to be in the accessibility tree *before* the warning arrives, or its arrival —

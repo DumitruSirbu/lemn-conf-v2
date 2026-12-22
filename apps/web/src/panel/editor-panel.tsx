@@ -10,6 +10,7 @@ import {
   useRef,
   type CSSProperties,
   type KeyboardEvent,
+  type RefObject,
 } from "react";
 
 import { useContent } from "@/i18n/use-content";
@@ -21,6 +22,12 @@ import {
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import styles from "./editor-panel.module.css";
+import {
+  DoneIcon,
+  ExtendArrowIcon,
+  RemoveIcon,
+  SectionIcon,
+} from "./panel-icons";
 import {
   isSheetSection,
   noticeWithConfirmation,
@@ -43,6 +50,7 @@ import {
   type PositionSection,
   type RalPickerSection,
   type ReplaceSection,
+  type ScreenSide,
   type SectionIndexEntry,
   type SheetSection,
   type SheetSectionKind,
@@ -51,7 +59,7 @@ import {
   type WidthStepButton,
   type WidthStepperSection,
 } from "./panel-model";
-import { useSheetSection } from "./use-sheet-section";
+import { useSheetSection, type SheetSectionControl } from "./use-sheet-section";
 
 /** `view` is a prop so the screen above gates its instruction copy on the same value: §9's
  *  open/closed rule keeps one expression.
@@ -65,6 +73,7 @@ export function EditorPanel({ view }: { readonly view: PanelView }) {
   const index =
     view.kind === "open" ? sectionIndexOf(view.sections) : NO_SECTIONS;
   const sheet = useSheetSection(index);
+  const { bodyRef, pressSection } = useSectionPress(sheet);
   // The line belongs to the editor screen it was made on: leaving the screen (the review, a reload) must not bring it
   // back when the editor is built again over the same store.
   useEffect(() => clearPositionOutcome, []);
@@ -79,44 +88,54 @@ export function EditorPanel({ view }: { readonly view: PanelView }) {
       data-over-scene="true"
     >
       <span className={styles.grabber} aria-hidden="true" />
-      <PanelHeaderRow header={view.header} onClose={deselect} />
+      <PanelHeaderRow
+        header={view.header}
+        footer={view.footer}
+        onDone={deselect}
+      />
       <PanelNoticeRow
         notice={noticeWithConfirmation(view, content, confirmation)}
       />
       <PanelBody
+        bodyRef={bodyRef}
         sections={view.sections}
+        shownKind={sheet.shownKind}
+      />
+      <SectionNav
+        label={content.panel.sectionNavLabel}
         index={index}
         shownKind={sheet.shownKind}
-        onShow={sheet.show}
+        onShow={pressSection}
       />
-      <PanelFooterRow footer={view.footer} onDone={deselect} />
     </aside>
   );
 }
 
 const NO_SECTIONS: readonly SectionIndexEntry[] = [];
 
-/** The scrolling body. What the customer is acting on stays at its top (the banner, the structural note, *Poziție* and
- *  the section buttons, which stick on the phone); the offered sections follow, one at a time on the phone. */
-function PanelBody({
-  sections,
-  index,
-  shownKind,
-  onShow,
-}: {
-  readonly sections: readonly PanelSection[];
-  readonly index: readonly SectionIndexEntry[];
-  readonly shownKind: SheetSectionKind | undefined;
-  readonly onShow: (kind: SheetSectionKind) => void;
-}) {
-  const content = useContent();
+/** What pressing a dock button does: nothing on the marked one, otherwise the next section opens at its top, not at
+ *  the offset the last one was scrolled to. The body and the dock are siblings, so the ref lives with their parent. */
+function useSectionPress(sheet: SheetSectionControl) {
   const bodyRef = useRef<HTMLDivElement>(null);
-  const showSection = (kind: SheetSectionKind) => {
-    if (kind === shownKind) return;
-    // The new section starts at its top, not at the offset the last one was scrolled to.
+  const pressSection = (kind: SheetSectionKind) => {
+    if (kind === sheet.shownKind) return;
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
-    onShow(kind);
+    sheet.show(kind);
   };
+  return { bodyRef, pressSection };
+}
+
+/** The scrolling body. What the customer is acting on stays at its top (the banner, the structural note and
+ *  *Poziție*, which stick on the phone); the offered sections follow, one at a time on the phone. */
+function PanelBody({
+  bodyRef,
+  sections,
+  shownKind,
+}: {
+  readonly bodyRef: RefObject<HTMLDivElement | null>;
+  readonly sections: readonly PanelSection[];
+  readonly shownKind: SheetSectionKind | undefined;
+}) {
   return (
     <div className={styles.body} ref={bodyRef} data-testid="panel-body">
       <div className={styles.pinned}>
@@ -125,12 +144,6 @@ function PanelBody({
           .map((section) => (
             <PanelSectionView key={section.kind} section={section} />
           ))}
-        <SectionNav
-          label={content.panel.sectionNavLabel}
-          index={index}
-          shownKind={shownKind}
-          onShow={showSection}
-        />
       </div>
       {sections.filter(isSheetSection).map((section) => (
         <SheetSectionSlot
@@ -163,7 +176,7 @@ function SheetSectionSlot({
   );
 }
 
-/** The phone sheet's section buttons, hidden on the desktop rail by the stylesheet. They are navigation, so they are
+/** The phone sheet's dock, hidden on the desktop rail by the stylesheet. The buttons are navigation, so they are
  *  never disabled: only the controls inside a section carry the editability reason. Outside the *Poziție* row on
  *  purpose, whose arrow keys move a cabinet. */
 function SectionNav({
@@ -195,7 +208,8 @@ function SectionNav({
             onShow(entry.kind);
           }}
         >
-          {entry.label}
+          <SectionIcon kind={entry.kind} className={styles.sectionNavIcon} />
+          <span className={styles.sectionNavLabel}>{entry.label}</span>
           {entry.count === undefined ? null : (
             <>
               {" "}
@@ -283,14 +297,20 @@ function useNoticeActions(): (kind: PanelNoticeAction["kind"]) => void {
   };
 }
 
+/** ADR 0199 decision 2: the sheet has no footer, so its header carries everything that used to sit at its foot. A
+ *  two-column grid with three children in reading order: the text column (title, details, price), the actions
+ *  cluster (bin, ✓, the bin's reason) and the flag region, which spans both columns on a row of its own beneath them.
+ *  It stays outside the scrolling body, so the two buttons are always on screen (§11 row 41). `footer` is the model's
+ *  name for the group (decision 12), not a place on screen. */
 function PanelHeaderRow({
   header,
-  onClose,
+  footer,
+  onDone,
 }: {
   readonly header: PanelHeader;
-  readonly onClose: () => void;
+  readonly footer: PanelFooter;
+  readonly onDone: () => void;
 }) {
-  const content = useContent();
   return (
     <header className={styles.header}>
       <div className={styles.headerText}>
@@ -300,17 +320,104 @@ function PanelHeaderRow({
         <span className={styles.headerDetail} data-testid="panel-detail">
           {header.detail}
         </span>
+        <HeaderPrice price={footer.price} />
       </div>
-      <button
-        type="button"
-        className={styles.close}
-        data-testid="panel-close"
-        aria-label={content.panel.close}
-        onClick={onClose}
-      >
-        ×
-      </button>
+      <HeaderActions footer={footer} onDone={onDone} />
+      <HeaderPriceFlag warning={footer.overflowWarning} />
     </header>
+  );
+}
+
+/** §9 item 7's running total, absent on a failed or unsupplied pricing query: a zero or a dash would read as free.
+ *  Label and amount at one size, told apart by weight (ADR 0107 d6). The stylesheet hides it on the rail, where the
+ *  top bar states the same figure. */
+function HeaderPrice({ price }: { readonly price: PanelFooter["price"] }) {
+  if (price === undefined) return null;
+  return (
+    <p
+      className={styles.headerPrice}
+      data-testid="panel-price"
+      aria-live="polite"
+    >
+      <span className={styles.headerPriceLabel}>{price.label}</span>
+      <span
+        className={styles.headerPriceAmount}
+        data-testid="panel-price-total"
+      >
+        {price.amountText}
+      </span>
+    </p>
+  );
+}
+
+/** §10's viewing model: the ✓ (*Gata*) only clears the selection; every edit is already applied. The × that did the
+ *  same is gone (ADR 0199 decision 2). Both buttons are icons named by their model labels, and the bin's reason stays
+ *  on screen beside it (§13.1: the reason travels with the greyed control). */
+function HeaderActions({
+  footer,
+  onDone,
+}: {
+  readonly footer: PanelFooter;
+  readonly onDone: () => void;
+}) {
+  const remove = useConfiguratorStore((state) => state.remove);
+  return (
+    <div className={styles.headerActions}>
+      <div className={styles.headerButtons}>
+        {footer.canDelete ? (
+          <button
+            type="button"
+            className={styles.remove}
+            data-testid="panel-remove"
+            aria-label={footer.removeLabel}
+            disabled={footer.isRemoveDisabled}
+            onClick={remove}
+          >
+            <RemoveIcon className={styles.removeIcon} />
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className={styles.done}
+          data-testid="panel-done"
+          aria-label={footer.doneLabel}
+          onClick={onDone}
+        >
+          <DoneIcon className={styles.doneIcon} />
+        </button>
+      </div>
+      {footer.canDelete && footer.removeDisabledReason !== undefined ? (
+        <span className={styles.headerReason} data-testid="panel-remove-reason">
+          {footer.removeDisabledReason}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** ADR 0065 decision 7b's flag, on the phone the only one on screen, the sheet covering the bar. Mounted whether or not
+ *  there is a warning, so its arrival is announced, and `display: contents`, so the warning is the header grid's own
+ *  item and can span both columns under the buttons (ADR 0199 decision 3). */
+function HeaderPriceFlag({
+  warning,
+}: {
+  readonly warning: PanelFooter["overflowWarning"];
+}) {
+  return (
+    <div
+      className={styles.headerPriceRegion}
+      role="status"
+      data-testid="panel-price-flag-region"
+    >
+      {warning === undefined ? null : (
+        <span
+          className={styles.headerPriceWarning}
+          data-testid="panel-price-overflow"
+        >
+          {warning}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -362,14 +469,15 @@ function PositionSectionView({
 }) {
   const { move, extend, moveOnKey } = usePositionActions(section);
   const titleId = useId();
-  const [moveLeft, moveRight] = section.moves;
+  const moveWord = useContent().panel.position.moveWord;
+  const [leftMove, rightMove] = section.moves;
   return (
     <section
-      className={styles.section}
+      className={styles.positionSection}
       data-testid="section-position"
       aria-labelledby={titleId}
     >
-      <div className={styles.sectionHead}>
+      <div className={styles.positionHead}>
         <span className={styles.sectionTitle} id={titleId}>
           {section.title}
         </span>
@@ -381,17 +489,29 @@ function PositionSectionView({
         data-testid="position-row"
         onKeyDown={moveOnKey}
       >
-        <PositionMoveView button={moveLeft} onPress={move} />
-        {section.extensions.map((button) => (
-          <PositionExtendView
-            key={button.screenSide}
-            button={button}
-            extendWord={section.extendWord}
-            onPress={extend}
-          />
-        ))}
-        <PositionMoveView button={moveRight} onPress={move} />
+        {/* One segmented control on both shells, ‹ | Mută | ›: the word between the arrows is drawn, not read, as each
+            arrow carries its whole name. */}
+        <div className={styles.positionMoves}>
+          <PositionMoveView button={leftMove} onPress={move} />
+          <span className={styles.positionMoveWord} aria-hidden="true">
+            {moveWord}
+          </span>
+          <PositionMoveView button={rightMove} onPress={move} />
+        </div>
+        {section.extensions.length === 0 ? null : (
+          <div className={styles.positionExtensions}>
+            {section.extensions.map((button) => (
+              <PositionExtendView
+                key={button.screenSide}
+                button={button}
+                extendWord={section.extendWord}
+                onPress={extend}
+              />
+            ))}
+          </div>
+        )}
       </div>
+      <PositionReasonLines section={section} />
     </section>
   );
 }
@@ -442,7 +562,7 @@ function PositionMoveView({
   return (
     <button
       type="button"
-      className={styles.positionButton}
+      className={styles.positionMove}
       data-testid={`position-move-${button.screenSide}`}
       data-side={button.screenSide}
       aria-label={button.accessibleName}
@@ -454,8 +574,6 @@ function PositionMoveView({
       <span className={styles.positionArrow} aria-hidden="true">
         ‹
       </span>
-      {button.label}
-      <ChipReason reason={button.reason} />
     </button>
   );
 }
@@ -481,11 +599,73 @@ function PositionExtendView({
         onPress(button);
       }}
     >
-      {extendWord}
-      <span className={styles.positionAmount}>{button.label}</span>
-      <ChipReason reason={button.reason} />
+      <span className={styles.positionLine}>
+        <span>{extendWord}</span>
+        <span className={styles.positionExtendStack}>
+          <span className={styles.positionAmount}>{button.label}</span>
+          <ExtendArrowIcon className={styles.positionExtendArrow} />
+        </span>
+      </span>
     </button>
   );
+}
+
+/** A refusal's sentence is drawn here, under the row, on both shells, and never inside a pill. One line per distinct
+ *  sentence, whole, prefixed by the move's arrow when only that one move carries it. `aria-hidden`: the same sentence
+ *  is in the button's accessible name, which is the one copy a reader gets. */
+function PositionReasonLines({
+  section,
+}: {
+  readonly section: PositionSection;
+}) {
+  const lines = reasonLinesOf(section);
+  if (lines.length === 0) return null;
+  return (
+    <div
+      className={styles.positionReasons}
+      aria-hidden="true"
+      data-testid="position-reasons"
+    >
+      {lines.map((line) => (
+        <p key={line.reason} className={styles.positionReason}>
+          {line.side === undefined ? null : (
+            <span className={styles.positionReasonArrow} data-side={line.side}>
+              ‹
+            </span>
+          )}
+          {line.reason}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+interface ReasonLine {
+  readonly reason: string;
+  /** The one move that carries this sentence; absent when both moves or only an extension do. */
+  readonly side: ScreenSide | undefined;
+}
+
+/** One line per distinct sentence, in the order the controls are drawn. A line is arrowed when exactly one of the two
+ *  moves carries its sentence, whether or not an extension carries it too: only a move has an arrow to point back to,
+ *  so a sentence on both moves, or on extensions alone, has none. */
+function reasonLinesOf(section: PositionSection): readonly ReasonLine[] {
+  const reasons = new Set(
+    [...section.moves, ...section.extensions].flatMap((button) =>
+      button.reason === undefined ? [] : [button.reason],
+    ),
+  );
+  return [...reasons].map((reason) => {
+    const movesWithIt = section.moves.filter((move) => move.reason === reason);
+    const [only] = movesWithIt;
+    return {
+      reason,
+      side:
+        movesWithIt.length === 1 && only !== undefined
+          ? only.screenSide
+          : undefined,
+    };
+  });
 }
 
 function ReplaceSectionView({ section }: { readonly section: ReplaceSection }) {
@@ -895,76 +1075,5 @@ function WidthChoiceView({
       </div>
       <p className={styles.note}>{section.note}</p>
     </section>
-  );
-}
-
-/** §10's viewing model: **Gata** and × only clear the selection; every edit is already applied. */
-function PanelFooterRow({
-  footer,
-  onDone,
-}: {
-  readonly footer: PanelFooter;
-  readonly onDone: () => void;
-}) {
-  const remove = useConfiguratorStore((state) => state.remove);
-  return (
-    <footer className={styles.footer}>
-      {/* §9 item 7: the running total, absent on a failed or unsupplied pricing query. */}
-      {footer.price === undefined ? null : (
-        <p
-          className={styles.footerPrice}
-          data-testid="panel-price"
-          aria-live="polite"
-        >
-          <span className={styles.footerPriceLabel}>{footer.price.label}</span>
-          <span
-            className={styles.footerPriceAmount}
-            data-testid="panel-price-total"
-          >
-            {footer.price.amountText}
-          </span>
-        </p>
-      )}
-      {/* Mounted whether or not there is a warning, and `display: contents` so the footer measures
-          the same either way. On mobile this is the only total on screen, the sheet covering the bar. */}
-      <div
-        className={styles.footerPriceRegion}
-        role="status"
-        data-testid="panel-price-flag-region"
-      >
-        {footer.overflowWarning === undefined ? null : (
-          <span
-            className={styles.footerPriceWarning}
-            data-testid="panel-price-overflow"
-          >
-            {footer.overflowWarning}
-          </span>
-        )}
-      </div>
-      {footer.canDelete && footer.removeDisabledReason !== undefined ? (
-        <span className={styles.footerReason} data-testid="panel-remove-reason">
-          {footer.removeDisabledReason}
-        </span>
-      ) : null}
-      {footer.canDelete ? (
-        <button
-          type="button"
-          className={styles.remove}
-          data-testid="panel-remove"
-          disabled={footer.isRemoveDisabled}
-          onClick={remove}
-        >
-          {footer.removeLabel}
-        </button>
-      ) : null}
-      <button
-        type="button"
-        className={styles.done}
-        data-testid="panel-done"
-        onClick={onDone}
-      >
-        {footer.doneLabel}
-      </button>
-    </footer>
   );
 }

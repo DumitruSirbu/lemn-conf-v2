@@ -88,6 +88,7 @@ Same rule: do not read these except for a historical question. PR numbers and da
 | [M15 — Cabinet move and extend](M15-cabinet-move-and-extend.md) | PR #23, 2026-12-07 | Move a cabinet, extend into a gap; ADRs 0191, 0192. | backlog 338, 325 to 331 |
 | [M16 — Selection corner marks and tall tops](M16-selection-restyle-and-tops-over-tall-columns.md) | PR #24, 2026-12-08 | Corner-mark selection, tops over tall columns, width label; ADRs 0193, 0194. | backlog 339, 332 |
 | [M17 — A move toward a corner jumps over it](M17-move-over-the-corner.md) | PR #26, 2026-12-11 | A move toward a corner jumps over it and swaps with the same-width column past it; handles lifted above the room card; ADR 0196. | backlog 378, 379 |
+| [M19 — Phone cabinet sheet](M19-phone-cabinet-sheet.md) | Branch `m19-phone-cabinet-sheet`, 2026-12-13 (PR pending) | No footer: price, bin and ✓ in the header, sections as a bottom dock, segmented move control, compact phone price block; ADR 0199. | backlog 325, 378 (closed); 327 |
 | [migration-environment-safety-check](migration-environment-safety-check.md) | commit `c3ee58af` | `migrate` refuses an environment/database mismatch; ADR 0169. | none |
 
 Not archived because still planned and unbuilt: `../M9-delivery-preparation.md`, `../M8B-login-backoff-design.md`,

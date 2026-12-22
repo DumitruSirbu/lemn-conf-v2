@@ -33,9 +33,9 @@ const DESKTOP_VIEWPORT = { width: 1440, height: 900 } as const;
 /** §10: "roughly 70–83 vh" once a section is open. */
 const OPEN_SHEET_MIN_FRACTION = 0.7;
 const OPEN_SHEET_MAX_FRACTION = 0.83;
-/** The collapsed sheet is content-sized and carries the pinned footer, so it is taller than the frame's drawing of
- *  about 270 px, which has no footer. This bound only says the scene keeps the upper half of the viewport; the measured
- *  height is attached to the test output and is for visual review. */
+/** The collapsed sheet is content-sized. This bound only says the scene keeps the upper half of the viewport; the
+ *  measured height is attached to the test output and is for visual review (ADR 0199's thresholds are measured
+ *  elsewhere). */
 const COLLAPSED_SHEET_MAX_FRACTION = 0.55;
 /** Sub-pixel layout, not a real difference. */
 const BOX_SLACK_PX = 1;
@@ -123,7 +123,7 @@ async function attachScreenshot(
   await testInfo.attach(name, { path, contentType: "image/png" });
 }
 
-test("a pick opens the sheet collapsed: the scene stays visible, and only the position row, the section buttons and the footer are on it", async ({
+test("a pick opens the sheet collapsed: the scene stays visible, and only the header, the position row and the section buttons are on it", async ({
   page,
 }, testInfo) => {
   await pickTheSinkCabinet(page);
@@ -151,9 +151,10 @@ test("a pick opens the sheet collapsed: the scene stays visible, and only the po
     page.getByTestId("section-nav").locator('[aria-current="true"]'),
   ).toHaveCount(0);
 
-  // The footer is pinned in the collapsed state too: the total, *Elimină* and *Gata* are on the sheet.
+  // The header carries the total, the bin and the ✓ in the collapsed state too (ADR 0199 decision 2).
+  const header = page.getByTestId("editor-panel").locator(":scope > header");
   for (const testId of ["panel-price", "panel-remove", "panel-done"]) {
-    await expect(page.getByTestId(testId)).toBeVisible();
+    await expect(header.getByTestId(testId)).toBeVisible();
     const box = await boxOf(page.getByTestId(testId));
     expect(box.y + box.height).toBeLessThanOrEqual(VIEWPORT.height);
     expect(box.y).toBeGreaterThanOrEqual(sheet.y);
@@ -165,12 +166,13 @@ test("a pick opens the sheet collapsed: the scene stays visible, and only the po
   await attachScreenshot(page, testInfo, "m1-collapsed");
 });
 
-test("a section button opens the sheet to that section with the button marked, and the footer stays where it was", async ({
+test("a section button opens the sheet to that section with the button marked, and the dock stays where it was", async ({
   page,
   seededDesign,
 }, testInfo) => {
   await pickTheSinkCabinet(page);
-  const footerCollapsed = await boxOf(page.getByTestId("panel-done"));
+  // The header rides the sheet's top edge, which rises as the sheet opens; the dock is what stays under the thumb.
+  const dockCollapsed = await boxOf(page.getByTestId("section-nav"));
   const kinds = await offeredKinds(page);
   expect(kinds).toContain("replace");
 
@@ -200,9 +202,9 @@ test("a section button opens the sheet to that section with the button marked, a
     await expectSectionAbsentFromTheSheet(page, kind);
   }
   expectSameBox(
-    await boxOf(page.getByTestId("panel-done")),
-    footerCollapsed,
-    "the footer's Gata, collapsed against open",
+    await boxOf(page.getByTestId("section-nav")),
+    dockCollapsed,
+    "the dock, collapsed against open",
   );
   await attachScreenshot(page, testInfo, "m3-open-at-replace");
 
@@ -278,12 +280,12 @@ test("the position row and the section buttons keep their boxes when the section
   await attachScreenshot(page, testInfo, "m3-open-at-finish");
 });
 
-/** One text line of the refused move's reason at its 11 px size and 1.25 line height, with a little room. */
-const ONE_LINE_OF_REASON_PX = 18;
+/** The pill's own height: `--touch-target`, and the same for a refused move as for an allowed one. */
+const PILL_HEIGHT_PX = 44;
 /** WCAG's floor for text of this size. */
 const MIN_TEXT_CONTRAST = 4.5;
 
-test("a refused move shows its reason on one line, so it is no taller than its neighbour by more than that line, and its name holds the whole sentence", async ({
+test("a refused move keeps its 44 px pill and shows its whole reason on a line under the row, never cut, while its name holds the same sentence", async ({
   page,
 }, testInfo) => {
   await pickTheSinkCabinet(page);
@@ -294,30 +296,35 @@ test("a refused move shows its reason on one line, so it is no taller than its n
 
   const refusedBox = await boxOf(refused);
   const allowedBox = await boxOf(allowed);
-  await testInfo.attach("move-button-heights-px", {
-    body: JSON.stringify({
-      refused: refusedBox.height,
-      allowed: allowedBox.height,
-    }),
+  expect(refusedBox.height).toBeCloseTo(PILL_HEIGHT_PX, 0);
+  expect(allowedBox.height).toBeCloseTo(PILL_HEIGHT_PX, 0);
+
+  // The name is the move's label, then the sentence (`blockedName`); the pill itself draws only its arrow.
+  const name = (await refused.getAttribute("aria-label")) ?? "";
+  const sentence = name.slice(`${ro.panel.position.moveLeft}. `.length);
+  expect(sentence.length).toBeGreaterThan(0);
+  expect(name).toBe(`${ro.panel.position.moveLeft}. ${sentence}`);
+
+  const line = page.getByTestId("position-reasons");
+  await expect(line).toBeVisible();
+  await expect(line).toContainText(sentence);
+  const rowBox = await boxOf(page.getByTestId("position-row"));
+  const lineBox = await boxOf(line);
+  expect(lineBox.y).toBeGreaterThanOrEqual(rowBox.y + rowBox.height - 1);
+  expect(lineBox.width).toBeCloseTo(rowBox.width, 0);
+  const metrics = await line.locator("p").evaluate((element) => ({
+    lineHeightPx: Number.parseFloat(getComputedStyle(element).lineHeight),
+    lineClamp: getComputedStyle(element).webkitLineClamp,
+  }));
+  await testInfo.attach("reason-line-measured", {
+    body: JSON.stringify({ ...metrics, heightPx: lineBox.height }),
     contentType: "application/json",
   });
-  expect(refusedBox.height).toBeLessThanOrEqual(
-    allowedBox.height + ONE_LINE_OF_REASON_PX,
-  );
-
-  const reason = refused.locator("span").last();
-  const sentence = (await reason.textContent()) ?? "";
-  expect(sentence.length).toBeGreaterThan(0);
-  // The control: the sentence is longer than the line it is shown on, so the clamp is what keeps the button short.
-  expect(
-    await reason.evaluate(
-      (element) => element.scrollHeight > element.clientHeight,
-    ),
-  ).toBe(true);
-  expect((await refused.getAttribute("aria-label")) ?? "").toContain(sentence);
+  // The owner's ruling of 2026-12-12: the whole sentence, on as many lines as it takes.
+  expect(metrics.lineClamp).toBe("none");
 });
 
-test("the marked section button is a solid fill that differs from an unmarked one, with text of at least 4.5:1", async ({
+test("the marked section button is tinted differently from an unmarked one, with text of at least 4.5:1", async ({
   page,
 }) => {
   await pickTheSinkCabinet(page);
@@ -337,7 +344,7 @@ test("the marked section button is a solid fill that differs from an unmarked on
   ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
 });
 
-test("a section button reached by keyboard shows a focus outline with an offset, and the row wraps rather than clipping it", async ({
+test("a dock button reached by keyboard shows a focus outline inset into its own box, so the screen's edge cannot clip it", async ({
   page,
 }) => {
   await pickTheSinkCabinet(page);
@@ -347,16 +354,10 @@ test("a section button reached by keyboard shows a focus outline with an offset,
 
   const outline = await button.evaluate((element) => {
     const computed = getComputedStyle(element);
-    return {
-      style: computed.outlineStyle,
-      offset: computed.outlineOffset,
-      navOverflowX: getComputedStyle(element.closest("nav") ?? element)
-        .overflowX,
-    };
+    return { style: computed.outlineStyle, offset: computed.outlineOffset };
   });
   expect(outline.style).not.toBe("none");
-  expect(outline.offset).toBe("2px");
-  expect(outline.navOverflowX).toBe("visible");
+  expect(Number.parseFloat(outline.offset)).toBeLessThan(0);
 });
 
 /** The WCAG contrast ratio of two `rgb(r, g, b)` colours as the browser reports them. */
@@ -428,7 +429,7 @@ test("a swipe on the collapsed sheet moves no cabinet and leaves the camera wher
   expect(writes.filter((method) => method !== "GET")).toEqual([]);
 
   // The camera did not move: dismissing and tapping the same canvas point picks the same cabinet.
-  await page.getByTestId("panel-close").tap();
+  await page.getByTestId("panel-done").tap();
   await expect(page.getByTestId("editor-panel")).toHaveCount(0);
   await tapCanvas(page, SINK_CABINET_TAP);
   await expect(async () => {

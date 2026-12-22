@@ -1,4 +1,4 @@
-# M19 — Organization sign-up and onboarding (launch step L2)
+# M23 — Organization sign-up and onboarding (launch step L2)
 
 > **STATUS: PLANNED — 2026-12-12.** Nothing built, no branch. Entry gates in §4: M18 merged and its §5.4 applied.
 > Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0, row L2. Governing records:
@@ -12,8 +12,8 @@ this tree at `35c64aa5` (M18 W3 closed on `m18-multi-tenant-foundation`). **[doc
 **[inf]** the architect's reasoning, with what would falsify it.
 
 **Numbers are provisional.** Migration numbers start at `0056`, after M18's last (`0055`, M18 §5.1). The L4/L5 plans
-(M21, M22, on `claude/payments-premium-l4-l5-775efe`) may add migrations too. Re-number at M19's branch cut. ADRs this
-plan owes are named "ADR owed"; numbers from 0200 up, given when written (0199 is claimed by the L4/L5 session).
+(M21, M22, on `claude/payments-premium-l4-l5-775efe`) may add migrations too. Re-number at M23's branch cut. ADRs this
+plan owes are named "ADR owed"; numbers from 0201 up, given when written (0199 is the phone cabinet sheet, 0200 is the payment port).
 
 ## 1. Goal
 
@@ -53,12 +53,12 @@ which keeps its current values byte for byte.
 - A web super-admin with MFA and impersonation (backlog 342): before gate G2. A command line suffices while only the
   owner administers the platform (§9 Q3).
 - Custom domains (345, *Later*). Billing and trial state (L5 and *Later*). Per-organization currency and rounding
-  (346; every organization is MDL with ADR 0175's 10-lei rounding in M19). Service area and the directory (P5).
+  (346; every organization is MDL with ADR 0175's 10-lei rounding in M23). Service area and the directory (P5).
 - Gate G2's legal texts, so the DPA checkbox shows placeholder text and records a placeholder version, as the consent
   text does today (backlog 155).
 - English as a locale (L4, OD-12). The language list is whatever `routing.locales` holds.
 
-**Must not happen, anywhere in M19.**
+**Must not happen, anywhere in M23.**
 - A Lemnaria page, price, e-mail, link or limit that differs from before (M-1).
 - **Any value of Lemnaria's — notification address, links, phone, mail identity, prices, presets — reaching another
   organization** (§5.6, M-3).
@@ -101,9 +101,9 @@ which keeps its current values byte for byte.
 
 | # | Gate | Blocks | Who |
 | --- | --- | --- | --- |
-| E1 | **M18 merged to main and its §5.4 applied** on every environment M19 deploys to. Seeding a second organization needs W8a's `0049`, `0050` and `0053` (singleton keys dropped). Per-organization e-mail needs W4b and `0048`. Seeds must name the organization because W9's `0055` drops the default. Policies (W8b) are what the provisioning role is checked against | Branch cut | Coordinator |
-| E2 | **M19's databases.** Recommended: keep using M18's `lemn_conf_m18_test` and `lemn_conf_m18_dev` (inside `lemn-conf-v2-staging`, ADR 0054), reused as "the platform databases" with M18's narrowed `ALLOWED_TEST_DATABASE_NAMES` and CI guard (§9 Q1). Never the shared staging test database (backlog 320) | W1 | Owner |
-| E3 | **The provisioning role** (§5.0): an SQL-created role (ADR 0008) `app_provisioning`, `LOGIN NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT`, with the grant set of W4's runbook section, on M19's databases first. Its connection string goes in a **new, add-only** variable `PROVISIONING_DATABASE_URL` | W4 | Owner |
+| E1 | **M18 merged to main and its §5.4 applied** on every environment M23 deploys to. Seeding a second organization needs W8a's `0049`, `0050` and `0053` (singleton keys dropped). Per-organization e-mail needs W4b and `0048`. Seeds must name the organization because W9's `0055` drops the default. Policies (W8b) are what the provisioning role is checked against | Branch cut | Coordinator |
+| E2 | **M23's databases.** Recommended: keep using M18's `lemn_conf_m18_test` and `lemn_conf_m18_dev` (inside `lemn-conf-v2-staging`, ADR 0054), reused as "the platform databases" with M18's narrowed `ALLOWED_TEST_DATABASE_NAMES` and CI guard (§9 Q1). Never the shared staging test database (backlog 320) | W1 | Owner |
+| E3 | **The provisioning role** (§5.0): an SQL-created role (ADR 0008) `app_provisioning`, `LOGIN NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT`, with the grant set of W4's runbook section, on M23's databases first. Its connection string goes in a **new, add-only** variable `PROVISIONING_DATABASE_URL` | W4 | Owner |
 | E4 | **A deployment on the test domain**: `sirbu.xyz` behind Cloudflare (OD-4, OD-15 answered). DNS: the apex or `signup.sirbu.xyz` as the sign-up host, plus a proxied wildcard `*.sirbu.xyz` with a certificate that covers it [inf: Cloudflare's Universal SSL covers the apex and first-level subdomains; the owner confirms in the dashboard]. New add-only variables on that deployment only: `TENANT_APEX=sirbu.xyz`, `PLATFORM_SIGNUP_HOST`, and, after W1, `TRUSTED_HOST_SOURCE=host` | W5's browser checks | Owner |
 | E5 | **Turnstile widget hostnames** include `sirbu.xyz` and its subdomains [inf: Turnstile hostname management admits subdomains of a listed host; check Cloudflare's docs with Context7 in W0] | W5 | Owner |
 | E6 | **ADR owed: the provisioning decision** (§5.0), amending ADR 0197 d5 and ADR 0172 d7, written by the scribe from this plan and accepted or amended by the owner | W4 dispatch | Owner |
@@ -112,14 +112,14 @@ which keeps its current values byte for byte.
 
 ### 5.0 Sweep of the records this plan changes (WORKFLOW, *Sweep the decision records before deciding*)
 
-| Record | What it says | How M19 settles it |
+| Record | What it says | How M23 settles it |
 | --- | --- | --- |
 | ADR 0197 d5 (2026-12-11, Accepted) | Creating an organization crosses organizations, so it goes "through a separate role with `BYPASSRLS` that the public application never loads"; P2 builds it | **Amended (ADR owed).** Creating an organization needs no cross-organization read or write. The organization's id is drawn first, and every tenant row is then inserted under that id's own context (§5.4), so **no `BYPASSRLS`**. Open sign-up (OD-15, owner) means the **public** Next process runs the creation, so the role is loaded by that process. It is confined to one module: the provisioning store, the only importer of `PROVISIONING_DATABASE_URL`, enforced by a census test. D5's super-admin principal and impersonation stay P2/G2 (backlog 342) |
-| ADR 0172 d7 (and `0012`'s header) | The application cannot write `role`; every account it creates is a client; administrators are seeded by the owner | **Amended (ADR owed).** `app_designs` still cannot write `role`. A second, narrower role, `app_provisioning`, holds `INSERT (…, role)` on `accounts` and is used only by (a) the creation of an organization's first administrator (M19 W4) and (b) the acceptance of a staff invitation (M20 W6). It holds no `UPDATE` on `role`, so promoting an existing account stays an owner act (the runbook). **The accepted SQL-injection residual of d7 is unchanged for `app_designs`**: an injection in the public app could still reach staff access through sessions or password hashes (0172 d7), and now also through the provisioning module if that module is injectable. That module therefore takes no free text into SQL except bound parameters, which is already the statement rule |
+| ADR 0172 d7 (and `0012`'s header) | The application cannot write `role`; every account it creates is a client; administrators are seeded by the owner | **Amended (ADR owed).** `app_designs` still cannot write `role`. A second, narrower role, `app_provisioning`, holds `INSERT (…, role)` on `accounts` and is used only by (a) the creation of an organization's first administrator (M23 W4) and (b) the acceptance of a staff invitation (M20 W6). It holds no `UPDATE` on `role`, so promoting an existing account stays an owner act (the runbook). **The accepted SQL-injection residual of d7 is unchanged for `app_designs`**: an injection in the public app could still reach staff access through sessions or password hashes (0172 d7), and now also through the provisioning module if that module is injectable. That module therefore takes no free text into SQL except bound parameters, which is already the statement rule |
 | ADR 0197 d3 | Code finds an organization by host or by kind, never by a numeric literal | Kept. The provisioning store mints an `OrganizationId` from the id its sequence call returns (§5.4). That is a second minting point beside the directory, recorded as a dated note on M18 W3 ruling h |
-| ADR 0197 d9 | Three platform tables carry no organization and no policy | **Extended, not contradicted (ADR owed, the same record).** M19 adds two platform tables: `organization_signups` (§5.3; no organization exists yet) and `platform_rate_limit_counters` (§5.5; Q7's ceiling, which ADR 0197 d13 already says must be a platform table). M18 W9-4's static check gains both in its allowlist |
+| ADR 0197 d9 | Three platform tables carry no organization and no policy | **Extended, not contradicted (ADR owed, the same record).** M23 adds two platform tables: `organization_signups` (§5.3; no organization exists yet) and `platform_rate_limit_counters` (§5.5; Q7's ceiling, which ADR 0197 d13 already says must be a platform table). M18 W9-4's static check gains both in its allowlist |
 | ADR 0178 (singletons), ADR 0162 (CSP ring), ADR 0188 (translation seed) | Each singleton has one row, seeded by its migration | After M18 W8a: one row **per organization**, seeded by the provisioning transaction (§5.4) |
-| ADR 0175 | Prices in MDL rounded to 10 lei | Kept for every organization in M19; per-organization currency is backlog 346 |
+| ADR 0175 | Prices in MDL rounded to 10 lei | Kept for every organization in M23; per-organization currency is backlog 346 |
 | ADR 0114, ADR 0172 (cookies) | `__Host-` cookies, host-only | Kept. That is why §5.3 signs the administrator in on the subdomain and never hands a session across hosts |
 | ADR 0155 (`CLIENT_NETWORK_SOURCE`) | Per deployment | Kept; the sign-up host counts by the same network source |
 
@@ -145,7 +145,7 @@ which keeps its current values byte for byte.
 - **Turning the fallback off.** On the `sirbu.xyz` deployment, after W1 closes: `TRUSTED_HOST_SOURCE=host` and no
   fallback organization. Lemnaria's own hosts must then be mapped first: a W1 runbook step inserts Lemnaria's production
   and preview hosts into `organization_domains` (owner-run, attended) before any deployment turns the fallback off.
-  **Production keeps the fallback in M19** (Lemnaria only; §9 Q4).
+  **Production keeps the fallback in M23** (Lemnaria only; §9 Q4).
 - **Cookies stay host-only.** A session made on one host never works on another. Nothing transfers it.
 
 ### 5.2 Languages per organization (W2; backlog 380)
@@ -252,7 +252,7 @@ state, a cleanup job and a pending-organization page for every host.
 
 - `platform_rate_limit_counters (bucket_key, window_start, hits)`: a platform table with no organization and no policy.
   `app_designs` gets `SELECT, INSERT, UPDATE` and the prune gets `DELETE`, like `rate_limit_counters` before M18.
-- Policies counted there in M19:
+- Policies counted there in M23:
   - `signup.submit` per network block and per e-mail normal form;
   - `signup.availability` per network;
   - `signup.verify` per network;
@@ -272,13 +272,13 @@ Every value that today is really Lemnaria's either becomes a column of `organiza
 current value in Lemnaria's row, or is refused for any organization other than the one it belongs to. The census test
 lists every read of these and fails on a new unlisted one.
 
-| Value | Today [src] | In M19 |
+| Value | Today [src] | In M23 |
 | --- | --- | --- |
 | Lead notification address | `LEAD_NOTIFICATION_ADDRESS` (`mail-configuration.ts:10`) | `organization_settings.notification_address`, plus a boolean `uses_deployment_notification_address` that only Lemnaria's seed row sets: then the deployment's `LEAD_NOTIFICATION_ADDRESS` is used, so no address is copied into the database and no code names Lemnaria (ADR 0197 d3). New organizations get the administrator's e-mail and the flag false. **A contact submission in organization N is never mailed to another organization's address** (W2's blocker test) |
 | Origin of every link in mail and every share link | `LEMNARIA_PUBLIC_ORIGIN` (`public-origin.ts`) | The organization's canonical `organization_domains` row, as an `https` origin; Lemnaria keeps `LEMNARIA_PUBLIC_ORIGIN` while it has no canonical row (M18 W3 S6: never the request host). The `PublicOrigin` brand gains a per-organization constructor |
 | Turnstile expected hostname | Host of `LEMNARIA_PUBLIC_ORIGIN` (`turnstile-verification.ts:204-210`) | The requesting organization's canonical host (the same origin as above); the sign-up host for sign-up |
 | Mail identity (From display name, Reply-To) | The configured sender | From display name = the organization's `display_name`; Reply-To = its notification address. The sending mailbox stays the deployment's (OD-3: the hosting provider's mail once chosen, OD-6; staging uses the existing SMTP sender port) |
-| Shop phone | `SHOP_PHONE_E164`, a constant (`shop-phone.ts:8`) | **Refused for other organizations in M19**: the call and WhatsApp links render only where `organization_settings.uses_deployment_shop_phone` is true, a flag only Lemnaria's seed row sets (no slug check); M20 W4 makes it a setting (ADR 0163 d1's supersession, backlog 346) |
+| Shop phone | `SHOP_PHONE_E164`, a constant (`shop-phone.ts:8`) | **Refused for other organizations in M23**: the call and WhatsApp links render only where `organization_settings.uses_deployment_shop_phone` is true, a flag only Lemnaria's seed row sets (no slug check); M20 W4 makes it a setting (ADR 0163 d1's supersession, backlog 346) |
 | "Lemnaria" in message files | 22 matching lines in each of `ro.json` and `ru.json` (`grep -c`, 2026-12-12) | W2 lists each key. Shop-name occurrences become an ICU argument fed by `display_name`; legal-controller occurrences in the privacy notice stay Lemnaria's and that page is refused for other organizations until G2's texts exist (§9 Q8) |
 
 ## 6. Waves
@@ -317,7 +317,7 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 
 ### Milestone-wide
 
-- **M-1 (Lemnaria unchanged).** Lemnaria's full e2e suite is green against M19's dev database with no spec edited
+- **M-1 (Lemnaria unchanged).** Lemnaria's full e2e suite is green against M23's dev database with no spec edited
   except to pass an organization. Lemnaria's notification address, links, Turnstile hostname, phone, prices and
   languages are byte-identical before and after (asserted by named tests, not by reading).
 - **M-2 (one transaction).** For any injected failure at any statement of the provisioning transaction (property over
@@ -330,7 +330,7 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 - **M-4 (provisioning confined).** A census test fails if any file other than the provisioning store reads
   `PROVISIONING_DATABASE_URL` (M20's invitation acceptance is a method of that store, not a second importer), and if `app_designs`' grant set includes `role` (privilege test).
 - **M-5 (no BYPASSRLS).** `app_provisioning` has `rolbypassrls`, `rolsuper` and `rolcreaterole` false and owns no
-  table (privilege test, on M19's databases).
+  table (privilege test, on M23's databases).
 
 ### W1 The host gate
 
@@ -447,10 +447,10 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| Q1 | Which databases does M19 use? | Keep M18's `lemn_conf_m18_test` and `lemn_conf_m18_dev` as the platform databases for M19 to M22, with the narrowed allowlist and CI guard. Free, and keeps the shared staging test database untouched (backlog 320) |
+| Q1 | Which databases does M23 use? | Keep M18's `lemn_conf_m18_test` and `lemn_conf_m18_dev` as the platform databases for M23 to M22, with the narrowed allowlist and CI guard. Free, and keeps the shared staging test database untouched (backlog 320) |
 | Q2 | Where does sign-up live: a host of its own that resolves no organization, or organization 1's host? | A host of its own (`PLATFORM_SIGNUP_HOST`, e.g. `signup.sirbu.xyz`), so sign-up does not depend on the consumer organization's settings, limits or overlay, and the apex stays free for the marketing site (OD-5) |
 | Q3 | Is a command-line platform administration (suspend, reactivate, expire sign-ups) enough for the tester launch? | Yes. A web super-admin needs MFA and a separate host (ADR 0197 d5, backlog 342), which G2 requires anyway, before the first outside organization goes live |
-| Q4 | Does production turn the fallback off in M19? | No. Production serves only Lemnaria until G2, so it keeps the fallback. The `sirbu.xyz` deployment runs with `TRUSTED_HOST_SOURCE=host`, no fallback, and Lemnaria's test host mapped |
+| Q4 | Does production turn the fallback off in M23? | No. Production serves only Lemnaria until G2, so it keeps the fallback. The `sirbu.xyz` deployment runs with `TRUSTED_HOST_SOURCE=host`, no fallback, and Lemnaria's test host mapped |
 | Q5 | What does a new organization start with? | Prices: the platform template (`SAMPLE_PRICE_BOOK`), published as its version 1. Never a copy of Lemnaria's book, which would hand Lemnaria's prices to a competitor. Presets: none (M20 W3 adds the empty state). Kitchen defaults and availability: the migrations' empty seeds (everything offered) |
 | Q6 | The O1 mockup asks for country, currency, service area and "14 days free". Keep them? (Asked with the picture, `platform/Main.dc.html`, per WORKFLOW's 2026-12-06 rule.) | Trim all four for L2. Currency is fixed at MDL (ADR 0175) until backlog 346; service area belongs to the marketplace (P5); there is no trial before billing (L5). Keep name, subdomain, languages, e-mail, password and the terms checkbox |
 | Q7 | The ceiling figures | Sign-up 5 per network and 3 per e-mail a day; availability 60 per network an hour; mail 10× the per-organization figure. Revisit after the first testers |
@@ -468,7 +468,7 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 | Sign-up abuse | Turnstile, the platform ceiling, the suspend command, expiry; Cloudflare in front (owner, OD-15) |
 | A new host does not resolve right after creation (snapshot lag across processes) | `invalidate` on the creating process; the bounded miss path for slug-shaped hosts under `TENANT_APEX` (§5.4 step 4, W1-6) |
 | Turning the fallback off strands Lemnaria's hosts | W1's runbook maps them first; production keeps the fallback (Q4) |
-| M21/M22 migrations collide with M19's numbers | Numbers re-assigned at each branch cut; the shared notes folder records the claims |
+| M21/M22 migrations collide with M23's numbers | Numbers re-assigned at each branch cut; the shared notes folder records the claims |
 
 ## 11. Verification and close
 

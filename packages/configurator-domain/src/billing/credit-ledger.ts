@@ -1,4 +1,4 @@
-// Our append-only ledger is the only credit balance (roadmap §3, ADR 0199): a provider's own credit feature is at
+// Our append-only ledger is the only credit balance (roadmap §3, ADR 0200): a provider's own credit feature is at
 // most a mirror, or switching providers strands customers' credits.
 
 export const CREDIT_ENTRY_KINDS = Object.freeze([

@@ -360,7 +360,7 @@ describe("no amount, tier, delta or rule exists outside the book", () => {
     // for a price; the sheet's delta must be this data rendered.
     // `price-dashboard/` is exempt as a directory: it names the book's fields (`anchorMinor`, `perHingeMinor`) to
     // address them, which is not an amount. The test after this one holds that directory to naming and never to
-    // valuing. `billing/` is exempt the same way: a payment's `amountMinor` is the money a provider moves (ADR 0199),
+    // valuing. `billing/` is exempt the same way: a payment's `amountMinor` is the money a provider moves (ADR 0200),
     // not a price, and the test after the dashboard's holds that directory to naming too.
     const carriers = sourcesUnder(SOURCE_ROOT)
       .filter((file) => !file.startsWith(PRICING_ROOT))

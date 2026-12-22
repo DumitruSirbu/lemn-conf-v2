@@ -1,14 +1,14 @@
 # M22 — Credit ledger and payment port, with a mock provider (roadmap §0, L5)
 
 > **W1 update (2026-12-12): implemented, unmerged** on branch `claude/payments-premium-l4-l5-775efe`, commit
-> `b5f2d9fc` (this plan and ADR 0199 are `7964ca7f`) [git, coordinator]. Evidence: `docs/STATUS.md` §2, M22 row. The
+> `b5f2d9fc` (this plan and ADR 0200 are `7964ca7f`) [git, coordinator]. Evidence: `docs/STATUS.md` §2, M22 row. The
 > sentence below about an untracked draft describes the moment of writing.
 >
 > **STATUS: PLANNED — 2026-12-12.** Roadmap row L5 ([`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0). **W1 is
 > domain-only and was dispatched from the coordinator's design concurrently with this plan's writing (2026-12-12)**,
 > on branch `claude/payments-premium-l4-l5-775efe`; at the time of writing its files were an untracked draft, so
 > nothing below claims it is built, tested or merged. Governing record:
-> [ADR 0199](../decisions/0199-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md)
+> [ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md)
 > (Proposed). Sister plan: [`M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](M21-consumer-organization-free-limits-and-premium-cabinet-types.md)
 > (L4), whose gated actions this milestone's W5 makes purchasable. Every wave follows [`../WORKFLOW.md`](../WORKFLOW.md);
 > QA gates review.
@@ -184,15 +184,15 @@ A duplicate event conflicts at the dedupe row and, independently, at the grant's
 
 ### 5.3 The port, the routing table and the mock (W1, W3a)
 
-The port is ADR 0199 d1–d3: `startCheckout`, `registerCardForRecurring`, `chargeSavedCard`, `refund`, `fetchPayment`;
+The port is ADR 0200 d1–d3: `startCheckout`, `registerCardForRecurring`, `chargeSavedCard`, `refund`, `fetchPayment`;
 `ChargeOutcome` = `succeeded | declined | unknown`; a verifier that throws `ProviderEventRejectedError` or returns a
 whole event with a per-provider `dedupeKey`. Money is integer minor units with an ISO 4217 code; credits are integers
 (d8). **The routing table is configuration**: (revenue line, customer country) → provider, each adapter declaring its
-capabilities (W1's port has `recurring` and `merchantOfRecord`; W3a adds the allowed revenue lines, ADR 0199 d5); a domain function picks the adapter and **refuses a lead fee or featured placement routed to a merchant
+capabilities (W1's port has `recurring` and `merchantOfRecord`; W3a adds the allowed revenue lines, ADR 0200 d5); a domain function picks the adapter and **refuses a lead fee or featured placement routed to a merchant
 of record** (roadmap §3, OD-2 (c)); during L5 every row routes to `mock`. **Packs are configuration**: id, credits,
 amount and currency, validated at startup; their figures are placeholders until OD-7 (Q2).
 
-The mock is a full adapter [draft; ADR 0199 d6]: injected `sign` and `nextPaymentId`; `completeCheckout` simulates the
+The mock is a full adapter [draft; ADR 0200 d6]: injected `sign` and `nextPaymentId`; `completeCheckout` simulates the
 hosted page and returns the signed callback; `scriptNextCharge` scripts `succeeded`, `declined` or `unknown` (an
 `unknown` charge is recorded as made at the mock "provider" — the timed-out-but-charged case — while the caller holds
 no id for it, which is why reconciliation flags rather than fetches it); one refund per payment. A saved card is
@@ -200,7 +200,7 @@ chargeable only if it was created by `registerCardForRecurring` and that registr
 declined registration, or a plain checkout, answers `declined` to `chargeSavedCard`. An empty `orderRef` is refused
 with a named error, and a payment id the injected source repeats throws rather than overwriting a payment. On staging the signer is an HMAC over a staging-only secret, injected from `apps/web`.
 **Refused in production** by a startup check (W3a) in the shape of `price-stores.ts:55-64`; host-neutral wording is owed
-when hosting moves (roadmap OD-6) and is recorded in ADR 0199 d6.
+when hosting moves (roadmap OD-6) and is recorded in ADR 0200 d6.
 
 ### 5.4 Organization context of a callback [inf]
 
@@ -238,18 +238,18 @@ also true on a replay. Two rules follow.
 
 | Wave | Items | Production files | Reading | Tier | Depends |
 | --- | --- | --- | --- | --- | --- |
-| **W1 Ledger rules, port, mock** (dispatched 2026-12-12 from the coordinator's design, concurrently with this plan) | (1) credit amount and key rules; (2) `CreditEntry`, `balanceOf`, `isInDebt`; (3) `judgeCreditEntry` and its codes; (4) the port types and `ProviderEventVerifier`; (5) `createMockPaymentProvider` with its verifier | `src/billing/credit-rules.ts`, `credit-ledger.ts`, `judge-credit-entry.ts`, `payment-gateway.ts`, `mock-payment-gateway.ts` (+ the folder index) | This plan §2, §5.1, §5.3; the coordinator's design spec (M22 W1 section); ADR 0199; roadmap §3 *P3's payment port*; backlog 351, 355, 383 | Full | Nothing |
+| **W1 Ledger rules, port, mock** (dispatched 2026-12-12 from the coordinator's design, concurrently with this plan) | (1) credit amount and key rules; (2) `CreditEntry`, `balanceOf`, `isInDebt`; (3) `judgeCreditEntry` and its codes; (4) the port types and `ProviderEventVerifier`; (5) `createMockPaymentProvider` with its verifier | `src/billing/credit-rules.ts`, `credit-ledger.ts`, `judge-credit-entry.ts`, `payment-gateway.ts`, `mock-payment-gateway.ts` (+ the folder index) | This plan §2, §5.1, §5.3; the coordinator's design spec (M22 W1 section); ADR 0200; roadmap §3 *P3's payment port*; backlog 351, 355, 383 | Full | Nothing |
 | **W2 Ledger and payment tables** | (1) the four tables' migrations with their catalogue and privilege tests; (2) the spend, grant and reversal statements (§5.2) and the ledger store; (3) the intent and event stores; (4) fakes and contracts, two-organization case included; (5) the live falsifiers of §7 W2 on M18's test database | 4 migrations (excess, declared), `credit-ledger-statements.ts`, `neon-credit-ledger-store.ts`, `payment-intent-statements.ts`, `neon-payment-intent-store.ts`, the fake | §5.2; M18 §5.2 (statement rule), W8b, W9; ADR 0197 d2, d9–d12 and its W0 note (S0.4, S0.7); ADR 0006, 0145, 0146, 0151; `scoped-executor.ts`; `application-role-privileges.test.ts`; the grants runbook | Full (security reviewer added) | W1; M18 W3, W4b; M18's migrations through `0055` in the tree |
-| **W3a Routing, packs, refusal** | (1) the domain routing function and the merchant-of-record refusal; (2) the routing table and packs as validated configuration; (3) the startup refusal of `mock` in production; (4) the staging HMAC signer for the mock; (5) the gateway instance module that builds adapters from the table | `src/billing/route-payment.ts` (domain), `apps/web/src/lib/server/payments/payment-configuration.ts`, `payment-gateway-instance.ts`, `mock-signer.ts`, `refuse-mock-in-production.ts` | §5.3; ADR 0199 d5–d7; roadmap §3, OD-2 (c); `price-stores.ts:40-90`; `best-practices/environments-and-resources.md` | Full (security reviewer added) | W1 |
-| **W3b Checkout and callback** | (1) `POST` checkout: signed-in organization-1 account, pack id, intent row first, then `startCheckout`; (2) the provider callback: raw body, verify, then one batch (dedupe, transition, grant); (3) the mock's hosted page, staging only; (4) the return page reads the intent, never grants; (5) responses and failure logs (ADR 0146) | 2 route handlers, the mock page, `lib/server/payments/handle-provider-event.ts`, `start-checkout.ts` | §5.2 *The callback batch*, §5.4; ADR 0199 d2–d4; ADR 0146, 0155, 0197 d6; M18 §7 W3 amendment (S6) and rulings; research 06 §7.4 | Full (security reviewer added) | W2, W3a, M18 W3, W4b |
+| **W3a Routing, packs, refusal** | (1) the domain routing function and the merchant-of-record refusal; (2) the routing table and packs as validated configuration; (3) the startup refusal of `mock` in production; (4) the staging HMAC signer for the mock; (5) the gateway instance module that builds adapters from the table | `src/billing/route-payment.ts` (domain), `apps/web/src/lib/server/payments/payment-configuration.ts`, `payment-gateway-instance.ts`, `mock-signer.ts`, `refuse-mock-in-production.ts` | §5.3; ADR 0200 d5–d7; roadmap §3, OD-2 (c); `price-stores.ts:40-90`; `best-practices/environments-and-resources.md` | Full (security reviewer added) | W1 |
+| **W3b Checkout and callback** | (1) `POST` checkout: signed-in organization-1 account, pack id, intent row first, then `startCheckout`; (2) the provider callback: raw body, verify, then one batch (dedupe, transition, grant); (3) the mock's hosted page, staging only; (4) the return page reads the intent, never grants; (5) responses and failure logs (ADR 0146) | 2 route handlers, the mock page, `lib/server/payments/handle-provider-event.ts`, `start-checkout.ts` | §5.2 *The callback batch*, §5.4; ADR 0200 d2–d4; ADR 0146, 0155, 0197 d6; M18 §7 W3 amendment (S6) and rulings; research 06 §7.4 | Full (security reviewer added) | W2, W3a, M18 W3, W4b |
 | **W4 Reconciliation** | (1) the job over pending and unknown intents through `fetchPayment`; (2) the shared transition and grant path; (3) the balance-versus-ledger report; (4) the cron route and its auth (`cron-auth.ts`); (5) failure on empty organization lists and context mismatch | `lib/server/payments/reconcile-payments.ts`, the cron route, the persistence read for stale intents | §5.5; ADR 0197 d11; M18 §7 W1b T-4 (job shape); roadmap §3 *Reconciliation job*; backlog 306 (crons on a new host) | Full | W3b |
-| **W5 Spends wired to M21** | (1) a mint past the free allowance spends one credit under `spend:mint:<attemptKey>`, one key authorising at most one design row (§5.6); (2) the premium pass bought with credits, its extension in the spend's own statement (§5.6); (3) the balance shown to the consumer in organization 1; (4) the refusal when credits are short or in debt; (5) the costs as configuration | `app/api/designs/route.ts`, `lib/server/account/kitchen-mutations.ts`, a pass-purchase route, the balance read, the editor's credit badge | M21 §6.2, §6.5, §8 W4; §5.2, §5.6; ADR 0114 (H1, rotate on mint); ADR 0147 (as amended at M21 W4); ADR 0199 d4 | Full (security reviewer added) | W4, M21 W3, W4 |
+| **W5 Spends wired to M21** | (1) a mint past the free allowance spends one credit under `spend:mint:<attemptKey>`, one key authorising at most one design row (§5.6); (2) the premium pass bought with credits, its extension in the spend's own statement (§5.6); (3) the balance shown to the consumer in organization 1; (4) the refusal when credits are short or in debt; (5) the costs as configuration | `app/api/designs/route.ts`, `lib/server/account/kitchen-mutations.ts`, a pass-purchase route, the balance read, the editor's credit badge | M21 §6.2, §6.5, §8 W4; §5.2, §5.6; ADR 0114 (H1, rotate on mint); ADR 0147 (as amended at M21 W4); ADR 0200 d4 | Full (security reviewer added) | W4, M21 W3, W4 |
 
-**QA reading, every wave:** this plan §2 *Must not happen* and §7 for the wave; ADR 0199;
+**QA reading, every wave:** this plan §2 *Must not happen* and §7 for the wave; ADR 0200;
 `best-practices/engineering-conventions.md`, *Coverage an adversarial pass owes*; for W2, W3b–W5 also ADR 0006 and 0151
-and M18 §5.2. **Logic reviewer:** §5; ADR 0199; ADR 0197 d2 and its W0 note; roadmap §3 *P3's payment port*.
+and M18 §5.2. **Logic reviewer:** §5; ADR 0200; ADR 0197 d2 and its W0 note; roadmap §3 *P3's payment port*.
 **Clean-code reviewer:** `best-practices/engineering-conventions.md`; the wave's diff. **Security reviewer (W2,
-W3a, W3b, W5):** ADR 0199 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate) and §7 W3; research 06 §7.3–§7.4; research 03
+W3a, W3b, W5):** ADR 0200 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate) and §7 W3; research 06 §7.3–§7.4; research 03
 §6.2; `best-practices/environments-and-resources.md`.
 
 ## 7. Acceptance criteria
@@ -374,7 +374,7 @@ W3a, W3b, W5):** ADR 0199 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate)
 | Q1 | Do credits expire | **No, during the mocked launch**; lots and expiry are backlog 357, decided with prices (OD-7) |
 | Q2 | Which packs exist on staging | **Placeholder packs as configuration** (e.g. report 02's 10 / 30 / 75), marked placeholders; no figure is a price decision |
 | Q3 | Cost of an extra kitchen and of the premium pass | **1 credit per kitchen beyond the free allowance; a 30-day pass for a configured figure**; both configuration, revisited with OD-7 |
-| Q4 | Where real adapters live | **`apps/web/src/lib/server/payments/<provider>/`** until a second consumer needs them; then a `packages/payments-*` (ADR 0199 d7) |
+| Q4 | Where real adapters live | **`apps/web/src/lib/server/payments/<provider>/`** until a second consumer needs them; then a `packages/payments-*` (ADR 0200 d7) |
 | Q5 | How testers at L6 get credits, given production refuses the mock | **Paid features are tried on staging, where the mock runs; production testers live with the free allowance** until a real provider; an audited staff grant is the alternative, not built in L5 |
 | Q6 | Does a refund or dispute that creates debt block anything besides spending | **No**: the account keeps opening and editing its designs; only spends are refused until a grant pays the debt |
 | Q7 | What an account's deletion (G4's self-serve delete) does to its ledger | **Ledger, balance and intent rows are kept under the opaque account id, with no cascade and no foreign key to `accounts`**; they hold no personal data beyond that id; retention of payment records is for the accountant (OD-1) |
@@ -403,7 +403,7 @@ W3a, W3b, W5):** ADR 0199 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate)
 Per wave: paired suites run by QA and re-run by the coordinator with `rtk proxy`; the sabotage pairs (R6) — e.g.
 removing the balance predicate from the spend statement must turn W2-3 red, removing the dedupe insert must leave
 W3b-2 green only because the grant key holds (and removing both must turn it red). Live cases on M18's test database
-only (ADR 0006). At the close: `pnpm ci:local`, the test audit, and the scribe's updates to STATUS, ADR 0199's status
+only (ADR 0006). At the close: `pnpm ci:local`, the test audit, and the scribe's updates to STATUS, ADR 0200's status
 and backlog 351, 355 and 383. Each of the three already carries a dated note of 2026-12-12 pointing here, 355's saying
-that its `FOR UPDATE` premise is overtaken by ADR 0199 d4. At the close each is resolved or narrowed to what M22 left
+that its `FOR UPDATE` premise is overtaken by ADR 0200 d4. At the close each is resolved or narrowed to what M22 left
 open.

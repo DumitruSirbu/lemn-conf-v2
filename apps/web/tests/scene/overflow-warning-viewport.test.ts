@@ -19,7 +19,6 @@ import {
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { PRICE_BAR_RESERVED_HEIGHT_PX } from "@/price/price-bar-layout";
 import { OVERFLOW_WARNING_RESERVED_HEIGHT_PX } from "@/scene/overflow-warning-layout";
 
 import { createHeadlessCanvas } from "../support/headless-canvas";
@@ -41,6 +40,10 @@ const TOUCH_TARGET_PX = readTouchTargetPx();
 const GATE_VIEWPORT = { widthPx: 390, heightPx: 844 } as const;
 
 /** The header is content-sized (55 px in Chromium at this width), so the sweep runs either side of it. */
+/** The price bar's reserve when the Chromium figures in this file were measured (frame 2A's 92 px). The owner's
+ *  2026-12-13 compaction (M19 W2b) shrank the phone's bar to 32 px, which only gives the scene more room, so every
+ *  clearance asserted here stays a lower bound. Kept as measured rather than re-derived. */
+const MEASURED_PRICE_BAR_RESERVE_PX = 92;
 const MEASURED_HEADER_PX = 55;
 const HEADER_HEIGHTS_PX = [48, 55, 64, 72, 80, 96, 112, 128, 140];
 
@@ -220,13 +223,13 @@ describe("the model reproduces the browser it stands in for", () => {
   it("gives the canvas heights and strips measured in Chromium at the shipped header", () => {
     // If these drift, every number below describes a screen that does not exist.
     expect(
-      sceneHeightFor(MEASURED_HEADER_PX, 0, PRICE_BAR_RESERVED_HEIGHT_PX),
+      sceneHeightFor(MEASURED_HEADER_PX, 0, MEASURED_PRICE_BAR_RESERVE_PX),
     ).toBe(697);
     expect(
       sceneHeightFor(
         MEASURED_HEADER_PX,
         SETTINGS_ROW_PX,
-        PRICE_BAR_RESERVED_HEIGHT_PX,
+        MEASURED_PRICE_BAR_RESERVE_PX,
       ),
     ).toBeCloseTo(653.0625, 4);
     expect(stripAboveTheSheetPx(MEASURED_HEADER_PX, 0)).toBeCloseTo(130.68, 2);
@@ -248,7 +251,7 @@ describe("the model reproduces the browser it stands in for", () => {
       sceneHeightFor(
         MEASURED_CHROME_ABOVE_CANVAS_PX,
         0,
-        PRICE_BAR_RESERVED_HEIGHT_PX,
+        MEASURED_PRICE_BAR_RESERVE_PX,
       ),
     ).toBeCloseTo(MEASURED_UNFLAGGED_CANVAS_PX, 4);
     expect(flaggedSceneHeightPx()).toBeCloseTo(MEASURED_FLAGGED_CANVAS_PX, 4);
@@ -258,7 +261,7 @@ describe("the model reproduces the browser it stands in for", () => {
       MEASURED_UNFLAGGED_CANVAS_PX - MEASURED_FLAGGED_CANVAS_PX,
     ).toBeCloseTo(FLAGGED_PRICE_BAR_GROWTH_PX, 4);
     expect(
-      FLAGGED_PRICE_BAR_HEIGHT_PX - PRICE_BAR_RESERVED_HEIGHT_PX,
+      FLAGGED_PRICE_BAR_HEIGHT_PX - MEASURED_PRICE_BAR_RESERVE_PX,
     ).toBeCloseTo(FLAGGED_PRICE_BAR_GROWTH_PX, 4);
   });
 
@@ -342,7 +345,7 @@ describe("what the band does paint over, with nothing selected", () => {
     // The weaker, sweep-wide claim: the kitchen never reaches the scene box's bottom edge. Clearance above the band
     // does not hold at the tallest headers, where the fridge's bounding box swings back into frame.
     const clearances = SETTINGS_ROW_HEIGHTS_PX.flatMap((settingsRowPx) =>
-      [PRICE_BAR_RESERVED_HEIGHT_PX, FLAGGED_PRICE_BAR_HEIGHT_PX].flatMap(
+      [MEASURED_PRICE_BAR_RESERVE_PX, FLAGGED_PRICE_BAR_HEIGHT_PX].flatMap(
         (priceBarHeightPx) =>
           HEADER_HEIGHTS_PX.map((headerHeightPx) =>
             bottomClearancePx(

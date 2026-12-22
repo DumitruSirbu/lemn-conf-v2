@@ -240,6 +240,11 @@ role cards (developer, scribe, verify-visual, review-clean-code) pin the full mo
 `claude-sonnet-5-5` rather than the `sonnet` alias, so the model a role runs on is recorded in git
 instead of depending on what an installed Claude Code maps the alias to. When the dispatch tool
 accepts only an alias, pass `sonnet` — it resolves to Sonnet 5.5 as of this ruling.
+**Owner ruling, 2026-12-12: the developer and QA roles run on Opus 5.5.** Asked during M19 W1: *"Can you switch the
+developer and the QA to Opus also? The agents, I mean."* `configurator-developer.md` and `configurator-qa.md` now pin
+`claude-opus-5-5`; when the dispatch tool accepts only an alias, pass `opus`. The Sonnet roles are now scribe,
+verify-visual and review-clean-code. The Codex cards already ran these two roles on `gpt-5.6-sol`, the Opus mapping
+(`docs/agents/README.md`), so the two sets are equivalent again.
 
 ## Spending review effort well
 

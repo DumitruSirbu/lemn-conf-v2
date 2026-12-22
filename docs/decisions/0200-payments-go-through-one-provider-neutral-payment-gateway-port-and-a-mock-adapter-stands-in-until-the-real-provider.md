@@ -1,4 +1,4 @@
-# ADR 0199 — Payments go through one provider-neutral payment gateway port, and a mock adapter stands in until the real provider
+# ADR 0200 — Payments go through one provider-neutral payment gateway port, and a mock adapter stands in until the real provider
 
 Status: Proposed
 Date: 2026-12-12

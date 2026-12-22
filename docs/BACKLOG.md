@@ -355,9 +355,9 @@ status corrections, in one of these two files:
 | 322 | The stepper's +50 on the narrow member of a mixed-width column can widen it into a neighbour (no reachable state found) | open.md — recorded 2026-12-04 (M15 W1b QA F1); pre-existing; pinned `it.fails` |
 | 323 | A resize can be offered and applied past a wall's end, beside a recorded empty column the wall caps (chips and *Extinde*) | open.md — recorded 2026-12-05 (M15 W3a QA); pre-existing; pinned `it.fails` |
 | 324 | `editor-rail.desktop.e2e.spec.ts` "a selected void is highlighted…" fails on pixels (1972–1978 against a 3000 floor); fails identically at the M15 base | resolved.md — recorded 2026-12-05 (M15 W6); closed 2026-12-07 (M16 W2): a test-fidelity problem (the counted patch held about two thirds of the outline), repaired by counting the selection in corner windows |
-| 325 | The phone footer wraps to two rows at 390 px (371 px against 354 px), so the collapsed sheet is about 378–436 px against frame M1's about 211 px | open.md — recorded 2026-12-05 (M15 W5 visual check) |
-| 326 | The open phone sheet is 78 dvh against frame M3's about 62 % | open.md — recorded 2026-12-05 (M15 W5 visual check); design call |
-| 327 | On short screens (320×568, phones held sideways) the selected cabinet is hidden behind the collapsed sheet | open.md — recorded 2026-12-05 (M15 W5 visual check); extends 16 and 318 |
+| 325 | The phone footer wraps to two rows at 390 px (371 px against 354 px), so the collapsed sheet is about 378–436 px against frame M1's about 211 px | resolved.md — closed 2026-12-13 (M19: footer removed; collapsed 212.7 px at 390) |
+| 326 | The open phone sheet is 78 dvh against frame M3's about 62 % | resolved.md — recorded 2026-12-05 (M15 W5 visual check); closed 2026-12-12 (owner confirmed 78 dvh, ADR 0199 OQ-3, relayed) |
+| 327 | On short screens (320×568, phones held sideways) the selected cabinet is hidden behind the collapsed sheet | open.md — recorded 2026-12-05 (M15 W5 visual check); extends 16 and 318; touched 2026-12-12 by M19 (the collapsed sheet shrinks; framing stays 16/318's) |
 | 328 | M15 early-audit test follow-ups: a possible duplicate (`qa-m15-w1-sessions`), two move fixtures in three places, the `move-column.ts:354` guard caught only from an unreachable state | open.md — recorded 2026-12-05 (M15 W6); deferred |
 | 329 | Leaked test-database rows from M15's QA and visual runs (about 5, about 15, and 2 named ids) | open.md — recorded 2026-12-05 (M15 W6); owner may clean; compare 316 |
 | 330 | A store-level `pickCount`, so the sheet hook need not infer a pick from the design reference | open.md — recorded 2026-12-05 (M15 W5 review); optional |
@@ -408,7 +408,7 @@ status corrections, in one of these two files:
 | 375 | Ads and sponsored manufacturer cards | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
 | 376 | Foreign keys on the six tables that refer by id without one | open.md — recorded 2026-12-11; platform roadmap P1 follow-up (`PLATFORM_ROADMAP.md`) |
 | 377 | Per-organization limit overrides and custom-limit packages | open.md — recorded 2026-12-11 (owner ruling on M18 Q1); platform roadmap P2, P3 (`PLATFORM_ROADMAP.md`) |
-| 378 | On a phone a refused *Poziție* button clamps its reason to one line, so the M17 width-differs sentence shows its cabinet name and no reason | open.md — recorded 2026-12-09; renumbered from 333 and 334 at the 2026-12-11 merge (M17 W2 visual pass); needs an owner design decision |
+| 378 | On a phone a refused *Poziție* button clamps its reason to one line, so the M17 width-differs sentence shows its cabinet name and no reason | resolved.md — closed 2026-12-13 (M19 W1b: whole refusal line, unclamped; was 333) |
 | 379 | Reloading the seeded L leaves float noise below 1e-12 in re-derived coordinates | open.md — recorded 2026-12-09; renumbered from 333 and 334 at the 2026-12-11 merge (M17 W1b QA); pre-existing |
 | 380 | An organization chooses its supported languages at sign-up | open.md — recorded 2026-12-11 (owner launch-first ruling); platform roadmap §0, L2 |
 | 381 | Organization admin: the staff dashboard per organization, with a seeded price-book template | open.md — recorded 2026-12-11 (owner launch-first ruling); platform roadmap §0, L3 |

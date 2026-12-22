@@ -54,6 +54,10 @@ import { createFakeProbeFactory } from "../support/fake-body-probe";
 import { underSamplePriceBook } from "../support/sample-price-root";
 import { createHeadlessCanvas } from "../support/headless-canvas";
 
+/** What an overlay over the scene would be on the phone: the price row's reserve plus the actions row under it
+ *  (`Înapoi` / `Verifică designul`, 62 px measured at 390 × 844 after the owner's 2026-12-13 compaction). */
+const PHONE_BOTTOM_BAND_PX = PRICE_BAR_RESERVED_HEIGHT_PX + 62;
+
 /** The store state the hooks under test read. Swapped between cases, so the real `usePanelView` and
  *  the real `usePricedDesign` run against a real store's real fields rather than a fixture shaped
  *  like one. */
@@ -404,7 +408,7 @@ describe("what the shipped 390 × 844 sweep can fail on", () => {
     expect(coveredByAnOverlayOf(0)).toBe(0);
     // And the height the bar really reserves is not that zero: it covers bodies a zero reserve leaves alone. Read
     // from the constant, so a reserve set to nothing fails here and not only in the case above.
-    expect(coveredByAnOverlayOf(PRICE_BAR_RESERVED_HEIGHT_PX)).toBeGreaterThan(
+    expect(coveredByAnOverlayOf(PHONE_BOTTOM_BAND_PX)).toBeGreaterThan(
       coveredByAnOverlayOf(0),
     );
   });

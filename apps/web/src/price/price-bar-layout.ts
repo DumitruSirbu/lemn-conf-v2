@@ -15,6 +15,7 @@
  *  `price-bar.tsx` — a stylesheet cannot import a constant, and `price-bar-layout.test.ts` pins the
  *  hop so the number cannot be re-inlined into the CSS.
  *
- *  Sized from frame 2A's bottom bar: a 10.5 px label over a 21 px figure inside 12 px / 20 px
- *  padding. */
-export const PRICE_BAR_RESERVED_HEIGHT_PX = 92;
+ *  Sized from the phone's compact bar, owner's ruling of 2026-12-13 (M19 W2b, *"i want this block to take
+ *  maximum less height from the screen"*): a 17 px figure inside 10 px / 4 px padding and the 1 px rule — measured
+ *  32 px at 390 × 844. Frame 2A's 92 px reserve is superseded by its owner. */
+export const PRICE_BAR_RESERVED_HEIGHT_PX = 32;

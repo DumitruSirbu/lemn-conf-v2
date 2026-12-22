@@ -1,5 +1,7 @@
-// §9 item 7's footer — *price · Șterge corpul · Gata* — which the shipped `PanelFooter` did not
-// carry until wave 6C. Gate O1 later made the refused and ordinary prefixes byte-identical.
+// §9 item 7's footer group — *price · Șterge corpul · Gata* — which the shipped `PanelFooter` did not
+// carry until wave 6C. Gate O1 later made the refused and ordinary prefixes byte-identical. Since
+// ADR 0199 the sheet draws the group in its header; `PanelFooter` is the model's name for it
+// (decision 12), and this file asserts the model only.
 //
 // The figure is priced through the real query, so this file cannot agree with itself about a total
 // the application never produces.

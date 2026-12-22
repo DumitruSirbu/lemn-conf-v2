@@ -20,7 +20,7 @@ const ENABLED_RULE_BEFORE_Q5D = [
   "flex: 1",
   "align-items: center",
   "justify-content: center",
-  "height: 52px",
+  "height: 46px", // 52 px at 787c9d38; owner's 2026-12-13 compaction (M19 W2b)
   "text-decoration: none",
   "font: 700 15px/1 var(--font-ui)",
   "color: var(--paper)",

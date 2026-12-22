@@ -141,7 +141,7 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 **What.** The owner, 2026-12-11 (relayed): payments are prepared now and the provider is chosen last; *"replacing a payment provider should be easy"*. A mock adapter of the `PaymentGateway` port (roadmap §3) completes checkouts and emits signed provider events through the same intent row, event dedupe and ledger entry a real adapter uses, so staging and tests exercise the whole flow. It is refused in production configuration by a startup check. Packs and plans are configuration. **Depends on.** 351, 355. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
 
-**Note 2026-12-12: planned.** Decided in [ADR 0199](../decisions/0199-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) (Proposed), decision 6, and planned as [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md): the mock in W1 (domain), the production refusal in W3a. Owner: M22.
+**Note 2026-12-12: planned.** Decided in [ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) (Proposed), decision 6, and planned as [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md): the mock in W1 (domain), the production refusal in W3a. Owner: M22.
 
 ## 382. Premium cabinet types and the entitlement check — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L4)
 
@@ -162,17 +162,6 @@ M17 and was observed during W1b QA; M17 neither introduced nor changed it. **Not
 any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
 **Dated note, 2026-12-11 (merge of main into the platform planning branch):** recorded on main as 334; renumbered to 379 because the platform branch had already used 333 to 377.
-
-## 378. On a phone a refused *Poziție* button clamps its reason to one line, so the new width sentence shows no reason — RECORDED 2026-12-09 (M17 W2 visual pass); NEEDS AN OWNER DESIGN DECISION; NO OWNER, NO PHASE
-
-**What.** `apps/web/src/panel/editor-panel.module.css`, `.positionButton .chipReason`, clamps a refused button's reason to
-one line on a phone. That is a deliberate M15 rule. M17's `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` sentence begins with the
-cabinet's name, so the visible text reads „Dulap pentru chiuvetă" poat… and carries no reason. The full sentence reaches
-only the accessible name. **Wanted:** an owner decision on how a long refusal shows on a phone (a wider clamp, a
-sentence that leads with the reason, or an expandable line). Changing the clamp reopens an M15 rule. **Owner:**
-unassigned.
-
-**Dated note, 2026-12-11 (merge of main into the platform planning branch):** recorded on main as 333; renumbered to 378 because the platform branch had already used 333 to 377.
 
 ## 377. Per-organization limit overrides and custom-limit packages — RECORDED 2026-12-11 (owner ruling on M18 Q1; platform roadmap, P2 and P3)
 
@@ -266,7 +255,7 @@ unassigned.
 
 **What.** Append-only entries, credit lots, a cached balance and a debt state, idempotent webhook grants, nightly reconciliation (report 02 §2.1, §2.2). Spending needs `FOR UPDATE`, which the Neon HTTP driver cannot hold: depends on the executor's interactive form, which M18 W0 measures (a `pg`-shaped pool over Neon's WebSocket driver or any Postgres). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
-**Note 2026-12-12: the `FOR UPDATE` premise above is overtaken.** M18 W0 kept the Neon HTTP `sql.transaction` (ADR 0197, note of 2026-12-11), so the interactive form this entry depends on was not built. [ADR 0199](../decisions/0199-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) decision 4 makes each ledger write **one SQL statement** that locks the balance row inside the statement, inserts only when the balance covers the entry, and returns a row naming its outcome; `judgeCreditEntry` is the precheck and the statement re-asserts it. This is an inference, and M22 W2's live concurrency cases (W2-3, W2-4, W2-8) are its falsifiers. Credit lots stay deferred (backlog 357). Planned as [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) W1 (domain rules) and W2 (tables). Owner: M22.
+**Note 2026-12-12: the `FOR UPDATE` premise above is overtaken.** M18 W0 kept the Neon HTTP `sql.transaction` (ADR 0197, note of 2026-12-11), so the interactive form this entry depends on was not built. [ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) decision 4 makes each ledger write **one SQL statement** that locks the balance row inside the statement, inserts only when the balance covers the entry, and returns a row naming its outcome; `judgeCreditEntry` is the precheck and the statement re-asserts it. This is an inference, and M22 W2's live concurrency cases (W2-3, W2-4, W2-8) are its falsifiers. Credit lots stay deferred (backlog 357). Planned as [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) W1 (domain rules) and W2 (tables). Owner: M22.
 
 ## 354. Consumer editor without prices, consumer accounts, English — RECORDED 2026-12-11 (platform roadmap, P4)
 
@@ -284,7 +273,7 @@ unassigned.
 
 **What.** A provider-neutral port so one revenue line can move between providers (report 02 §0); subscription state mapped into the organization lifecycle; entitlements (seats, custom domain, branding removal, render quota). The port's shape is the roadmap's §3 *P3's payment port* (report 06 §7.2–§7.5): a charge outcome of `Succeeded | Declined | Unknown`, no automatic retry of maib's `execute-recurring` (no idempotency key, no lookup by `orderId`), the intent row written before the call, a provider-event dedupe table, and a reconciliation job. **Blocked by.** OD-2, OD-8. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
-**Note 2026-12-12: the port is decided.** [ADR 0199](../decisions/0199-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) (Proposed) decides the port, the three-way outcome, the intent row first, per-provider dedupe and the routing table. [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) builds it for consumer credits with a mock provider. Subscription state, B2B entitlements and the real providers stay here, for P3.
+**Note 2026-12-12: the port is decided.** [ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) (Proposed) decides the port, the three-way outcome, the intent row first, per-provider dedupe and the routing table. [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) builds it for consumer credits with a mock provider. Subscription state, B2B entitlements and the real providers stay here, for P3.
 
 ## 350. One platform mail sender with per-organization identity — RECORDED 2026-12-11 (platform roadmap, P2)
 
@@ -419,18 +408,13 @@ Three items the audit let be deferred ("may be deferred"), none a "cannot fail" 
 the W5 visual check and relayed; the scribe did not re-run it.] Related
 to entries 16 and 318 (camera presets that do not frame a wall run at the mobile viewport). **Owner:** unassigned.
 
-## 326. The open phone sheet is 78 dvh against frame M3's about 62 % — RECORDED 2026-12-05 (M15 W5 visual check)
+**Note 2026-12-12 (M19, [ADR 0199](../decisions/0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md)).**
+Touched, **not closed**. M19 shrinks the collapsed sheet (no footer, frame C's about 198 px by the page's own measurement),
+which helps, but the cause is camera framing (entries 16 and 318). M19's AC-S1 records the collapsed height at 320 × 568.
 
-**What.** An open section takes 78 dvh (`apps/web/src/panel/editor-panel.module.css`, the sheet's `height: 78dvh`);
-frame M3 of `docs/design/mockups/Configurare actiuni dulap.dc.html` draws about 62 %. The scene shows less above the open sheet
-than the frame does. Shortening it interacts with entry 325 (the footer's height) and with the short-screen rule that makes the
-*Poziție* block scroll below 640 px of height. **Owner:** unassigned; a design call.
+## 326. (moved) The open phone sheet is 78 dvh — CLOSED 2026-12-12
 
-## 325. The phone footer wraps to two rows at 390 px, so the collapsed sheet is taller than frame M1 — RECORDED 2026-12-05 (M15 W5 visual check)
-
-**What.** At 390 px the footer (price, *Elimină*, *Gata*) needs 371 px against 354 px available and wraps to two rows. The
-collapsed sheet measures about 378–436 px against frame M1's about 211 px. [Measured by the W5 visual check and relayed to the
-scribe; the scribe did not re-measure.] **Owner:** unassigned.
+Closed by the owner's confirmation of 78 dvh (ADR 0199 OQ-3). The entry is in `resolved.md`.
 
 ## 323. A resize can be offered and applied past a wall's end, beside a recorded empty column the wall caps — RECORDED 2026-12-05 (M15 W3a QA)
 

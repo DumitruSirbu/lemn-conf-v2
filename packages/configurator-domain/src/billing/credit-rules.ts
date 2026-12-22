@@ -1,4 +1,4 @@
-// What a credit amount and an idempotency key may be (ADR 0199). Both take `unknown`: the values arrive from
+// What a credit amount and an idempotency key may be (ADR 0200). Both take `unknown`: the values arrive from
 // request bodies, and a malformed one must be refused before it reaches ledger arithmetic or a unique index.
 
 /** Keeps every running balance far inside the safe-integer range. */

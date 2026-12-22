@@ -1,7 +1,7 @@
 # M21 — Consumer organization 1: free limits and premium cabinet types (roadmap §0, L4)
 
 > **W1 update (2026-12-12): implemented, unmerged** on branch `claude/payments-premium-l4-l5-775efe`, commit
-> `b5f2d9fc` (this plan and ADR 0199 are `7964ca7f`) [git, coordinator]. Evidence: `docs/STATUS.md` §2, M21 row. The
+> `b5f2d9fc` (this plan and ADR 0200 are `7964ca7f`) [git, coordinator]. Evidence: `docs/STATUS.md` §2, M21 row. The
 > sentence below about an untracked draft describes the moment of writing.
 >
 > **STATUS: PLANNED — 2026-12-12.** Roadmap row L4 ([`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0). **W1 is
@@ -9,7 +9,7 @@
 > on branch `claude/payments-premium-l4-l5-775efe`; at the time of writing its files were an untracked draft, so
 > nothing below claims it is built, tested or merged. Every later wave waits on the M18 waves named in §5. Sister plan:
 > [`M22-credit-ledger-and-payment-port-with-a-mock-provider.md`](M22-credit-ledger-and-payment-port-with-a-mock-provider.md)
-> (L5). Payment record: [ADR 0199](../decisions/0199-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md)
+> (L5). Payment record: [ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md)
 > (Proposed). Every wave follows [`../WORKFLOW.md`](../WORKFLOW.md); QA gates review.
 
 **Evidence tiers.** **[owner]** the owner in chat, 2026-12-11 (launch-first ruling, roadmap §0) or 2026-12-12 (*"keep
@@ -114,7 +114,7 @@ allowance — disposable-domain lists, per-device velocity (backlog 356's remain
 
 | Record | What it says | How it is settled here |
 | --- | --- | --- |
-| — | *entitlement*: no hit | New concept; ADR 0199 and this plan introduce it |
+| — | *entitlement*: no hit | New concept; ADR 0200 and this plan introduce it |
 | ADR 0172 d7 | A capability is an action a role holds; changing a role is a reviewed edit (`capabilities.ts:1-3`) | **Entitlements are not capabilities.** A capability follows the account's role and is the same in every organization; an entitlement follows the organization's kind plus what the account bought, and changes when a pass expires. Folding them would make a role edit a purchase. Kept apart; no capability is added |
 | ADR 0147 | The mint: one counter per network block, 20 a day, *"and that is the whole limit"* | **Owes a dated amendment at W4**: in organization 1, a per-account daily allowance is asked beside the per-network bucket; ADR 0147's figure, window and unit are unchanged; manufacturers unchanged |
 | ADR 0019 (line 353, *quota*) | The deployed mint had no throttle or quota check (the finding that led to 0147) | Historical; nothing to amend |
@@ -164,7 +164,7 @@ pass from W3's table and `now` from the request's clock. The daily allowance bec
 member in W2 (`{ kind: "new-kitchen", usedToday }`), so the editor and the routes ask one function.
 
 **What unlocks premium (Q6).** Recommended: a **premium pass** per account — one row with an expiry, bought with
-credits (M22 W5), e.g. 30 days for a configured number of credits. The ledger stays the only balance (ADR 0199 d4);
+credits (M22 W5), e.g. 30 days for a configured number of credits. The ledger stays the only balance (ADR 0200 d4);
 the pass is a purchase's effect, not a second currency. A per-design unlock and a subscription are the alternatives.
 
 ### 6.3 Designs that already hold a premium type
@@ -229,7 +229,7 @@ removed by the account-deletion path (backlog 335's GDPR waves) or expire with t
   after a retention the plan of W3 states (recommended 35 days) by a job that iterates consumer organizations (ADR
   0197 d11's posture).
 
-Migration numbers are **assigned at dispatch**, after M18's last (`0055`) and whatever L2 and L3 (M19, M20) take;
+Migration numbers are **assigned at dispatch**, after M18's last (`0055`) and whatever L2 and L3 (M23, M20) take;
 this plan does not reserve any.
 
 ## 7. Waves
@@ -247,7 +247,7 @@ At most five must-fix items each; production files counted without their paired 
 
 **QA reading, every wave:** this plan §2 *Must not happen* and §8 for the wave; `best-practices/engineering-conventions.md`,
 *Coverage an adversarial pass owes*; for W3 and W4 also ADR 0006 and 0151 and M18 §5.2. **Logic reviewer (W1–W4):** §6;
-ADR 0197 d2–d4; ADR 0199 d4; for W4 ADR 0147 and 0172. **Clean-code reviewer (W1–W4):**
+ADR 0197 d2–d4; ADR 0200 d4; for W4 ADR 0147 and 0172. **Clean-code reviewer (W1–W4):**
 `best-practices/engineering-conventions.md`; the wave's diff. **Combined reviewer (W5, W6):** §6.3–§6.6; the wave's
 diff; for W5 DEVELOPMENT-SPEC §9 and §13.1. **Visual reviewer (W5):** `best-practices/browser-and-visual-qa.md`;
 `milestones/README.md`, *Mobile gate*. **Security reviewer (W3, W4):** ADR 0197 d2, d6–d8, d13; M18 §2 (the host

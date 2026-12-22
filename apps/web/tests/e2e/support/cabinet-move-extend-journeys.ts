@@ -142,7 +142,7 @@ async function sidesFromTheNearerEdge(
 }
 
 /**
- * A move the engine refuses stays in the row, disabled, with the engine's sentence both on the button and in its name,
+ * A move the engine refuses stays in the row, disabled, with the engine's sentence both under the row and in its name,
  * reachable by keyboard, and does nothing when it is pressed or when the arrow key is.
  */
 export async function expectARefusedMoveToBeDisabledWithItsReason(
@@ -157,13 +157,21 @@ export async function expectARefusedMoveToBeDisabledWithItsReason(
 
   await expect(left).toHaveAttribute("aria-disabled", "true");
   const name = (await left.getAttribute("aria-label")) ?? "";
-  const shownReason = (await left.locator("span").last().textContent()) ?? "";
+  const namePrefix = `${COPY.moveLeft}. `;
   expect(
-    shownReason.length,
-    "the reason is shown, not only named",
-  ).toBeGreaterThan(10);
-  expect(name).toContain(shownReason);
-  expect(name).toContain(COPY.moveLeft);
+    name.startsWith(namePrefix),
+    "the name is the label, then the sentence",
+  ).toBe(true);
+  const sentence = name.slice(namePrefix.length);
+  expect(sentence.length, "the reason is named").toBeGreaterThan(10);
+  // Drawn whole on the line under the row, after the refused side's arrow, and nothing else there; the pill itself
+  // draws only its arrow.
+  const reasonLines = page.getByTestId("position-reasons").locator("p");
+  await expect(reasonLines).toHaveText([`\u2039${sentence}`]);
+  await expect(reasonLines.locator("span")).toHaveAttribute(
+    "data-side",
+    "left",
+  );
   expect(
     await left.evaluate((element) => element.hasAttribute("disabled")),
   ).toBe(false);
@@ -338,7 +346,7 @@ export async function expectKeysToMoveNothing(
   );
 }
 
-/** Tab, from the panel's own close control, reaches the row within a few stops (mockup line 31). */
+/** Tab, from the header's ✓ (the panel's last header control), reaches the row within a few stops (mockup line 31). */
 export async function expectTabToReachTheRow(
   page: Page,
   design: SeededDesign,
@@ -348,7 +356,7 @@ export async function expectTabToReachTheRow(
   const found = await selectAMovableBody(page, idsOnWall(kitchen, "A"), "A");
   if (found.id === undefined)
     throw new Error(`no movable body: ${found.refusals.join("; ")}`);
-  await page.getByTestId("panel-close").focus();
+  await page.getByTestId("panel-done").focus();
 
   const stops: string[] = [];
   for (let stop = 0; stop < 8; stop++) {

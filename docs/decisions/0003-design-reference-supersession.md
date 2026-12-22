@@ -379,3 +379,11 @@ amendment above says Previous and Next come *"swipe on the phone, arrow keys on 
 that no record departs from the swipe. That is an implementation defect against this decision, not a change to it: **the
 swipe is required.** M8D wave W2 builds it (not yet built as of this note; the scribe verified nothing in source). Nothing
 above is struck. See ADR 0104 Amendment G for the v2 frames that now specify this pop-up.
+
+**Dated note, 2026-12-12 — §5b's dismiss control is now one control (ADR 0199; appended).** §5b says mobile needs
+*"a deliberate, discoverable way to dismiss the sheet and inspect (the frame's × control and the pinned **Gata**)"*. Under
+[ADR 0199](0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md)
+(Accepted, owner, 2026-12-12) the pair becomes one: the green ✓ (*Gata*) in the sheet header is the dismiss control, and
+the × is removed (both called the same `deselect`). The intent stands unchanged: one discoverable **view** control that
+commits and cancels nothing, with no commit semantics. The owner confirmed *Gata* is a ✓ and not a save icon, because the
+configurator autosaves and a save icon would claim a commit this section says the control must not have.

@@ -8,7 +8,7 @@ import {
 } from "./credit-ledger.js";
 
 // The readable rule behind the persistence statement. The Neon HTTP driver holds no interactive transaction,
-// so the database's unique key and guarded insert have the last word (ADR 0197 W0 note, ADR 0199).
+// so the database's unique key and guarded insert have the last word (ADR 0197 W0 note, ADR 0200).
 
 export type CreditEntryRefusalCode =
   | "INVALID_KIND"

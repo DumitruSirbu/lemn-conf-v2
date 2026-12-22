@@ -177,7 +177,7 @@ export async function readSelection(page: Page): Promise<SelectionReadout> {
  *  selected (collapsed, or ~78 dvh once a section is open), so every canvas tap below its top edge would be intercepted. Dismissing between taps is part of scanning a column. */
 export async function dismissPanel(page: Page): Promise<void> {
   if ((await page.getByTestId("editor-panel").count()) === 0) return;
-  await page.getByTestId("panel-close").tap();
+  await page.getByTestId("panel-done").tap();
   await page.waitForTimeout(PICK_SETTLE_MS);
 }
 

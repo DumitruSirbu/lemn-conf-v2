@@ -439,8 +439,14 @@ lock rather than on a bug. **Which file goes where is computed, not listed:**
 census scanner, behind the package scripts `test:exclusive-lock` and `test:non-exclusive-lock`. The
 exclusive files are a serial floor that no shard count shortens; their growth is BACKLOG 307.
 `pnpm test` and `ci:local` still run the whole suite serially. The split removes waits between a
-run's own jobs, not between runs: a second CI run or a local gate against the same database can
-still queue behind five shared holders and meet the 180 s bound.
+run's own jobs, not between runs. **Between CI runs, the two jobs carry repository-wide
+`concurrency` groups with `queue: max` (2026-12-13):** one exclusive job at a time across all runs,
+and one shard *i* at a time. Run 49036030545 is why: a pull request's run overlapped two `main`
+pushes, its exclusive job timed out behind theirs, and shared files in shard 3 counted the other
+runs' rows, since a file keeps its rows apart from other files but not from itself in another run.
+What remains open: one run's exclusive job can still run beside another run's shards and hold a
+shared file toward the 180 s bound; a pull request that adds files can move a file to another shard
+number for that run; and a local gate shares the database with no group at all.
 
 The persistence leg needs the `TEST_DATABASE_URL` repository secret, pointing at the dedicated Neon test
 database, and is the only leg given it. `DATABASE_URL` is deliberately unset there: no application runs in CI, so there is no

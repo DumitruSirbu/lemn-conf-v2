@@ -46,6 +46,9 @@ const STRIP_BAND_AT_BASE_COMMIT_PX = 76;
  *  measured against what was actually on screen rather than against a number from an older one. */
 const BAND_HEIGHT_BEFORE_THIS_WAVE_PX = 48;
 const CANVAS_BEFORE_THIS_WAVE_PX = 628;
+/** The phone's price bar when the figures above were measured (frame 2A's 92 px reserve). The owner's 2026-12-13
+ *  compaction (M19 W2b) shrank it; the canvas takes back every pixel of the difference. */
+const PRICE_BAR_AT_BASE_COMMIT_PX = 92;
 
 /** §10.1's touch target, which the visitor's link keeps as a glyph (`--touch-target` in `globals.css`). */
 const TOUCH_TARGET_PX = 44;
@@ -227,6 +230,17 @@ test.describe("the scene's canvas, which is what the bands cost", () => {
     ).toBeCloseTo(measured.viewport, 0);
   });
 
+  test("keeps the phone's bottom block compact: price row and buttons row (owner, 2026-12-13)", async ({
+    page,
+  }) => {
+    // M19 W2b: "i want this block to take maximum less height from the screen". Measured 32 + 62 px at 390 x 844;
+    // the 92 + 83 px it replaced is what a regression back to frame 2A's insets would show.
+    const measured = await measureScreen(page);
+
+    expect(measured.price).toBeLessThanOrEqual(33);
+    expect(measured.actions).toBeLessThanOrEqual(63);
+  });
+
   test("gets the withdrawn settings band back, less what frame 2A's own rows cost", async ({
     page,
   }) => {
@@ -242,14 +256,15 @@ test.describe("the scene's canvas, which is what the bands cost", () => {
       CANVAS_BEFORE_THIS_WAVE_PX +
         BAND_HEIGHT_BEFORE_THIS_WAVE_PX +
         STRIP_BAND_AT_BASE_COMMIT_PX +
-        measured.price,
+        PRICE_BAR_AT_BASE_COMMIT_PX,
     ).toBeCloseTo(measured.viewport, 0);
 
     expect(measured.canvas).toBeCloseTo(
       CANVAS_BEFORE_THIS_WAVE_PX +
         STRIP_BAND_AT_BASE_COMMIT_PX -
         (measured.header - BAND_HEIGHT_BEFORE_THIS_WAVE_PX) -
-        measured.actions,
+        measured.actions +
+        (PRICE_BAR_AT_BASE_COMMIT_PX - measured.price),
       0,
     );
   });

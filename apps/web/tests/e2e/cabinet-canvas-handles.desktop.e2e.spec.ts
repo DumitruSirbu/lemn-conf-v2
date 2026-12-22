@@ -85,6 +85,11 @@ const LONG_TEST_MS = 240_000;
 const APPLIED_OUTLINE_MS = 1_200;
 /** Well past `APPLIED_OUTLINE_MS`. */
 const APPLIED_OUTLINE_GONE_MS = 2_000;
+/** Page time let pass between applying a move and capturing it, with the page's clock held: about what an unloaded run
+ *  took, and a third of the outline's life. On real time a loaded machine took 1.8-2.1 s, past the outline's end. */
+const PAGE_MS_FROM_APPLY_TO_CAPTURE = APPLIED_OUTLINE_MS / 3;
+/** How far the page's clock is moved on when it is held, so every timer already due fires before the move. */
+const CLOCK_HOLD_LEAD_MS = 50;
 /** The tolerance the criterion states: a handle's centre against the projected anchor. */
 const ANCHOR_TOLERANCE_PX = 4;
 /** A handle's half-size and the gap it keeps above the room card when the card would cover its edge: the owner's ruling
@@ -1028,7 +1033,8 @@ test.describe("a neighbour is still selectable while the outline is up", () => {
         applyTheGapMoveFromTheRow,
       );
       await page.mouse.click(tap.x, tap.y);
-      const msFromApplyToTap = Date.now() - appliedAt;
+      const msFromApplyToTap = (await pageNow(page)) - appliedAt;
+      await page.clock.resume();
 
       const outlined = await pixelsChangedBetween(page, withoutOutline, scene);
       note(`pixels the applied outline drew at the tap: ${String(outlined)}`);
@@ -1072,7 +1078,7 @@ test.describe("the outline of an applied move", () => {
         page,
         applyTheGapMoveFromTheHandle,
       );
-      const msFromApplyToCapture = Date.now() - appliedAt;
+      const msFromApplyToCapture = (await pageNow(page)) - appliedAt;
 
       const outlined = await pixelsChangedBetween(page, withoutOutline, scene);
       note(
@@ -1123,14 +1129,30 @@ async function sceneWithoutTheAppliedOutline(
   return scenes;
 }
 
-/** Applies the move, and captures the scene before anything else is done. */
+/**
+ * Applies the move and captures the scene with the page's clock held, so the outline's timer and the frames that draw
+ * it run on page time: a slow machine can no longer let the outline expire before the capture. `appliedAt` is page
+ * time too. The clock stays held; a caller that waits on the page afterwards resumes it.
+ */
 async function captureJustAfterApplying(
   page: Page,
   apply: ApplyTheGapMove,
 ): Promise<{ scene: CapturedPatch; appliedAt: number }> {
-  const appliedAt = Date.now();
+  await holdThePageClock(page);
+  const appliedAt = await pageNow(page);
   await apply(page);
+  await page.clock.runFor(PAGE_MS_FROM_APPLY_TO_CAPTURE);
   return { scene: await captureTheScene(page), appliedAt };
+}
+
+async function holdThePageClock(page: Page): Promise<void> {
+  await page.clock.install();
+  await page.clock.pauseAt((await pageNow(page)) + CLOCK_HOLD_LEAD_MS);
+}
+
+/** The page's own clock, which `page.clock` controls once installed. */
+async function pageNow(page: Page): Promise<number> {
+  return page.evaluate(() => Date.now());
 }
 
 async function selectTheGapBody(

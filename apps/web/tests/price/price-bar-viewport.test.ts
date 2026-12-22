@@ -45,6 +45,10 @@ import { PRICE_BAR_RESERVED_HEIGHT_PX } from "@/price/price-bar-layout";
 
 import { createHeadlessCanvas } from "../support/headless-canvas";
 
+/** What an overlay over the scene would be on the phone: the price row's reserve plus the actions row under it
+ *  (`Înapoi` / `Verifică designul`, 62 px measured at 390 × 844 after the owner's 2026-12-13 compaction). */
+const PHONE_BOTTOM_BAND_PX = PRICE_BAR_RESERVED_HEIGHT_PX + 62;
+
 /** §10.1's touch sizing, read from the stylesheet that declares it rather than repeated here — a
  *  second copy of the number is how the gate and the product drift apart. */
 function readTouchTargetPx(): number {
@@ -209,7 +213,7 @@ describe("the overview preset frames every body, whatever chrome the screen carr
     // not tautological: with the scene given the full height below the header — a bar positioned
     // over it rather than under it — bodies project into exactly the band the bar occupies.
     const headerHeightPx = 64;
-    const barTopPx = GATE_VIEWPORT.heightPx - PRICE_BAR_RESERVED_HEIGHT_PX;
+    const barTopPx = GATE_VIEWPORT.heightPx - PHONE_BOTTOM_BAND_PX;
     const overlaidScene = {
       topPx: headerHeightPx,
       heightPx: GATE_VIEWPORT.heightPx - headerHeightPx,
