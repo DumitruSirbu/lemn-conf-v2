@@ -11,7 +11,10 @@ import {
   REFERENTIAL_ACTION,
   contractStatements,
   droppedConstraintsOf,
+  droppedIndexNamesOf,
   promotionsOf,
+  uniqueIndexOf,
+  uniqueIndexesOfVersions,
 } from "./support/m18-contract-migrations.js";
 import {
   DROPPED_CONSTRAINT_NAMES,
@@ -700,13 +703,26 @@ describe("every key the files drop or promote is one that an earlier migration m
   });
 
   it("drops the one global sort-position index that 0031 created, with the predicate 0047's partial index repeats", () => {
-    expect(
-      earlierStatements.some(
+    const droppedNames = droppedIndexNamesOf(ALL_STATEMENTS);
+    expect(droppedNames).toHaveLength(1);
+
+    const created = earlierStatements
+      .filter(
         ({ version, statement }) =>
-          version === 31 &&
-          statement ===
-            "create unique index if not exists presets_sort_position_unique on presets (sort_position) where sort_position is not null",
-      ),
-    ).toBe(true);
+          version === 31 && statement.startsWith("create unique index"),
+      )
+      .map(({ statement }) => uniqueIndexOf(statement))
+      .filter(({ name }) => droppedNames.includes(name));
+    const [repeated] = uniqueIndexesOfVersions(47, 47).filter(
+      ({ table }) => table === "presets",
+    );
+
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      table: "presets",
+      columns: ["sort_position"],
+    });
+    expect(created[0]?.predicate).toBeDefined();
+    expect(repeated?.predicate).toBe(created[0]?.predicate);
   });
 });

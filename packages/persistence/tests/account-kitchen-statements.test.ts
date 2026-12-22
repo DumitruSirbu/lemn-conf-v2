@@ -15,7 +15,10 @@ import {
   renameStatement,
 } from "../src/account-kitchen-statements.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import type { StatementListBuilder } from "../src/scoped-executor.js";
+import { organizationPositionsOf } from "./support/organization-bound-positions.js";
+import { tenantTablesWithoutOrganization } from "./support/organization-predicate-check.js";
 import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 
@@ -135,6 +138,8 @@ describe("the account-kitchen statement builders", () => {
       expect(underTwo?.values).toContain(ORGANIZATION_TWO);
       expect(underTwo?.values).not.toContain(ORGANIZATION_ONE);
       expect(underTwo?.text).toBe(underOne?.text);
+      expectEveryOrganizationPositionHolds(underOne, ORGANIZATION_ONE);
+      expectEveryOrganizationPositionHolds(underTwo, ORGANIZATION_TWO);
     },
   );
 
@@ -153,3 +158,18 @@ describe("the account-kitchen statement builders", () => {
     },
   );
 });
+
+/** "And no other": each position the text names as the organization holds it, and each tenant table is tied to it. */
+function expectEveryOrganizationPositionHolds(
+  statement: RecordedStatement | undefined,
+  organization: OrganizationId,
+): void {
+  if (statement === undefined) throw new Error("the builder made no statement");
+  const positions = organizationPositionsOf(statement.numberedText);
+
+  expect(positions.length).toBeGreaterThan(0);
+  expect(positions.map((position) => statement.values[position])).toEqual(
+    positions.map(() => organization),
+  );
+  expect(tenantTablesWithoutOrganization(statement, organization)).toEqual([]);
+}
