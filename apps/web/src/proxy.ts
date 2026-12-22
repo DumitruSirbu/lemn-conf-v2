@@ -80,6 +80,9 @@ const PASSED_ON_STATUS = 200;
 
 const UNMAPPED_HOST_STATUS = 404;
 const MISCONFIGURED_HOST_STATUS = 503;
+/** A suspended organization is away for a while, which a `404` would tell a search engine it is not (M23 W1 D9). */
+const SUSPENDED_ORGANIZATION_STATUS = 503;
+const SUSPENDED_ORGANIZATION_ROBOTS_TAG = "noindex";
 
 interface LineSource {
   readonly label: string;
@@ -105,9 +108,14 @@ const HOST_LABEL_AND_EVENT = {
  *  this prefix is removed, whatever its suffix. */
 const ORGANIZATION_HEADER_PREFIX = "x-lemnaria-organization";
 
-/** What a counted page read waits, the organization's resolution and the limiter's judgement together, after which the
- *  page is served uncounted (ADR 0156 decision 4). Spelled again here because this file may import none of the limiter
- *  statically; a test holds it equal to `RATE_LIMIT_READ_DEADLINE_MS`. */
+/** The address a client says it asked for. The trusted host is `Host` alone, and next-intl builds the `Link` alternates
+ *  from this header ahead of `Host`, so a client's value would be written into a response (M23 W1 D12). Its sibling
+ *  `x-forwarded-proto` stays: it is what makes those links `https` behind a TLS proxy. */
+const FORWARDED_HOST_HEADER = "x-forwarded-host";
+
+/** What a request waits for the organization's resolution, and a counted page read for the limiter's judgement as well,
+ *  after which the request goes on (ADR 0156 decision 4; M23 W1 D8). Spelled again here because this file may import
+ *  none of the limiter statically; a test holds it equal to `RATE_LIMIT_READ_DEADLINE_MS`. */
 const COUNTED_READ_DEADLINE_MS = 300;
 
 /** A failure is announced once per organization, event and error name for the life of the process, so one
@@ -184,24 +192,42 @@ function refusalOfMisconfiguredHost(): NextResponse {
 
 /**
  * The resolver loads by dynamic import, as the limiter does, so its persistence chain loads only under a host source.
- * A chain that cannot load or run is announced once per error name and the request goes on: the proxy is never the
- * only check, so each route resolves the organization itself and fails there.
+ * A chain that cannot load or run, or does not answer within the read deadline, is announced once per error name and
+ * the request goes on: the proxy is never the only check, so each route resolves the organization itself and fails
+ * there.
  */
 async function refusalOfHostOrNothing(
   request: NextRequest,
 ): Promise<NextResponse | undefined> {
   try {
-    const outcome = await organizationOfProxiedRequest(
-      request,
-      WITHOUT_DEADLINE,
-    );
+    await importedResolverModules();
+    const outcome = await resolvedWithinReadDeadline(request);
     if (outcome.status === "resolved") return undefined;
+    if (outcome.status === "suspended") return refusalOfSuspendedOrganization();
     // `proxy` refused a misconfigured source before this ran, so what is left is not-found.
     return new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
   } catch (failure) {
     announceHostUnavailable(failure);
     return undefined;
   }
+}
+
+/** The deadline starts once the modules are loaded, which is once for a process and no wait on a directory. */
+async function resolvedWithinReadDeadline(request: NextRequest) {
+  const deadline = startReadDeadline();
+  try {
+    return await organizationOfProxiedRequest(request, deadline.within);
+  } finally {
+    deadline.cancel();
+  }
+}
+
+/** Empty, and no limiter hit: the organization is paused, not gone. */
+function refusalOfSuspendedOrganization(): NextResponse {
+  return new NextResponse(null, {
+    status: SUSPENDED_ORGANIZATION_STATUS,
+    headers: { "X-Robots-Tag": SUSPENDED_ORGANIZATION_ROBOTS_TAG },
+  });
 }
 
 /** The resolver's two modules, imported once per process: a request waits on the import already under way, and a
@@ -223,10 +249,8 @@ function importedResolverModules() {
   return resolverModules;
 }
 
-/** Bounds a wait by whatever deadline the caller holds. */
+/** Bounds a wait by the deadline the caller holds. */
 type Within = <Result>(work: Promise<Result>) => Promise<Result>;
-
-const WITHOUT_DEADLINE: Within = (work) => work;
 
 /** The one ask of the resolver the proxy makes, under whatever source the owner names, `none` included. Only the ask is
  *  bounded: the resolver's modules load once for a process and are not a wait on anything. */
@@ -261,7 +285,7 @@ function answerRequest(
       : [],
   });
   const requestHeaders = withNonce(
-    withoutOrganizationHeaders(request.headers),
+    withoutUntrustedHeaders(request.headers),
     nonce,
     policy,
   );
@@ -276,6 +300,14 @@ function answerRequest(
   applyPageHeaders(response, { pathname: request.nextUrl.pathname, policy });
   if (!isCountedPageRead(request, response)) return response;
   return answerCountedRead({ request, response, policy });
+}
+
+function withPageHeaders(
+  response: NextResponse,
+  pageHeaders: { pathname: string; policy: string },
+): NextResponse {
+  applyPageHeaders(response, pageHeaders);
+  return response;
 }
 
 /** The headers a page's answer gets, set on a served page and on a refused one alike. A stored preset's image is not a
@@ -327,10 +359,10 @@ interface CountedRead {
 }
 
 /**
- * The page's own response unless the host maps to no organization (`404`, before any limiter hit) or the limiter
- * refuses the read; whatever goes wrong in the resolver or the limiter is the page's own response. A refusal is the
- * one moment the exemption is asked (ADR 0187 decision 4): an allowed page performs no session lookup. The hit was
- * already counted; an exempt session only has its refusal lifted.
+ * The page's own response unless the host maps to no organization (`404`) or to a suspended one (`503`), both before any
+ * limiter hit, or the limiter refuses the read; whatever goes wrong in the resolver or the limiter is the page's own
+ * response. A refusal is the one moment the exemption is asked (ADR 0187 decision 4): an allowed page performs no
+ * session lookup. The hit was already counted; an exempt session only has its refusal lifted.
  */
 async function answerCountedRead({
   request,
@@ -342,8 +374,10 @@ async function answerCountedRead({
   const pageHeaders = { pathname: request.nextUrl.pathname, policy };
   if (judgement.kind === "unmapped") {
     const unmapped = new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
-    applyPageHeaders(unmapped, pageHeaders);
-    return unmapped;
+    return withPageHeaders(unmapped, pageHeaders);
+  }
+  if (judgement.kind === "suspended") {
+    return withPageHeaders(refusalOfSuspendedOrganization(), pageHeaders);
   }
   if (await isExemptFromThePageLimit(request, judgement.organization)) {
     return response;
@@ -355,6 +389,7 @@ async function answerCountedRead({
 type CountedReadJudgement =
   | { readonly kind: "serve" }
   | { readonly kind: "unmapped" }
+  | { readonly kind: "suspended" }
   | {
       readonly kind: "refuse";
       readonly refusal: NextResponse;
@@ -363,6 +398,7 @@ type CountedReadJudgement =
 
 const SERVE: CountedReadJudgement = Object.freeze({ kind: "serve" });
 const UNMAPPED: CountedReadJudgement = Object.freeze({ kind: "unmapped" });
+const SUSPENDED: CountedReadJudgement = Object.freeze({ kind: "suspended" });
 
 /**
  * One deadline for the resolution and the limiter together: the limiter gets what the resolution left. A read that is
@@ -381,6 +417,7 @@ async function judgeCountedRead(
     );
     if (organization.kind === "unavailable") return SERVE;
     if (organization.kind === "not-found") return UNMAPPED;
+    if (organization.kind === "suspended") return SUSPENDED;
     const refusal = await refusalOfPageReadOrNothing(
       { request, organization: organization.id },
       deadline.within,
@@ -401,10 +438,11 @@ async function loadModulesOfCountedRead(): Promise<void> {
   ]);
 }
 
-/** Named by what it is in a log line, which carries only an error's name: no host, no message. */
+/** Named by what it is in a log line, which carries only an error's name: no host, no message. Both checks of a request
+ *  raise this one, so a directory that never answers is one line for a process and not two. */
 class ReadDeadlinePassedError extends Error {
   constructor() {
-    super("A counted page read was not judged within its deadline.");
+    super("The read deadline passed.");
     this.name = "ReadDeadlinePassedError";
   }
 }
@@ -443,13 +481,15 @@ type OrganizationIdOfRead = Extract<
 type CountedReadOrganization =
   | { readonly kind: "resolved"; readonly id: OrganizationIdOfRead }
   | { readonly kind: "not-found" }
+  | { readonly kind: "suspended" }
   | { readonly kind: "unavailable" };
 
 /**
  * The organization a counted read belongs to, resolved ahead of the limiter under any source (absent: the fallback), so
- * the limiter counts under it and an unmapped host with no fallback is answered before a hit is written (W1b T-6). A
- * resolver that cannot answer, or not in time, is one line for a process and an error's name, and the page is served,
- * as the limiter's own failure is. A misconfigured source was refused by `proxy` before this ran.
+ * the limiter counts under it, and an unmapped host with no fallback or a suspended organization is answered before a
+ * hit is written (W1b T-6). A resolver that cannot answer, or not in time, is one line for a process and an error's
+ * name, and the page is served, as the limiter's own failure is. A misconfigured source was refused by `proxy` before
+ * this ran.
  */
 async function organizationOfCountedRead(
   request: NextRequest,
@@ -460,9 +500,9 @@ async function organizationOfCountedRead(
     if (outcome.status === "resolved") {
       return { kind: "resolved", id: outcome.organization.id };
     }
-    return outcome.status === "not-found"
-      ? { kind: "not-found" }
-      : { kind: "unavailable" };
+    if (outcome.status === "not-found") return { kind: "not-found" };
+    if (outcome.status === "suspended") return { kind: "suspended" };
+    return { kind: "unavailable" };
   } catch (failure) {
     announceHostUnavailable(failure);
     return { kind: "unavailable" };
@@ -760,15 +800,17 @@ function withNonce(
   return headers;
 }
 
-/** A copy without any `x-lemnaria-organization*` header. Next drops from the forwarded request every header the
- *  override list lacks, so nothing downstream sees what the client sent. */
-function withoutOrganizationHeaders(requestHeaders: Headers): Headers {
+/** A copy without any `x-lemnaria-organization*` header and without `x-forwarded-host`. This copy is what next-intl and
+ *  the page receive, and Next drops from the forwarded request every header the override list lacks, so nothing
+ *  downstream sees what the client sent. */
+function withoutUntrustedHeaders(requestHeaders: Headers): Headers {
   const headers = new Headers(requestHeaders);
   for (const name of [...headers.keys()]) {
     if (name.toLowerCase().startsWith(ORGANIZATION_HEADER_PREFIX)) {
       headers.delete(name);
     }
   }
+  headers.delete(FORWARDED_HOST_HEADER);
   return headers;
 }
 

@@ -522,3 +522,114 @@ describe("next.config security headers", () => {
     expect(byKey.get("Permissions-Policy")).toContain("camera=()");
   });
 });
+
+describe("proxy: the address a client claims is not written into a response (W1-7)", () => {
+  const FORGED_HOST = "evil.example";
+  const REAL_HOST = "shop.example";
+  const FORGED_PAGES = ["/", "/ro", "/ro/configurator/room"] as const;
+  const HOST_SOURCES: readonly (string | undefined)[] = [undefined, "host"];
+
+  async function answerTo(
+    url: string,
+    headers: Record<string, string>,
+  ): Promise<Response> {
+    return proxy(new NextRequest(new URL(url), { headers }));
+  }
+
+  function everyHeaderOf(response: Response): string[] {
+    return [...response.headers].flatMap(([name, value]) => [name, value]);
+  }
+
+  it.each(HOST_SOURCES)(
+    "holds the forged host in no response header on /, /ro and /ro/configurator/room (source %j)",
+    async (source) => {
+      vi.stubEnv("TRUSTED_HOST_SOURCE", source);
+
+      for (const path of FORGED_PAGES) {
+        const response = await answerTo(`https://lemnaria.test${path}`, {
+          host: REAL_HOST,
+          "x-forwarded-host": FORGED_HOST,
+        });
+
+        expect(
+          everyHeaderOf(response).filter((text) => text.includes(FORGED_HOST)),
+          path,
+        ).toEqual([]);
+        expect(
+          response.headers.get("x-middleware-override-headers") ?? "",
+          path,
+        ).not.toContain("x-forwarded-host");
+        expect(
+          response.headers.get("x-middleware-request-x-forwarded-host"),
+          path,
+        ).toBeNull();
+      }
+    },
+  );
+
+  it.each(HOST_SOURCES)(
+    "builds the alternates from Host: the real host is in /ro's and the room's Link header (source %j)",
+    async (source) => {
+      vi.stubEnv("TRUSTED_HOST_SOURCE", source);
+
+      for (const path of ["/ro", "/ro/configurator/room"]) {
+        const response = await answerTo(`https://lemnaria.test${path}`, {
+          host: REAL_HOST,
+          "x-forwarded-host": FORGED_HOST,
+        });
+
+        const link = response.headers.get("link") ?? "";
+        expect(link, path).toContain(`<https://${REAL_HOST}/ro`);
+        expect(link, path).toContain('hreflang="ru"');
+      }
+    },
+  );
+
+  it.each([
+    ["no Host either", {}],
+    ["a Host of its own", { host: REAL_HOST }],
+  ] as const)(
+    "does not turn a forged host into a redirect's address on / (%s)",
+    async (_name, ownHeaders) => {
+      const response = await answerTo("https://lemnaria.test/", {
+        ...ownHeaders,
+        "x-forwarded-host": FORGED_HOST,
+      });
+
+      expect(response.status).toBe(307);
+      expect(response.headers.get("location")).not.toContain(FORGED_HOST);
+    },
+  );
+
+  it("still forwards x-forwarded-proto, so the alternates are https behind a TLS proxy", async () => {
+    for (const path of ["/ro", "/ro/configurator/room"]) {
+      const response = await answerTo(`http://lemnaria.test${path}`, {
+        host: REAL_HOST,
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": FORGED_HOST,
+      });
+
+      const alternates = (response.headers.get("link") ?? "").split(", ");
+      expect(alternates.length, path).toBeGreaterThanOrEqual(2);
+      for (const alternate of alternates) {
+        expect(alternate, path).toMatch(/^<https:\/\//);
+      }
+      expect(
+        response.headers.get("x-middleware-override-headers"),
+        path,
+      ).toContain("x-forwarded-proto");
+      expect(
+        response.headers.get("x-middleware-request-x-forwarded-proto"),
+        path,
+      ).toBe("https");
+    }
+  });
+
+  it("leaves the alternates at the request's own scheme when no proto is forwarded", async () => {
+    const response = await answerTo("http://lemnaria.test/ro", {
+      host: REAL_HOST,
+    });
+
+    expect(response.headers.get("link")).toMatch(/^<http:\/\//);
+  });
+});
