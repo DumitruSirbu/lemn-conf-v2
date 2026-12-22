@@ -5,19 +5,27 @@
 import { test } from "@playwright/test";
 
 import { deleteMintedDesigns } from "./support/minted-designs";
-import { runStraightCaptureSet } from "./support/qa-7j-straight-captures";
+import {
+  captureStraightKitchen,
+  WIDTHS_MM,
+} from "./support/qa-7j-straight-captures";
 
 test.describe("7J QA — the straight kitchen's capture set (mobile)", () => {
-  test.setTimeout(300_000);
   const mintedIds: string[] = [];
 
   test.afterAll(async () => {
     await deleteMintedDesigns(mintedIds);
   });
 
-  test("captures every width at both depths and both presets", async ({
-    page,
-  }) => {
-    await runStraightCaptureSet(page, "mobile", mintedIds);
-  });
+  for (const wallAMm of WIDTHS_MM) {
+    test(`captures the ${String(wallAMm)} mm wall at both depths and both presets`, async ({
+      page,
+    }) => {
+      await captureStraightKitchen(page, {
+        viewport: "mobile",
+        wallAMm,
+        mintedIds,
+      });
+    });
+  }
 });

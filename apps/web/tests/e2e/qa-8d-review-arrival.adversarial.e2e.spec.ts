@@ -776,11 +776,13 @@ for (const [name, arrange, reason] of BROWSERS_THAT_MAY_NOT_WRITE) {
   });
 }
 
-/** A point on a body of wall C in this U's view of wall C, where the arrival stands, found by tapping the running
- *  scene (it selected `n13`); and one far above the canvas, from which the ray climbs over everything in the room,
+/** A point on a body of wall A, for the camera the scene opens with and not only the arrival's view of wall C. That
+ *  view cuts wall B away, which clears a selection made on it: a press on a wall B body would leave nothing selected by
+ *  the cutaway's own rule. Found by pressing the running scene (every point tried within 15 px selects `n2` or `n3`,
+ *  at the 390 x 697 canvas of M19 W2b, where the former (195, 300) falls on wall B's `p9`); and one far above the canvas, from which the ray climbs over everything in the room,
  *  so the press is a tap that clears. A point merely beside the canvas will not do: its ray still meets the bodies
  *  that stand outside the frame (measured: 40 px left of it selected `right-p9`). */
-const A_BODY_IN_THE_WALL_VIEW = { x: 195, y: 300 };
+const A_BODY_ON_WALL_A = { x: 270, y: 400 };
 const NOTHING_IN_THE_WALL_VIEW = { x: 195, y: -3000 };
 /** Long enough for an arrival's selection to have been written after the rest, were it still pending. */
 const AFTER_REST_MS = 1500;
@@ -883,7 +885,7 @@ test("in a U, a body the customer presses before the scene rests stays selected:
     const { address, body } = await addressSelectingAWallCBody(page, kitchen);
     await pressTheSceneOnEveryFrameUntilItRests(page, {
       gesture: "a tap",
-      ...A_BODY_IN_THE_WALL_VIEW,
+      ...A_BODY_ON_WALL_A,
     });
 
     await page.goto(address);
@@ -934,7 +936,7 @@ test("in a U, a drag across the scene before it rests is not the customer choosi
     const { address, body } = await addressSelectingAWallCBody(page, kitchen);
     await pressTheSceneOnEveryFrameUntilItRests(page, {
       gesture: "a drag",
-      ...A_BODY_IN_THE_WALL_VIEW,
+      ...A_BODY_ON_WALL_A,
     });
 
     await page.goto(address);

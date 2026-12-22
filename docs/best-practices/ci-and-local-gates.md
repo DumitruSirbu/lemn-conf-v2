@@ -515,8 +515,8 @@ machine carries. Read the workflow's own comments for the history; this section 
 
 | Job id | Name in the checks list | Runs | On a pull request |
 | --- | --- | --- | --- |
-| `e2e-desktop-shard` | `e2e shard (desktop) (i, 10)` | `playwright test --project=desktop --shard=i/10` | skipped |
-| `e2e-mobile-shard` | `e2e shard (mobile) (i, 12)` | `playwright test --project=mobile --shard=i/12` | skipped |
+| `e2e-desktop-shard` | `e2e shard (desktop) (i, 13)` | `playwright test --workers=1 --project=desktop --shard=i/13` | skipped |
+| `e2e-mobile-shard` | `e2e shard (mobile) (i, 14)` | `playwright test --workers=1 --project=mobile --shard=i/14` | skipped |
 | `e2e-desktop` | **`e2e (desktop)`** | the summary over the desktop shards | skipped |
 | `e2e-mobile` | **`e2e (mobile)`** | the summary over the mobile shards | skipped |
 | `e2e-shard-budget` | `e2e-shard-budget` | the budget guard below; lists tests, no browser | runs |
@@ -562,7 +562,9 @@ says. The shard names are free to change and must **not** be required checks.
   `actions/upload-artifact@v4` fails on a duplicate name (checked against the pinned SHA's README),
   and an artifact belongs to the *run*, so re-running a failed shard would otherwise collide with its
   own first trace.
-- `workers` stays 1 and `fullyParallel` false (ADR 0105 decision 2). Sharding adds machines, not
+- `workers` stays 1 and `fullyParallel` false (ADR 0105 decision 2). The two commands pass `--workers=1`:
+  left unsaid, Playwright takes half the runner's cores, and by 2026-12-14 the shards ran two (Amendment B). It is
+  not in `playwright.config.ts`, where it would also apply to the local `CI=1` run. Sharding adds machines, not
   contention. The e2e legs stay behind `needs: [install, test]` and stay off pull requests.
 
 **Something the owner may need to change in branch protection.** Nothing for the existing checks:

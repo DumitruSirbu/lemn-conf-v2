@@ -5,7 +5,14 @@ import { expect, type Page } from "@playwright/test";
 import { ro } from "../support/romanian-content.e2e";
 import { deleteMintedDesigns } from "./support/minted-designs";
 import { atThisCanvas, SINK_CABINET_TAP } from "./support/canvas-taps";
-import { countPixels, toRgb, type PixelRect } from "./support/pixels";
+import { standStillAt } from "./support/canvas-handles";
+import {
+  captureCanvasOnly,
+  countPixelsIn,
+  toRgb,
+  type CapturedPatch,
+  type PixelRect,
+} from "./support/pixels";
 import { readSelection } from "./support/panel";
 import {
   mintSeededDesign,
@@ -179,17 +186,19 @@ async function canvasBox(page: Page): Promise<PixelRect> {
 }
 
 /**
- * The scene's own pixels: the canvas clipped above the warning band, whose amber text (`#7c4a0c`) clears the counted
- * red excess. One rectangle serves both captures, so they stay comparable although the price bar shortens the canvas
- * on the marked document.
+ * The scene's own pixels, from the view that has a marked body in it. The bands over the canvas are left out because
+ * their amber text (`#7c4a0c`) clears the counted red excess: with them in, this counter read 51 on a frame that showed
+ * no marked body at all. At the overview the phone's 390 x 697 canvas (M19 W2b) shows none.
  */
-function sceneClip(canvas: PixelRect, bandHeightPx: number): PixelRect {
-  return {
+async function captureWallA(page: Page): Promise<CapturedPatch> {
+  await standStillAt(page, ro.configure.cameraPresets.wallA);
+  const canvas = await canvasBox(page);
+  return captureCanvasOnly(page, {
     x: Math.round(canvas.x),
     y: Math.round(canvas.y),
     width: Math.round(canvas.width),
-    height: Math.round(canvas.height - bandHeightPx),
-  };
+    height: Math.round(canvas.height),
+  });
 }
 
 test("a stored overflowing design is marked in the scene and warned about, and a fitting one is neither", async ({
@@ -205,25 +214,28 @@ test("a stored overflowing design is marked in the scene and warned about, and a
   // adds is that the band on the page carries that leaf and not a tidied one typed into the component.
   await expect(warning).toHaveText(ro.configure.overflowWarning);
 
-  const band = await boxOf(page, "scene-overflow-warning");
-  const clip = sceneClip(await canvasBox(page), band.height);
   await expectNothingIsSelected(page);
-  const markedPixels = await countPixels(page, clip, MARK);
-  const highlightPixels = await countPixels(page, clip, SELECTION);
+  const markedScene = await captureWallA(page);
+  const markedPixels = await countPixelsIn(page, markedScene, MARK);
+  const highlightPixels = await countPixelsIn(page, markedScene, SELECTION);
 
-  // The control: the design the product ships, through the same rectangle, on a second unmutated row because the row
+  // The control: the design the product ships, from the same view, on a second unmutated row because the row
   // under test is already narrowed.
   const fittingControl = await mintFittingControl(page);
   expect(fittingControl.id).not.toBe(seededDesign.id);
   await openAndSettle(page, fittingControl);
   await expect(page.getByTestId("scene-overflow-warning")).toHaveCount(0);
   await expectNothingIsSelected(page);
-  const fittingPixels = await countPixels(page, clip, MARK);
+  const fittingPixels = await countPixelsIn(
+    page,
+    await captureWallA(page),
+    MARK,
+  );
 
   // The wash reaches the framebuffer, measured against the noise floor rather than a prominence bar: the preset frames
-  // the middle of the room, so the marked bodies past the end of wall A are off screen and 333 marked pixels remain,
-  // eightfold above `MAX_ABSENT_PIXELS`. The owner accepted a marked body framed off screen. A differential of two
-  // counts, not of two captures: the header is taller on the flagged document, so the frames share no rectangle.
+  // the middle of the wall, so of the marked bodies past its end only an edge is on screen: 156 marked pixels, nearly
+  // four times `MAX_ABSENT_PIXELS`. The owner accepted a marked body framed off screen. A differential of two counts,
+  // not of two captures: the price row is taller on the flagged document, so the frames share no rectangle.
   expect(fittingPixels).toBeLessThanOrEqual(MAX_ABSENT_PIXELS);
   expect(markedPixels).toBeGreaterThan(fittingPixels + MAX_ABSENT_PIXELS);
 

@@ -48,8 +48,10 @@ export const TARGET_MINUTES_PER_SHARD = 30;
  * Desktop needs seven: three put 104 on its first shard (against 67) after the top-bar, price-breakdown and
  * room-desktop-line specs; four still left a shard over; five put 63 on its largest, the dashboard specs needed a
  * sixth, and the hardware width specs then put 70 on the fourth of six.
+ * Thirteen and fourteen are set by minutes, not by this count: with one worker a shard (ADR 0105 Amendment B) the
+ * slowest of eleven desktop shards projects to 33 minutes and of twelve mobile to 36, and of these to 27 and 25.
  */
-export const SHARDS_PER_PROJECT = { desktop: 11, mobile: 12 };
+export const SHARDS_PER_PROJECT = { desktop: 13, mobile: 14 };
 
 /**
  * A ceiling above the derived budget, for a project whose shards cannot all fit under it.

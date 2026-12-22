@@ -237,11 +237,19 @@ async function trySelectingByTap(
   // without a camera move the first overview pass aims at where the body was. Coming back to it after a wall preset
   // reads bounds published after the move (seen 2026-12-14, once M19 W2b's taller canvas framed p1 near the edge of
   // wall A's preset, where the pass that used to refresh them found it off screen).
-  for (const label of [...PRESET_LABELS, PRESET_LABELS[0]]) {
+  for (const label of presetsToTapFrom(wall)) {
     await standStillAt(page, label);
     if (await tapFindsIt(page, id, wall, label, trail)) return true;
   }
   return false;
+}
+
+/** The overview, the body's own wall, which faces its front, and then the rest: in another wall's view its neighbours
+ *  stand in front of it, and a jump to wall B cost fifteen taps on `n0` before that wall's own view was tried. */
+function presetsToTapFrom(wall: DesignWall): readonly string[] {
+  const [overview, wallA, wallB] = PRESET_LABELS;
+  const walls = wall === "A" ? [wallA, wallB] : [wallB, wallA];
+  return [overview, ...walls, overview];
 }
 
 async function tapFindsIt(
@@ -298,17 +306,18 @@ async function standStillAt(page: Page, label: string): Promise<void> {
 const EASE_QUIET_MS = 900;
 
 /** A pick lands on a later frame, and a phone's software renderer can be slow to draw it: the answer is awaited, not
- *  read once. */
+ *  read once. Any selection is the tap's answer, since the panel was closed and nothing selected before it, so a tap
+ *  that found another body is not waited on; only one that has selected nothing yet is. */
 async function isSelectedWithinAWhile(
   page: Page,
   id: string,
 ): Promise<boolean> {
   try {
-    await expect.poll(() => selectedId(page), { timeout: 3000 }).toBe(id);
-    return true;
+    await expect.poll(() => selectedId(page), { timeout: 3000 }).not.toBe("");
   } catch {
     return false;
   }
+  return (await selectedId(page)) === id;
 }
 
 /** The panel closed and the canvas back at the width the published projection was measured at. */
@@ -317,6 +326,7 @@ export async function closePanelAndAwaitFullCanvas(page: Page): Promise<void> {
     await page.getByTestId("panel-done").click();
   }
   await expect(page.getByTestId("editor-panel")).toHaveCount(0);
+  await expect.poll(() => selectedId(page)).toBe("");
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("the page has no viewport");
   await expect
@@ -391,7 +401,7 @@ export async function hasTouch(page: Page): Promise<boolean> {
   return page.evaluate(() => navigator.maxTouchPoints > 0);
 }
 
-/** One direction, measured: the selected body's projected x before and after, each read after a reload. */
+/** One direction, measured: the body's projected x before and after, each read on a fresh load of the page. */
 export interface ShiftOnScreen {
   readonly id: string;
   readonly before: number;
@@ -400,8 +410,9 @@ export interface ShiftOnScreen {
 }
 
 /**
- * Moves `id` (already selected, with the panel open) by the panel's own button for `side` and reports where the body
- * projects before and after. `before` is read on a fresh load so it is in the same canvas regime as `after`.
+ * Moves `id` by the panel's own button for `side` and reports where the body projects before and after. The page must
+ * be freshly loaded and is left so: `before` is then in the same canvas regime as `after`, and `after`, read from the
+ * reloaded page, is the state the server holds.
  */
 export async function moveAndMeasure(
   page: Page,
@@ -413,7 +424,6 @@ export async function moveAndMeasure(
     readonly revision: string;
   },
 ): Promise<ShiftOnScreen> {
-  await reloadEditor(page);
   const before = await projectedXOf(page, step.id);
   await selectByTap(page, step.id, step.wall);
   const revision = await pressAndAwaitSave(
