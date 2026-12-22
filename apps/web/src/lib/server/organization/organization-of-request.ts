@@ -8,7 +8,6 @@ import type {
 import { isStoredHostShape, isUnmappedHost } from "@lemnaria/persistence";
 import { domainToASCII } from "node:url";
 
-import { cachedResolutionOfHost } from "@/lib/server/organization/host-resolution-cache";
 import { selectHostSource } from "@/lib/server/organization/host-source";
 import type {
   HostEnvironment,
@@ -17,8 +16,9 @@ import type {
 } from "@/lib/server/organization/host-source";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 
-/** Only an active organization resolves; any other status is refused like an unmapped host. */
+/** Only these two statuses are told apart; any other is refused like an unmapped host. The match is exact. */
 const ACTIVE_STATUS = "active";
+const SUSPENDED_STATUS = "suspended";
 
 /** Asked of the directory under no host source: it maps nothing, so the fallback organization answers. */
 const NO_SOURCE_LOOKUP_HOST = "";
@@ -30,6 +30,7 @@ const PORT_SUFFIX = /:\d*$/;
 
 export type RequestOrganization =
   | { readonly status: "resolved"; readonly organization: Organization }
+  | { readonly status: "suspended" }
   | { readonly status: "not-found" }
   | {
       readonly status: "misconfigured";
@@ -42,12 +43,14 @@ export interface HostResolutionContext {
 }
 
 const NOT_FOUND: RequestOrganization = Object.freeze({ status: "not-found" });
+const SUSPENDED: RequestOrganization = Object.freeze({ status: "suspended" });
 
 /**
  * The organization a request belongs to, from the host the owner's `TRUSTED_HOST_SOURCE` names and from nothing else:
  * no other header, path, query or body is read. Misconfigured is answered before the directory is asked. A host the
- * source cannot supply as a string, an unmapped host with no fallback, and an organization that is not active are
- * all `not-found`. Only a failure of the directory throws.
+ * source cannot supply as a string, an unmapped host with no fallback, and an organization whose status is neither
+ * `active` nor `suspended` are all `not-found`; a suspended organization is `suspended`, and is never the fallback's
+ * answer. Only a failure of the directory throws.
  */
 export async function resolveOrganizationOfRequest(
   headers: HeaderReader,
@@ -59,7 +62,7 @@ export async function resolveOrganizationOfRequest(
   }
   const host = hostOf(source, headers);
   if (host === undefined) return NOT_FOUND;
-  return organizationIfActive(await cachedResolutionOfHost(directory, host));
+  return outcomeOf(await directory.resolveHost(host));
 }
 
 function hostOf(
@@ -71,11 +74,16 @@ function hostOf(
     : normalizedHostOrUndefined(headers.get(source.header));
 }
 
-function organizationIfActive(resolution: HostResolution): RequestOrganization {
-  if (isUnmappedHost(resolution) || resolution.status !== ACTIVE_STATUS) {
-    return NOT_FOUND;
-  }
-  return { status: "resolved", organization: resolution };
+function outcomeOf(resolution: HostResolution): RequestOrganization {
+  if (isUnmappedHost(resolution)) return NOT_FOUND;
+  if (resolution.status === SUSPENDED_STATUS) return SUSPENDED;
+  if (resolution.status !== ACTIVE_STATUS) return NOT_FOUND;
+  return { status: "resolved", organization: frozenCopyOf(resolution) };
+}
+
+/** The directory's answer may be shared between requests, so no caller can edit what the next one is handed. */
+function frozenCopyOf(organization: Organization): Organization {
+  return Object.freeze({ ...organization });
 }
 
 /**

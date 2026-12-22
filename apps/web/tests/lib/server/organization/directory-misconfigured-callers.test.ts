@@ -2,6 +2,7 @@ import { OrganizationDirectoryError } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { HOST_DIRECTORY_SNAPSHOT_KEY } from "@/lib/server/organization/snapshot-organization-directory";
 import roMessages from "@/messages/ro.json";
 
 // The real instance, not the test world's fake directory: the persistence package's own `NeonOrganizationDirectory`
@@ -59,6 +60,8 @@ let warnLines: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.resetModules();
+  // The real instance reads and fills the process-wide snapshot slot; no earlier file's snapshot may answer for it.
+  Reflect.deleteProperty(globalThis, HOST_DIRECTORY_SNAPSHOT_KEY);
   world.executorsOpened.length = 0;
   world.blobWrites.length = 0;
   vi.stubEnv("CRON_SECRET", CRON_SECRET);

@@ -294,13 +294,14 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     ),
   ),
   binding(
-    "organization/host-resolution-cache.ts",
-    "answersByDirectory",
-    "new",
-    "WeakMap",
+    "organization/snapshot-organization-directory.ts",
+    "globalThis",
+    "globalThis",
+    NO_VIA,
     noTenantData(
-      "Directory routing data: the answer to 'which organization owns this host', kept per directory and per host for 30 seconds " +
-        "and bounded at 500 hosts. It holds no tenant row. Keyed by host, so B's host never answers A's (organization-of-request.test.ts, 'keeps two hosts apart').",
+      'Directory routing data: the one snapshot of every organization and the hosts mapped to it, under `Symbol.for("lemnaria.hostDirectorySnapshot")`, ' +
+        "refreshed at most every 30 seconds. It is the answer to 'which organization owns this host' for all hosts at once, so it is keyed by nothing and " +
+        "holds no tenant row, only settled plain data. It is shared on purpose by every module copy in the process (snapshot-organization-directory.test.ts, 'asks nothing when another module copy has already loaded the snapshot'); a test world never sees it because the decorator is made only inside the instance module, which the test setup replaces (D1).",
     ),
   ),
   binding(
@@ -309,7 +310,7 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     "let",
     NO_VIA,
     noTenantData(
-      "The connection to the directory of organizations, which lists the tenants and is not one of their tables. One per process by design; it caches nothing itself.",
+      "The connection to the directory of organizations, which lists the tenants and is not one of their tables, wrapped in the snapshot decorator. One per process by design; the decorator's only shared state is the `globalThis` slot classified under snapshot-organization-directory.ts.",
     ),
   ),
   binding(

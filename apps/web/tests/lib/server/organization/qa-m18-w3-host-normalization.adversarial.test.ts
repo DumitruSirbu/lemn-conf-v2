@@ -4,7 +4,7 @@ import {
   isStoredHostShape,
 } from "@lemnaria/persistence";
 import type { OrganizationDirectory } from "@lemnaria/persistence";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { TRUSTED_HOST_SOURCE_VARIABLE } from "@/lib/server/organization/host-source";
 import {
@@ -22,7 +22,6 @@ import {
   countingDirectory,
   directoryWithFallback,
   LEMNARIA,
-  SUSPENDED_HOST,
 } from "./directory-for-tests";
 import type { CountingDirectory } from "./directory-for-tests";
 
@@ -35,11 +34,9 @@ import type { CountingDirectory } from "./directory-for-tests";
  *    a host that is no domain and still survives normalization (`..`, brackets, commas, 254 characters);
  *  - spellings that the WHATWG host parser (behind `domainToASCII`) folds into a mapped host: percent-escapes, text after
  *    `/ ? # \`, stripped line breaks, numeric IPv4 forms;
- *  - duplicate `Host` headers, the exact TTL boundary, the answer cache against an uncached oracle, and a returned
- *    organization that a caller edits.
+ *  - duplicate `Host` headers and a returned organization that a caller edits.
  */
 const SEED = 20_261_213;
-const TTL_MS = 30_000;
 const UNDER_HOST_SOURCE = { [TRUSTED_HOST_SOURCE_VARIABLE]: "host" };
 const LONGEST_STORED_HOST = 253;
 const LOOPBACK_HOST = "127.0.0.1";
@@ -242,91 +239,7 @@ describe("a Host header that arrives twice", () => {
   });
 });
 
-describe("the answer cache against an uncached oracle", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  const POOL = [
-    ACME_HOST,
-    ACME_HOST.toUpperCase(),
-    `${ACME_HOST}.`,
-    `${ACME_HOST}:443`,
-    BETA_HOST,
-    `${BETA_HOST}.:80`,
-    SUSPENDED_HOST,
-    "unmapped.example",
-    "",
-    "[::1]:3000",
-    `${ACME_HOST}..`,
-    "bücher.example",
-    "xn--bcher-kva.example",
-  ];
-
-  const stepsOfARun = fc.array(
-    fc.record({
-      host: fc.constantFrom(...POOL),
-      waitMs: fc.constantFrom(0, 1, TTL_MS - 1, TTL_MS, TTL_MS + 1),
-    }),
-    { minLength: 1, maxLength: 40 },
-  );
-
-  it("answers every request as a directory with no cache would, whatever order and pace the hosts arrive in", async () => {
-    await fc.assert(
-      fc.asyncProperty(stepsOfARun, async (steps) => {
-        const cached = directoryWithFallback();
-        for (const { host, waitMs } of steps) {
-          vi.advanceTimersByTime(waitMs);
-
-          const withCache = await idOfHost(host, cached);
-          // Answers are cached per directory, so a directory made for one ask has no cache to share.
-          const withoutCache = await idOfHost(host, directoryWithFallback());
-
-          expect(withCache, host).toBe(withoutCache);
-        }
-      }),
-      { seed: SEED, numRuns: 300 },
-    );
-  });
-
-  it("asks again at exactly the end of the answer's lifetime, not one millisecond later", async () => {
-    const directory = countingDirectory(directoryWithFallback());
-
-    await idOfHost(ACME_HOST, directory);
-    vi.advanceTimersByTime(TTL_MS);
-    await idOfHost(ACME_HOST, directory);
-
-    expect(directory.askedHosts).toEqual([ACME_HOST, ACME_HOST]);
-  });
-
-  it("takes a remapped host at the next ask after the lifetime, and not before", async () => {
-    let mappedTo: "acme" | "beta" = "acme";
-    const answers = {
-      acme: directoryWithFallback(),
-      beta: new FakeOrganizationDirectory({
-        organizations: [LEMNARIA, ACME, BETA],
-        domains: [{ host: ACME_HOST, organizationId: BETA.id }],
-      }),
-    };
-    const directory: OrganizationDirectory = {
-      resolveHost: (host) => answers[mappedTo].resolveHost(host),
-      listOrganizations: (filter) =>
-        answers[mappedTo].listOrganizations(filter),
-    };
-
-    expect(await idOfHost(ACME_HOST, directory)).toBe(ACME.id);
-    mappedTo = "beta";
-    vi.advanceTimersByTime(TTL_MS - 1);
-    expect(await idOfHost(ACME_HOST, directory)).toBe(ACME.id);
-    vi.advanceTimersByTime(1);
-
-    expect(await idOfHost(ACME_HOST, directory)).toBe(BETA.id);
-  });
-
+describe("a caller's edit of the organization it was handed", () => {
   it("does not let one request's edit of the organization it was handed change the next request's answer", async () => {
     const directory = directoryWithFallback();
     const first = await outcomeOf(readerOf(ACME_HOST), directory);
@@ -365,7 +278,7 @@ describe("the organization's status, spelled", () => {
     " active",
     "",
     "activ",
-    "suspended",
+    "Suspended",
     "pending",
   ])(
     "refuses an unmapped host whose fallback organization has the status %j",
@@ -382,12 +295,24 @@ describe("the organization's status, spelled", () => {
     ).toBe(ACME.id);
   });
 
-  it("under no host source, refuses every request when the fallback is not active", async () => {
-    const outcome = await resolveOrganizationOfRequest(readerOf(ACME_HOST), {
-      environment: {},
-      directory: directoryWhoseFallbackIs("suspended"),
-    });
-
-    expect(outcome).toEqual({ status: "not-found" });
+  it("answers a suspended fallback as suspended for an unmapped host, never as a resolved organization", async () => {
+    expect(
+      await idOfHost("unmapped.example", directoryWhoseFallbackIs("suspended")),
+    ).toBe("suspended");
   });
+
+  it.each([
+    ["suspended", "suspended"],
+    ["pending", "not-found"],
+  ])(
+    "under no host source, refuses every request when the fallback is %s, as %s",
+    async (status, refusal) => {
+      const outcome = await resolveOrganizationOfRequest(readerOf(ACME_HOST), {
+        environment: {},
+        directory: directoryWhoseFallbackIs(status),
+      });
+
+      expect(outcome).toEqual({ status: refusal });
+    },
+  );
 });

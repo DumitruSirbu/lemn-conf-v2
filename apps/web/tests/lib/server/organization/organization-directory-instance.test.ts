@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { HOST_DIRECTORY_SNAPSHOT_KEY } from "@/lib/server/organization/snapshot-organization-directory";
+
+import {
+  ACME,
+  ACME_HOST,
+  LEMNARIA,
+  publicFieldsOf,
+} from "./directory-for-tests";
+
+// The real instance module, not the test world's fake directory: this file is the proof that what the proxy, the pages
+// and the routes get from `getOrganizationDirectory()` is the snapshot and never the bare Neon directory.
+vi.unmock("@/lib/server/organization/organization-directory-instance");
+
+const neon = vi.hoisted(() => ({
+  hostDirectoryReads: 0,
+  hostQueries: 0,
+  listings: 0,
+}));
+
+vi.mock("@lemnaria/persistence", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("@lemnaria/persistence")>();
+  class CountingNeonDirectory {
+    resolveHost() {
+      neon.hostQueries += 1;
+      return Promise.reject(new Error("one host was asked for"));
+    }
+
+    listOrganizations() {
+      neon.listings += 1;
+      return Promise.resolve([]);
+    }
+
+    readHostDirectory() {
+      neon.hostDirectoryReads += 1;
+      return Promise.resolve([
+        {
+          organization: publicFieldsOf(LEMNARIA),
+          hosts: [],
+          isFallbackForUnmappedHosts: true,
+        },
+        {
+          organization: publicFieldsOf(ACME),
+          hosts: [ACME_HOST],
+          isFallbackForUnmappedHosts: false,
+        },
+      ]);
+    }
+  }
+  return { ...original, NeonOrganizationDirectory: CountingNeonDirectory };
+});
+
+beforeEach(() => {
+  neon.hostDirectoryReads = 0;
+  neon.hostQueries = 0;
+  neon.listings = 0;
+  Reflect.deleteProperty(globalThis, HOST_DIRECTORY_SNAPSHOT_KEY);
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(globalThis, HOST_DIRECTORY_SNAPSHOT_KEY);
+});
+
+describe("the organization directory's one instance", () => {
+  it("answers many different hosts from one read of the whole directory, and never asks for one host", async () => {
+    const { getOrganizationDirectory } = await import(
+      "@/lib/server/organization/organization-directory-instance"
+    );
+    const directory = getOrganizationDirectory();
+
+    const resolutions = await Promise.all(
+      ["a.example", "b.example", ACME_HOST, "c.example", ""].map((host) =>
+        directory.resolveHost(host),
+      ),
+    );
+
+    expect(neon.hostDirectoryReads).toBe(1);
+    expect(neon.hostQueries).toBe(0);
+    expect(resolutions).toMatchObject([
+      { id: LEMNARIA.id },
+      { id: LEMNARIA.id },
+      { id: ACME.id },
+      { id: LEMNARIA.id },
+      { id: LEMNARIA.id },
+    ]);
+  });
+
+  it("lists organizations through to the Neon directory every time, so a job reads fresh", async () => {
+    const { getOrganizationDirectory } = await import(
+      "@/lib/server/organization/organization-directory-instance"
+    );
+    const directory = getOrganizationDirectory();
+    const everything = { kinds: "every", statuses: "every" } as const;
+
+    await directory.listOrganizations(everything);
+    await directory.listOrganizations(everything);
+
+    expect(neon.listings).toBe(2);
+    expect(neon.hostDirectoryReads).toBe(0);
+  });
+});
