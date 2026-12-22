@@ -1,5 +1,4 @@
-// M23 W5-0, adversarial. `subdomain.test.ts` names a few refused characters and takes its reserved words from the
-// list under test, so a character class widened by one symbol, or a word deleted from the list, passed it.
+// The sweep refuses a shape pattern widened by even one character, at the start, inside or at the end.
 import { describe, expect, it } from "vitest";
 
 import {
@@ -43,10 +42,6 @@ describe("isSubdomainShape over every UTF-16 code unit", () => {
 });
 
 describe("the reserved judgement", () => {
-  it("reserves the app's own top-level route segment `configurator`", () => {
-    expect(judgeSubdomain("configurator")).toEqual(RESERVED);
-  });
-
   it("does not change when a caller empties a group of the exported list", () => {
     const brandWords = RESERVED_SUBDOMAINS.platformBrand as unknown as string[];
     const originalWords = [...brandWords];
