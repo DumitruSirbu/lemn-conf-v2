@@ -67,7 +67,7 @@ describe("assertDeclaredEnvironmentReaches — a listed environment", () => {
   it.each([
     ["production", "lemn-conf-v2"],
     ["preview", "lemn-conf-v2-preview"],
-    ["test", "lemn_conf_m18_test"],
+    ["test", "lemn_conf_m23_test"],
   ])("passes %s against its own database %s", (environment, databaseName) => {
     expectPasses(environment, databaseName);
   });
@@ -121,7 +121,12 @@ describe("assertDeclaredEnvironmentReaches — an unlisted label", () => {
     }).toThrow(/production/);
   });
 
-  it.each(["lemnaria_test", "lemn-conf-v2-staging"])(
+  it.each([
+    "lemnaria_test",
+    "lemn-conf-v2-staging",
+    "lemn_conf_m18_test",
+    "lemn_conf_m18_dev",
+  ])(
     "refuses the shared test database %s as a label reaching itself, while it is off the allowlist",
     (name) => {
       expect(ALLOWED_TEST_DATABASE_NAMES).not.toContain(name);
@@ -134,17 +139,17 @@ describe("assertDeclaredEnvironmentReaches — an unlisted label", () => {
     },
   );
 
-  it("refuses lemn_conf_m18_test as a label, and names test, which now lists it", () => {
+  it("refuses lemn_conf_m23_test as a label, and names test, which now lists it", () => {
     expect(() => {
       assertDeclaredEnvironmentReaches({
-        environment: "lemn_conf_m18_test",
-        databaseName: "lemn_conf_m18_test",
+        environment: "lemn_conf_m23_test",
+        databaseName: "lemn_conf_m23_test",
       });
     }).toThrow(/test/);
   });
 
-  it("lists only M18's test database on this branch: neither the shared test databases nor M18's dev database", () => {
-    expect(ALLOWED_TEST_DATABASE_NAMES).toEqual(["lemn_conf_m18_test"]);
+  it("lists only M23's test database on this branch: neither the shared test databases nor any of M18's", () => {
+    expect(ALLOWED_TEST_DATABASE_NAMES).toEqual(["lemn_conf_m23_test"]);
   });
 
   it("refuses Production, case-sensitively, reaching lemn-conf-v2", () => {
@@ -263,7 +268,7 @@ describe("assertDeclaredEnvironmentReaches — the refusal message", () => {
         environment: "test",
         databaseName: "some_other_database",
       });
-    }).toThrow(/"lemn_conf_m18_test"/);
+    }).toThrow(/"lemn_conf_m23_test"/);
   });
 });
 

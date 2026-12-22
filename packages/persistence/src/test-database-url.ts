@@ -18,13 +18,14 @@ import { readDatabaseUrl } from "./read-database-url.js";
  * (ADR 0006). Exported so `migration-target.ts` lists `test`'s names as this same array, not a second copy.
  */
 export const ALLOWED_TEST_DATABASE_NAMES: readonly string[] = [
-  // Narrowed on M18's branch to M18's own destructive-test database, so no run of M18's migrations from this branch
-  // can reach a shared database (docs/best-practices/environments-and-resources.md, "M18 databases"). `lemnaria_test`
-  // (ADR 0006's default) and `lemn-conf-v2-staging` (its amendment) return in M18's last commit before the merge.
-  "lemn_conf_m18_test",
+  // Narrowed on M23's branch to M23's own destructive-test database, so no run of its migrations from this branch can
+  // reach a shared database or M18's, whose suites stop when its ledger is ahead of their checkout. The name is
+  // proposed and the database does not exist yet, so until it does every live run refuses. M18's list returns in M23's
+  // last commit before the merge (M23 W1 plan, S0).
+  "lemn_conf_m23_test",
 ];
 
-/** The name a test URL derives to when none is supplied. Not allowlisted on M18's branch, so the derived path is refused. */
+/** The name a test URL derives to when none is supplied. Not allowlisted on M23's branch, so the derived path is refused. */
 const TEST_DATABASE_NAME = "lemnaria_test";
 
 /** What a message says in place of a database name this repository does not list. */

@@ -1,5 +1,5 @@
 -- M23 W0 item 1, owner step. NOT RUN (written 2026-12-23 while gates E1 and E2 are unmet).
--- Run attended, as the owner, on M23's test database only (`lemn_conf_m18_test` if §9 Q1 is accepted), with migrations
+-- Run attended, as the owner, on M23's test database only (`lemn_conf_m23_test` if §9 Q1 is accepted), with migrations
 -- 0001 to 0055 applied. Set the password yourself afterwards with `\password app_provisioning_probe`; never write it here.
 -- Teardown is the owner's: `drop owned by app_provisioning_probe; drop role app_provisioning_probe;` on this database.
 

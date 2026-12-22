@@ -28,8 +28,8 @@ import type {
 type Sql = ReturnType<typeof openDatabase>;
 
 const URL_VARIABLE = "PROVISIONING_PROBE_DATABASE_URL";
-/** By name, not from the shared allowlist: after M18 merges that list holds the shared staging database again. */
-const PROBE_DATABASE = "lemn_conf_m18_test";
+/** By name, not from the shared allowlist: after M23 merges that list holds the shared staging database again. */
+const PROBE_DATABASE = "lemn_conf_m23_test";
 const PROBE_ROLE = "app_provisioning_probe";
 const ACCOUNT_ID = "m23w0ProbeAccount0001";
 const VERSION_ID = "m23w0ProbeVersion0001";

@@ -18,13 +18,13 @@ Taken at `2bdb50af` (the local M18 tip, W9 merged) with gate E1 unmet, so **no d
 3. Owner teardown: the two statements in the setup file's header.
 
 Every write sits in a transaction that ends in `select 1 / 0`, so no row is kept; the id sequence moves forward, which is
-harmless. The script refuses, before any statement, a missing variable and any database but `lemn_conf_m18_test`
+harmless. The script refuses, before any statement, a missing variable and any database but `lemn_conf_m23_test`
 (both refusals were executed offline on 2026-12-23), and then any role but `app_provisioning_probe`.
 
 **Expected output (inference until it is run).** `N` is a number that depends on the database.
 
 ```text
-identity {"database":"lemn_conf_m18_test","role":"app_provisioning_probe","rolsuper":false,"rolbypassrls":false,"rolcreaterole":false,"rolinherit":false,"owned":0,"forced_tables":27}
+identity {"database":"lemn_conf_m23_test","role":"app_provisioning_probe","rolsuper":false,"rolbypassrls":false,"rolcreaterole":false,"rolinherit":false,"owned":0,"forced_tables":27}
 PASS P0 the role is narrow and owns nothing: {"isNarrow":true}
 PASS P1 nextval answers over HTTP and moves forward: N, N+1
 PASS P2 an explicit id does not collide with the next default id: {"code":"22012","isPolicyRefusal":false}

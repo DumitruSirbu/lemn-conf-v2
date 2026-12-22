@@ -36,15 +36,16 @@ export const DATABASE_NAMES_BY_ENVIRONMENT: ReadonlyMap<
 ]);
 
 /**
- * The shared test databases, which `ALLOWED_TEST_DATABASE_NAMES` omits on M18's branch so that no run of M18's
- * migrations from it can reach them. While they are off that list no label claims them, so without this the ad-hoc rule
+ * The test databases other branches use, M18's included, which `ALLOWED_TEST_DATABASE_NAMES` omits on M23's branch so
+ * that no run of M23's migrations from it can reach them. While they are off that list no label claims them, so without this the ad-hoc rule
  * below would accept `migrate lemn-conf-v2-staging` as "the exact, unclaimed name". They are refused as labels until
- * M18's last commit before the merge restores them to the allowlist (M18 plan, section 11), where `test` claims them
- * again; delete this constant in that commit.
+ * M23's last commit before the merge restores the allowlist (M23 W1 plan, S0), where `test` claims them again; delete this constant in that commit.
  */
 const SHARED_TEST_DATABASE_NAMES: readonly string[] = [
   "lemnaria_test",
   "lemn-conf-v2-staging",
+  "lemn_conf_m18_test",
+  "lemn_conf_m18_dev",
 ];
 
 const LISTED_DATABASE_NAMES: readonly string[] = [
@@ -175,7 +176,7 @@ function refuseUnlistedMismatch(
     return buildRefusal(
       environment,
       databaseName,
-      "That is a shared test database, which no migration run from M18's branch may reach under any label.",
+      "That is a shared test database, which no migration run from M23's branch may reach under any label.",
     );
   }
   const expectation =
