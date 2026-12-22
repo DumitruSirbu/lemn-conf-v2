@@ -247,7 +247,8 @@ on M23's test database.
 | An explicit id does not collide with a later default id | P2 |
 | The insert-only seed passes every policy and grant | P3a; P3b shows today's seed statement is refused |
 | A foreign or missing context is refused by policy | P4a, P4b, P4c |
-| The grant set is exact | P5 |
+| The probe role holds exactly the probe's set (it has one probe-only `SELECT` and lacks the rows marked *new*) | P5 |
+| `app_provisioning` holds exactly decision 2's set | W4's privilege test, owed |
 | The guard statement aborts the whole batch, and a second submit waits and then aborts | P6, owed: written in W4, because `organization_signups` does not exist yet |
 | The trigger allows a seed into the new organization and refuses each guarded table for an existing one, under `SECURITY INVOKER` | P7, owed in W4 |
 | A commit whose reply was dropped is reported as success | P8, owed in W4 |

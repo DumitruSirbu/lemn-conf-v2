@@ -24,11 +24,12 @@ import type {
   NeonStatement,
   StatementScope,
 } from "../../../../packages/persistence/src/scoped-executor.js";
-import { ALLOWED_TEST_DATABASE_NAMES } from "../../../../packages/persistence/src/test-database-url.js";
 
 type Sql = ReturnType<typeof openDatabase>;
 
 const URL_VARIABLE = "PROVISIONING_PROBE_DATABASE_URL";
+/** By name, not from the shared allowlist: after M18 merges that list holds the shared staging database again. */
+const PROBE_DATABASE = "lemn_conf_m18_test";
 const PROBE_ROLE = "app_provisioning_probe";
 const ACCOUNT_ID = "m23w0ProbeAccount0001";
 const VERSION_ID = "m23w0ProbeVersion0001";
@@ -71,8 +72,8 @@ function openProbeConnection(): Sql {
   const url = process.env[URL_VARIABLE]?.trim() ?? "";
   if (url === "") throw new Error(`${URL_VARIABLE} is not set.`);
   const sql = openDatabase(url);
-  if (!ALLOWED_TEST_DATABASE_NAMES.includes(agreedDatabaseNameOf(url))) {
-    throw new Error("The connection does not name a listed test database.");
+  if (agreedDatabaseNameOf(url) !== PROBE_DATABASE) {
+    throw new Error(`The connection does not name ${PROBE_DATABASE}.`);
   }
   return sql;
 }
@@ -86,9 +87,8 @@ async function assertReachedAsProbeRole(sql: Sql): Promise<void> {
     from pg_roles me where rolname = current_user`;
   console.info(`identity ${JSON.stringify(row)}`);
   const isSafe =
-    ALLOWED_TEST_DATABASE_NAMES.includes(String(row?.["database"])) &&
-    row?.["role"] === PROBE_ROLE;
-  if (!isSafe) throw new Error("Not the probe role on a listed test database.");
+    row?.["database"] === PROBE_DATABASE && row?.["role"] === PROBE_ROLE;
+  if (!isSafe) throw new Error("Not the probe role on the probe database.");
   const isNarrow =
     [
       row["rolsuper"],

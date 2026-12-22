@@ -163,7 +163,7 @@ select organization_id from public.organization_domains where is_canonical group
 A row means stop and report. The file would fail and roll back.
 
 **Where it runs, in order**
-1. M23's test database, by the runner, in S1. Then M23's dev database, before the e2e run.
+1. M23's test database, by the runner, in S1, and only after S0 is committed. Then M23's dev database, before the e2e run.
 2. **Nowhere else before the merge.** The runner refuses a database whose ledger is ahead of the checkout, so applying it
    to a shared database turns every other branch red (backlog 320). This holds for M23's own databases too: no other
    branch may still be using them.
@@ -171,7 +171,26 @@ A row means stop and report. The file would fail and roll back.
 
 ## 6. Slices
 
-One owner per file. **S1 → S2 → (S3, S4) → S5 closes last.**
+One owner per file. **S0 → S1 → S2 → (S3, S4) → S5 closes last.**
+
+**S0 Point the tests at M23's databases (first commit; before any live run).** M18's last commit before its merge puts
+`lemnaria_test` and `lemn-conf-v2-staging` back in `ALLOWED_TEST_DATABASE_NAMES` (`PER/src/test-database-url.ts:21-27`),
+and CI chooses M18's secret only when the branch is named `m18-multi-tenant-foundation`
+(`.github/actions/m18-test-database/action.yml`), which is due to be removed after that merge [src]. So a branch cut
+from main reaches the shared database, and the first live or CI run would apply `0056` there. S0 does this:
+1. Narrow the allowlist to M23's test database (E2; recommended `lemn_conf_m18_test`), and nothing else.
+2. Make the CI action choose that database's secret on M23's branches too, with the assertion script run there. If the
+   archive commit already removed the action, its five callers and the script, bring them back. Every branch that carries
+   `0056` needs this, slice worktrees included if they are pushed. The secret itself is the owner's.
+3. Update the tests that pin the names: `migration-target.test.ts:70-124`,
+   `qa-8b-test-database-guard.adversarial.test.ts:121-128`, `apps/web/tests/e2e/support/e2e-server-database-url.test.ts`,
+   and the assertion script's own test. Search for both names again at dispatch.
+4. Prove it: the guard refuses `lemnaria_test` and `lemn-conf-v2-staging`, and CI prints the line that names M23's
+   database.
+
+**S0 is reverted in M23's last commit before its merge to main**, named in the message as "REVERT BEFORE M23's MERGE".
+Tier: Light, with the security reviewer reading the CI change. Reading: M18 plan `:831`; `environments-and-resources.md`,
+*M18 databases* and *Test-database isolation*; ADR 0006, 0054; backlog 320.
 
 | Slice | Work | Production files | Tests to write or change | Reading |
 | --- | --- | --- | --- | --- |
@@ -193,7 +212,7 @@ One owner per file. **S1 → S2 → (S3, S4) → S5 closes last.**
 
 **Parallel work.** S3 and S4 touch different files and may run at the same time, each in its own worktree cut from S2's
 commit. S5's tests may be drafted from the start in a third worktree, but they are judged only on the merged S1 to S4.
-**Only S1 uses a database**; it is the only live runner while it works. Everything else runs on fakes.
+**Of the slices, only S1 uses a database**; it is the only live runner while it works. Everything else runs on fakes.
 
 **State between S2 and S4, on the branch only.** The proxy treats the new outcome as `404` in the pre-check and as
 "serve" in a counted read, and the code behind it refuses. This is why the wave merges whole and never in part.
@@ -310,10 +329,12 @@ for hosts nobody mapped. It is never the answer for an organization that is susp
 1. Per slice: paired tests and the affected suites, run by the coordinator and quoted. S1's live run quotes the guard line
    that names its database.
 2. After S5, on the merged branch: `pnpm check`, then Lemnaria's e2e without a host source.
-3. **One check on a production build**, by the coordinator, against M23's dev database with `TRUSTED_HOST_SOURCE=host` in
-   the shell of that one run: a mapped test host serves; the same host answers `503` within 30 s of its status changing,
+3. **One check on a production build**, by the coordinator, against M23's **test** database with `TRUSTED_HOST_SOURCE=host`
+   in the shell of that one run, while no live suite runs. Never the dev database: backlog 388's fourth gate allows no
+   second manufacturer row outside a test database before W2b.
+   a mapped test host serves; the same host answers `503` within 30 s of its status changing,
    and serves again after; the first directory ask is timed against D7. Only a test organization (id 3 or more) is used.
-4. Commits: S1; S2; S3; S4; S5; then the review fixes. A migration never shares a commit with web code.
+4. Commits: S0; S1; S2; S3; S4; S5; then the review fixes. A migration never shares a commit with web code.
 5. QA, then review, then the fixes. The wave merges whole.
 6. At the merge: announce `0056` to the other sessions, apply it to the shared test database, and expect every branch that
    has not rebased to go red there until it does.
@@ -324,7 +345,7 @@ for hosts nobody mapped. It is never the answer for an organization that is susp
 
 Stop and report to the coordinator, do not work around:
 - A preflight query of §5 returns a row, or the screen refuses `0056`.
-- The database a live run reaches is not M23's, or its ledger is ahead of the checkout.
+- S0 is not committed, or its secret is missing. The database a live run reaches is not M23's, or its ledger is ahead of the checkout.
 - `readHostDirectory()` needs a grant that `app_designs` does not hold.
 - The slot is not shared between the proxy and a route in the production build (§12 step 3 shows two loads per interval
   per module copy). This is a cost and not a leak: report the count.
