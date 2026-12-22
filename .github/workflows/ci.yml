@@ -363,8 +363,8 @@ jobs:
   #
   # **Layout since 2026-09-30: four kinds of job, and only two names are contracts.**
   #
-  #   e2e-desktop-shard  `e2e shard (desktop) (1, 10)` .. `(10, 10)`      — ten parallel legs
-  #   e2e-mobile-shard   `e2e shard (mobile) (1, 12)` .. `(12, 12)`    — twelve parallel legs
+  #   e2e-desktop-shard  `e2e shard (desktop) (1, 13)` .. `(13, 13)`  — thirteen parallel legs
+  #   e2e-mobile-shard   `e2e shard (mobile) (1, 14)` .. `(14, 14)`   — fourteen parallel legs
   #   e2e-desktop        `e2e (desktop)`  — the summary; needs the desktop shards
   #   e2e-mobile         `e2e (mobile)`   — the summary; needs the mobile shards
   #   e2e-shard-budget   `e2e-shard-budget` — lists the tests per shard, runs no browser (below)
@@ -383,8 +383,9 @@ jobs:
   #
   # **Sharding is Playwright's `--shard=i/N`, and it splits by test file here.** `fullyParallel`
   # is false in `playwright.config.ts`, so a file's tests stay together and a shard is a set of
-  # whole files, balanced by test count. `workers` is still 1 per shard (ADR 0105 decision 2):
-  # each shard is a two-core runner of its own, so this adds machines rather than contention. The
+  # whole files, balanced by test count. `workers` is still 1 per shard (ADR 0105 decision 2), and
+  # the commands below say so: Playwright's default is half the cores, which gave two workers once
+  # the runner had four, and two software-rendered scenes then slowed each other (Amendment B). The
   # shards share the one Neon test database exactly as the two project legs already did, and for
   # the same reason it is safe: every spec's database access is row-scoped to ids it minted itself
   # (ADR 0105).
@@ -395,7 +396,7 @@ jobs:
   # `e2e-shard-budget` job below runs it. The current counts are in `SHARDS_PER_PROJECT`. The matrix
   # `total` here must equal the script's `SHARDS_PER_PROJECT`, and the script checks that it does.
   #
-  # **Cost, stated plainly:** twenty-two legs (10 + 12) each pay their own install, Chromium download and
+  # **Cost, stated plainly:** twenty-seven legs (13 + 14) each pay their own install, Chromium download and
   # `next build` (about 2 minutes of fixed cost a leg: ~0.8 outside the E2E step and ~0.9 for the
   # build before the first test, read from run 34580253814's step timings), against two legs
   # before. Billed minutes go up by roughly 10 per full run.
@@ -447,8 +448,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-        total: [11]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        total: [13]
     # Longer than `test` (15): this one produces a production build and drives a
     # real browser through it. On CI `playwright.config.ts` serves `next build &&
     # next start` rather than `next dev`, because dev compiles each route on its
@@ -603,7 +604,7 @@ jobs:
       - name: E2E (desktop, shard ${{ matrix.shard }}/${{ matrix.total }})
         run: |
           pnpm --filter @lemnaria/web run build:deps
-          pnpm --filter @lemnaria/web exec playwright test --project=desktop --shard=${{ matrix.shard }}/${{ matrix.total }}
+          pnpm --filter @lemnaria/web exec playwright test --workers=1 --project=desktop --shard=${{ matrix.shard }}/${{ matrix.total }}
       # Traces are retained on failure only (playwright.config.ts), so this
       # uploads nothing on a green run and the failing run's trace is the first
       # thing a reader wants. (`reporter` is `list` alone: there is no HTML report to upload.)
@@ -644,8 +645,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-        total: [12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        total: [14]
     timeout-minutes: 45
     needs: [install, test, prior-unit-tests]
     if: >-
@@ -696,7 +697,7 @@ jobs:
       - name: E2E (mobile, shard ${{ matrix.shard }}/${{ matrix.total }})
         run: |
           pnpm --filter @lemnaria/web run build:deps
-          pnpm --filter @lemnaria/web exec playwright test --project=mobile --shard=${{ matrix.shard }}/${{ matrix.total }}
+          pnpm --filter @lemnaria/web exec playwright test --workers=1 --project=mobile --shard=${{ matrix.shard }}/${{ matrix.total }}
       # Traces are retained on failure only (playwright.config.ts), so this
       # uploads nothing on a green run and the failing run's trace is the first
       # thing a reader wants. (`reporter` is `list` alone: there is no HTML report to upload.)

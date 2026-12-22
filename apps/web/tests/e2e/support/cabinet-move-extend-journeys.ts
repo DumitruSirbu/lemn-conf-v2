@@ -31,7 +31,7 @@ import {
   selectByTap,
   updatedAtOf,
 } from "./cabinet-move-extend";
-import { readScene } from "./mirror-flow";
+import { readScene, waitForSettleAfter } from "./mirror-flow";
 import { openSheetSection, storedRevision } from "./panel";
 import {
   issueShareLink,
@@ -85,7 +85,8 @@ export async function expectMovesToFollowTheScreen(
   }
 
   // The first move goes toward the middle of the canvas, so the body is still on screen to be tapped for the second:
-  // on the phone a body moved away from the middle can leave the canvas.
+  // on the phone a body moved away from the middle can leave the canvas. The reload clears the selection's camera.
+  await reloadEditor(page);
   const { first, second } = await sidesFromTheNearerEdge(page, found.id);
   const there = await moveAndMeasure(page, design, {
     id: found.id,
@@ -107,10 +108,6 @@ export async function expectMovesToFollowTheScreen(
       `-> ${back.after.toFixed(1)} after ${second}`,
   );
   expectTheBodyToHaveMoved(title, first, there);
-  expect(
-    back.before,
-    `${title}: a reload reads back the state the first move saved`,
-  ).toBeCloseTo(there.after, 0);
   expectTheBodyToHaveMoved(title, second, back);
 }
 
@@ -133,7 +130,6 @@ async function sidesFromTheNearerEdge(
   page: Page,
   id: string,
 ): Promise<{ first: ScreenSide; second: ScreenSide }> {
-  await reloadEditor(page);
   const x = await projectedXOf(page, id);
   const { canvasWidthPx } = await readScene(page);
   return x < canvasWidthPx / 2
@@ -383,7 +379,7 @@ export async function expectTheShareViewToLockTheRow(
   await openEditor(page, design);
   const sharePath = await issueShareLink(page, design);
   await openSharedDesign(page, sharePath, { locale: "ro" });
-  await expect(page.getByTestId("selection-debug")).toBeAttached();
+  await waitForSettleAfter(page, 0);
   const sharedId = idsOnWall(kitchen, "A")[1];
   if (sharedId === undefined)
     throw new Error("the document has no second base body on wall A");

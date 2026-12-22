@@ -40,7 +40,7 @@ import {
   type TheOwnersColumns,
 } from "./cabinet-move-across-corner";
 import { everyHandle } from "./canvas-handles";
-import { centreOf } from "./mirror-flow";
+import { centreOf, waitForSettleAfter } from "./mirror-flow";
 import { deleteMintedDesigns } from "./minted-designs";
 import { openSheetSection, storedRevision } from "./panel";
 import {
@@ -385,7 +385,7 @@ async function expectTheShareViewToLockTheJump(page: Page): Promise<void> {
     const sharePath = await issueShareLink(page, design);
 
     await openSharedDesign(page, sharePath, { locale: "ro" });
-    await expect(page.getByTestId("selection-debug")).toBeAttached();
+    await waitForSettleAfter(page, 0);
     await selectByTap(page, columns.sink.baseId, "A");
 
     const controls = positionControls(page);

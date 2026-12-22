@@ -763,49 +763,71 @@ test("in a shared link the label and the marks are drawn together", async ({
   expect(marks).toBeGreaterThan(0);
 });
 
-test("a shown pill stands wholly on the canvas, never half cut by its edge", async ({
-  page,
-}) => {
-  const records = recordsOfDesign(KITCHEN_L_DESIGN);
-  const halved: string[] = [];
-  let shownCount = 0;
-  for (const preset of PRESETS)
-    for (const record of records
-      .filter((candidate) => candidate.frame.y0 >= 1.4)
-      .slice(0, 9)) {
+const WALL_CABINETS = recordsOfDesign(KITCHEN_L_DESIGN)
+  .filter((candidate) => candidate.frame.y0 >= 1.4)
+  .slice(0, 9);
+
+/** Selecting one body and standing at every preset takes about 20 s on a phone's software renderer: nine bodies fill
+ *  one test's budget and three leave room. Every group shows a pill, or its own count below fails. */
+const PILL_BODIES_PER_TEST = 3;
+
+const PILL_GROUPS = Array.from(
+  { length: Math.ceil(WALL_CABINETS.length / PILL_BODIES_PER_TEST) },
+  (_, group) =>
+    WALL_CABINETS.slice(
+      group * PILL_BODIES_PER_TEST,
+      (group + 1) * PILL_BODIES_PER_TEST,
+    ),
+);
+
+for (const group of PILL_GROUPS) {
+  const ids = group.map(({ id }) => id).join(", ");
+  test(`a shown pill stands wholly on the canvas, never half cut by its edge (${ids})`, async ({
+    page,
+  }) => {
+    const halved: string[] = [];
+    let shownCount = 0;
+    for (const record of group) {
+      // Selected once and carried through the presets: an L cuts no wall away, so no preset clears the selection.
       try {
-        await selectAt(page, KITCHEN_L_DESIGN, record, preset);
+        await selectAt(page, KITCHEN_L_DESIGN, record, OVERVIEW);
       } catch {
         continue;
       }
-      const reading = await readLabel(page);
-      if (!reading.isAttached || !reading.isShown) continue;
-      shownCount += 1;
-      const canvas = await pageBoxOf(page.locator("canvas"));
-      const outside = Math.max(
-        canvas.x - reading.pill.left,
-        reading.pill.right - (canvas.x + canvas.width),
-        canvas.y - reading.pill.top,
-      );
-      if (outside > 0.5) {
-        halved.push(
-          `${record.id} at ${preset}: ${outside.toFixed(1)} px past the canvas`,
+      for (const preset of PRESETS) {
+        await standStillAt(page, preset);
+        await page.waitForTimeout(SETTLE_AFTER_PRESS_MS);
+        expect((await readSelection(page)).selectionId).toBe(record.id);
+        const reading = await readLabel(page);
+        if (!reading.isAttached || !reading.isShown) continue;
+        shownCount += 1;
+        const canvas = await pageBoxOf(page.locator("canvas"));
+        const outside = Math.max(
+          canvas.x - reading.pill.left,
+          reading.pill.right - (canvas.x + canvas.width),
+          canvas.y - reading.pill.top,
         );
-        await captureLabelPage(
-          page,
-          `half-cut-pill-${record.id}-${preset}`.replaceAll(" ", "-"),
-        );
+        if (outside > 0.5) {
+          halved.push(
+            `${record.id} at ${preset}: ${outside.toFixed(1)} px past the canvas`,
+          );
+          await captureLabelPage(
+            page,
+            `half-cut-pill-${record.id}-${preset}`.replaceAll(" ", "-"),
+          );
+        }
       }
     }
-  console.info(
-    `[measured] ${String(shownCount)} shown pills; clipped: ${halved.join(" | ") || "none"}`,
-  );
-  expect(shownCount).toBeGreaterThan(0);
-  expect(halved).toEqual([]);
-  void WALL_B;
-  void PILL_TEST_ID;
-  void storedDesignOf;
-});
+    console.info(
+      `[measured] ${ids}: ${String(shownCount)} shown pills; clipped: ${halved.join(" | ") || "none"}`,
+    );
+    expect(shownCount).toBeGreaterThan(0);
+    expect(halved).toEqual([]);
+    void WALL_B;
+    void PILL_TEST_ID;
+    void storedDesignOf;
+  });
+}
 
 test("the label follows the canvas through a narrower and a wider phone window, always on the marks", async ({
   page,
