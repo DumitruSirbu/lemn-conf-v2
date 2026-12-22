@@ -85,22 +85,30 @@ export async function selectByPressingItsFront(
       continue;
     }
     tried.push(`${where} pressed`);
+    const before = (await readSelection(page)).selectionId;
     await pressAt(page, point);
-    const isSelected = await expect
-      .poll(async () => (await readSelection(page)).selectionId, {
-        timeout: SELECTION_POLL_MS,
-      })
-      .toBe(record.id)
-      .then(
-        () => true,
-        () => false,
-      );
-    if (isSelected) return along;
+    if ((await selectionAnsweredAfter(page, before)) === record.id)
+      return along;
   }
   throw new Error(
     `no press on ${record.id}'s front selected it (${tried.join("; ")}) ` +
       `(the last selection is "${(await readSelection(page)).selectionId}")`,
   );
+}
+
+/** The selection a press leaves, read as soon as it differs from the one `before` it. A press that found another body is
+ *  answered then, and only one that has changed nothing is waited on for the whole poll. */
+async function selectionAnsweredAfter(
+  page: Page,
+  before: string,
+): Promise<string> {
+  const read = async (): Promise<string> =>
+    (await readSelection(page)).selectionId;
+  await expect
+    .poll(read, { timeout: SELECTION_POLL_MS })
+    .not.toBe(before)
+    .catch(() => undefined);
+  return read();
 }
 
 export function recordOfDesign(design: Design, id: string): PlacementRecord {

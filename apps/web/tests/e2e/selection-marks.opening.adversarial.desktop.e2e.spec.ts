@@ -485,15 +485,19 @@ test("in a U, going to a preset that cuts the selected body's wall leaves no mar
       `a base on wall ${wall}`,
     );
     const record = required(records.get(id), id);
+    let shownAtTheOverview = 0;
     for (const preset of PRESETS) {
-      await standFreshlyAt(page, OVERVIEW);
-      await selectByPressingItsFront(page, U_DESIGN, record);
-      await parkThePointer(page);
-      await standFreshlyAt(page, OVERVIEW);
-      const shownAtTheOverview = (
-        await readMarks(page, U_DESIGN, record)
-      ).filter(({ isVisible }) => isVisible).length;
-      await standFreshlyAt(page, preset);
+      // One selection is carried through the presets until a cut clears it.
+      if ((await readSelection(page)).selectionId !== id) {
+        await standFreshlyAt(page, OVERVIEW);
+        await selectByPressingItsFront(page, U_DESIGN, record);
+        await parkThePointer(page);
+        await standFreshlyAt(page, OVERVIEW);
+        shownAtTheOverview = (await readMarks(page, U_DESIGN, record)).filter(
+          ({ isVisible }) => isVisible,
+        ).length;
+      }
+      await standStillAt(page, preset);
       const cut = cutawayWallsFor(
         await eyeOf(page),
         U_DESIGN.room,

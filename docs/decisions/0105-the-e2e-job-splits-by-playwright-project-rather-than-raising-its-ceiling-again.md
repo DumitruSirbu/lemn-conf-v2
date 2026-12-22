@@ -4,6 +4,7 @@ Status: Accepted — **implemented 2026-09-10**, with decision 2's reasoning ame
 strike under *Alternatives*). Decision 1 shipped in `.github/workflows/ci.yml`; the ceiling came down
 75 → 45 per leg. **Amendment A, 2026-09-30:** each project is further split into three shards,
 and every shard is held to a test budget derived from measured runner rates (owner).
+**Amendment B, 2026-12-22:** the shard commands pass `--workers=1`, and the shards are recounted for it.
 Date: 2026-09-10
 Type: Decision (owner ruling)
 Milestone: Engineering — falls between M6B and M7
@@ -198,3 +199,20 @@ that ahead of time: add the shard.
 | *Consequences*: "two required-status names" | The two names are kept, carried by summary jobs over the shards. The note that e2e must not be a required PR check still holds |
 | `docs/best-practices/ci-and-local-gates.md` | Gains the guard and its figures, in the implementing change (not this record's edit) |
 
+## Amendment B — 2026-12-22: decision 2 is written into the commands, and the shards are recounted for it
+
+**What was found.** Decision 2 was never written down where Playwright reads it. The default is half the machine's
+cores, so when the runner grew the shards went to two workers without a commit: every failed shard of run 49288773328
+logs `using 2 workers` *[measured: job logs]*. The runner having four cores is an *inference* from that default.
+
+**What it cost.** 51 tests ran in one `main` run beside another test and in another run alone. The first took a median
+1.35 times as long, and up to 1.94 *[measured: five runs' job logs]*. Several long scene specs sat close enough to their
+limit for that to decide whether they passed.
+
+**The rule.** Both shard commands in `ci.yml` pass `--workers=1`, and `scripts/gates/e2e-shard-budget.test.mjs` fails if
+either stops. The config does not set it, because it would also apply to the local `CI=1` run.
+
+**The count.** One worker makes a shard's minutes the sum of its tests. From each test's slower time in the last two
+runs, less the contention above, eleven desktop and twelve mobile shards would reach 33 and 36 minutes; thirteen and
+fourteen reach 27 and 25 *(projection, not a runner measurement)*. The desktop width-label spec alone came to about 43
+minutes, which no shard count can split, so it became two files. The ceiling stays at 45.

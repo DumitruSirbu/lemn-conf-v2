@@ -164,3 +164,11 @@ test("a listing that reports errors is refused rather than counted as zero tests
     /reported errors/,
   );
 });
+
+test("every e2e command in ci.yml runs one worker, whatever the runner's core count", () => {
+  const commands = WORKFLOW_TEXT.split("\n").filter((line) =>
+    /playwright test .*--shard=/.test(line.replace(/^\s*#.*/, "")),
+  );
+  assert.equal(commands.length, 2);
+  for (const command of commands) assert.match(command, / --workers=1 /);
+});

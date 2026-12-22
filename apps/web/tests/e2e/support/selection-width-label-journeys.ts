@@ -1,10 +1,13 @@
 // The journeys the width-label specs share between the desktop and the phone line: select a body or an opening, bring the
 // camera to a preset at the canvas's present width, and say what the label does against the frame, the marks and the
 // sheet. Every position is derived from the document's frame and the camera the scene published.
-import type {
-  Design,
-  PlacementRecord,
-  VoidRecord,
+import {
+  buildKitchenLBodyCatalog,
+  cabinetDepthMmOf,
+  derivePlacementRecords,
+  type Design,
+  type PlacementRecord,
+  type VoidRecord,
 } from "@lemnaria/configurator-domain";
 import { expect, type Page } from "@playwright/test";
 
@@ -12,6 +15,7 @@ import { ro } from "../../support/romanian-content.e2e";
 import { closePanelAndAwaitFullCanvas } from "./cabinet-move-extend";
 import { standFreshlyAt, standStillAt } from "./canvas-handles";
 import { readSelection } from "./panel";
+import { openSeededDesign, type SeededDesign } from "./seeded-design";
 import {
   boxOfSelector,
   boxesOverlap,
@@ -44,6 +48,30 @@ export const SETTLE_AFTER_PRESS_MS = 1200;
 
 /** Where the sheet stands, and so what the phone's label must keep clear of. */
 export const SHEET_SELECTOR = "[data-sheet]";
+
+export async function openAndSettle(
+  page: Page,
+  design: SeededDesign,
+): Promise<void> {
+  await openSeededDesign(page, design);
+  await page.waitForTimeout(SCENE_SETTLE_MS);
+}
+
+export function required<Value>(
+  value: Value | null | undefined,
+  what: string,
+): Value {
+  if (value === null || value === undefined)
+    throw new Error(`expected ${what}`);
+  return value;
+}
+
+export function recordsOfDesign(design: Design): PlacementRecord[] {
+  return derivePlacementRecords(
+    design,
+    buildKitchenLBodyCatalog(cabinetDepthMmOf(design)),
+  );
+}
 
 /** A press-able stand-in for an opening: the selection journeys read only its id and its frame. */
 export function pressableOpening(opening: VoidRecord): PlacementRecord {
