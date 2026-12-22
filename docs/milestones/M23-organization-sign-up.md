@@ -581,6 +581,9 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 
 ## 9. Owner questions (recorded with the recommendation)
 
+**2026-12-23:** the recommendations below are *recommended, built on, owner has not ruled*, by the owner's instruction,
+relayed, to continue without waiting for approvals. ADR 0201 stays Proposed. Nothing is applied, created or deployed.
+
 The *Blocks* column names the first wave that needs the answer. Only Q1 and Q13 touch W1, and Q1's recommendation is the
 default.
 

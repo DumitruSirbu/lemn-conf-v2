@@ -112,6 +112,23 @@ export function isAdmittedBy(
   );
 }
 
+/**
+ * One organization as the whole-directory read answers it. A row that breaks the directory's rules is `"unreadable"`
+ * with its hosts kept, so it fails its own hosts and no other organization's.
+ */
+export interface HostDirectoryEntry {
+  readonly organization: Organization | "unreadable";
+  readonly hosts: readonly string[];
+  readonly isFallbackForUnmappedHosts: boolean;
+}
+
+export type HostDirectory = readonly HostDirectoryEntry[];
+
+/** Every organization, of any status, with the hosts mapped to it, in one read. Plain data only. */
+export interface HostDirectorySource {
+  readHostDirectory(): Promise<HostDirectory>;
+}
+
 const LONGEST_HOST_LENGTH = 253;
 const STORED_HOST_ALPHABET_AND_LENGTH = new RegExp(
   `^[a-z0-9_.-]{1,${String(LONGEST_HOST_LENGTH)}}$`,

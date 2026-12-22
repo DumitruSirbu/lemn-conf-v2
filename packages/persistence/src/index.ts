@@ -673,6 +673,9 @@ export {
   isUnmappedHost,
 } from "./organization-directory.js";
 export type {
+  HostDirectory,
+  HostDirectoryEntry,
+  HostDirectorySource,
   HostResolution,
   Organization,
   OrganizationDirectory,

@@ -1,7 +1,9 @@
 # M23 W1 — The host gate (dispatch plan)
 
-> **PLANNED 2026-12-23. Nothing here is built.** Parent: [M23](M23-organization-sign-up.md) §5.1, §6 row W1, §7 W1-1 to
-> W1-7. Do not dispatch before gates E1 (M18 on main and its §5.4 applied) and E2 (M23's databases) are met.
+> **IN PROGRESS since 2026-12-23.** Parent: [M23](M23-organization-sign-up.md) §5.1, §6 row W1, §7 W1-1 to
+> W1-7. **Dispatched 2026-12-23 on M23's branch, stacked on M18** (owner, relayed: "continue with next milestone, dont
+> stop and wait my approves"). E1 now gates merging and deploying, not writing. **No database is used**: `0056` is
+> written and not applied, and every live proof is owed, so the wave ends as "built, database checks pending".
 > **Tier: Full, with a security reviewer.** This wave decides which organization every request belongs to. A mistake
 > shows one organization's data on another's address, or takes Lemnaria down. The parent wins where this file disagrees.
 
