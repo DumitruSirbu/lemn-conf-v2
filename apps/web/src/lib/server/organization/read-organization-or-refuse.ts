@@ -4,7 +4,10 @@ import type { OrganizationId } from "@lemnaria/persistence";
 import { unstable_rethrow } from "next/navigation";
 import type { NextResponse } from "next/server";
 
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
+import {
+  OrganizationSuspendedError,
+  resolveRequestOrganization,
+} from "@/lib/server/organization/request-organization";
 
 /** The organization of the request a route serves, or the answer for a request whose organization cannot be told. */
 export type OrganizationOrRefusal =
@@ -20,9 +23,10 @@ export interface OrganizationRefusal {
 
 /**
  * What a route reads before it judges any limit. The framework's own answer for a host that resolves to nothing (`404`)
- * is let through; anything else that stops the resolver (a misconfigured host source, a directory that cannot be asked)
- * is reported and answered by the route's own `503`. Nothing is counted for such a request. The route chooses what
- * `report` writes, so a route that must keep a thrown value out of its log writes none of it.
+ * is let through; a suspended organization is answered by the route's own `503` with no failure line, because nothing
+ * failed; anything else that stops the resolver (a misconfigured host source, a directory that cannot be asked) is
+ * reported and answered by the same `503`. Nothing is counted for such a request. The route chooses what `report`
+ * writes, so a route that must keep a thrown value out of its log writes none of it.
  */
 export async function readOrganizationOrRefuse({
   report,
@@ -33,7 +37,7 @@ export async function readOrganizationOrRefuse({
     return { kind: "organization", organization: id };
   } catch (failure) {
     unstable_rethrow(failure);
-    report(failure);
+    if (!(failure instanceof OrganizationSuspendedError)) report(failure);
     return { kind: "refused", response: unavailable() };
   }
 }

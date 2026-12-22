@@ -16,7 +16,10 @@ import {
   UNRESOLVED_ORGANIZATION,
   type LoggedOrganization,
 } from "@/lib/server/organization/log-organization";
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
+import {
+  OrganizationSuspendedError,
+  resolveRequestOrganization,
+} from "@/lib/server/organization/request-organization";
 import { contactUnavailableResponse } from "@/lib/server/rate-limit/rate-limited-response";
 import {
   readUtf8BodyWithLimit,
@@ -102,7 +105,8 @@ function refusalOfUnreadableBody(
 
 /** Nothing is held at module level. A request the every-request bucket refuses is that answer, before the price store is
  *  read; one that cannot be given its ports is answered as unavailable; and no later request inherits what failed. The
- *  framework's own answer for a host that resolves to nothing (`404`) is let through, not made one more unavailable. */
+ *  framework's own answer for a host that resolves to nothing (`404`) is let through, not made one more unavailable. A
+ *  suspended organization is answered with the same `503` and no outage line, because nothing failed. */
 async function madeProductionPorts(
   request: NextRequest,
   text: string,
@@ -117,7 +121,9 @@ async function madeProductionPorts(
       : { ...admitted, organization };
   } catch (thrown) {
     unstable_rethrow(thrown);
-    reportContactUnavailable({ organizationId, cause: causeOf(thrown) });
+    if (!(thrown instanceof OrganizationSuspendedError)) {
+      reportContactUnavailable({ organizationId, cause: causeOf(thrown) });
+    }
     return { kind: "answer", answer: contactUnavailableResponse() };
   }
 }

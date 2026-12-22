@@ -17,10 +17,22 @@ export class HostSourceMisconfiguredError extends Error {
   }
 }
 
+/** The host names an organization that is suspended: a temporary refusal, never a `404` (which tells a search engine
+ *  the shop is gone) and never the fallback organization. The proxy answers `503` for it; behind the proxy, a route
+ *  answers its own `503` and a page ends in the framework's server error (plan M23 W1, D9 and D10). Its message holds
+ *  no host, slug or id, and it is deliberately not an `OrganizationDirectoryError`: the directory answered. */
+export class OrganizationSuspendedError extends Error {
+  constructor() {
+    super("The organization the request's host names is suspended.");
+    this.name = "OrganizationSuspendedError";
+  }
+}
+
 /**
  * The organization of the request being served: what every route and page calls itself, so nothing relies on the
- * proxy alone (ADR 0197 decision 6). An unmapped host with no fallback, a missing host and an inactive organization
- * are `notFound()`; a misconfigured source throws `HostSourceMisconfiguredError`.
+ * proxy alone (ADR 0197 decision 6). An unmapped host with no fallback, a missing host and an organization whose status
+ * is neither `active` nor `suspended` are `notFound()`; a suspended one throws `OrganizationSuspendedError`; a
+ * misconfigured source throws `HostSourceMisconfiguredError`.
  */
 export async function resolveRequestOrganization(): Promise<Organization> {
   return organizationOfHeaders(await headers());
@@ -37,5 +49,6 @@ export async function organizationOfHeaders(
   if (outcome.status === "resolved") return outcome.organization;
   if (outcome.status === "misconfigured")
     throw new HostSourceMisconfiguredError();
+  if (outcome.status === "suspended") throw new OrganizationSuspendedError();
   return notFound();
 }

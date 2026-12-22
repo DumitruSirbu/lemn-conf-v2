@@ -124,24 +124,29 @@ describe.each(ROUTES)("%s", (_label, callRoute) => {
     expect(counted.get(ACME.id)).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["an unmapped host with no fallback", "other.example"],
-    ["a host whose organization is not active", SUSPENDED_HOST],
-  ])(
-    "is the framework's 404 for %s, with nothing counted",
-    async (_case, host) => {
-      useOrganizationDirectory(directoryWithoutFallback());
-      serveRequestsFrom(host);
-      const counted = countersOfEveryOrganization();
+  it("is the framework's 404 for an unmapped host with no fallback, with nothing counted", async () => {
+    useOrganizationDirectory(directoryWithoutFallback());
+    serveRequestsFrom("other.example");
+    const counted = countersOfEveryOrganization();
 
-      const failure: unknown = await callRoute().catch(
-        (thrown: unknown) => thrown,
-      );
+    const failure: unknown = await callRoute().catch(
+      (thrown: unknown) => thrown,
+    );
 
-      expect(hasDigest(failure, NOT_FOUND_DIGEST)).toBe(true);
-      for (const spy of counted.values()) expect(spy).not.toHaveBeenCalled();
-    },
-  );
+    expect(hasDigest(failure, NOT_FOUND_DIGEST)).toBe(true);
+    for (const spy of counted.values()) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("is the route's own 503 for a host whose organization is suspended, with nothing counted (M23 W1 D9)", async () => {
+    useOrganizationDirectory(directoryWithoutFallback());
+    serveRequestsFrom(SUSPENDED_HOST);
+    const counted = countersOfEveryOrganization();
+
+    const response = await callRoute();
+
+    expect(response.status).toBe(503);
+    for (const spy of counted.values()) expect(spy).not.toHaveBeenCalled();
+  });
 
   it.each([
     [

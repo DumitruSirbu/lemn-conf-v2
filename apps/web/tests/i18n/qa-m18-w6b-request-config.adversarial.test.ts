@@ -6,6 +6,7 @@ import type { OrganizationDirectory } from "@lemnaria/persistence";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createI18nRequestConfig } from "../../src/i18n/request";
+import { OrganizationSuspendedError } from "@/lib/server/organization/request-organization";
 import roMessages from "../../src/messages/ro.json";
 import {
   ACME,
@@ -158,12 +159,12 @@ describe("a directory that cannot answer, behind the real resolver", () => {
 });
 
 describe("a request that must end, though the overlay could not be had", () => {
-  it("is notFound for a suspended organization's host, and serves no file", async () => {
+  it("throws OrganizationSuspendedError for a suspended organization's host, and serves no file (M23 W1 D9)", async () => {
     serveRequestsFrom(SUSPENDED_HOST);
 
-    await expect(createI18nRequestConfig("ro")).rejects.toMatchObject({
-      digest: expect.stringContaining("404") as string,
-    });
+    await expect(createI18nRequestConfig("ro")).rejects.toBeInstanceOf(
+      OrganizationSuspendedError,
+    );
     expect(world.filesAskedFor).toEqual([]);
     expect(world.overlayAskedFor).toEqual([]);
   });

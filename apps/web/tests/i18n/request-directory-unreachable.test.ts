@@ -49,9 +49,8 @@ vi.mock(
   }),
 );
 
-const { HostSourceMisconfiguredError } = await import(
-  "@/lib/server/organization/request-organization"
-);
+const { HostSourceMisconfiguredError, OrganizationSuspendedError } =
+  await import("@/lib/server/organization/request-organization");
 
 beforeEach(() => {
   world.overlayAskedFor.length = 0;
@@ -113,6 +112,17 @@ describe("the request config when the directory cannot answer", () => {
       HostSourceMisconfiguredError,
     );
     expect(world.filesAskedFor).toEqual([]);
+  });
+
+  it("still throws a suspended organization, and serves neither the files nor the overlay (M23 W1 D9)", async () => {
+    world.resolution = () => Promise.reject(new OrganizationSuspendedError());
+
+    await expect(createI18nRequestConfig("ro")).rejects.toBeInstanceOf(
+      OrganizationSuspendedError,
+    );
+    expect(world.filesAskedFor).toEqual([]);
+    expect(world.overlayAskedFor).toEqual([]);
+    expect(world.directoryFailuresReported).toEqual([]);
   });
 
   it("still ends an unmapped host's request with notFound, and serves nothing", async () => {
