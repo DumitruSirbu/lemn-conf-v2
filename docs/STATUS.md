@@ -44,6 +44,17 @@ scribe; no test counts are restated.
   merged: no merge commit exists yet. Plan and as-shipped deviations: [`milestones/M18-W4a-designs-plan.md`](milestones/M18-W4a-designs-plan.md);
   ADR amendments dated 2026-12-13 on 0002, 0012, 0114, 0145 and 0197. The coordinator records the merge and its gate
   numbers.
+- **M18's close is under way (2026-12-23), on `m18-multi-tenant-foundation` (PR #28).** Every wave is merged on it, and so is
+  `main` through PR #34 (`3b7b0837`). Done:
+  - **Renumbered at the merge.** `main` had used M19 and ADR 0199 for the phone cabinet sheet, so organization sign-up is
+    [M23](milestones/M23-organization-sign-up.md) and the payment port is ADR 0200.
+  - **`pnpm ci:local` passed at `2bdb50af`** [run, 2026-12-23]: web 39925 passed / 3 skipped; e2e 1669 passed / 27 skipped.
+  - **The test audit** (three reports, `test-audits/2026-12-22-m18-close-*.md`). Its 15 "cannot fail" findings are fixed, each
+    shown red under its mutation. The audit is partial (backlog 409). No production defect was found.
+
+  Open, in order: the restore drills with `0054` and `0055` applied (ADR 0013); the owner's S0.1 on preview and production;
+  the owner's word on option (c); then [`runbooks/m18-deploy-order.md`](runbooks/m18-deploy-order.md) per environment. The
+  last commit before the merge restores the two shared names to `ALLOWED_TEST_DATABASE_NAMES` (M18 §11).
 - **M18 W9 (no default and proof; migration `0055`) is merged into the M18 branch** (merge `a1fbe055`; the `w8a`
   allowlist entry reverted as `2c85f787`) and `0055` is applied to `lemn_conf_m18_test` [coord, relayed]. Close record:
   [plan §13](milestones/M18-W9-no-default-plan.md). Post-merge local CI [coord, relayed]:
@@ -188,7 +199,7 @@ One line each; the pointer carries the detail. This list is not a to-do order.
 - **Decisions**: [`decisions/`](decisions/), the knowledge base; a dated record beats prose and is never silently
   overturned. Index: [`decisions/README.md`](decisions/README.md).
 - **Phase sequence and reasoning**: [`milestones/README.md`](milestones/README.md).
-- **Test audits**: [`test-audits/`](test-audits/) (M8, M10, M12, M13, M14, M15, M16 reports).
+- **Test audits**: [`test-audits/`](test-audits/) (M8, M10, M12 to M18 reports; M18's is partial, backlog 409).
 - **Workflow**: [`WORKFLOW.md`](WORKFLOW.md).
 
 ## 5. Keeping this file honest

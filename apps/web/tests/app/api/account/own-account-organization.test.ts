@@ -489,8 +489,11 @@ describe("B's kitchen ids, handed to A's signed-in client on A's host", () => {
         { isSent: true },
       );
 
-      const forB = await wireOf(await mutate(kitchenOfB));
-      const forUnknown = await wireOf(await mutate(unknownId));
+      const answerForB = await mutate(kitchenOfB);
+      const answerForUnknown = await mutate(unknownId);
+      expect([answerForB.status, answerForUnknown.status]).toEqual([404, 404]);
+      const forB = await wireOf(answerForB);
+      const forUnknown = await wireOf(answerForUnknown);
 
       expect(forB.replaceAll(kitchenOfB, "<id>")).toBe(
         forUnknown.replaceAll(unknownId, "<id>"),
