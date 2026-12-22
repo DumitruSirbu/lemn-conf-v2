@@ -226,7 +226,7 @@ describe("a file after 0055 that opens a hole", () => {
     ],
     [
       "an insert … (select …) with no column list",
-      "insert into designs (select * from staging);",
+      "insert into designs (select organization_id, id from staging);",
       ["insert-without-organization", "designs"],
     ],
     [
@@ -251,7 +251,7 @@ describe("a file after 0055 that opens a hole", () => {
     ],
     [
       "an update whose organization_id is only inside a string",
-      "update designs set note = 'where organization_id = 3' where id = 'a';",
+      "update designs set note = 'x' where id = 'organization_id = 3';",
       ["update-without-organization", "designs"],
     ],
     [

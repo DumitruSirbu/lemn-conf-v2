@@ -26,6 +26,17 @@ const DROP_CONSTRAINT = /alter table (\S+) drop constraint if exists (\S+)/g;
 const DROP_INDEX = /drop index if exists (\S+)/g;
 const PROMOTION = /alter table (\S+) add primary key using index (\S+);/g;
 const ADD_FOREIGN_KEY = /add constraint (\S+) foreign key/g;
+const UNIQUE_INDEX =
+  /^create unique index if not exists (\S+) on (\S+) \(([^)]*)\)(?: (where .+))?$/;
+
+/** A `create unique index if not exists` as a migration's executable statement writes it. */
+export interface UniqueIndex {
+  readonly name: string;
+  readonly table: string;
+  readonly columns: readonly string[];
+  /** The `where ...` clause, or `undefined` for an index over every row. */
+  readonly predicate: string | undefined;
+}
 
 /** The statements of the six contract files, as the unattended screen reads them: lower-case, one space. */
 export function contractStatements(): string[] {
@@ -71,4 +82,31 @@ export function addedForeignKeyNamesOf(
   return statements.flatMap((statement) =>
     [...statement.matchAll(ADD_FOREIGN_KEY)].map((match) => match[1] ?? ""),
   );
+}
+
+/** Reads one statement as a unique index; throws on any other shape, so an edit that breaks the form cannot be skipped. */
+export function uniqueIndexOf(statement: string): UniqueIndex {
+  const match = UNIQUE_INDEX.exec(statement);
+  if (match === null) {
+    throw new Error(`not a create unique index if not exists: ${statement}`);
+  }
+  const [, name = "", table = "", columns = "", predicate] = match;
+  return {
+    name,
+    table,
+    columns: columns.split(",").map((column) => column.trim()),
+    predicate,
+  };
+}
+
+/** The unique indexes of the migrations whose versions lie in `first..last`, from their executable statements. */
+export function uniqueIndexesOfVersions(
+  first: number,
+  last: number,
+): UniqueIndex[] {
+  return readMigrationFiles()
+    .filter(({ version }) => version >= first && version <= last)
+    .flatMap(({ sql }) => executableStatementsOf(sql))
+    .filter((statement) => statement.startsWith("create unique index"))
+    .map(uniqueIndexOf);
 }

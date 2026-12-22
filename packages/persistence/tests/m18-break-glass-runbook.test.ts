@@ -28,6 +28,9 @@ const flatRunbook = collapseWhitespace(runbook);
 const BEFORE_0055 = generatorOf("before-0055");
 const AFTER_0055 = generatorOf("after-0055");
 
+const STOP_WITHOUT_BYPASSRLS =
+  /\*\*Stop\*\*\s+if\s+`rolbypassrls`\s+is\s+false/;
+
 const NO_FORCE = "no force row level security";
 const DISABLE = "disable row level security";
 const SET_DEFAULT_2 = "alter column organization_id set default 2";
@@ -387,14 +390,26 @@ describe("every session is one explicit transaction (D9, Q5)", () => {
     );
   });
 
-  it("stops when the owner does not bypass row security, before any cross-organization work", () => {
-    expect(flatRunbook).toContain("**Stop** if `rolbypassrls` is false");
+  it("gives the identity row that shows whether the owner bypasses row security", () => {
     expect(flatRunbook).toContain("select current_user, r.rolbypassrls,");
   });
 
-  it("stops when the generator emits a STOP line, and never emits a statement then", () => {
+  it("(a2) stops when the owner does not bypass row security, before its first SQL block", () => {
+    const branchA2 = textBetween(runbook, "### (a2)", "### (a) After");
+    const stopSentenceAt = branchA2.search(STOP_WITHOUT_BYPASSRLS);
+    const firstSqlBlockAt = branchA2.indexOf("```sql");
+
+    expect(stopSentenceAt).toBeGreaterThanOrEqual(0);
+    expect(firstSqlBlockAt).toBeGreaterThanOrEqual(0);
+    expect(stopSentenceAt).toBeLessThan(firstSqlBlockAt);
+  });
+
+  it("tells the operator to stop, and to run nothing the generator emitted, when it emits a STOP line", () => {
     expect(flatRunbook).toContain(
       "**Stop** if the generator emits any line beginning `STOP:`",
+    );
+    expect(flatRunbook).toContain(
+      "Run nothing it emitted, and tell the owner.",
     );
   });
 });

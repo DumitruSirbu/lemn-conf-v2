@@ -6,7 +6,12 @@ import {
   executableStatementsOf,
   unattendedMigrationRefusals,
 } from "../src/migration-safety.js";
-import { POSTGRES_NAME_LIMIT } from "./support/m18-contract-migrations.js";
+import {
+  POSTGRES_NAME_LIMIT,
+  uniqueIndexOf,
+  uniqueIndexesOfVersions,
+} from "./support/m18-contract-migrations.js";
+import type { UniqueIndex } from "./support/m18-contract-migrations.js";
 
 /**
  * Migrations `0043` to `0047` read as text, with no database: the expand indexes of each key family, why each is
@@ -202,6 +207,12 @@ const EXPECTED_EXPANDS: readonly {
 
 const ALL_EXPANDS = EXPECTED_EXPANDS.flatMap(({ indexes }) => indexes);
 
+/** What migrations 0043 to 0047 create, read off their executable statements and not off the plan table above. */
+const WRITTEN_INDEXES: readonly UniqueIndex[] = migrations
+  .filter((migration) => migration.version >= 43 && migration.version <= 47)
+  .flatMap((migration) => executableStatementsOf(migration.sql))
+  .map(uniqueIndexOf);
+
 function migrationNamed(fileName: string): MigrationFile {
   const found = migrations.find((migration) => migration.fileName === fileName);
   if (found === undefined) throw new Error(`no migration named ${fileName}`);
@@ -257,12 +268,12 @@ describe.each(EXPECTED_EXPANDS)("$fileName", ({ fileName, indexes }) => {
 
 describe("every expand index", () => {
   it("is 16 in all, each on a different name", () => {
-    expect(ALL_EXPANDS).toHaveLength(16);
-    expect(new Set(ALL_EXPANDS.map(({ name }) => name)).size).toBe(16);
+    expect(WRITTEN_INDEXES).toHaveLength(16);
+    expect(new Set(WRITTEN_INDEXES.map(({ name }) => name)).size).toBe(16);
   });
 
   it("leads with organization_id, and is unconditional except the presets' one", () => {
-    for (const index of ALL_EXPANDS) {
+    for (const index of WRITTEN_INDEXES) {
       expect(index.columns[0], index.name).toBe("organization_id");
       expect(index.predicate !== undefined, index.name).toBe(
         index.table === "presets",
@@ -271,7 +282,7 @@ describe("every expand index", () => {
   });
 
   it("is named within Postgres's 63-character limit, which would otherwise truncate it and break the contract's reference to it", () => {
-    for (const { name } of ALL_EXPANDS) {
+    for (const { name } of WRITTEN_INDEXES) {
       expect(name.length, name).toBeLessThanOrEqual(POSTGRES_NAME_LIMIT);
     }
   });
@@ -301,15 +312,24 @@ describe("why no existing row can violate an expand index: an old key it is impl
   );
 
   it("is, for the presets, the same predicate as the old index, so the new one covers exactly the rows the old one does", () => {
-    const presets = ALL_EXPANDS.find(({ table }) => table === "presets");
+    const [written] = WRITTEN_INDEXES.filter(
+      ({ table }) => table === "presets",
+    );
+    const [old] = uniqueIndexesOfVersions(31, 31).filter(
+      ({ table, columns }) =>
+        table === "presets" && columns.join() === "sort_position",
+    );
 
-    expect(presets?.predicate).toBe(PRESETS_PREDICATE);
-    expect(presets?.oldKey.text.endsWith(PRESETS_PREDICATE)).toBe(true);
+    expect(old?.predicate).toBeDefined();
+    expect(written?.predicate).toBe(old?.predicate);
   });
 
   it("is, for each singleton, unique on organization_id alone, which the singleton primary key implies by allowing one row", () => {
-    const singletons = ALL_EXPANDS.filter(
+    const singletonTables = ALL_EXPANDS.filter(
       ({ oldKey }) => oldKey.text === SINGLETON_KEY,
+    ).map(({ table }) => table);
+    const singletons = WRITTEN_INDEXES.filter(({ table }) =>
+      singletonTables.includes(table),
     );
 
     expect(singletons.map(({ table }) => table)).toEqual([
@@ -319,7 +339,7 @@ describe("why no existing row can violate an expand index: an old key it is impl
       "translation_draft",
     ]);
     for (const singleton of singletons) {
-      expect(singleton.columns).toEqual(["organization_id"]);
+      expect(singleton.columns, singleton.name).toEqual(["organization_id"]);
     }
   });
 });
