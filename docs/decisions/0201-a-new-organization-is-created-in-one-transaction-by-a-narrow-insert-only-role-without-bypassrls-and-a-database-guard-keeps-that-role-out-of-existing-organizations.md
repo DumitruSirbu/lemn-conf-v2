@@ -169,6 +169,9 @@ column, so it cannot forge it [inf; P7]. The function reads only `organizations 
 - A `before` trigger runs before the policy's check. So for an existing organization this guard answers first, and the
   policy is what refuses a row that names an organization other than the context.
 - A catalogue test compares the guarded tables with the tables the role may insert into, both ways.
+  *Dated note, 2026-12-23 (scribe; the ADR stays Proposed):* the test must set `organizations` aside. The role may insert
+  into it (decision 2's table), and it has no `organization_id`, so the guard's own rule ("every table with an
+  `organization_id`") does not reach it; the guard reads it instead.
 - It needs an attended migration. These would be the repository's first trigger and first function [src: none in
   `migrations/`]. M18's static migration check and the break-glass runbook must be read against them in W4.
 

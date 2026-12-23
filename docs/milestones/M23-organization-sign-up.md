@@ -6,8 +6,15 @@
 > record is [`M23-W1-host-gate-plan.md`](M23-W1-host-gate-plan.md) *As built*. **W2 (commits `b91709aa` to `d8b9b34d`) and
 > W3 (from `233d4d90`) are built the same way: all slices written, through adversarial QA and review (logic, clean-code),
 > database checks pending, not closed, not done** ([W2](M23-W2-settings-and-languages-plan.md),
-> [W3](M23-W3-platform-ceiling-plan.md)). **W2b is in progress** (S1 and S3a committed and through QA; S3b and S7a under
-> way). `0057`, `0058` and their live tests are written (slice I). Not run: any migration from `0056`, any live test, the probes, e2e, `pnpm
+> [W3](M23-W3-platform-ceiling-plan.md)). **W2b (mail per organization) is built the same way, database checks pending, not
+> closed, not done** (all ten slices, a mini-review, the wave review and its fixes, each through QA; commits `eaf1b044` to
+> `1ba7bc8d`; [plan §18](M23-W2b-mail-per-organization-plan.md)). **Early, unwired parts of W4 and W5 exist, and neither
+> wave is dispatched:** in `packages/persistence`, the statements that create an organization, the sign-up and
+> provisioning stores with fakes and one contract both must meet (`a9af0924` to `bbfa7e7c`); in `apps/web`, today's Turnstile
+> hostname rule under test and readers of the tenant apex and the sign-up host (`81db25c4`), and, **uncommitted in the
+> worktree at the last look, still being fixed**, the sign-up form's rules and the availability and name check
+> (`apps/web/src/signup/`, `signup-availability.ts`, the domain's `display-name.ts`). `0057`, `0058` and their live tests are
+> written (slice I). Not run: any migration from `0056`, any live test, the probes, e2e, `pnpm
 > check`, `pnpm ci:local`. Before M23 merges, commit `3f06f390` (S0) must be reverted **and** the shared-database refusal in
 > `migration-target.ts` removed ([owed checks](M23-owed-database-checks.md)). W4 onward not started. W2's reasons:
 > [ADR 0202](../decisions/0202-an-organizations-languages-name-and-phone-come-from-its-own-settings-and-a-settings-row-that-cannot-be-read-enforces-no-language-and-hides-the-phone.md)

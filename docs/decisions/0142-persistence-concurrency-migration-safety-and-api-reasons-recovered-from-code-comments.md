@@ -77,6 +77,11 @@ in `docs/STATUS.md` and `docs/backlog/open.md` (a few entries), not in an ADR. C
   2 s in. No route or `vercel.json` sets `maxDuration` (leaving the platform default) and the client's own
   read timeout is 10 s, so the worst case is, in the comment's words, "a fifth of the smallest of those,
   and only on requests that were failing anyway". No jitter at this traffic level.
+- **Dated note, 2026-12-23 (M23 W2b; the scribe; the sentence above is kept as written).** "No route or
+  `vercel.json` sets `maxDuration`" is no longer true on M23's local branch: the staff-change digest route sets
+  `export const maxDuration = 300` (`apps/web/src/app/api/cron/staff-change-digest/route.ts:51`, [src]). Every other
+  route still leaves the platform default. Built, not merged, not deployed; the figure is not yet quoted from Vercel's
+  documentation (M23 W2b plan §18, backlog 392).
 - **Declined shapes.** A fetch-level failure the driver wraps with no payload in the message, and a
   non-JSON gateway body such as a 502.
 - **Why it matters.** Per the code comment, the `/d/{id}` and `/s/{token}` pages rethrow every error but

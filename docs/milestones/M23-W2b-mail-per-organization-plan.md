@@ -1,6 +1,6 @@
 # M23 W2b — Mail per organization (dispatch plan)
 
-> **PLANNED 2026-12-23.** Parent: [M23](M23-organization-sign-up.md) §5.6, §6 row W2b, §7 W2-4 and W2b-1 to W2b-5,
+> **PLANNED 2026-12-23. BUILT 2026-12-23, database checks pending: not closed, not done (§18).** Parent: [M23](M23-organization-sign-up.md) §5.6, §6 row W2b, §7 W2-4 and W2b-1 to W2b-5,
 > §8 *W2b*. **Runs after the integration slice I** of [W2 §6.3](M23-W2-settings-and-languages-plan.md#63-i--integration-last-one-owner-full-with-the-security-reviewer),
 > which comes after W2 (S1 to S8, S5 and S7 included) and W3 are merged. **No database exists for M23** (parent Q1
 > unanswered), so W2b ends as **"built, database checks pending"** (§12). **Tier: Full, with the security reviewer**
@@ -230,6 +230,16 @@ and S7b each write their own line for what their mail lacks.
 
 `unaddressed` is a deliberate state, not a fault, so it does not turn the cron red every night. The line names the
 organization's id and the reason, never an address, host or name.
+
+**Dated note, 2026-12-23 (as built; the rows above are kept as planned):** [src] `run-staff-change-digest.ts` and
+`run-staff-change-digest-for-manufacturers.ts`. See §18 for the details.
+- `unaddressed` has a fifth reason, `origin-unusable`: the organization holds a canonical host that the origin maker
+  refuses (`organization-mail-identity.ts:56-63`). It is the same class as `no-origin`: no claim, one line, run `done`.
+- The last row's "Day claimed: yes" is **unknown** when the claim never answers: the budget ends the whole run, so the
+  run may never have reached the claim. The first `DIGEST_TIMED_OUT` row (a send that did not start) is the one that
+  knows the day is claimed.
+- An organization the invocation had no room to start is `failed` `DIGEST_NOT_REACHED`: no ports made, nothing claimed.
+- A refused job context makes the night `failed` (`503`) whatever the organization's own status.
 
 ## 5. Every reader of the two variables, and what becomes of it
 
@@ -557,7 +567,9 @@ The labels are prefixed so they cannot be confused with W2 §15's Qa to Qc.
 - **W2b-Q4, withdrawn 2026-12-23.** It asked whether an account's mail stays in a language its organization dropped, and
   recommended yes. That contradicted W2-3 and W2b-2, which already answer: such mail is in the organization's default
   locale, so its links open in the language it is written in. Until S7b is built the code still writes it in the
-  registered language.
+  registered language. *Dated note, 2026-12-23:* that last sentence is out of date. S7b is built (`773c6d5f`), and
+  `queue-account-mail.ts` takes the account's language only when the organization offers it, else the organization's
+  default (`languageOfAccountMail`, [src] lines 177 and 211).
 - Parent Q1 (`lemn_conf_m23_test`) is unanswered and blocks every owed check. Parent Q34 (ADR 0154 d8) stays open.
 
 ## 17. What W4 and W5 can build offline
@@ -600,3 +612,50 @@ tests. **That is not permission to dispatch it.**
 - The Turnstile hostname per organization: W5, after its baseline.
 - Every browser check, W5-5 and the 390×844 captures on `sirbu.xyz`: E4 (DNS) and E5 (Turnstile widget hostnames). A
   capture on `localhost` needs a local build, which waits for W5's surface.
+
+## 18. As built (2026-12-23)
+
+**State: built, database checks pending. Not closed, not done.** Local branch `claude/m23-organization-sign-up-1e51ff`,
+nothing pushed. **Not run:** any migration from `0056` on, any live test, e2e, a production build, `pnpm check`,
+`pnpm ci:local`, and the mutation lists QA wrote down (owed, not run; the scribe did not read them). The scribe re-ran
+nothing. Tiers: **[src]** read in this tree; **[git]** the branch's reflog, read by the scribe (`git log` was not
+available to it); **[coord]** relayed by the coordinator.
+
+**Commits** [git]: S1 `eaf1b044`; S3a `0f64d791`; S7a `da5dc216`; S3b `dd3219c1`; S2 `abe6898f`; mini-review fixes
+`5134f2f4`; S5 `2721203f`; S4 `0226b658`; S7b `773c6d5f`; S6 `27d1bc8b`; S8 `ffacda24`; wave review fixes `81abe68e`
+(amended once); its QA `1ba7bc8d`. Slice QA and fix commits sit between them (`e2759d98`, `dfe383eb`, `32c72062`,
+`95c93bd9`, `8903ab83`, `acb75640`, `79386407`, `5639ab06`, `bcaddf81`).
+
+**Reviews** [coord, relayed]: security, no Critical, High or Medium. Logic, one Medium (a night past the 300 s limit) and
+four Low. Clean code, six small items. The 11 fixes from them are in `81abe68e`, and `1ba7bc8d` is their QA. The
+reviewers' reports were not read by the scribe, so the finding labels below (L4) are the coordinator's.
+
+**What the review fixes changed or recorded** (each [src], file named):
+- **The digest's start rule (D12, the logic Medium).** `maxDuration = 300` is set on the route
+  (`staff-change-digest/route.ts:51`), written as a literal because Next reads it from the source. An organization is started only while
+  `DIGEST_ORGANIZATION_BUDGET_MS` (45,000 ms) plus `DIGEST_INVOCATION_MARGIN_MS` (10,000 ms) remain of the 300 s,
+  counted from the route's start (`run-staff-change-digest-for-manufacturers.ts:50,134-136`). Each one that is not
+  started is `failed` `DIGEST_NOT_REACHED`, with nothing claimed, and the night is `503`. Each organization's line is
+  written as its outcome lands, so a night the platform cuts short has still written what it had.
+- **Known remainder of D12.** The loop runs in the directory's order (`:91-95`) and that order is fixed, so with many
+  organizations that are slow the same tail is not reached every night. Backlog 422.
+- **The 300 is not yet quoted.** The route's comment says 300 is the default of every tier with Fluid compute; the
+  scribe did not check Vercel's documentation, and §12 item 6 (the figure from the documentation and the owner's plan)
+  stays owed. ADR 0142 carries a dated note.
+- **§4.2** gained `origin-unusable`, the "Day claimed" correction and the refused-context rule (note under §4.2).
+- **L4, with D13.** The translations preview answers `503`, with no detail, when the organization's mail identity cannot
+  be read or its name is refused: none of its mail would be sent either (`translation-handlers.ts:516-540`). Tested in
+  `translations-preview-organization.test.ts:179-190` and `qa-m23-w2b-s8-preview.adversarial.test.ts:356-369`
+  (not run by the scribe).
+
+**Accepted after QA** (recommended, built on, owner has not ruled):
+- **Under a refused name, settings slower than 1,000 ms have the request judged by the platform's languages.** The
+  contact request's languages come from a resolved identity (5,000 ms) and otherwise from the presentation's reader
+  (1,000 ms), so a refused name with slow settings is judged against the platform's list. Effect: one row stored,
+  nothing mailed, since a refused name has no recipient (`contact-production-ports.ts:206-220`). W2's plan carries the
+  same note (its *As built* list, "Settings are read only for an admitted, well-formed body").
+- **The digest's outcome listener must not throw.** A throw is not caught and ends the night
+  (`run-staff-change-digest-for-manufacturers.ts:58-62`); the route's listener writes lines through a function that
+  swallows a failing transport (`route.ts`, `writeLine`).
+
+**Findings now in the backlog:** 418 to 423 (see the index).

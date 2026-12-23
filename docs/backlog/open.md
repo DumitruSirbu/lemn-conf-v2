@@ -26,6 +26,42 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 423. The live registration form judges the password against the typed address, and the server against the validated one — RECORDED 2026-12-23 (M23 W2b close)
+
+**What.** [source-verified] `apps/web/src/account/judge-registration.ts:75-78` passes `fields.email`, which its own header says is "not trimmed or changed" (`:16`). The server passes `validation.registration.email` (`apps/web/src/lib/server/account/register-account.ts:137-140,173`). `judgePassword` compares the password with the address after NFKC and lower-casing, with no trim (`password-policy.ts:76-80`). [source-verified] The two can differ: `validateRegistration` takes the address through `judgeEmailAddress`, whose `readTypedText` cleans what was typed (`contact-fields.ts:223-224`). [inference, not run on this form; QA ran it on the sign-up form, which had the same call] So with a stray space around the address the form accepts a password equal to it, the server refuses it as `PASSWORD_IS_EMAIL`, and the visitor learns it only after sending.
+
+**Fix direction.** Judge the form against the address `validateRegistration` returns. **Owner:** unassigned; low.
+
+## 422. The staff-change digest starts its organizations in the same order every night — RECORDED 2026-12-23 (M23 W2b close; remainder of plan D12)
+
+**What.** [source-verified] `runStaffChangeDigestForEveryManufacturer` loops over the directory's list in its order (`run-staff-change-digest-for-manufacturers.ts:91-95`), and that order is fixed ([doc-quoted: `BACKLOG.md`'s note on `listOrganizations` says it orders by `organizations.id`; the statement was not re-read]). An organization is started only while 45,000 ms plus a 10,000 ms margin remain of the route's 300 s (`:50,134-136`), and one that is not is `DIGEST_NOT_REACHED`. When organizations are slow enough to use their budgets, the last ones in the order are the ones left out, every night.
+
+**Fix direction.** Rotate the start order, for example by the day, so every organization is first in turn; or run organizations in parallel or resume them (backlog 348). **Owner:** unassigned; before the manufacturer count approaches what one invocation holds.
+
+## 421. A published `brand` override can carry `=?` into a mail subject — RECORDED 2026-12-23 (M23 W2b close)
+
+**What.** [source-verified] A display name holding `=?` is refused as a sender's name (`mail-identity.ts:56`, the encoded-word opener). `{brand}` in a mail subject reads the catalogue's `brand`, and a published override of `brand` wins over the organization's name (`effective-messages.ts:684-698`). The mail port refuses a line-breaking subject (`mail-sender.ts:80-92`) and nothing more. [inference, not run] So an override of `brand` that holds `=?` reaches a subject unchecked; the refused-name rule does not see it. The override is written by the organization's own staff, and ADR 0202 d5 is why it wins.
+
+**Fix direction.** Judge the effective `brand` by the same name rule when the mail's words are loaded, or refuse such an override when it is published. **Owner:** unassigned; low; decide before M20 lets an organization publish its own texts.
+
+## 420. The sign-in resend spends the mail allowance before it checks that mail can be sent — RECORDED 2026-12-23 (M23 W2b close)
+
+**What.** [source-verified] `resendConfirmation` in `apps/web/src/lib/server/account/sign-in.ts:305-320` judges the `mail` limit for the address first (`judgeAccountSubject`, `:312-318`) and only then calls `prepareAccountMail` (`:319`), which answers `unavailable` when the organization's identity has no origin or an unusable name (`:320`). A sign-in on an organization that cannot send mail therefore spends the address's mail allowance for a mail that is never made. Other callers call `prepareAccountMail` before any row changes (W2b plan D11).
+
+**Fix direction.** Prepare the mail first, then count. Check the timing guarantee of plan D11 when reordering. **Owner:** unassigned; low.
+
+## 419. The shared `limiterLedger` test helper watches organization 2's store only — RECORDED 2026-12-23 (M23 W2b close)
+
+**What.** [source-verified] `watchTheLimiter()` in `apps/web/tests/support/account-world.ts:343-364` wraps `getRateLimitStore(LEMNARIA_ORGANIZATION_ID)`, which is `2` (`tests/support/lemnaria-organization.ts:7`). The ledger can name a bucket made under organizations 2, 3 or 4 (`:315`), but only counts of organization 2's store reach it. A test of another organization that asserts "this bucket was not counted" passes for the wrong reason. The helper is used in 124 test files (count of files naming it).
+
+**Fix direction.** Wrap the store of every organization a test uses, or take the organization as an argument. **Owner:** unassigned; before a test asserts a negative on another organization's limiter.
+
+## 418. `makeContactProductionPorts` is a test seam that production does not call — RECORDED 2026-12-23 (M23 W2b close)
+
+**What.** [source-verified] `apps/web/src/lib/server/contact/contact-production-ports.ts:63` exports it with the comment "A seam for tests: no module of `src` calls it". Nine test files under `apps/web/tests` use it (`app/price-book-surfaces`, `app/qa-m10-w1-no-published-version-surfaces`, `app/qa-r1-one-root`, and six under `lib/server/contact` and `lib/server/translations`; counted by file). It is a second path to the ports that the route does not take, so it can drift from `admitContactRequest`.
+
+**Fix direction.** Move the tests to the route's own entry and delete the function. **Owner:** unassigned; low.
+
 ## 417. While an organization's settings cannot be read, every request asks again and waits — RECORDED 2026-12-23 (M23 W2 S3 QA)
 
 **What.** The settings reader keeps no failure (M23 W2 plan D2). [QA agent, ran on fakes] With a store that hangs, 3 requests in 4 wait the proxy's whole 300 ms and the fourth waits 100 ms; with a missing row each request costs one query. The page is always served. [inference] The store repeats a transient failure, and the reader's 1,000 ms deadline does not stop those repeats, so an outage costs about three queries a second for each organization and server instance. It applies only where a host source is set, so not to Lemnaria's site today.
@@ -41,6 +77,8 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 ## 415. `qa-m14-c1-admission-and-merge.adversarial.test.ts` failed once in three full runs — RECORDED 2026-12-23 (M23 W2 S6 QA)
 
 **What.** [QA agent, relayed] Seed `-171631228`, counterexample `ru` `staffAudit.detailRows` with `@` inserted at 0. It passes alone; which assertion failed was not captured. S6 did not touch the code under test. **Next step.** Rerun with that seed. **Owner:** unassigned.
+
+**Dated note, 2026-12-23 (M23 W2b close; the scribe): cause known.** [coord, relayed] A second failure, seed `-1351768275`, key `catalog.bodyLabelWithDoors`, gave the cause. [source-verified, mechanism only; the seed was not replayed] The oracle `shapeEntriesOf` in `apps/web/tests/translations/qa-m14-c1-admission-and-merge.adversarial.test.ts:142-182` names each branch and each `#` by the element's index (`here = path/index`, `:147`, `:160`, `:173`). A character inserted before a placeholder adds a literal element in front of it and moves every later index, so the shape of the edited text differs from the original's with no change in what the message says. `bodyLabelWithDoors` is `{name} {doors, plural, …}` (`ro.json:660`), so the plural sits after the argument. **Fix direction.** Name branches by their key and the `#` by its branch, not by position. The test is not fixed.
 
 ## 414. The pseudo-locale breaks on an organization name with a letter before a brace — RECORDED 2026-12-23 (M23 W2 S6 QA)
 
@@ -142,6 +180,8 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 **What.** [source-verified] `apps/web/src/app/api/cron/staff-change-digest/route.ts` sets no `maxDuration`, and no route or `vercel.json` does (ADR 0142:77: the platform default applies; `effective-messages.ts:111-113` says so and states no figure). Each organization's words are bounded at `JOB_WORDS_READ_DEADLINE_MS = 3_000` (`effective-messages.ts:115`) and are read three times (the newest version's id, the created rows, the texts), so **a hung organization costs at most 9 s** before it fails alone. Production has one manufacturer today, so the worst case is about 9 s. **Before the manufacturer count grows,** set `maxDuration` on the digest route or bound the run per organization. **Owner:** unassigned; before the second manufacturer (backlog 388's fourth gate).
 
+**Dated note, 2026-12-23 (M23 W2b close; the scribe): built on M23's local branch, the wording above is out of date.** [source-verified] The route now sets `export const maxDuration = 300` (`route.ts:51`), and each organization's run is bounded at 45,000 ms (`DIGEST_ORGANIZATION_BUDGET_MS`), with an organization started only while that and a 10,000 ms margin remain of the 300 s (`run-staff-change-digest-for-manufacturers.ts:50,134-136`). The "9 s" worst case above is superseded. **Closable at M23's merge, not before:** nothing is merged or deployed, no live or production-build check has run, and the 300 is not yet quoted from Vercel's documentation (owed checks, step 10). What remains of the problem is entry 422. Left open on purpose.
+
 ## 391. One bad `kind` row fails `listOrganizations`, and with it the whole prune night — RECORDED 2026-12-12 (M18 W1b review; P2; low priority)
 
 **What.** [doc-quoted: coordinator's brief; not re-read in code by the scribe] One organization row with an unrecognised `kind` makes `listOrganizations` fail, so the prune answers failure for every organization that night. **Fix, in P2:** skip and report the bad row, or fail only that organization. **Owner:** P2.
@@ -173,6 +213,8 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 - **The cron half is closed by W7 A3.** `apps/web/src/proxy.ts:143-152` skips only the host check for `/api/cron/<name>`, so a cron no longer asks the directory and no longer answers the unmapped host's `404` once the fallback is off. See [ADR 0009](../decisions/0009-deployment-configuration-gaps.md)'s note of this date [src: `isCronPath`, `proxy.ts:161-170`]. The every-route resolver census and the directory snapshot are **not** done.
 - **O17 pointer carried.** The W6a plan (`:668`) requires that a request-entry reader that resolves internally counts as "calls the resolver" in W3's gate census. W7 does not build that census: it is this entry's every-route census (P2) [doc: W7 plan §3, O17].
 - **A new instance of the unbounded pre-check, from the W7 security review** [coord: the review's note, relayed; the scribe did not re-run its finding]. The failure-path organization resolution (`apps/web/src/lib/server/organization/organization-of-failed-request.ts`) resolves the host when a failure line is about to be written, so a cross-site, media-type or body-size refusal now **waits on the directory when it is degraded**. `host-resolution-cache.ts` sets no deadline on the ask (it has a 30 s TTL and a 500-entry bound and no timeout) [src]. That is the same class as the third gate's unbounded pre-check and **closes with its bound**.
+
+**Dated note, 2026-12-23 (M23 W2b close; the scribe): the fourth gate is met in code, not proven.** [source-verified] The digest now mails each manufacturer at its own address, with its own origin, language and name, and an organization with none of them is `unaddressed` and mailed nothing (`run-staff-change-digest.ts:194-228`; plan W2b §4.2, §18). [coord, relayed] reviewed and QA'd. Not run: any live test, the owed production-build check with two mapped hosts (`M23-owed-database-checks.md`, step 9), or the owner's one real send from a non-deployment identity (step 10). So the gate is **built, not proven**, and stays open; the fifth gate and the first three are not touched by this.
 
 **Dated note, 2026-12-23 (M23 W1; the scribe; nothing here is closed):** [coord, relayed] built on M23's local branch, **not merged, not pushed, database checks pending**: the snapshot of the host directory replaces the per-host cache (`host-resolution-cache.ts` is deleted), a 5,000 ms deadline on its ask, a 300 ms deadline on the proxy's pre-check (the third gate's wait), and the every-route census. Gates one and three are therefore **built, not proven**: no live test, no production-build check was run. Gates two, four and five stand. See [`M23-W1-host-gate-plan.md`](../milestones/M23-W1-host-gate-plan.md) *As built*; new follow-ups 410 to 413.
 

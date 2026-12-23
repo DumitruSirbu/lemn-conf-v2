@@ -511,6 +511,11 @@ anyone else. Lemnaria, with no host source, sees exactly what it saw before.*
 - **Settings are read only for an admitted, well-formed body.** A contact request that the every-request bucket refuses,
   or whose text does not parse, reads none; a body refused for its language reads no price book. A settings fault
   refuses nothing: the platform's languages judge the body.
+  *Dated note, 2026-12-23 (W2b review fixes, QA `1ba7bc8d`; accepted, owner has not ruled):* one case is now written
+  down. When the organization's name is refused as a sender's, its mail identity is not resolved, so the request is
+  judged by the presentation's reader, which waits 1,000 ms. If the settings are slower than that, the platform's
+  languages judge the body: one row is stored and nothing is mailed (the refused name has no recipient)
+  [src: `contact-production-ports.ts:206-220`]. See W2b plan §18.
 - **A retry of a stored contact request after its language was dropped is refused**, as ADR 0157 d2 and d3 refuse a
   retry across a change of book: the language is judged before the store is asked, so the stored request is not
   answered again.
