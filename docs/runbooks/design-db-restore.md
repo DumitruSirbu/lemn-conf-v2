@@ -625,7 +625,10 @@ than one fails the export, naming the table.
   paragraph of the designs restore ("The export file is personal data", Path 2 step 4) as applying here too: download
   with `--access private` to a path you control, never paste a row or an address into a report, and remember that an
   address an administrator later changes or removes stays in the older files until they rotate out.
-- **Restore step for the settings (to be drilled with the rest).** Run as the owner role. Refuse the **whole file** first
+- **Restore step for the settings (to be drilled with the rest). NEVER RUN against a database: its drill is owed.** The
+  block below is checked by text tests and by `organization-settings-backup.live.test.ts`, which is written and type-checked
+  and has not been run; until that file has run once on a database and the step has been drilled on a copy with the rest of
+  this runbook, treat the step as unproven and do not rely on it for a real restore. Run as the owner role. Refuse the **whole file** first
   when the record's `organization_id` differs from the organization you are restoring, as the paragraph above requires;
   the statement checks it again. The row exists already (`0057` seeds Lemnaria's, the provisioning transaction inserts
   the others), so the step updates it. Paste two things only: the organization id, three times, and the record's whole

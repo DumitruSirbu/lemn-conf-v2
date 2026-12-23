@@ -774,6 +774,42 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "plants one organization's share link under another organization's design id, with designs it mints under two organizations it creates (ids from 3, never organization 2), deletes them by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4a QA)",
   },
+  "migration-0057.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W2 I (W2-6): applies 0036 and 0057 to private tables in a scratch schema inside one transaction it always rolls back, shows each check refusing its rows by constraint name, the two seeds, the catalogue and a second run changing nothing, with a role it creates inside that transaction; reads the catalogue of the scratch schema, calls no runner and writes nothing in public",
+  },
+  "migration-0058.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W3 I (W3-1): applies 0007 and 0058 to private tables in a scratch schema inside one transaction it always rolls back, compares the two tables, shows each check refusing its rows by constraint name and the store's three statements, built by its builders, running on the table, the window check firing through do update; reads the catalogue of the scratch schema, calls no runner and writes nothing in public",
+  },
+  "neon-organization-settings-store.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M23 W2 I: runs the settings store contract over three organizations it creates (ids from 3, never organization 2), plants and replaces their settings rows by the owner in each one's context, reads the seeded rows of organizations 1 and 2 without writing them, asserts on those five and never a whole-table figure, and removes its organizations and rows by its marker",
+  },
+  "organization-settings-backup.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M23 W2 I (W2-7): reads the settings backup row through the job executor for three organizations it creates (ids from 3) and for organization 2 without writing it, and runs the restore step of design-db-restore.md as the owner on its own organizations, each script rolled back; asserts on those rows only and removes its organizations and rows by its marker",
+  },
+  "neon-platform-rate-limit-store.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W3 I (W3-2): runs the single-counter contract on platform_rate_limit_counters, whose prunes reach every row of an era; shows the window check through do update, a refused request counting nothing, concurrent counts, opposite lock orders beside a prune, and the platform bucket beside two organizations' own; writes under random digests and sweeps its two eras and its keys, so no other file of that table runs beside it",
+  },
+  "platform-rate-limit-prune.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W3 I (W3-5): plants platform and organization counter rows in its own era, counts them as the owner before and after, and prunes at an instant later than every era another file of the table writes in, which removes every expired row of the platform table whoever wrote it; so it runs alone, and counts the rows it did not write before it asserts a number",
+  },
 };
 
 /** The only files allowed to call a connection opener while connecting nowhere. A new one needs a

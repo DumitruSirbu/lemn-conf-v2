@@ -2702,3 +2702,219 @@ export statements name their columns, and the new column is not among them. That
 window is organization 2's (the column's default), and the designs and price-dashboard restore read a file without the
 field as organization 2 (D4, D5 of the W7 plan). Do not treat a price-dashboard export file from that window as
 missing data. Its rows belong to organization 2, and once the M18 code deploys, exports carry the field.
+
+## For `0057_create_organization_settings.sql` and `0058_create_platform_rate_limit_counters.sql` (M23 waves W2 and W3, added 2026-12-23)
+
+**Written, and not run on any database.** Nothing below has been executed: the migrations have not been applied anywhere,
+and the live files that check them (the list at the end) are written and type-checked and have not been run. Every
+statement here is for the owner, in one attended session per environment, **preview first, then production**. The
+environment is named `preview` or `production` in every command and is never a URL; `MIGRATION_DATABASE_URL` is set in
+your shell for that environment and is never printed, pasted or written into the session record. The decisions are
+ADR 0197 decisions 2, 7, 9 and 13 and ADR 0096 decision 5. The plans are `docs/milestones/M23-W2-settings-and-languages-plan.md`
+(sections 5, 6.3 item 12 and 12) and `docs/milestones/M23-W3-platform-ceiling-plan.md` (sections 5 and 12).
+
+**What the two files are.** `0057` is **attended**: it creates `organization_settings`, seeds two rows and turns row
+security on, which the unattended screen refuses (it is in `ATTENDED_MIGRATIONS`). `0058` is unattended: it creates
+`platform_rate_limit_counters`, `0007`'s shape under new names, with no organization and no row security. Neither file is a
+`GRANT`; the two grants below are separate owner steps.
+
+**Nothing blocks a deploy that lacks them.** Read this before anything else. `migrate:attended-pending-check` runs only in
+`.github/workflows/deploy.yml`, which is `workflow_dispatch` only. A merge to `main` is deployed by Vercel's Git integration,
+which runs no migration check at all. So **no check anywhere refuses a merge that arrives before `0057` and `0058` are
+applied.** The order below is the owner's written step, and it is the only protection. Code that reads `organization_settings`
+on a database without it answers every read as unreadable, which hides the shop's phone; code that counts with
+`platform_rate_limit_counters` on a database without it sends every mail uncounted with an error line each, and the nightly
+prune answers 503 [src: the two migrations' own headers]. **Once wave W2b is in the merge, unreadable settings also stop every
+organization's mail, Lemnaria's included**: a sender that cannot read whose mail it is sends nothing (ADR 0202, W2b plan D5).
+
+### The order, per environment
+
+**0. Preflight. Stop unless every line holds.** Run these as the owner role of the environment, in the SQL editor session you
+use for owner steps. **`0056` is M23's, not M18's**: M18 ends at `0055`, and `0056` (W1's host and id checks) has been applied
+nowhere [src: `git ls-tree` of `fa02e61e` ends at `0055`; `0056` is in the log only as `fd4b10eb`, "not applied anywhere"]. So a
+database that is ready for this section holds `0001` to `0055`, and the runner in step 1 applies **three** files: `0056`, `0057`
+and `0058`. `0057` carries a foreign key to `organizations` (`0036`) and the canonical policy of `0054`, so M18 must be finished.
+
+```bash
+pnpm --filter @lemnaria/persistence run migrate:status <environment>
+```
+
+**Expect** the outcome `behind`, the sentence *"This database is behind by 3 migration(s): 0056_organization_host_and_id_checks.sql,
+0057_create_organization_settings.sql, 0058_create_platform_rate_limit_counters.sql."*, and **exit 1** (a pending list is not
+level). Run from the named commit of step 1. **Stop** on any other list: a longer one means M18's files are still pending, and
+the runner would apply them too (`docs/runbooks/m18-deploy-order.md` has its own order and its own preflight).
+
+```sql
+-- Expect exactly two rows: 1 / platform and 2 / lemnaria / display_name exactly Lemnaria. Expect organizations = 2.
+select id, slug, display_name from public.organizations order by id;
+select count(*) from public.organizations;
+-- Expect both columns null: neither table exists yet.
+select to_regclass('public.organization_settings') as settings_table, to_regclass('public.platform_rate_limit_counters') as platform_counter_table;
+-- Expect highest = 55 and applied = 55: M18's migrations are in the ledger and 0056 is not.
+select max(version) as highest, count(*) as applied from public.schema_migrations;
+```
+
+**Stop** if the highest version is not 55, if either table already exists (`create table if not exists` passes over a table of
+the same name, so a stray one would be accepted silently), if the organizations are not exactly those two, or if organization 2's
+display name is anything but `Lemnaria`: `0057`'s seed copies it with `on conflict do nothing`, so a wrong name has to be caught
+**before** the apply, and `{brand}` reads it afterwards. **Stop** also if the identity row of `m18-deploy-order.md` shows
+`rolbypassrls` false: the seeds set each organization's context themselves, so the apply does not depend on bypass, but the
+read-back below does not run honestly from a bound role. `0056` fails and rolls back over a row that breaks one of its rules (its
+header says to read that first): read the header, and the constraint counts of the `0036` section above, before step 1.
+
+**1. Apply, from a named commit of this branch, through the attended path.** Name the commit or tag in the session record
+(the tag the coordinator creates for the merge candidate), check it out, and run:
+
+```bash
+pnpm --filter @lemnaria/persistence run migrate <environment>
+pnpm --filter @lemnaria/persistence run migrate:status <environment>
+```
+
+The runner has no "up to" flag, so one run applies `0056`, `0057` and `0058` in that order, each in its own transaction with
+its ledger row: each is either applied and recorded or neither. (`0057` is attended and `0056`, `0058` are not; the runner
+applies all of them, the attended list only gates the pipeline.) `migrate:status` must then show the ledger **level** at this
+checkout (version 58) and exit 0. Quote both outputs. The foreign key in `0057` takes a short lock on `organizations` that
+**blocks writes to it and not reads**; nothing writes `organizations` in normal running, so nothing waits. `0056`'s two
+`alter table` statements likewise take short locks on `organizations` and `organization_domains` [inf: from the statement kind;
+not measured]. `0058` locks nothing that exists.
+
+**2. Both grants, as the owner role, exactly these two statements** (idempotent: a `GRANT` of a privilege already held changes
+nothing and raises nothing):
+
+```sql
+GRANT SELECT ON TABLE public.organization_settings TO app_designs;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.platform_rate_limit_counters TO app_designs;
+```
+
+`organization_settings` takes **select only**: the application reads it, and no code the application role runs writes it yet
+(provisioning and the settings editor get their own grants in their own waves). `platform_rate_limit_counters` takes the four,
+because the prune deletes and a hit inserts and updates. **Never:** `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL`, `WITH GRANT
+OPTION`, anything to `PUBLIC`, anything on `ALL TABLES IN SCHEMA`. Add-only: nothing is revoked.
+
+**3. Read back, as the owner. Quote every answer.** Each expectation below is the file's own text, so a different answer means
+**stop**, delete nothing, and ask the owner.
+
+```sql
+-- Both tables exist: expect two rows.
+select to_regclass('public.organization_settings') is not null as settings_table, to_regclass('public.platform_rate_limit_counters') is not null as platform_counter_table;
+
+-- Row security: expect t / t for organization_settings and f / f for platform_rate_limit_counters.
+select relname, relrowsecurity, relforcerowsecurity from pg_class
+where oid in ('public.organization_settings'::regclass, 'public.platform_rate_limit_counters'::regclass) order by relname;
+
+-- Policy: expect exactly one row, organization_isolation, on organization_settings, and none on the platform counter.
+select tablename, policyname, cmd, roles from pg_policies
+where schemaname = 'public' and tablename in ('organization_settings', 'platform_rate_limit_counters');
+
+-- The two rows, each read in its own organization's context, because the table is forced; the where clause is there because
+-- a role that bypasses row security would otherwise answer both rows to both selects:
+begin;
+select set_config('app.org_id', '2', true);
+select organization_id, locales, default_locale, display_name,
+  uses_deployment_notification_address, uses_deployment_shop_phone, uses_deployment_origin
+from public.organization_settings where organization_id = 2;
+select set_config('app.org_id', '1', true);
+select organization_id, display_name, uses_deployment_notification_address, uses_deployment_shop_phone, uses_deployment_origin
+from public.organization_settings where organization_id = 1;
+rollback;
+```
+
+Expect for organization 2: `{ro,ru}`, `ro`, display name **exactly `Lemnaria`**, and **all three** `uses_deployment_*` flags
+**true**. Expect for organization 1: display name `Consumer platform` and all three flags false. If the role is
+refused or shows no row, it is bound by row security and is not the owner the plan assumes: say so, and do not change a policy to see a row.
+
+```sql
+-- Exactly two rows in total, from a role that bypasses row security (the identity row first): expect 2.
+select count(*) from public.organization_settings;
+select count(*) from public.organizations;
+
+-- Privileges. Expect held = true on exactly five rows (settings select; platform select, insert, update and delete) and false on the other five.
+select 'settings select' as probe, has_table_privilege('app_designs', 'public.organization_settings', 'SELECT') as held
+union all select 'settings insert', has_any_column_privilege('app_designs', 'public.organization_settings', 'INSERT')
+union all select 'settings update', has_any_column_privilege('app_designs', 'public.organization_settings', 'UPDATE')
+union all select 'settings delete', has_table_privilege('app_designs', 'public.organization_settings', 'DELETE')
+union all select 'settings truncate', has_table_privilege('app_designs', 'public.organization_settings', 'TRUNCATE')
+union all select 'platform select', has_table_privilege('app_designs', 'public.platform_rate_limit_counters', 'SELECT')
+union all select 'platform insert', has_table_privilege('app_designs', 'public.platform_rate_limit_counters', 'INSERT')
+union all select 'platform update', has_table_privilege('app_designs', 'public.platform_rate_limit_counters', 'UPDATE')
+union all select 'platform delete', has_table_privilege('app_designs', 'public.platform_rate_limit_counters', 'DELETE')
+union all select 'platform truncate', has_table_privilege('app_designs', 'public.platform_rate_limit_counters', 'TRUNCATE');
+```
+
+Run `0031`'s column-level `PUBLIC` check with each table in place of `public.presets`: **expect no rows**. Then run the
+privilege test file with `DATABASE_URL` set to the environment's application-role URL for that one invocation, and quote its
+line `reached database "…" as role "…"`. These arms must have **run and passed, not skipped**: *effectively holds exactly select
+on public.organization_settings, and no insert, update, delete, truncate, column privilege to PUBLIC or grant option, once it
+exists*; *effectively holds exactly select, insert, update and delete on public.platform_rate_limit_counters, and no truncate,
+column privilege to PUBLIC or grant option, once it exists*; *can have the platform counter's upsert, prune and totals planned,
+once the table exists*; and *reads the whole host directory with is_canonical, as the application role*. A skip means the table is
+not on the database reached. Confirm `designs` is unchanged by `has_table_privilege`, not by attempting a delete.
+
+**4. Only then merge**, and merge through the Git integration as `m18-deploy-order.md` step 2 does. Read back the deployed commit
+(Pre-check B there) and compare it with the merge commit. After the deploy, load a Lemnaria page and check that it still shows the shop's phone: an unreadable settings
+row hides it, so a missing phone is the sign that the grant or the seed is wrong [inf: from the migration header; not observed].
+
+### What an older checkout says once the ledger holds the two files
+
+From the code (`src/migration-plan.ts`, `src/migrate.ts`, `src/migrate-status.ts`, `src/attended-pending-check.ts`) and
+**not observed against a database**, because nothing was applied. The older checkout carries migrations up to `0055` (`main`
+before the merge, and M18's last). The planner sees ledger versions 56, 57 and 58 with no file and refuses with
+`MigrationSequenceError`, whose sentence is (the dash is the code's own):
+
+> This checkout is older than the database. It carries migrations up to 55, and the database has already applied migration 56
+> ("0056_organization_host_and_id_checks.sql"), migration 57 ("0057_create_organization_settings.sql"), migration 58
+> ("0058_create_platform_rate_limit_counters.sql"). Nothing has been deleted and nothing is wrong with the database — this
+> revision simply does not know about the newer migration. Migrate from the revision that matches the database, or roll the
+> database forward deliberately.
+
+A checkout from an earlier commit of this branch names the highest file it has instead of 55. Then:
+
+- **`migrate:status`** prints the outcome `diverged`, then `MigrationSequenceError: ` and that sentence, and **exits 1**. Only
+  `level` exits 0, so an older checkout's status is red until the merge lands. That is expected, not damage.
+- **`migrate:attended-pending-check`** (what `deploy.yml` runs) prints the same sentence after `[migrate:attended-pending] ` and
+  **exits 1**: a ledger that is ahead is never read as "nothing pending". So **a `workflow_dispatch` deploy of the older commit
+  refuses before `Migrate`**; that is the one gate that does hold, and it is a gate against redeploying old code, not against
+  the merge.
+- **`migrate`** from the older checkout applies **no migration**: its fast path (every file already applied) answers false because
+  the plan throws, and the locked path then throws the same error on the first file, inside that file's transaction. That
+  transaction has already taken the advisory lock and run `create table if not exists schema_migrations`, which is a no-op
+  here; no migration statement runs. It prints `[migrate] MigrationSequenceError: …` and exits 1.
+- **Any live test file of the older checkout** whose `beforeAll` runs the migrator fails the same way against a database that holds
+  the files. Live suites reach the database `TEST_DATABASE_URL` names, or the one derived from `DATABASE_URL`
+  (`tests/support/live-test-database.ts`); where that is the shared test database (`lemn-conf-v2-staging` in this runbook's
+  own words), applying the files to it makes every older worktree's live suite refuse until it is rebased. Say so before
+  applying there, and do it when no other branch is running live tests. Applying to preview or production alone does not touch
+  a live suite that points at the test database.
+- **Older application code is unaffected at run time.** `main`'s code names neither table [src: M18's code at `fa02e61e`
+  contains neither name], so it keeps serving with the tables present. (It does not name `0056`'s constraints either.)
+
+### A writer refuses a language named twice
+
+The table's checks cannot hold a subquery, so **`organization_settings` accepts a language named twice** (`{ro,ro}`); the
+store does not read such a row (it answers `unreadable` for that organization) and the settings validator in
+`packages/persistence/src/organization-settings.ts`, which any writer goes through, refuses to accept one. Never insert a settings row by hand in the console: a duplicate would pass the database and hide the shop's phone.
+
+### If a step fails between the apply and the merge
+
+Nothing is rolled back and nothing is dropped: **add-only**. Write down what you saw and stop; the owner decides.
+
+- **The apply fails** (`migrate` exits 1 with `Migration "…" failed and was rolled back`): the failed file is not recorded and
+  the database is unchanged by it. Read the message, fix nothing by hand, and report. Re-running is safe.
+- **Some of the three applied and the rest did not**: `migrate:status` reads `behind` and lists what remains. Re-run `migrate` from the same commit.
+- **A grant was missed or mistyped**: re-issue exactly the statement above (idempotent); never widen it to make a test pass.
+  An extra privilege that was granted is revoked only by the owner, deliberately.
+- **A read-back disagrees** (a flag false, a display name other than `Lemnaria`, a count other than 2): **do not merge.** The row
+  is the owner's to correct, in an owner transaction that sets `app.org_id` first; record the before and after.
+- **The merge was made first by mistake**: the symptoms are the ones in *Nothing blocks a deploy*. Decide with the owner between
+  applying steps 1 to 3 at once and returning the deployment to the previous build. No row is written wrongly meanwhile, but
+  **mail not sent in that window is not sent later by itself** (account mails, lead notices, that day's digest): list the
+  contact requests and registrations of the window and handle them by hand.
+- **Restoring**: the settings row has a restore step in `docs/runbooks/design-db-restore.md`, **never run** until its drill is.
+
+### What was written and not run
+
+The files are `migration-0057.live.test.ts`, `neon-organization-settings-store.live.test.ts`,
+`organization-settings-backup.live.test.ts`, `migration-0058.live.test.ts`, `neon-platform-rate-limit-store.live.test.ts` and
+`platform-rate-limit-prune.live.test.ts` in `packages/persistence/tests`, with the two guarded arms in
+`application-role-privileges.test.ts`. Each is **written and type-checked, and has not been run**; the commands, in order, are
+in `docs/milestones/M23-owed-database-checks.md`.

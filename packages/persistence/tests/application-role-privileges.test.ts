@@ -107,6 +107,11 @@ import {
   recordIfAbsentStatement,
 } from "../src/price-notice-statements.js";
 import { NeonOrganizationDirectory } from "../src/neon-organization-directory.js";
+import {
+  prunePlatformExpiredStatement,
+  totalsOfPlatformWindowStatement,
+  upsertPlatformHitsStatement,
+} from "../src/platform-rate-limit-statements.js";
 import { appendPriceVersionStatement } from "../src/append-price-version-for-tests.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
 import {
@@ -213,6 +218,7 @@ import { builtOnAttempt } from "./support/built-statements.js";
 import { columnsHolding, columnsOf } from "./support/column-privileges.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
+import { recordedStatement } from "./support/recording-scoped-executor.js";
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import {
   PERSONAL_COLUMNS,
@@ -930,6 +936,26 @@ function rateLimitStatementsUnderProbe(): Promise<RecordedStatement[]> {
     pruneExpiredStatement(scope, window.endsAt),
     totalsOfWindowStatement(scope, { ...window, figure: 3 }),
   ]);
+}
+
+/** The three statements of the platform counter's store, built by its own builders and numbered for `explain`. */
+function platformCounterStatementsUnderProbe(): RecordedStatement[] {
+  const window = {
+    startsAt: "2001-01-01T00:00:00.000Z",
+    endsAt: "2001-01-01T01:00:00.000Z",
+  };
+  return [
+    upsertPlatformHitsStatement(recordedStatement, {
+      keys: ["a".repeat(64)],
+      starts: [window.startsAt],
+      ends: [window.endsAt],
+    }),
+    prunePlatformExpiredStatement(recordedStatement, window.endsAt),
+    totalsOfPlatformWindowStatement(recordedStatement, {
+      ...window,
+      figure: 3,
+    }),
+  ];
 }
 
 /**
@@ -1844,6 +1870,49 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         await expect(
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // M23 W3. The platform counter's three statements, built by their own builders, with no organization anywhere in them,
+  // planned as the role. `explain` checks the privileges the statement needs (insert, update, select and delete on the
+  // table), which a catalog read of the grant would not name per statement. Plain `explain`: nothing is written or deleted.
+  guardedTest(
+    "can have the platform counter's upsert, prune and totals planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, PLATFORM_RATE_LIMIT_COUNTERS);
+
+      for (const statement of platformCounterStatementsUnderProbe()) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // M23 W2b S1. The host directory's whole-directory read selects `organization_domains.is_canonical`, which `0036` grants
+  // by column. Run as the role, so a column a statement reads and the grant lacks fails here as `unavailable`, which the
+  // grant's catalog read would not show. Read-only. Lemnaria is mapped with no canonical host, so its entry answers `none`;
+  // any canonical host another organization has must be one of that organization's own hosts.
+  guardedTest(
+    "reads the whole host directory with is_canonical, as the application role, and every entry's canonical host is one of its own hosts",
+    async (context) => {
+      for (const { table } of ORGANIZATION_TABLES) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const directory = new NeonOrganizationDirectory(readDatabaseUrl());
+
+      const entries = await directory.readHostDirectory();
+
+      expect(entries.length).toBeGreaterThanOrEqual(2);
+      const lemnaria = entries.find(
+        ({ organization }) =>
+          organization !== "unreadable" && organization.slug === "lemnaria",
+      );
+      expect(lemnaria?.canonical).toBeDefined();
+      for (const { canonical, hosts } of entries) {
+        expect(["host", "none"]).toContain(canonical.kind);
+        if (canonical.kind === "host") expect(hosts).toContain(canonical.host);
       }
     },
   );
