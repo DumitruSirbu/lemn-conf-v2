@@ -24,13 +24,17 @@ import {
   makeContactJudge,
   type ContactJudge,
 } from "@/lib/server/contact/judge-contact-request";
-import { parseContactRequest } from "@/lib/server/contact/parse-contact-request";
+import {
+  parseContactRequest,
+  type ParsedRequest,
+} from "@/lib/server/contact/parse-contact-request";
 import { getSentMarkStore } from "@/lib/server/contact/sent-mark-store-instance";
 import type { SubmitContactPorts } from "@/lib/server/contact/submit-contact";
 import { readDigester } from "@/lib/server/digest/digest-secret";
 import { loadOwnedDesign } from "@/lib/server/load-owned-design";
 import { createMailSender } from "@/lib/server/mail/create-mail-sender";
 import { NOTICE_LOCALE } from "@/lib/server/mail/lead-notification";
+import { presentationOfOrganization } from "@/lib/server/organization/organization-presentation-of-request";
 import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { readPublicOrigin } from "@/lib/server/public-origin";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
@@ -135,11 +139,14 @@ export async function admitContactRequest(
     ...judge,
     everyRequest: () => Promise.resolve(undefined),
   };
+  const servedLocales = await servedLocalesOf(id, text);
+  const parsed = parseContactRequest(text, servedLocales);
   const admittedPorts = {
     ...(await withNoticeContent(id, ports)),
+    servedLocales,
     makeJudge: () => admitted,
   };
-  if (!namesADesign(text)) return { kind: "ports", ports: admittedPorts };
+  if (!namesADesign(parsed)) return { kind: "ports", ports: admittedPorts };
   // The book alone: the ports are already made, with the notice's words loaded once (A3-3).
   return {
     kind: "ports",
@@ -147,8 +154,25 @@ export async function admitContactRequest(
   };
 }
 
-function namesADesign(text: string): boolean {
-  const parsed = parseContactRequest(text, routing.locales);
+/**
+ * The languages the request's own judgement accepts. A body that is not well formed is refused by that judgement
+ * whatever the settings are, so the organization's settings are not read for it; a well-formed one is judged against the
+ * organization's offered languages, and one whose settings cannot be read is judged against the platform's. The refusal
+ * is the judgement's own for an unsupported language. A request that is refused for its language names no design the
+ * book is read for.
+ */
+async function servedLocalesOf(
+  organization: OrganizationId,
+  text: string,
+): Promise<readonly string[]> {
+  if (parseContactRequest(text, routing.locales).kind === "refused") {
+    return routing.locales;
+  }
+  const { presentation } = await presentationOfOrganization(organization);
+  return presentation.offeredLocales;
+}
+
+function namesADesign(parsed: ParsedRequest): boolean {
   return parsed.kind === "request" && parsed.request.target.kind === "design";
 }
 

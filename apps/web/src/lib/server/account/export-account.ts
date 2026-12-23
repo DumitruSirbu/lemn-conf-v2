@@ -17,6 +17,7 @@ import {
 import { getAccountKitchenStore } from "@/lib/server/account/account-kitchen-store-instance";
 import { getAccountStore } from "@/lib/server/account/account-store-instance";
 import type { SignedInSession } from "@/lib/server/account/current-session";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { refusalOfAccountBucketUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 
 // E10 of the Lot 2 plan: a signed-in account downloads its own data. From step 5 of the common order on; the route has
@@ -60,6 +61,7 @@ export async function exportOwnAccount({
   session,
   request,
 }: AccountExportRequest): Promise<NextResponse> {
+  const { slug } = await resolveRequestOrganization();
   const accounts = getAccountStore(organization);
   const kitchenStore = getAccountKitchenStore(organization);
   const size = await kitchenStore.measureExport(session.accountId);
@@ -95,7 +97,7 @@ export async function exportOwnAccount({
       exportedKitchenOf(kitchen, notes.get(kitchen.id) ?? NO_NOTES),
     ),
   });
-  const response = accountExportResponse(body);
+  const response = accountExportResponse(body, slug);
   reportAccountEvent({
     organizationId: organization,
     event: "export",

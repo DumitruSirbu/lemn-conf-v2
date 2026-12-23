@@ -42,6 +42,7 @@ import {
   type AccountMailReadiness,
 } from "@/lib/server/account/queue-account-mail";
 import { routing } from "@/i18n/routing";
+import { presentationOfOrganization } from "@/lib/server/organization/organization-presentation-of-request";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 
@@ -106,8 +107,24 @@ export async function registerAccount({
     }),
   );
   if (limited !== undefined) return limited;
+  const unoffered = await refusalOfLocaleNotOffered(organization, body);
+  if (unoffered !== undefined) return unoffered;
   await registerAddress({ organization, input, readiness: mail.readiness });
   return checkInboxResponse();
+}
+
+/**
+ * After the limiter: the language the body names is one the organization offers. The fields were judged against every
+ * language the platform serves, so only the language can fail here, and it fails as an unsupported one does there. The
+ * settings are read for a request that is well formed and admitted, and a reading that cannot be read refuses nothing.
+ */
+async function refusalOfLocaleNotOffered(
+  organization: OrganizationId,
+  body: AccountRequestBody,
+): Promise<NextResponse | undefined> {
+  const { presentation } = await presentationOfOrganization(organization);
+  const validation = validateRegistration(body, presentation.offeredLocales);
+  return validation.ok ? undefined : invalidInputResponse(validation.issues);
 }
 
 /** Step 6: every field, and the password, judged without looking at the account. The breach check, which calls out, is
