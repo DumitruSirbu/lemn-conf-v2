@@ -109,7 +109,8 @@ create table if not exists organization_settings (
     constraint organization_settings_locales_shape check (
       cardinality(locales) between 1 and 8
       and array_position(locales, null) is null
-      and array_to_string(locales, ',') ~ '^[a-z]{2}(,[a-z]{2})*$'),
+      and array_to_string(locales, ',') ~ '^[a-z]{2}(,[a-z]{2})*$'
+      and char_length(array_to_string(locales, ',')) = 3 * cardinality(locales) - 1),
   default_locale text not null,
   display_name text not null
     constraint organization_settings_display_name_length check (char_length(display_name) between 1 and 120),
@@ -229,6 +230,8 @@ Runs on M23's branch after both lanes are merged (W3 first, then W2). The edits 
 4. Until `0057` is applied to a test database, every live suite that uses the shared cleanup fails there.
 5. Stale counts in text: `live-suite-census.test.ts` (28 and 27), `test-organization-cleanup.live.test.ts`, and the header of
    `rls-organization-isolation.application-role.test.ts`.
+6. §5's `locales` check gained its last line after S2: without it one element `"ro,ru"` passes, because the joined text
+   does. `migration-0057.live.test.ts` shows the table refusing it. Not run on Postgres.
 
 I's criteria: both suites green offline. W9-4 meets `0058` only in I, in the commit that lists the table. After I a
 planted unlisted table still fails W9-4, and a planted settings statement without a predicate still fails the statement
