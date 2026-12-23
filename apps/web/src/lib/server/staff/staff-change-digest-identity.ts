@@ -44,7 +44,16 @@ export async function readDigestMailIdentity(
     entryOfOrganization(request.organization),
     settingsWithinDeadline(request.openSettingsStore),
   ]);
-  return mailIdentityOf({ entry, settings, environment: request.environment });
+  try {
+    return mailIdentityOf({
+      entry,
+      settings,
+      environment: request.environment,
+    });
+  } catch {
+    // The rule reads the settings' own fields, so a store that answers something that is no settings row ends here.
+    return { kind: "unreadable", reason: "settings-unreadable" };
+  }
 }
 
 /** An organization the snapshot cannot be asked about is one it does not hold: the same transient answer. */
@@ -63,6 +72,8 @@ const UNREADABLE: SettingsReading = Object.freeze({ status: "unreadable" });
 async function settingsWithinDeadline(
   openStore: () => OrganizationSettingsStore,
 ): Promise<SettingsReading> {
+  // Asked before the timer is set, so an answer that arrives at the deadline itself counts, as on the request path.
+  const answer = settingsOf(openStore);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadlineIsOver = new Promise<SettingsReading>((resolve) => {
     timer = setTimeout(() => {
@@ -70,7 +81,7 @@ async function settingsWithinDeadline(
     }, DIGEST_SETTINGS_DEADLINE_MS);
   });
   try {
-    return await Promise.race([settingsOf(openStore), deadlineIsOver]);
+    return await Promise.race([answer, deadlineIsOver]);
   } finally {
     clearTimeout(timer);
   }
