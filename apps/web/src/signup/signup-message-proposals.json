@@ -183,8 +183,8 @@
   },
   {
     "key": "signUp.mail.intro",
-    "ro": "S-a cerut crearea unui configurator {brand} cu această adresă de e-mail. Adresa configuratorului ar fi {host}. Deschide link-ul de mai jos și confirmă pe pagina care se deschide: doar deschiderea link-ului nu creează nimic.",
-    "values": ["brand", "host"],
+    "ro": "S-a cerut crearea unui configurator {brand} cu această adresă de e-mail. Deschide link-ul de mai jos și confirmă pe pagina care se deschide: doar deschiderea link-ului nu creează nimic.",
+    "values": ["brand"],
     "status": "unapproved"
   },
   {

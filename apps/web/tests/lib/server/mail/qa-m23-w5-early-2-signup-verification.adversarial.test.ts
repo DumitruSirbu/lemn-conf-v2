@@ -35,10 +35,10 @@ import {
  * M23 W5 early, second pass, adversarial: the sign-up verification mail (a pure builder, no route calls it). Hostile
  * token, hosts, recipient, locale and lifetime against an independent statement of what may be composed; the token
  * only after `#t=` whatever the words hold; the message through the library's own composer as the deployment's
- * identity; the Romanian at the hours a reader will meet; and the organization's host at its extremes.
+ * identity; the Romanian at the hours a reader will meet; and that no typed member (an organization host, a slug, a company name)
+ * reaches the message.
  */
 const SIGN_UP_HOST = "signup.example.test";
-const ORGANIZATION_HOST = "acme-kitchens.tenants.example.test";
 const TOKEN = "Zx9_-".repeat(8) + "abc";
 const CONFIGURATION: MailConfiguration = {
   senderAddress: "Orders.Desk@Mail.Example.COM",
@@ -82,7 +82,6 @@ const INPUT: SignUpVerificationMailInput = {
   locale: "ro",
   token: TOKEN,
   signUpHost: SIGN_UP_HOST,
-  organizationHost: ORGANIZATION_HOST,
   lifetimeHours: 24,
   messages: MESSAGES,
 };
@@ -113,7 +112,6 @@ const isRecipientByTheSpec = (recipient: unknown) =>
 type Refusal =
   | "recipient"
   | "signUpHost"
-  | "organizationHost"
   | "lifetimeHours"
   | "token"
   | undefined;
@@ -122,7 +120,6 @@ type Refusal =
 function firstRefusalBySpec(input: Record<string, unknown>): Refusal {
   if (!isRecipientByTheSpec(input.recipient)) return "recipient";
   if (!isPublicHostByTheSpec(input.signUpHost)) return "signUpHost";
-  if (!isPublicHostByTheSpec(input.organizationHost)) return "organizationHost";
   if (!isLifetimeByTheSpec(input.lifetimeHours)) return "lifetimeHours";
   if (!isTokenByTheSpec(input.token)) return "token";
   return undefined;
@@ -246,24 +243,15 @@ describe("hostile token, hosts, recipient, locale and lifetime", () => {
       fc.property(
         tokens,
         hosts,
-        hosts,
         recipients,
         locales,
         lifetimes,
-        (
-          token,
-          signUpHost,
-          organizationHost,
-          recipient,
-          locale,
-          lifetimeHours,
-        ) => {
+        (token, signUpHost, recipient, locale, lifetimeHours) => {
           const input = {
             recipient,
             locale,
             token,
             signUpHost,
-            organizationHost,
             lifetimeHours,
             messages: MESSAGES,
           } as unknown as SignUpVerificationMailInput;
@@ -315,7 +303,6 @@ describe("hostile token, hosts, recipient, locale and lifetime", () => {
             ...INPUT,
             token: token as string,
             signUpHost: host as string,
-            organizationHost: host as string,
             recipient: recipient as string,
           });
         } catch (error) {
@@ -845,51 +832,28 @@ describe("the Romanian, as a reader meets it", () => {
     expect(message.text).toContain(
       "doar deschiderea link-ului nu creează nimic",
     );
-    expect(message.text).toContain("ar fi");
   });
 });
 
-describe("the organization's host, told as text in the body", () => {
-  const SLUG_63_HOST = `${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.co`;
+describe("what the visitor typed", () => {
+  it("never reaches the message, whatever member carries it: an organization host, a slug or a company name", () => {
+    const typed = [
+      "acme-kitchens.tenants.example.test",
+      "your-account-was-hacked-call-0800-123-456",
+      "Acme Mobila <b>SRL</b>",
+    ];
+    const planted = {
+      ...INPUT,
+      organizationHost: typed[0],
+      slug: typed[1],
+      companyName: typed[2],
+    } as unknown as SignUpVerificationMailInput;
 
-  it.each([
-    ["253 characters", SLUG_63_HOST],
-    ["punycode", "xn--80ak6aa92e.tenants.example.test"],
-    [
-      "a hyphen-heavy slug that reads as a sentence",
-      "your-account-was-hacked-call-0800-123-456.tenants.example.test",
-    ],
-    ["a slug of digits", "0800123456.tenants.example.test"],
-  ])(
-    "tells %s verbatim, once in the text and once in the html, as a name and never as a link",
-    (_name, organizationHost) => {
-      const { message } = build({ organizationHost });
-      const hrefs = [...message.html.matchAll(/href="([^"]*)"/g)].map(
-        (match) => match[1],
-      );
+    const result = buildSignUpVerificationMail(planted);
 
-      expect(message.text.split(organizationHost)).toHaveLength(2);
-      expect(message.html.split(organizationHost)).toHaveLength(2);
-      expect(hrefs).toEqual([
-        `https://${SIGN_UP_HOST}/ro/signup/verify#t=${TOKEN}`,
-      ]);
-      expect(message.subject).not.toContain(organizationHost);
-      expect(message.text).not.toContain(`//${organizationHost}`);
-    },
-  );
-
-  it("puts a sentence's full stop directly after the host, so a reader that makes a link of it takes the stop too (the intro ends the sentence on the host)", () => {
-    const { message } = build();
-
-    expect(message.text).toContain(`${ORGANIZATION_HOST}. `);
-  });
-
-  it("is never decoded from punycode: a name that looks like another in Unicode is shown as its ASCII form", () => {
-    const { message } = build({
-      organizationHost: "xn--e1awd7f.tenants.example.test",
-    });
-
-    expect(message.text).toContain("xn--e1awd7f.tenants.example.test");
-    expect(/\p{Script=Cyrillic}/u.test(message.text)).toBe(false);
+    for (const value of typed) {
+      expect(JSON.stringify(result), value).not.toContain(value);
+    }
+    expect(result).toEqual(build());
   });
 });

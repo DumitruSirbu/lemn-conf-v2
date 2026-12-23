@@ -18,7 +18,6 @@ import { readSource } from "../server-source-support";
 // catalogue holds, so the tests merge them into the published catalogue the way a caller will.
 const TOKEN = "Zx9_-".repeat(8) + "abc";
 const SIGN_UP_HOST = "signup.example.test";
-const ORGANIZATION_HOST = "acme-kitchens.tenants.example.test";
 
 function nested(
   entries: readonly { key: string; ro: string }[],
@@ -48,7 +47,6 @@ const INPUT: SignUpVerificationMailInput = {
   locale: "ro",
   token: TOKEN,
   signUpHost: SIGN_UP_HOST,
-  organizationHost: ORGANIZATION_HOST,
   lifetimeHours: SIGN_UP_LIFETIME_HOURS,
   messages: MESSAGES,
 };
@@ -161,30 +159,6 @@ describe("the hosts", () => {
       expect(attempt).not.toThrow(/Bcc|<b>|10\.0/);
     },
   );
-
-  it.each(HOSTILE_HOSTS)(
-    "refuses an organization host that is %s",
-    (_name, organizationHost) => {
-      expect(() =>
-        build({ organizationHost: organizationHost as string }),
-      ).toThrow(/organizationHost/);
-    },
-  );
-
-  it("tells the organization's host as text in the body, never as a link and never in the subject", () => {
-    const { message } = build();
-    const links = [...message.html.matchAll(/href="([^"]*)"/g)].map(
-      (match) => match[1],
-    );
-
-    expect(message.text).toContain(ORGANIZATION_HOST);
-    expect(message.html).toContain(ORGANIZATION_HOST);
-    expect(links).toEqual([LINK]);
-    expect(message.text).not.toContain(`https://${ORGANIZATION_HOST}`);
-    expect(message.text).not.toContain(`http://${ORGANIZATION_HOST}`);
-    expect(message.subject).not.toContain(ORGANIZATION_HOST);
-    expect(message.subject).not.toContain("tenants");
-  });
 });
 
 describe("the recipient and the identity", () => {
@@ -247,7 +221,7 @@ describe("the lifetime", () => {
   );
 });
 
-describe("no company name", () => {
+describe("nothing the visitor typed", () => {
   it("has no member for one: the input's members are exactly the ones listed", () => {
     const source = readSource("lib/server/mail/signup-verification-mail.ts");
     const declaration =
@@ -263,24 +237,25 @@ describe("no company name", () => {
       "locale",
       "token",
       "signUpHost",
-      "organizationHost",
       "lifetimeHours",
       "messages",
     ]);
   });
 
-  it("writes nothing of a name that is handed over anyway", () => {
-    const typed = "Acme Mobila <b>SRL</b>";
+  it("writes nothing of a company name, a slug or an organization host that is handed over anyway", () => {
+    const typed =
+      "Acme Mobila <b>SRL</b> acme-mobila-srl acme-mobila-srl.tenants.example.test";
     const planted = {
       ...INPUT,
       companyName: typed,
       displayName: typed,
-      name: typed,
+      slug: "acme-mobila-srl",
+      organizationHost: "acme-mobila-srl.tenants.example.test",
     } as SignUpVerificationMailInput;
 
     const result = buildSignUpVerificationMail(planted);
 
-    expect(JSON.stringify(result)).not.toContain("Acme Mobila");
+    expect(JSON.stringify(result)).not.toMatch(/mobila|srl|tenants/i);
     expect(result).toEqual(build());
   });
 });
@@ -361,8 +336,7 @@ describe("the words", () => {
       MAIL_WORDS.map(({ key, ro }) => [key, ro]),
     ) as Record<string, string>;
 
-    expect(at(ORGANIZATION_HOST)).toBeGreaterThan(-1);
-    expect(at(LINK)).toBeGreaterThan(at(ORGANIZATION_HOST));
+    expect(at(LINK)).toBeGreaterThan(0);
     expect(at("24 de ore")).toBeGreaterThan(at(LINK));
     expect(words["signUp.mail.note"]).toContain("{hours");
   });

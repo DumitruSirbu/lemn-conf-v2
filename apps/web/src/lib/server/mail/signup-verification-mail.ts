@@ -18,17 +18,14 @@ import {
 import { asciiMailboxOf } from "@/lib/server/mail/plain-mailbox";
 
 /**
- * What the verification mail is made from. There is deliberately no company name: it is a stranger's text and may not
- * reach a subject, a body or a sender name. The hosts are the caller's readings of `PLATFORM_SIGNUP_HOST` and
- * `<slug>.<TENANT_APEX>`, never the request's.
+ * What the verification mail is made from. Nothing the visitor typed is in the mail except the address it is sent to,
+ * and `signUpHost` is the caller's reading of `PLATFORM_SIGNUP_HOST`, never the request's.
  */
 export interface SignUpVerificationMailInput {
   readonly recipient: string;
   readonly locale: string;
   readonly token: string;
   readonly signUpHost: string;
-  /** Told in the body as text, never as a link, and never in the subject. */
-  readonly organizationHost: string;
   /** How long the link lasts, in hours: the sign-up lifetime, which the caller passes and this module does not copy. */
   readonly lifetimeHours: number;
   /** The catalogue of the mail's language: the published one for `brand` and the two footer sentences, plus the words. */
@@ -44,7 +41,6 @@ export interface SignUpVerificationMail {
 export type SignUpVerificationMailField =
   | "recipient"
   | "signUpHost"
-  | "organizationHost"
   | "lifetimeHours";
 
 /** An input the mail cannot be made from. Names the field and holds no value: it could be a token's neighbour. */
@@ -77,8 +73,8 @@ const PUBLIC_HOST =
 /**
  * Pure: no I/O, no environment, no request. The link is `https://<signUpHost>/<locale>/signup/verify#t=<token>`: the
  * token is after `#`, so it reaches no server log and no `Referer`, and it is the only place it appears.
- * @throws SignUpVerificationMailError for a recipient that is not one plain mailbox, a host that is not a public name,
- *   or a lifetime that is not a whole number of hours of at least one.
+ * @throws SignUpVerificationMailError for a recipient that is not one plain mailbox, a sign-up host that is not a
+ *   public name, or a lifetime that is not a whole number of hours of at least one.
  * @throws AccountMailLinkError for a token that is not URL-safe and of the generator's length.
  */
 export function buildSignUpVerificationMail(
@@ -88,9 +84,6 @@ export function buildSignUpVerificationMail(
   if (address === undefined) throw new SignUpVerificationMailError("recipient");
   if (!isPublicHost(input.signUpHost)) {
     throw new SignUpVerificationMailError("signUpHost");
-  }
-  if (!isPublicHost(input.organizationHost)) {
-    throw new SignUpVerificationMailError("organizationHost");
   }
   if (!Number.isInteger(input.lifetimeHours) || input.lifetimeHours < 1) {
     throw new SignUpVerificationMailError("lifetimeHours");
@@ -104,7 +97,7 @@ export function buildSignUpVerificationMail(
   const brand = translate("brand");
   const parts: MailParts = {
     subject: translate(KEYS.subject, { brand }),
-    intro: translate(KEYS.intro, { brand, host: input.organizationHost }),
+    intro: translate(KEYS.intro, { brand }),
     note: translate(KEYS.note, { hours: input.lifetimeHours }),
     action: { label: translate(KEYS.action), url },
   };

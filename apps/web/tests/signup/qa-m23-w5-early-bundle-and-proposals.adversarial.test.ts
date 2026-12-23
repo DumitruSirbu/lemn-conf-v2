@@ -400,7 +400,7 @@ const SUPPLIED: Readonly<Record<string, Record<string, number | string>>> = {
     most: ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
   },
   "signUp.mail.subject": { brand: "Acme Kitchens" },
-  "signUp.mail.intro": { brand: "Acme Kitchens", host: "acme.example.test" },
+  "signUp.mail.intro": { brand: "Acme Kitchens" },
   "signUp.mail.note": { hours: 24 },
 };
 

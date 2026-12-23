@@ -50,8 +50,8 @@ interface ProvisioningStep {
  * is sent without it.
  *
  * That the guard aborts the whole batch, and what a second submit then sees, is probe P6 and stays owed: this list
- * shows an order and not a behaviour. It is not exported: `PROVISIONING_STEPS` shows its names, and no module can build
- * one step alone.
+ * shows an order and not a behaviour. The step modules export their builders, and a test keeps every other src module
+ * from importing them, so no module builds one step alone; `PROVISIONING_STEPS` shows the names.
  */
 const STEPS = [
   {
