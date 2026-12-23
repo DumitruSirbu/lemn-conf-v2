@@ -65,6 +65,12 @@ export const FAILED_RENDER_SERVER_PORT = 4330;
 export const STAFF_LIMITS_MOBILE_SERVER_PORT = 4331;
 export const STAFF_LIMITS_DESKTOP_SERVER_PORT = 4332;
 
+/** 4333 and 4334: the item lifecycle against the server, at 390 px and at 1440 px. It switches painted MDF, veneer and
+ *  Blum off, and the availability is one object per server, so on the suite's own server a customer spec in another
+ *  worker would be offered a kitchen without them. */
+export const LIFECYCLE_MOBILE_SERVER_PORT = 4333;
+export const LIFECYCLE_DESKTOP_SERVER_PORT = 4334;
+
 /** A developer whose 4322 is taken sets this; a spec that names its own port ignores it. Read when a server starts,
  *  never when the module loads. */
 const PORT_OVERRIDE_VARIABLE = "E2E_PRODUCTION_POLICY_PORT";
