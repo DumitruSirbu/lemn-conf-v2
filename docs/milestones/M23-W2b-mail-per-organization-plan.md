@@ -514,6 +514,11 @@ ceiling.*
 - **Lemnaria's identity is tied to `uses_deployment_notification_address`** (D4). §5.6 gave every organization a display
   name and a Reply-To, which W2b-4 forbids for Lemnaria.
 - **`\p{Cf}` is refused in a display name** (D7), beyond ADR 0164 d4's line rule.
+- **A blank display name is refused as well** (S3a as built, 2026-12-23): nodemailer writes a blank name as the bare
+  address, so the mail would read as the deployment's. Amendment B records it with D7's rule.
+- **The adapters' addressing argument is optional after S3a** and falls back to the deployment's. D6 rejects such a
+  default, so **S3b also owns `gmail-mail-sender.ts`**: it makes the argument required there and updates every test call,
+  `qa-m23-w3-s3-equality` included, by the new argument only.
 - **ADR work owed at close is more than notes** (scribe):
   - ADR 0164 needs **Amendment B**: d2 (`to` per organization) and d4 (display name and Reply-To allowed, under D7's rule).
   - ADR 0154 d8 needs a note: the notice is written in the organization's default locale; Q34 stays open.
@@ -533,6 +538,8 @@ The labels are prefixed so they cannot be confused with W2 §15's Qa to Qc.
   choose `ru`).
 - **W2b-Q3.** The 5,000 ms mail settings deadline and failing closed for mail during a settings outage (D5), while the
   contact page stays open (D10). *Recommended:* as built.
+- **W2b-Q4.** An account keeps the language it registered with, and its mail is written in it, after the organization
+  drops that language (found by QA of W2 S5). *Recommended:* keep it: the customer chose it, and the texts exist.
 - Parent Q1 (`lemn_conf_m23_test`) is unanswered and blocks every owed check. Parent Q34 (ADR 0154 d8) stays open.
 
 ## 17. What W4 and W5 can build offline
