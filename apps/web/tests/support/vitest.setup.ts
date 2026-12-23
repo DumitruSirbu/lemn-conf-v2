@@ -114,13 +114,20 @@ async function entryOfOrganizationIn(
     );
   }
   const whole = await directory.readHostDirectory();
-  return (
-    whole.find(
-      (entry) =>
-        entry.organization !== "unreadable" &&
-        entry.organization.id === organization,
-    ) ?? { kind: "not-in-directory" as const }
-  );
+  const found = whole.find(
+    (entry) =>
+      entry.organization !== "unreadable" &&
+      entry.organization.id === organization,
+  ) ?? { kind: "not-in-directory" as const };
+  return deeplyFrozen(structuredClone(found));
+}
+
+/** The snapshot answers frozen data, so a mail path that edits an entry must fail in a test as it would in production. */
+function deeplyFrozen<T extends object>(value: T): T {
+  for (const member of Object.values(value) as unknown[]) {
+    if (typeof member === "object" && member !== null) deeplyFrozen(member);
+  }
+  return Object.freeze(value);
 }
 
 // The request's organization is resolved from the test's own headers, not from `headers()` of `next/headers`, which a file
