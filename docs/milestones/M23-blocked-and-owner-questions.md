@@ -1,8 +1,8 @@
 # M23: what it waits for, in one list
 
 Written 2026-12-23. This is the page for the owner. Everything that can be built without a database, a role or a
-deployment is built. **Nothing is pushed, merged, applied or deployed, and you have ruled on nothing.** Every
-recommendation below is "recommended, built on, owner has not ruled". Where this page repeats a detail, the file named
+deployment is built. **Nothing is pushed, merged, applied or deployed, and your one ruling so far is Q15.** Every
+other recommendation below is "recommended, built on, owner has not ruled". Where this page repeats a detail, the file named
 beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md).
 
 ## A. What only you can do or allow, in this order
@@ -14,7 +14,7 @@ beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md
 4. **Run the live tests** (the same page, steps 5 and 6) and the settings restore drill.
 5. **Create the role `app_provisioning`** and its grants (E3), and set its variable `PROVISIONING_DATABASE_URL`.
 6. **Run the probes P0 to P8** (E7). P0 to P5 come before W4 is dispatched; P6 to P8 need the sign-up table.
-7. **Apply migration `0059`** (the sign-up table). It is not written yet; it waits for Q15 and for ADR 0201.
+7. **Apply migration `0059`** (the sign-up table). It is not written yet; Q15 is ruled; it still waits for ADR 0201.
 8. **Before the merge, apply to preview and then production**: the migrations, the grants and Lemnaria's settings row,
    in the order of the deploy runbook. Before that, list Lemnaria's published overrides of `brand` and of the 18 mail keys
    and of W2's three changed keys (read-only, empty means go on), and check that organization 2's `display_name` is
@@ -50,7 +50,7 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 | Q12 What a suspended organization's visitor sees | A short neutral page, shown to you with a picture first | §9 |
 | Q13 A 5 second limit on the organization lookup | Yes | §9 |
 | Q14 Directory outage: other organizations' pages show Lemnaria's texts | Show a neutral error there instead; only Lemnaria's own address keeps its texts. Not built yet | §9 |
-| Q15 Choose the password at the confirmation step | Yes: otherwise a stranger can sign up with someone else's address and their own password | §9 |
+| Q15 Choose the password at the confirmation step | **Ruled yes** (you, 2026-12-23, "Yes, at confirmation", relayed by the M18 session). ADR 0201 carries a note with what it changes; read that note with the ADR | §9 |
 | W2 Qa, Qb, Qc (which display name is authoritative; the Romanian of two new sentences; the phone hidden when settings cannot be read) | As built | W2 plan §15 |
 | W2b-Q1 Reply-To on every non-Lemnaria mail is the organization's address | Yes | W2b plan §16 |
 | W2b-Q2 Russian notice and digest copy is an unsigned draft | Yes, with your sign-off before the first Russian organization | W2b plan §16 |

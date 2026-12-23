@@ -213,6 +213,22 @@ So the submit deletes an expired, unconsumed row with the same slug in the same 
 - `DELETE`. Postgres cannot limit a delete by column or by age, so an injection there could delete pending sign-ups. The
   harm is a repeated form.
 
+### Dated note, 2026-12-23: Q15 is ruled, and what it changes here
+
+The owner ruled that people choose their password when they confirm their e-mail ("Yes, at confirmation", relayed by the
+M18 session; M23 §9 Q15). **That accepts Q15 only; this ADR stays Proposed.** The consequences below are the
+coordinator's [inf], and decisions 2, 3, 5 and 6 are to be read with them:
+
+- **`organization_signups` has no `password_hash` column.** It leaves both roles' grants on that table, the consume
+  statement and the table check. `accounts` keeps its `INSERT (password_hash)` for `app_provisioning`.
+- **Decision 3, step 3:** the confirmation request checks and hashes the password before the transaction, and the
+  `accounts` insert takes the hash as a bound parameter. The sentence "The password hash goes from table to table and
+  never passes through the process" no longer holds.
+- **Two submits of one link with different passwords:** the first to commit sets the password. The second finds the row
+  consumed and gets the login redirect of decision 4; its password is not stored.
+- **Decision 5, what remains:** pending sign-ups no longer expose password hashes. Whoever controls the process at the
+  moment of a confirmation still sees that password, as at any login.
+
 ## Alternatives considered
 
 - **The `BYPASSRLS` role of ADR 0197 d5, loaded by the public process.** Rejected. It would read and write every

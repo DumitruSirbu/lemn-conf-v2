@@ -264,8 +264,8 @@ which keeps its current values byte for byte.
    password check and an argon2id hash, then one `organization_signups` row:
    *Dated note, 2026-12-23 (recommended, owner has not ruled):* the order is fixed. Turnstile, the ceilings and a body cap
    come before the breach check and the hash, and the form's rules and the availability rules run again on the server.
-   Past the per-address ceiling the answer is the same "check your inbox" and nothing is sent. Q15 (§9) would move the
-   password out of this step.
+   Past the per-address ceiling the answer is the same "check your inbox" and nothing is sent. Q15 (§9), **ruled yes
+   by the owner on 2026-12-23**, moves the breach check, the hash and the password out of this step to the confirmation.
    - id, the e-mail and its normal form, the password hash, slug, display name, locales, default locale, consent
      version, a token hash, `organization_id` (null until consumed), `expires_at` (24 h), `created_at`, `consumed_at`;
    - a partial unique index on the slug among unconsumed rows, so two sign-ups cannot hold one name;
@@ -591,7 +591,7 @@ equivalent, 36 holes closed (`911d152e`).
     plane. The retention of a consumed row is counted in hours (`interval '1 hour'`), not in a calendar day.
   - Types QA pinned: `locales text[]`, `expires_at timestamptz`, `consumed_at timestamptz`, `organization_id bigint`
     nullable. If row security is enabled on it, policies must allow the role's `SELECT` and its `FOR UPDATE`.
-  - If Q15 is ruled yes, the row holds no password hash before confirmation, and these checks change with it.
+  - Q15 is ruled yes (2026-12-23): the row never holds a password hash, and these checks change with it.
 - **The role `app_provisioning`:** `NOBYPASSRLS`, `NOINHERIT`, no memberships, owns nothing. A test connects **as the
   role itself** and reads these facts. Exactly one module reads its variable (a census). `PROVISIONING_DATABASE_URL`
   connects as exactly `app_provisioning` (ADR 0201 d1), and **every host Lemnaria serves under the apex is in
@@ -660,7 +660,10 @@ page, the ceilings' wiring and the Turnstile hostname.
   a GET never provisions, and the page is served with `no-referrer`. Mail scanners open links; a GET that provisions
   would confirm an address nobody confirmed. Rate limit per network. The pattern exists for the account tokens
   (`apps/web/src/account/fragment-token.ts`, the `verify-email` and `reset-password` pages) [src].
-- **Password.** Q15 (§9) moves the password to the confirmation step. If the owner agrees, the form takes none.
+- **Password.** Q15 (§9), ruled yes on 2026-12-23, moves the password to the confirmation step: the form takes none.
+  **Owed in W4 and W5:** the early, unwired storage code still writes and copies `password_hash` on the sign-up row
+  (`provisioning-sign-up-store*.ts`, `provisioning-sign-up-statements.ts`, `provisioning-consume-statement.ts`,
+  `sign-up-row-rules.ts`, their fakes and tests). It changes as ADR 0201's note on Q15 says.
 - **What the caller of the verification mail must do** (`buildSignUpVerificationMail`, `51afaadb`; recommended, owner has
   not ruled):
   - The link is `https://<signUpHost>/<locale>/signup/verify#t=<token>`, the form the account pages read [src,
@@ -732,7 +735,7 @@ default.
 | Q12 | What does a visitor see on a suspended organization's address? W1 answers an empty `503` | A short neutral page in the organization's language, with no reason given. Asked with a picture before W6, when the owner first gets a way to suspend | W6 |
 | Q13 | May W1 put a 5 s limit on the organization lookup in production too? Without a host source, a request whose lookup takes longer fails where today it waits (W1 plan D7; the one exception to M-1, during a database outage only) | Yes. Otherwise a silent database holds requests with no limit | W1 |
 | Q14 (added 2026-12-23, from W1's build) | During a full directory outage, text-only pages show Lemnaria's own texts on every address (the request config falls back to the deploy's files, ADR 0188 D3 step 4). Must other organizations' hosts show an error instead? | Yes (coordinator's recommendation, 2026-12-23): in an outage only Lemnaria's own configured address keeps the texts; every other address shows a neutral error. Not built. Not ruled | Serving a second organization |
-| Q15 (added 2026-12-23, from the reviews of W4's and W5's early parts) | Is the password chosen at the confirmation step and not at sign-up? As §5.3 is written, the form takes the password with the e-mail. Someone can then sign up with another person's address and their own password. If that person clicks the link, the stranger holds an administrator account under an address that is now confirmed | **Yes** (recommended, owner has not ruled). The sign-up row then holds no password hash, the mail link leads to a page where the confirmed address's owner chooses the password, and the provisioning transaction takes the hash from that step. It changes §5.3 steps 1, 3 and 4, ADR 0201 d6's column list, and 0059's checks | W4 (the table's columns) and W5 (the form and the verify page) |
+| Q15 (added 2026-12-23, from the reviews of W4's and W5's early parts) | Is the password chosen at the confirmation step and not at sign-up? As §5.3 is written, the form takes the password with the e-mail. Someone can then sign up with another person's address and their own password. If that person clicks the link, the stranger holds an administrator account under an address that is now confirmed | **Ruled yes** (the owner, 2026-12-23, "Yes, at confirmation", relayed by the M18 session). The sign-up row then holds no password hash, the mail link leads to a page where the confirmed address's owner chooses the password, and the provisioning transaction takes the hash from that step. It changes §5.3 steps 1, 3 and 4, ADR 0201 d6's column list, and 0059's checks | W4 (the table's columns) and W5 (the form and the verify page) |
 
 ## 10. Risks
 
