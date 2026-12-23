@@ -36,8 +36,8 @@ function owedTo(wave: string, ...files: string[]): Opener[] {
 }
 
 const ALLOWLIST: readonly Opener[] = [
-  // Not tenant stores: the openers themselves, the executor, the host directory, the migration runner's status reader
-  // and the test-database guard.
+  // Not tenant stores: the openers themselves, the executor, the host directory, the platform's rate-limit counter
+  // (a table with no organization), the migration runner's status reader and the test-database guard.
   ...owedTo(
     PLATFORM,
     "open-database.ts",
@@ -45,6 +45,7 @@ const ALLOWLIST: readonly Opener[] = [
     "scoped-executor.ts",
     "job-scoped-executor.ts",
     "neon-organization-directory.ts",
+    "neon-platform-rate-limit-store.ts",
     "migrate.ts",
     "migrate-status.ts",
     "test-database-url.ts",
@@ -183,7 +184,8 @@ function readSource(directory: string, file: string): string {
  */
 const QUERY_FUNCTION_ALLOWLIST: readonly Opener[] = [
   // Not tenant stores: the openers and the test-database guard return the type, the status reader, the host
-  // directory and the scoped executor's `scopedExecutorOver` take it as a parameter.
+  // directory and the scoped executor's `scopedExecutorOver` take it as a parameter, and the platform's rate-limit
+  // counter holds it for a table with no organization.
   ...owedTo(
     PLATFORM,
     "open-database.ts",
@@ -192,6 +194,7 @@ const QUERY_FUNCTION_ALLOWLIST: readonly Opener[] = [
     "test-database-url.ts",
     "migrate-status.ts",
     "neon-organization-directory.ts",
+    "neon-platform-rate-limit-store.ts",
   ),
 ];
 
