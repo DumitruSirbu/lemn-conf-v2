@@ -26,6 +26,12 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 416. The organization executor drops the context statement's result unread — RECORDED 2026-12-23 (M23 W2 S2 QA)
+
+**What.** [ran, against a mocked driver] `resultsOf` in `packages/persistence/src/scoped-executor.ts` discards the first result, `set_config`'s, without looking at it. A reply whose context statement answered nothing is taken as a real answer, so an empty second result reads as "no row". Postgres always answers one row there, so no real reply is known to do this. Row security still protects the data: with no context a tenant table shows no rows.
+
+**Fix direction.** Require one row that echoes the organization. Many mocked drivers answer `[]` for every statement and need updating first, so it is a change of its own. Three `it.fails` tests in `qa-m23-w2-s2-store-and-fake.adversarial.test.ts` go red when it is done. **Owner:** unassigned; low to medium.
+
 ## 415. `qa-m14-c1-admission-and-merge.adversarial.test.ts` failed once in three full runs — RECORDED 2026-12-23 (M23 W2 S6 QA)
 
 **What.** [QA agent, relayed] Seed `-171631228`, counterexample `ru` `staffAudit.detailRows` with `@` inserted at 0. It passes alone; which assertion failed was not captured. S6 did not touch the code under test. **Next step.** Rerun with that seed. **Owner:** unassigned.

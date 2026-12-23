@@ -108,6 +108,7 @@ create table if not exists organization_settings (
   locales text[] not null
     constraint organization_settings_locales_shape check (
       cardinality(locales) between 1 and 8
+      and array_ndims(locales) = 1
       and array_position(locales, null) is null
       and array_to_string(locales, ',') ~ '^[a-z]{2}(,[a-z]{2})*$'
       and char_length(array_to_string(locales, ',')) = 3 * cardinality(locales) - 1),
@@ -230,8 +231,8 @@ Runs on M23's branch after both lanes are merged (W3 first, then W2). The edits 
 4. Until `0057` is applied to a test database, every live suite that uses the shared cleanup fails there.
 5. Stale counts in text: `live-suite-census.test.ts` (28 and 27), `test-organization-cleanup.live.test.ts`, and the header of
    `rls-organization-isolation.application-role.test.ts`.
-6. §5's `locales` check gained its last line after S2: without it one element `"ro,ru"` passes, because the joined text
-   does. `migration-0057.live.test.ts` shows the table refusing it. Not run on Postgres.
+6. §5's `locales` check gained two lines after S2: without the last, one element `"ro,ru"` passes, because the joined text
+   does; without `array_ndims`, a nested array passes, which the store cannot read. `migration-0057.live.test.ts` shows the table refusing both. Not run on Postgres.
 7. **From W3-S1's QA.** The platform counter's statements are proved by their text only: the models agree with a wrong
    statement if both change. The live tests must show, on Postgres, the window check firing through `do update`, the lock
    order, concurrent counts, atomicity and the grants. `0058` must spell the check

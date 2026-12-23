@@ -446,6 +446,7 @@ status corrections, in one of these two files:
 | 413 | A forged `x-forwarded-host` reaches the `Link` header on main today; fixed on M23's branch, could land earlier alone | open.md — recorded 2026-12-23 (M23 W1 close) |
 | 414 | The pseudo-locale (development only) breaks on an organization name with a letter before a brace | open.md — recorded 2026-12-23 (M23 W2 S6 QA) |
 | 415 | `qa-m14-c1-admission-and-merge` failed once in three full runs (seed -171631228) | open.md — recorded 2026-12-23 (M23 W2 S6 QA); flaky |
+| 416 | The organization executor does not check that the context statement answered | open.md — recorded 2026-12-23 (M23 W2 S2 QA) |
 
 *Notes of 2026-12-23 (M23 W1, built, database checks pending) on existing entries:* 384, 388, 391 and 401 carry dated notes in `open.md`; none is closed.
 
