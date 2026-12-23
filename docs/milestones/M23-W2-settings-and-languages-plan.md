@@ -261,6 +261,16 @@ Runs on M23's branch after both lanes are merged (W3 first, then W2). The edits 
     `0057` seeds only the two known ones, and an organization without a settings row makes its whole price-dashboard
     backup fail. The runbook must also say that a writer refuses duplicate languages, which the table accepts and the
     store does not read.
+12. **Nothing blocks a deploy that lacks `0057` or `0058`** (read in the code, 2026-12-23; raised by the M18 session).
+    `migrate:attended-pending-check` runs only in `deploy.yml`, which is `workflow_dispatch` only. Vercel's Git
+    integration deploys a merge to `main`, and its build has no migration check. So the order is the owner's written step,
+    before the merge: apply `0057` and `0058` from a named commit or tag of this branch, run both grants, read them back
+    (tables, policy, two settings rows, Lemnaria's three flags true, the privileges), and only then merge. Merged first,
+    the code goes live, stops every organization's mail once W2b is in, and hides the shop's phone.
+    Applying first is safe for the code then running [read, not run]: both files only create new tables, M18's code at
+    `fa02e61e` names neither, and `0057`'s foreign key takes a short lock on `organizations` that blocks writes, not
+    reads. Both need M18's migrations in the ledger first. The break-glass runbook of M18 does not cover the new table
+    (item 1), so I's version is the one to use from the apply on.
 
 I's criteria: both suites green offline. W9-4 meets `0058` only in I, in the commit that lists the table. After I a
 planted unlisted table still fails W9-4, and a planted settings statement without a predicate still fails the statement
