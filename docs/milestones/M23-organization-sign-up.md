@@ -7,8 +7,9 @@
 > W3 (from `233d4d90`) are built the same way: all slices written, through adversarial QA and review (logic, clean-code),
 > database checks pending, not closed, not done** ([W2](M23-W2-settings-and-languages-plan.md),
 > [W3](M23-W3-platform-ceiling-plan.md)). **W2b is in progress** (S1 and S3a committed and through QA; S3b and S7a under
-> way). Not written: `0057`, `0058` (slice I). Not run: any migration from `0056`, any live test, the probes, e2e, `pnpm
-> check`, `pnpm ci:local`. Commit `3f06f390` (S0) must be reverted before M23 merges. W4 onward not started. W2's reasons:
+> way). `0057`, `0058` and their live tests are written (slice I). Not run: any migration from `0056`, any live test, the probes, e2e, `pnpm
+> check`, `pnpm ci:local`. Before M23 merges, commit `3f06f390` (S0) must be reverted **and** the shared-database refusal in
+> `migration-target.ts` removed ([owed checks](M23-owed-database-checks.md)). W4 onward not started. W2's reasons:
 > [ADR 0202](../decisions/0202-an-organizations-languages-name-and-phone-come-from-its-own-settings-and-a-settings-row-that-cannot-be-read-enforces-no-language-and-hides-the-phone.md)
 > (Proposed). Owner questions stay open: W2's Qa to Qc and W3's Q7 figures are recommended, built on, owner has not
 > ruled. Gate numbers: [`../STATUS.md`](../STATUS.md).

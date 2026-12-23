@@ -102,7 +102,9 @@ table does not exist, nothing is expected of it; where it exists, it must have r
 
 **Stop** if the generator emits any line beginning `STOP:`. A table with row security that `0054` does not list, or a
 listed table without it, means this runbook is out of date or the catalogue was changed by hand. Run nothing it emitted,
-and tell the owner.
+and tell the owner. One line has a known cause: `STOP: organization_settings exists, is in the later list and has no row
+security` means an earlier re-enable stopped after its first transaction. Any organization can read and change that table's
+rows until the second transaction (*The settings table*, below) has run. Run it, check it, and only then the generator again.
 
 #### After `0055`: the current form, for a database whose ledger holds `0055`
 
@@ -427,7 +429,9 @@ The guard behaves as above. Never insert into `schema_migrations`, and never run
 
 Run the W8-2 post-check: the catalogue query in the **After** section of `docs/runbooks/m18-deploy-order.md`. Expect 27
 rows, all `is_as_expected` true. **Stop** and tell the owner if any table is left unforced. On a database that holds
-`0057` there is also the 28th row for `organization_settings` described above, and the settings post-check judges it.
+`0057` there is also the 28th row for `organization_settings` described above. Its `is_as_expected` is false whether the
+table is protected or open, so that column says nothing about it: **the re-enable is not finished until the settings
+post-check has returned `true`, `true` and 1.**
 
 When the ledger holds `0055`, also run this read-only post-check. It must return **no rows**: every tenant
 `organization_id` default is null again, so no column has a default. A row means the paste of `0055`'s

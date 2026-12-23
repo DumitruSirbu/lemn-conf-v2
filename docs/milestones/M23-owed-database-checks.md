@@ -15,6 +15,7 @@ List organization 2's published overrides in the newest `translation_versions` r
 `submissionResult.whatsappMessageToShop`, `accountKitchens.hideBody`, `accountRegister.legal`, `brand`, and the 18 mail
 keys of the W2b plan, section 8. None: go on. Any: stop, because an override that lacks `{brand}` stops applying and one
 of `brand` changes the wording of Lemnaria's mail. Check that organization 2's `display_name` is exactly `Lemnaria`.
+At merge time, confirm that the file texts of those keys are still the ones the listing was compared with.
 
 ## On the test database, in this order
 
@@ -36,11 +37,15 @@ of `brand` changes the wording of Lemnaria's mail. Check that organization 2's `
    host directory with `is_canonical`) must run and pass, not skip.
 7. **Settings restore drill**, by hand from a real export file, as `docs/runbooks/design-db-restore.md` says. Then its
    "never run" mark goes.
-8. **The whole e2e run** on M23's own database, no host source, from `apps/web`: `pnpm run test:e2e`. The edited
+8. **The whole e2e run** on M23's own database, no host source, the e2e flag as the suite sets it, from `apps/web`:
+   `pnpm run test:e2e`. The edited
    `qa-8m-whatsapp.adversarial.e2e.spec.ts` has been edited and not run.
 9. **A production build** with `TRUSTED_HOST_SOURCE=host` in that shell and the fake sender: an organization that offers
    only `ru` redirects `/ro/...`; two further organizations with their own settings and canonical host each get only their
    own mail, and Lemnaria's inbox only its own; the 401st mail of a UTC day answers `quota-spent` for both.
+   W1's part, on the same build (W1 plan, section 12 step 3): a mapped host serves; set to `suspended` it answers `503`
+   within 30 s, and serves again after it is set back; the first directory ask is timed against W1's D7; with the proxy
+   failing open, `/ro/account/login` on a suspended host, asked as a document and with RSC headers, holds no page payload.
 10. **Owner:** `maxDuration` for the digest from Vercel's documentation; one real mail from an organization's own identity,
     to see what Gmail does with the display name and Reply-To.
 
@@ -49,5 +54,14 @@ of `brand` changes the wording of Lemnaria's mail. Check that organization 2's `
 Written from reading, not seen on Postgres: that each store call is its own autocommit connection (the concurrency and
 deadlock tests rely on it); that the counter's upsert raises `23514` with the constraint's name; that the restore block runs
 as one multi-statement query; that an empty `locales` is refused by `organization_settings_default_is_offered` first.
+
+## Not database checks, owed as well
+
+- W2's visual pass and the mutation sweeps that were listed and not run; `pnpm check` and `pnpm ci:local`.
+- **Two protections of this branch come off before M23 merges, in two places.** `3f06f390` (S0) is reverted, **and**
+  `SHARED_TEST_DATABASE_NAMES` with the `lemn_conf_m18_` refusal in `packages/persistence/src/migration-target.ts` is
+  removed by hand: it came with `3c602423`, so the revert leaves it in place, and with it `migrate` refuses the shared
+  test databases. `ALLOWED_TEST_DATABASE_NAMES` in `test-database-url.ts` is widened back; the revert should do that, so
+  check it.
 
 W4's provisioning probes P0 to P8 are not in this list: they need the owner's role and stay with the parent plan's E3 and E7.

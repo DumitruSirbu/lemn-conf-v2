@@ -2741,7 +2741,7 @@ pnpm --filter @lemnaria/persistence run migrate:status <environment>
 
 **Expect** the outcome `behind`, the sentence *"This database is behind by 3 migration(s): 0056_organization_host_and_id_checks.sql,
 0057_create_organization_settings.sql, 0058_create_platform_rate_limit_counters.sql."*, and **exit 1** (a pending list is not
-level). Run from the named commit of step 1. **Stop** on any other list: a longer one means M18's files are still pending, and
+level). Check out the named commit of step 1 before this command, and stay on it. **Stop** on any other list: a longer one means M18's files are still pending, and
 the runner would apply them too (`docs/runbooks/m18-deploy-order.md` has its own order and its own preflight).
 
 ```sql
@@ -2752,6 +2752,10 @@ select count(*) from public.organizations;
 select to_regclass('public.organization_settings') as settings_table, to_regclass('public.platform_rate_limit_counters') as platform_counter_table;
 -- Expect highest = 55 and applied = 55: M18's migrations are in the ledger and 0056 is not.
 select max(version) as highest, count(*) as applied from public.schema_migrations;
+-- What 0056 refuses. A host outside its alphabet: expect no rows.
+select organization_id, host from public.organization_domains where host !~ '^[a-z0-9_.-]+$';
+-- More than one canonical host for one organization: expect no rows.
+select organization_id, count(*) as canonical_hosts from public.organization_domains where is_canonical group by organization_id having count(*) > 1;
 ```
 
 **Stop** if the highest version is not 55, if either table already exists (`create table if not exists` passes over a table of
@@ -2759,8 +2763,9 @@ the same name, so a stray one would be accepted silently), if the organizations 
 display name is anything but `Lemnaria`: `0057`'s seed copies it with `on conflict do nothing`, so a wrong name has to be caught
 **before** the apply, and `{brand}` reads it afterwards. **Stop** also if the identity row of `m18-deploy-order.md` shows
 `rolbypassrls` false: the seeds set each organization's context themselves, so the apply does not depend on bypass, but the
-read-back below does not run honestly from a bound role. `0056` fails and rolls back over a row that breaks one of its rules (its
-header says to read that first): read the header, and the constraint counts of the `0036` section above, before step 1.
+read-back below does not run honestly from a bound role. **Stop** if either of the last two queries returns a row: `0056` would
+fail and roll back over it, and the runner would stop before `0057` and `0058`. Its third rule, an id of at least 1, is covered by
+the first query. The row is the owner's to correct.
 
 **1. Apply, from a named commit of this branch, through the attended path.** Name the commit or tag in the session record
 (the tag the coordinator creates for the merge candidate), check it out, and run:
@@ -2795,7 +2800,7 @@ OPTION`, anything to `PUBLIC`, anything on `ALL TABLES IN SCHEMA`. Add-only: not
 **stop**, delete nothing, and ask the owner.
 
 ```sql
--- Both tables exist: expect two rows.
+-- Both tables exist: expect one row, with both columns true.
 select to_regclass('public.organization_settings') is not null as settings_table, to_regclass('public.platform_rate_limit_counters') is not null as platform_counter_table;
 
 -- Row security: expect t / t for organization_settings and f / f for platform_rate_limit_counters.
@@ -2842,7 +2847,8 @@ union all select 'platform truncate', has_table_privilege('app_designs', 'public
 ```
 
 Run `0031`'s column-level `PUBLIC` check with each table in place of `public.presets`: **expect no rows**. Then run the
-privilege test file with `DATABASE_URL` set to the environment's application-role URL for that one invocation, and quote its
+privilege test file with `DATABASE_URL` set to the environment's application-role URL for that one invocation (from
+`packages/persistence`, after `pnpm run build:deps`: `pnpm exec vitest run tests/application-role-privileges.test.ts`), and quote its
 line `reached database "…" as role "…"`. These arms must have **run and passed, not skipped**: *effectively holds exactly select
 on public.organization_settings, and no insert, update, delete, truncate, column privilege to PUBLIC or grant option, once it
 exists*; *effectively holds exactly select, insert, update and delete on public.platform_rate_limit_counters, and no truncate,
@@ -2915,6 +2921,6 @@ Nothing is rolled back and nothing is dropped: **add-only**. Write down what you
 
 The files are `migration-0057.live.test.ts`, `neon-organization-settings-store.live.test.ts`,
 `organization-settings-backup.live.test.ts`, `migration-0058.live.test.ts`, `neon-platform-rate-limit-store.live.test.ts` and
-`platform-rate-limit-prune.live.test.ts` in `packages/persistence/tests`, with the two guarded arms in
+`platform-rate-limit-prune.live.test.ts` in `packages/persistence/tests`, with the four guarded arms of step 3 in
 `application-role-privileges.test.ts`. Each is **written and type-checked, and has not been run**; the commands, in order, are
 in `docs/milestones/M23-owed-database-checks.md`.
