@@ -1,4 +1,5 @@
 import { requireAccountIdShape } from "./account-id-shape.js";
+import { isStoredHostShape } from "./organization-directory.js";
 import type { StatementScope } from "./scoped-executor.js";
 
 /**
@@ -59,12 +60,35 @@ export interface CanonicalDomainInput extends SignUpReference {
   readonly tenantApex: string;
 }
 
+/** The `organizations_slug_is_a_dns_label` shape, which is the shape of any label of a host. */
+const DNS_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * Refuses an apex that is not a plain lower-case host of at least two labels, each a valid DNS label, so that
+ * `<slug>.<apex>` is a host the table accepts and a resolver can reach. `isStoredHostShape` is the package's rule for a
+ * stored host and goes first (alphabet, length, no trailing dot), but it also admits a leading `.`, `-` or `_`, an empty
+ * label and an underscore, so each label is then held to the label shape. The value is left out of the message.
+ * @throws RangeError
+ */
+export function requireTenantApexShape(tenantApex: string): void {
+  const labels = tenantApex.split(".");
+  const isPlainHost =
+    isStoredHostShape(tenantApex) &&
+    labels.length >= 2 &&
+    labels.every((label) => DNS_LABEL.test(label));
+  if (isPlainHost) return;
+  throw new RangeError(
+    "The tenant apex must be a lower-case host of at least two valid DNS labels.",
+  );
+}
+
 /** The organization's one canonical host, `<slug>.<apex>`, verified at once: it is under the platform's own apex. */
 export function insertCanonicalDomainStatement<Statement>(
   scope: StatementScope<Statement>,
   { signUpId, tenantApex }: CanonicalDomainInput,
 ): Statement {
   const { organizationId } = scope;
+  requireTenantApexShape(tenantApex);
   return scope.sql`
     insert into organization_domains (host, organization_id, kind, verified_at, is_canonical)
     select s.slug || '.' || ${tenantApex}::text, ${organizationId}::bigint, 'subdomain', now(), true
