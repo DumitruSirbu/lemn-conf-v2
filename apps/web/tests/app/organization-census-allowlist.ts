@@ -18,7 +18,7 @@ const CRON_REASON =
 const INTERNAL_REASON =
   "An internal capture route behind an environment flag: it holds no customer data and no organization's content.";
 const ALWAYS_NOT_FOUND_REASON =
-  "Always answers not found and renders nothing of an organization; the locale layout above it loads the messages.";
+  "Always answers not found and renders nothing of an organization.";
 
 /** What section 7 names, plus the two account entries that are the same case as `[locale]/[...unmatched]`. */
 export const ALLOWLIST: readonly AllowlistEntry[] = [
@@ -46,38 +46,9 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
   {
     path: "[locale]/account/not-found.tsx",
     reason:
-      "Draws the account area's 404 from the messages the locale layout loaded; it loads none and reads nothing of an organization.",
-  },
-  {
-    path: "[locale]/configurator/contact/page.tsx",
-    reason:
-      "Shows deployment settings today (`isContactSendable(process.env)`), not an organization's. W2b removes this entry.",
+      "Draws the account area's 404 screen from the request's messages and reads nothing of an organization.",
   },
 ];
-
-/**
- * Pages that stand on the `[locale]` layout and on nothing of their own. Their own `getTranslations` sits in
- * `generateMetadata`, which Next does not wait for, and their body asks nothing. The layout's body renders
- * `NextIntlClientProvider` without a messages prop, whose server form awaits `i18n/request.ts`, which resolves the
- * organization (next-intl 4.14.2). The census holds an entry here to that link: it fails when `[locale]/layout.tsx`
- * stops resolving in its body, and when the file is not a page under `[locale]/`.
- */
-export const LOCALE_LAYOUT_PATH = "[locale]/layout.tsx";
-const LAYOUT_REASON =
-  "Its own message load is in generateMetadata, which Next does not wait for; the body asks nothing. Protected by the [locale] layout's body.";
-
-export const LAYOUT_PROTECTED: readonly AllowlistEntry[] = [
-  "confirm-email",
-  "forgot-password",
-  "login",
-  "register",
-  "reset-password",
-  "revert-email",
-  "verify-email",
-].map((page) => ({
-  path: `[locale]/account/${page}/page.tsx`,
-  reason: LAYOUT_REASON,
-}));
 
 const FIXED_405_REASON =
   "Answers HEAD with a fixed 405 (`staffHeadRefusedResponse`) and runs nothing, so it has no organization to ask for.";
@@ -192,6 +163,11 @@ export const ENTRY_READERS: readonly EntryReader[] = [
   ...readersOf(`${CATALOG_LIB}/render-catalog-page`, "driven", [
     "renderCatalogPage",
   ]),
+  ...readersOf(
+    "lib/server/organization/require-organization-or-outage",
+    "driven",
+    ["requireOrganizationOrOutage"],
+  ),
   ...readersOf("lib/server/with-active-price-book", "driven", [
     "withActivePriceBook",
   ]),

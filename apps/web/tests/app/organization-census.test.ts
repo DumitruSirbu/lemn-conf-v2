@@ -5,37 +5,25 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import {
+  CODE_EXTENSIONS,
+  isCodeFile,
+  isRouteFile,
   keyOf,
-  MESSAGE_PROVIDER_KEY,
-  resolutionsOfAll,
   type EntrySource,
-  type Resolutions,
 } from "./organization-census-calls";
 import {
   ALLOWLIST,
   ENTRY_READERS,
   FAILURE_LINE_READERS,
-  LAYOUT_PROTECTED,
-  LOCALE_LAYOUT_PATH,
-  MESSAGE_LOADERS,
   STAFF_API_ROUTES,
-  type AllowlistEntry,
-  type EntryReader,
 } from "./organization-census-allowlist";
+import { judgeCensus, type CensusRules } from "./organization-census-judge";
 
 /**
- * M23 W1 S5, the static census (plan section 7). Every `page.tsx`, `route.ts`, `layout.tsx` and `not-found.tsx` under
- * `src/app` is in exactly one class:
- *
- * 1. resolves: the file CALLS `resolveRequestOrganization` or a named entry reader, or hands one on as a method
- *    (`export { resumeVisitorRoute as GET } from ...`). An import with no call is nothing, and neither is a name in a
- *    comment, a type-only import, a local function that happens to share a reader's name, or the same name from
- *    another module;
- * 2. through its messages: the file calls `getTranslations` or `getMessages` of `next-intl/server`, and
- *    `i18n/request.ts` resolves (proved in `organization-entry-readers.test.ts`);
- * 3. allowlisted, with a reason.
- *
- * The judge is a pure function over `{ path, source }`, so every plant below lives in memory and none touches `src`.
+ * The static census (plan section 7) over the real tree, and the judge (`organization-census-judge.ts`) on planted
+ * sources. Every `page`, `route`, `layout` and `not-found` file under `src/app`, and every other file Next serves a
+ * request from, is in exactly one class: it resolves, it loads the request's messages itself, or it is allowlisted with a
+ * reason. Plants live in memory and none touches `src`.
  */
 
 const SRC_ROOT = join(import.meta.dirname, "..", "..", "src");
@@ -48,7 +36,6 @@ const APP_ROOT = join(SRC_ROOT, "app");
  * as code and, for the metadata files, as static assets. None but four exists today. A new one is a file nobody has
  * judged, so the census fails until it is classed.
  */
-const CODE_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js"];
 const CODE_STEMS = [
   "page",
   "route",
@@ -93,183 +80,8 @@ const ENTRY_FILE_NAMES: ReadonlySet<string> = new Set([
   ),
   ...STATIC_FILE_NAMES,
 ]);
-const NO_RESOLUTIONS: Resolutions = {
-  calls: new Set(),
-  handedOn: new Set(),
-  renders: new Set(),
-};
-
 const isEntryFileName = (name: string): boolean =>
   ENTRY_FILE_NAMES.has(name) || NUMBERED_IMAGE_FILE.test(name);
-const isRouteFile = (path: string): boolean =>
-  /(^|\/)route\.(tsx?|jsx?)$/.test(path);
-const isCodeFile = (path: string): boolean =>
-  CODE_EXTENSIONS.some((extension) => path.endsWith(extension));
-
-type FileClass = "resolves" | "messages" | "allowlisted" | "layout";
-type Listing = "allowlisted" | "layout" | undefined;
-
-interface Verdict {
-  readonly classOf: ReadonlyMap<string, FileClass>;
-  /** The readers each entry file calls or hands on, as `module#name`. */
-  readonly readersOf: ReadonlyMap<string, readonly string[]>;
-  readonly problems: readonly string[];
-}
-
-interface CensusRules {
-  readonly readers: readonly EntryReader[];
-  readonly allowlist: readonly AllowlistEntry[];
-  /** Pages that stand on the `[locale]` layout's body alone; none when absent. */
-  readonly layoutProtected?: readonly AllowlistEntry[];
-}
-
-const LOCALE_PAGE = /^\[locale\]\/(.+\/)?page\.(tsx?|jsx?)$/;
-
-function judgeCensus(
-  files: readonly EntrySource[],
-  rules: CensusRules,
-): Verdict {
-  const layoutProtected = rules.layoutProtected ?? [];
-  const problems = [
-    ...listProblems(files, rules.allowlist, "allowlist entry"),
-    ...listProblems(files, layoutProtected, "layout-protected entry"),
-  ];
-  const listingOf = listingsOf(rules.allowlist, layoutProtected);
-  const readerKeys = new Set(rules.readers.map((r) => keyOf(r.module, r.name)));
-  const classOf = new Map<string, FileClass>();
-  const readersOf = new Map<string, readonly string[]>();
-  const resolutionsByPath = resolutionsOfAll(files);
-
-  for (const file of files) {
-    const resolutions = resolutionsByPath.get(file.path) ?? NO_RESOLUTIONS;
-    const readersCalled = [
-      ...resolutions.calls,
-      ...resolutions.handedOn,
-    ].filter((key) => readerKeys.has(key));
-    readersOf.set(file.path, readersCalled);
-    const own = ownClassOf(readersCalled.length > 0, resolutions);
-    const listing = listingOf(file.path);
-    const fileClass = classOfFile(own, listing);
-    if (fileClass === "none") {
-      problems.push(
-        `${file.path}: forgets the organization (no resolver call, no message load, not allowlisted)`,
-      );
-    } else if (fileClass === "redundant") {
-      problems.push(
-        `${listing === "layout" ? "layout-protected" : "allowlist"} entry ${file.path}: redundant, the file resolves or loads messages already`,
-      );
-    } else {
-      classOf.set(file.path, fileClass);
-    }
-  }
-  problems.push(
-    ...layoutProtectedProblems(layoutProtected, rules.allowlist, classOf),
-    ...unusedReaderProblems(rules.readers, readersOf),
-  );
-  return { classOf, readersOf, problems };
-}
-
-/** What the file does for itself: a reader called, or the request's messages loaded (a call, or the provider rendered). */
-function ownClassOf(
-  callsAReader: boolean,
-  { calls, renders }: Resolutions,
-): "resolves" | "messages" | undefined {
-  if (callsAReader) return "resolves";
-  const messageKeys = MESSAGE_LOADERS.map((m) => keyOf(m.module, m.name));
-  const loadsMessages =
-    messageKeys.some((key) => calls.has(key)) ||
-    renders.has(MESSAGE_PROVIDER_KEY);
-  return loadsMessages ? "messages" : undefined;
-}
-
-/** What the file does for itself wins; a listing on such a file is redundant, and one on a file that does nothing stands. */
-function classOfFile(
-  own: "resolves" | "messages" | undefined,
-  listing: Listing,
-): FileClass | "none" | "redundant" {
-  if (own !== undefined) return listing === undefined ? own : "redundant";
-  return listing ?? "none";
-}
-
-function listingsOf(
-  allowlist: readonly AllowlistEntry[],
-  layoutProtected: readonly AllowlistEntry[],
-): (path: string) => Listing {
-  const allowed = new Set(allowlist.map((entry) => entry.path));
-  const protectedPaths = new Set(layoutProtected.map((entry) => entry.path));
-  return (path) => {
-    if (allowed.has(path)) return "allowlisted";
-    return protectedPaths.has(path) ? "layout" : undefined;
-  };
-}
-
-function listProblems(
-  files: readonly EntrySource[],
-  entries: readonly AllowlistEntry[],
-  label: string,
-): string[] {
-  const problems: string[] = [];
-  const entryPaths = new Set(files.map((file) => file.path));
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    if (entry.reason.trim() === "") {
-      problems.push(`${label} ${entry.path}: has no reason`);
-    }
-    if (seen.has(entry.path)) {
-      problems.push(`${label} ${entry.path}: listed twice`);
-    }
-    if (!entryPaths.has(entry.path)) {
-      problems.push(`${label} ${entry.path}: no such entry file`);
-    }
-    seen.add(entry.path);
-  }
-  return problems;
-}
-
-/**
- * A page listed as standing on the locale layout needs the link to hold: it is a page under `[locale]/` (a route handler
- * takes no part in a layout), it is in no other list, and the layout resolves in its own body in this very run.
- */
-function layoutProtectedProblems(
-  layoutProtected: readonly AllowlistEntry[],
-  allowlist: readonly AllowlistEntry[],
-  classOf: ReadonlyMap<string, FileClass>,
-): string[] {
-  const allowed = new Set(allowlist.map((entry) => entry.path));
-  const layoutClass = classOf.get(LOCALE_LAYOUT_PATH);
-  const layoutResolves =
-    layoutClass === "resolves" || layoutClass === "messages";
-  return layoutProtected.flatMap(({ path }) => {
-    const problems: string[] = [];
-    if (!LOCALE_PAGE.test(path)) {
-      problems.push(
-        `layout-protected entry ${path}: not a page under [locale]/`,
-      );
-    }
-    if (allowed.has(path)) {
-      problems.push(
-        `${path}: in both the allowlist and the layout-protected list`,
-      );
-    }
-    if (!layoutResolves) {
-      problems.push(
-        `layout-protected entry ${path}: ${LOCALE_LAYOUT_PATH} does not resolve in its body`,
-      );
-    }
-    return problems;
-  });
-}
-
-function unusedReaderProblems(
-  readers: readonly EntryReader[],
-  readersOf: ReadonlyMap<string, readonly string[]>,
-): string[] {
-  const used = new Set([...readersOf.values()].flat());
-  return readers
-    .filter((reader) => !used.has(keyOf(reader.module, reader.name)))
-    .map((reader) => `reader ${reader.name}: called by no entry file`);
-}
-
 function entrySourcesOnDisk(): EntrySource[] {
   return readdirSync(APP_ROOT, { recursive: true, encoding: "utf8" })
     .map((entry) => entry.split(sep).join("/"))
@@ -286,7 +98,6 @@ function entrySourcesOnDisk(): EntrySource[] {
 const REAL_RULES: CensusRules = {
   readers: ENTRY_READERS,
   allowlist: ALLOWLIST,
-  layoutProtected: LAYOUT_PROTECTED,
 };
 const READER = "lib/server/organization/read-organization-or-refuse";
 const IMPORT_READER = `import { readOrganizationOrRefuse } from "@/${READER}";`;
@@ -565,7 +376,6 @@ describe("the judge, on planted sources that never touch src", () => {
   it("puts a file in exactly one class: the resolving class wins, and an allowlist entry on it fails as redundant", () => {
     const rules: CensusRules = {
       ...REAL_RULES,
-      layoutProtected: [],
       allowlist: [
         { path: GOOD_PAGE.path, reason: "A reason that is long enough." },
       ],
@@ -673,182 +483,6 @@ describe("the judge, on planted sources that never touch src", () => {
     });
 
     expect(problems).toEqual(["reader readNothing: called by no entry file"]);
-  });
-});
-
-describe("pages that stand on the [locale] layout's body", () => {
-  const PROVIDER_IMPORT = `import { NextIntlClientProvider } from "next-intl";`;
-  const LAYOUT = (body: string): EntrySource => ({
-    path: LOCALE_LAYOUT_PATH,
-    source: `${PROVIDER_IMPORT}\n${body}`,
-  });
-  const WITH_PROVIDER = `export default function Layout({ children }: { children: unknown }) { return <html><body><NextIntlClientProvider>{children}</NextIntlClientProvider></body></html>; }`;
-  const PAGE: EntrySource = {
-    path: "[locale]/account/login/page.tsx",
-    source: `import { getTranslations } from "next-intl/server";\nexport async function generateMetadata() { await getTranslations({ locale: "ro" }); return {}; }\nexport default function Page() { return null; }`,
-  };
-  const LISTED = [{ path: PAGE.path, reason: "Stands on the layout's body." }];
-  const rules = (
-    layoutProtected: readonly AllowlistEntry[] = LISTED,
-  ): CensusRules => ({ readers: [], allowlist: [], layoutProtected });
-
-  it("passes a page whose own message load is in generateMetadata when the layout renders the provider with no messages", () => {
-    const verdict = judgeCensus([LAYOUT(WITH_PROVIDER), PAGE], rules());
-
-    expect(verdict.problems).toEqual([]);
-    expect(verdict.classOf.get(PAGE.path)).toBe("layout");
-    expect(verdict.classOf.get(LOCALE_LAYOUT_PATH)).toBe("messages");
-  });
-
-  it("does not credit a page for its generateMetadata when it is not listed", () => {
-    const { problems } = judgeCensus([LAYOUT(WITH_PROVIDER), PAGE], rules([]));
-
-    expect(problems).toEqual([
-      `${PAGE.path}: forgets the organization (no resolver call, no message load, not allowlisted)`,
-    ]);
-  });
-
-  it.each([
-    [
-      "the provider removed",
-      `export default function Layout({ children }: { children: unknown }) { return <html><body>{children}</body></html>; }`,
-    ],
-    [
-      "the provider given a messages prop",
-      `export default function Layout({ children }: { children: unknown }) { return <NextIntlClientProvider messages={{}}>{children}</NextIntlClientProvider>; }`,
-    ],
-    [
-      "the provider given a spread that may carry messages",
-      `export default function Layout({ children, ...rest }: { children: unknown }) { return <NextIntlClientProvider {...rest}>{children}</NextIntlClientProvider>; }`,
-    ],
-    [
-      "the provider only in a function nobody mentions",
-      `function Unused() { return <NextIntlClientProvider>{null}</NextIntlClientProvider>; }\nexport default function Layout({ children }: { children: unknown }) { return children; }`,
-    ],
-    [
-      "a provider that is not the one of next-intl",
-      `import { NextIntlClientProvider as Provider } from "./my-provider";\nexport default function Layout({ children }: { children: unknown }) { return <Provider>{children}</Provider>; }`,
-    ],
-    [
-      "the layout made a client component, whose provider awaits nothing",
-      `"use client";\n${WITH_PROVIDER}`,
-    ],
-  ])("fails the listed page when the layout has %s", (_name, body) => {
-    const source = body.startsWith('"use client"')
-      ? `"use client";\n${PROVIDER_IMPORT}\n${body.replace('"use client";\n', "")}`
-      : body;
-    const layout = body.startsWith('"use client"')
-      ? { path: LOCALE_LAYOUT_PATH, source }
-      : LAYOUT(source);
-
-    const { problems } = judgeCensus([layout, PAGE], rules());
-
-    expect(problems).toContain(
-      `layout-protected entry ${PAGE.path}: ${LOCALE_LAYOUT_PATH} does not resolve in its body`,
-    );
-  });
-
-  it("fails the listed page when the layout is gone altogether", () => {
-    const { problems } = judgeCensus([PAGE], rules());
-
-    expect(problems).toContain(
-      `layout-protected entry ${PAGE.path}: ${LOCALE_LAYOUT_PATH} does not resolve in its body`,
-    );
-  });
-
-  it.each([
-    ["a page outside [locale]", "internal/planted/page.tsx"],
-    ["a route handler under [locale]", "[locale]/planted/route.ts"],
-    ["the layout itself", LOCALE_LAYOUT_PATH],
-  ])("refuses %s in the list", (_name, path) => {
-    const file: EntrySource = {
-      path,
-      source: `export default function P() { return null; }`,
-    };
-
-    const { problems } = judgeCensus(
-      [LAYOUT(WITH_PROVIDER), file],
-      rules([{ path, reason: "Stands on the layout's body." }]),
-    );
-
-    expect(problems).toContain(
-      `layout-protected entry ${path}: not a page under [locale]/`,
-    );
-  });
-
-  it("refuses an entry in both lists, one without a reason, one listed twice and one for a file that is gone", () => {
-    const { problems } = judgeCensus([LAYOUT(WITH_PROVIDER), PAGE], {
-      readers: [],
-      allowlist: LISTED,
-      layoutProtected: [
-        ...LISTED,
-        ...LISTED,
-        { path: "[locale]/gone/page.tsx", reason: " " },
-      ],
-    });
-
-    expect(problems).toEqual(
-      expect.arrayContaining([
-        `${PAGE.path}: in both the allowlist and the layout-protected list`,
-        `layout-protected entry ${PAGE.path}: listed twice`,
-        "layout-protected entry [locale]/gone/page.tsx: has no reason",
-        "layout-protected entry [locale]/gone/page.tsx: no such entry file",
-      ]),
-    );
-  });
-
-  it("fails a listed page that resolves for itself, as redundant", () => {
-    const own: EntrySource = {
-      path: PAGE.path,
-      source: `import { getTranslations } from "next-intl/server";\nexport default async function P() { await getTranslations(); return null; }`,
-    };
-
-    const { problems } = judgeCensus([LAYOUT(WITH_PROVIDER), own], rules());
-
-    expect(problems).toEqual([
-      `layout-protected entry ${PAGE.path}: redundant, the file resolves or loads messages already`,
-    ]);
-  });
-
-  it("fails the real seven pages when the real layout's provider is taken out, in a plant of its source", () => {
-    const real = entrySourcesOnDisk();
-    const realLayout = real.find((file) => file.path === LOCALE_LAYOUT_PATH);
-    expect(realLayout?.source).toContain("<NextIntlClientProvider>");
-    const mutated = real.map((file) =>
-      file.path === LOCALE_LAYOUT_PATH
-        ? {
-            ...file,
-            source: file.source
-              .replace("<NextIntlClientProvider>", "<>")
-              .replace("</NextIntlClientProvider>", "</>"),
-          }
-        : file,
-    );
-
-    const { problems } = judgeCensus(mutated, REAL_RULES);
-
-    expect(problems).toContain(
-      `${LOCALE_LAYOUT_PATH}: forgets the organization (no resolver call, no message load, not allowlisted)`,
-    );
-    for (const entry of LAYOUT_PROTECTED) {
-      expect(problems).toContain(
-        `layout-protected entry ${entry.path}: ${LOCALE_LAYOUT_PATH} does not resolve in its body`,
-      );
-    }
-  });
-
-  it("lists exactly the seven account pages whose only message load is in generateMetadata", () => {
-    expect(LAYOUT_PROTECTED.map((entry) => entry.path).sort()).toEqual(
-      [
-        "confirm-email",
-        "forgot-password",
-        "login",
-        "register",
-        "reset-password",
-        "revert-email",
-        "verify-email",
-      ].map((page) => `[locale]/account/${page}/page.tsx`),
-    );
   });
 });
 
@@ -1138,11 +772,6 @@ describe("QA part B: an allowlist entry whose reason can stop holding is pinned 
       "next/server",
     ],
     "[locale]/account/not-found.tsx": ["@/account/account-not-found"],
-    "[locale]/configurator/contact/page.tsx": [
-      "next/server",
-      "@/contact/contact-screen",
-      "@/lib/server/contact/contact-availability",
-    ],
   };
 
   function specifiersOf(path: string): string[] {

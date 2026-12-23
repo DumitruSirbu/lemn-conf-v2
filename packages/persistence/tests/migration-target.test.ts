@@ -139,6 +139,53 @@ describe("assertDeclaredEnvironmentReaches — an unlisted label", () => {
     },
   );
 
+  it.each([
+    "lemn_conf_m18_future",
+    "lemn_conf_m18_w9z",
+    "lemn_conf_m18_",
+    "lemn_conf_m18_test",
+  ])(
+    "refuses %s, whatever follows the M18 prefix, as a shared test database reaching itself",
+    (name) => {
+      expect(() => {
+        assertDeclaredEnvironmentReaches({
+          environment: name,
+          databaseName: name,
+        });
+      }).toThrow(/shared test database/);
+    },
+  );
+
+  it("refuses an M18 database under the label test, which does not list it", () => {
+    expect(() => {
+      assertDeclaredEnvironmentReaches({
+        environment: "test",
+        databaseName: "lemn_conf_m18_future",
+      });
+    }).toThrow(MigrationTargetMismatchError);
+  });
+
+  it("still allows lemn_conf_m23_test under the label test", () => {
+    expect(() => {
+      assertDeclaredEnvironmentReaches({
+        environment: "test",
+        databaseName: "lemn_conf_m23_test",
+      });
+    }).not.toThrow();
+  });
+
+  it.each(["lemn_conf_m180_x", "lemn_conf_m19_x", "lemn_conf_m18"])(
+    "does not take %s for an M18 database: the prefix ends at its underscore",
+    (name) => {
+      expect(() => {
+        assertDeclaredEnvironmentReaches({
+          environment: name,
+          databaseName: name,
+        });
+      }).not.toThrow();
+    },
+  );
+
   it("refuses lemn_conf_m23_test as a label, and names test, which now lists it", () => {
     expect(() => {
       assertDeclaredEnvironmentReaches({

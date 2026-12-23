@@ -15,6 +15,7 @@ import {
   OrganizationSuspendedError,
   resolveRequestOrganization,
 } from "@/lib/server/organization/request-organization";
+import { requireOrganizationOrOutage } from "@/lib/server/organization/require-organization-or-outage";
 import { readStaffPage } from "@/lib/server/staff/staff-page";
 import { resumeVisitorRoute } from "@/lib/server/visitor-resume";
 import { withActivePriceBook } from "@/lib/server/with-active-price-book";
@@ -26,6 +27,7 @@ import {
   SUSPENDED_HOST,
   countingDirectory,
   directoryWithFallback,
+  directoryWithoutFallback,
 } from "../lib/server/organization/directory-for-tests";
 import {
   serveRequestsFrom,
@@ -37,8 +39,9 @@ import { ENTRY_READERS } from "./organization-census-allowlist";
  * M23 W1 S3, adversarial QA (part B): every `driven` entry reader of the census, and the request config that stands for
  * the pages that load messages, called for real on the host of a SUSPENDED organization, in a directory that also holds
  * a fallback. `organization-entry-readers.test.ts` drives them on a mapped host and on an unmapped one and never on a
- * suspended one, and the pages have no runtime census at all, so this is the only place a page reader that swallows the
- * suspension (an "unavailable" screen, a login redirect, a line) would be seen.
+ * suspended one. The pages are driven whole by `organization-census-text-pages.test.ts` (the text-only pages) and
+ * `qa-m23-w1-page-sweep.adversarial.test.ts` (every page); this file is where a page reader that swallows the
+ * suspension (an "unavailable" screen, a login redirect, a line) is seen by name.
  *
  * Plan section 4's consumer table is the oracle: a page reader throws `OrganizationSuspendedError`; a route reader
  * returns its own `503` and writes no line; the resume route redirects to the room and keeps the cookie. Nothing writes
@@ -78,6 +81,7 @@ const unavailable = () => new NextResponse(null, { status: 503 });
 /** A page reader's refusal is the throw; a route reader's is the answer it returns. */
 const PAGE_READERS: Readonly<Record<string, () => Promise<unknown>>> = {
   resolveRequestOrganization: () => resolveRequestOrganization(),
+  requireOrganizationOrOutage: () => requireOrganizationOrOutage(),
   readSignedInPage: () =>
     readSignedInPage({ locale: LOCALE, capability: "account.manage.own" }),
   readProfilePage: () => readProfilePage(LOCALE),
@@ -187,6 +191,24 @@ describe("a page reader on a suspended host", () => {
     });
     expect(text).not.toMatch(/suspended\.example|"id"|slug|organization 5/i);
   });
+});
+
+describe("a page reader on a host nobody mapped, with no fallback", () => {
+  it.each(Object.entries(PAGE_READERS))(
+    "%s ends in the framework's 404, writes no line",
+    async (_name, call) => {
+      useOrganizationDirectory(countingDirectory(directoryWithoutFallback()));
+      serveRequestsFrom("nobody-mapped-this.example");
+
+      const outcome: unknown = await call().then(
+        (value) => ({ returned: value }),
+        (thrown: unknown) => thrown,
+      );
+
+      expect(outcome).toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+      expect(consoleLines).toEqual([]);
+    },
+  );
 });
 
 describe("a route reader on a suspended host", () => {

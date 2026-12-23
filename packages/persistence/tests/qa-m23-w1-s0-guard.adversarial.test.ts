@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MigrationTargetMismatchError } from "../src/migration-errors.js";
@@ -138,5 +139,105 @@ describe("the migrator refuses every other database under every label", () => {
         MigrationTargetMismatchError,
       );
     }
+  });
+});
+
+/**
+ * Round 4: every name that starts with `lemn_conf_m18_` is M18's, the four named ones and any made later. The rule is
+ * swept over generated suffixes rather than listed, so a name nobody thought of is held to it too.
+ */
+const M18_PREFIX = "lemn_conf_m18_";
+const SUFFIX_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789_-";
+const suffixes = fc.stringMatching(/^[a-z0-9_-]{0,24}$/);
+
+function refusalOf(environment: string, databaseName: string): string {
+  try {
+    assertDeclaredEnvironmentReaches({ environment, databaseName });
+  } catch (refusal) {
+    expect(refusal).toBeInstanceOf(MigrationTargetMismatchError);
+    return (refusal as Error).message;
+  }
+  return "";
+}
+
+describe("the M18 prefix rule, swept", () => {
+  it("refuses every name that starts with the prefix, as its own label", () => {
+    fc.assert(
+      fc.property(suffixes, (suffix) => {
+        const name = `${M18_PREFIX}${suffix}`;
+
+        expect(refusalOf(name, name)).toMatch(/shared test database/);
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  it("refuses every name that starts with the prefix under a label that is not its name, and under every listed label", () => {
+    fc.assert(
+      fc.property(
+        suffixes,
+        fc.constantFrom("test", "production", "preview", "staging", "other"),
+        (suffix, label) => {
+          expect(refusalOf(label, `${M18_PREFIX}${suffix}`)).not.toBe("");
+        },
+      ),
+      { numRuns: 200 },
+    );
+  });
+
+  it("never prints the database it refused, whatever follows the prefix", () => {
+    fc.assert(
+      fc.property(
+        suffixes.filter((suffix) => suffix.length >= 4),
+        (suffix) => {
+          const name = `${M18_PREFIX}${suffix}`;
+
+          // The label the operator typed is echoed back; the database the URL reaches is not.
+          expect(refusalOf(name, name)).toContain(
+            "reaches <a database this repository does not list>",
+          );
+          expect(refusalOf("test", name)).not.toContain(name);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+
+  it("accepts a name that does not start with the prefix, as its own unclaimed label, one character short of it", () => {
+    for (let cut = 1; cut < M18_PREFIX.length; cut += 1) {
+      const name = `${M18_PREFIX.slice(0, cut)}x${M18_PREFIX.slice(cut + 1)}tail`;
+
+      expect(refusalOf(name, name), name).toBe("");
+    }
+  });
+
+  it("accepts a name that only contains the prefix after something else: it is another database, not M18's", () => {
+    fc.assert(
+      fc.property(
+        suffixes,
+        fc.constantFrom("x", "my_", "a-", "0"),
+        (suffix, before) => {
+          const name = `${before}${M18_PREFIX}${suffix}`;
+
+          expect(refusalOf(name, name), name).toBe("");
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+
+  it("accepts the prefix with a different separator and with another letter case, which are other databases", () => {
+    for (const name of [
+      "lemn_conf_m18-x",
+      "LEMN_CONF_M18_x",
+      "lemn_conf_m18",
+    ]) {
+      expect(refusalOf(name, name), name).toBe("");
+    }
+  });
+
+  it("holds the character set the sweep draws from to the same rule", () => {
+    expect(SUFFIX_CHARACTERS).toContain("_");
+    expect(refusalOf(`${M18_PREFIX}_`, `${M18_PREFIX}_`)).not.toBe("");
   });
 });

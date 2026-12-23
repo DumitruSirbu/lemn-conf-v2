@@ -25,6 +25,7 @@ import {
   signedInAs,
 } from "../support/staff-world";
 import { ALLOWLIST, METHOD_ALLOWLIST } from "./organization-census-allowlist";
+import { ROUTE_FILE, isRouteFile } from "./organization-census-calls";
 
 // The shipped build has the e-mail change off, and a route that is off answers before it resolves; it will be on, so the
 // census runs it as if it were (as the M18 W1b census does).
@@ -113,13 +114,10 @@ interface RouteFile {
   readonly params: Record<string, string | string[]>;
 }
 
-/** Every extension Next serves a route handler with; the directory is what is left when the file name goes. */
-const ROUTE_FILE = /\/?route\.(tsx?|jsx?)$/;
-
 function routeFilesOnDisk(): RouteFile[] {
   return readdirSync(ROUTES_ROOT, { recursive: true, encoding: "utf8" })
     .map((entry) => entry.split(sep).join("/"))
-    .filter((entry) => ROUTE_FILE.test(entry))
+    .filter(isRouteFile)
     .sort()
     .map((path) => routeFileOf(path));
 }

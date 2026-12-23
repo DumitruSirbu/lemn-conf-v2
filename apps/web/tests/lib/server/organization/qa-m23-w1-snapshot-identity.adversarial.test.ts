@@ -303,6 +303,31 @@ describe("a slot that changes while an ask is reading", () => {
     },
   );
 
+  it.each<[string, unknown]>([
+    ["NaN", Number.NaN],
+    ["Infinity", Number.POSITIVE_INFINITY],
+    ["minus Infinity", Number.NEGATIVE_INFINITY],
+    ["the text 5", "5"],
+    ["null", null],
+    ["undefined", undefined],
+  ])(
+    "is repaired by the answer, not kept, when it turned into a snapshot whose askedAtMs is %s while the slot was empty at the start",
+    async (_name, askedAtMs) => {
+      const pending = deferred();
+      const source = new ScriptedSource(() => pending.promise);
+      const directory = new SnapshotOrganizationDirectory(source);
+      const request = idOf(directory);
+      putInSlot({ directory: MAPS_TO_NOBODY, askedAtMs });
+
+      pending.resolve(MAPS_TO_BETA);
+
+      expect(await request).toBe(BETA.id);
+      expect(await idOf(directory)).toBe(BETA.id);
+      expect(source.reads).toBe(1);
+      expect(Number.isFinite(slot()?.askedAtMs)).toBe(true);
+    },
+  );
+
   it("is not overwritten by an answer older than the valid snapshot another copy put there meanwhile, when it was empty at the start", async () => {
     const slowFirstRead = deferred();
     const first = new SnapshotOrganizationDirectory(
@@ -529,5 +554,77 @@ describe("what an organization of a slot must be to be served (isOrganizationSha
     await idOf(directory);
 
     expect(source.reads).toBe(1);
+  });
+});
+
+describe("what a resolution hands out is not the slot's own object", () => {
+  async function resolveOrganization(
+    directory: SnapshotOrganizationDirectory,
+  ): Promise<{ id: number; displayName: string }> {
+    const resolution = await directory.resolveHost(ACME_HOST);
+    if (!("id" in resolution)) throw new Error("the host was not mapped");
+    return resolution as { id: number; displayName: string };
+  }
+
+  it("is frozen, so a caller cannot edit what the next request is answered from", async () => {
+    const directory = new SnapshotOrganizationDirectory(
+      new ScriptedSource(answering(MAPS_TO_ACME)),
+    );
+
+    const resolution = await resolveOrganization(directory);
+
+    expect(Object.isFrozen(resolution)).toBe(true);
+    expect(() => {
+      (resolution as { displayName: string }).displayName = "edited";
+    }).toThrow(TypeError);
+  });
+
+  it("answers the second request with the stored organization after a caller's attempt to edit the first", async () => {
+    const source = new ScriptedSource(answering(MAPS_TO_ACME));
+    const directory = new SnapshotOrganizationDirectory(source);
+    const first = await resolveOrganization(directory);
+    try {
+      (first as { id: number }).id = 999;
+    } catch {
+      // a frozen object refuses the edit in strict mode; either way the slot must be intact
+    }
+
+    const second = await resolveOrganization(directory);
+
+    expect(second.id).toBe(ACME.id);
+    expect(second.displayName).toBe(ACME.displayName);
+    expect(source.reads).toBe(1);
+  });
+
+  it("is a frozen copy even when another copy of the module wrote the slot", async () => {
+    const writer = new SnapshotOrganizationDirectory(
+      new ScriptedSource(answering(MAPS_TO_ACME)),
+    );
+    await idOf(writer);
+    const reader = new SnapshotOrganizationDirectory(new ScriptedSource());
+
+    const resolution = await resolveOrganization(reader);
+
+    expect(Object.isFrozen(resolution)).toBe(true);
+  });
+
+  it("does not freeze the organization the source itself handed over", async () => {
+    const handedOver = publicFieldsOf(ACME);
+    const source = new ScriptedSource(
+      answering([
+        entryOf(LEMNARIA, [], true),
+        {
+          organization: handedOver,
+          hosts: [ACME_HOST],
+          isFallbackForUnmappedHosts: false,
+        },
+      ]),
+    );
+    const directory = new SnapshotOrganizationDirectory(source);
+
+    const resolution = await resolveOrganization(directory);
+
+    expect(resolution).not.toBe(handedOver);
+    expect(Object.isFrozen(handedOver)).toBe(false);
   });
 });

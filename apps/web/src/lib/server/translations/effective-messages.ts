@@ -612,12 +612,20 @@ export async function loadEffectiveMessagesForRequest(
   return loadEffectiveMessages(overlayOrganization, locale);
 }
 
-/** Whether a failure is the organization directory's own: the one failure the request config answers with the files.
- *  Asked here, in a server-only module, so the request config imports nothing but types from the persistence package. */
-export function isOrganizationDirectoryFailure(
+/**
+ * Whether a failure is an outage of the organization directory: it could not be asked or did not answer (`unavailable`,
+ * `database`, `misconfigured`). That is the one case the request config answers with the deploy's files (ADR 0188 D3
+ * step 4), and a text-only page renders through it. `unexpected-answer` is not an outage: the directory answered, and a
+ * row it holds cannot be read, so the request ends and no other organization's words are shown. Asked here, in a
+ * server-only module, so the request config imports nothing but types from the persistence package.
+ */
+export function isDirectoryOutage(
   failure: unknown,
 ): failure is OrganizationDirectoryError {
-  return failure instanceof OrganizationDirectoryError;
+  return (
+    failure instanceof OrganizationDirectoryError &&
+    failure.failure !== "unexpected-answer"
+  );
 }
 
 /**

@@ -80,7 +80,7 @@ const PASSED_ON_STATUS = 200;
 
 const UNMAPPED_HOST_STATUS = 404;
 const MISCONFIGURED_HOST_STATUS = 503;
-/** A suspended organization is away for a while, which a `404` would tell a search engine it is not (M23 W1 D9). */
+/** A suspended organization is away for a while, which a `404` would tell a search engine it is not. */
 const SUSPENDED_HOST_STATUS = 503;
 const SUSPENDED_HOST_ROBOTS_TAG = "noindex";
 
@@ -109,12 +109,12 @@ const HOST_LABEL_AND_EVENT = {
 const ORGANIZATION_HEADER_PREFIX = "x-lemnaria-organization";
 
 /** The address a client says it asked for. The trusted host is `Host` alone, and next-intl builds the `Link` alternates
- *  from this header ahead of `Host`, so a client's value would be written into a response (M23 W1 D12). Its sibling
+ *  from this header ahead of `Host`, so a client's value would be written into a response. Its sibling
  *  `x-forwarded-proto` stays: it is what makes those links `https` behind a TLS proxy. */
 const FORWARDED_HOST_HEADER = "x-forwarded-host";
 
 /** What a request waits for the organization's resolution, and a counted page read for the limiter's judgement as well,
- *  after which the request goes on (ADR 0156 decision 4; M23 W1 D8). Spelled again here because this file may import
+ *  after which the request goes on (ADR 0156 decision 4). Spelled again here because this file may import
  *  none of the limiter statically; a test holds it equal to `RATE_LIMIT_READ_DEADLINE_MS`. */
 const COUNTED_READ_DEADLINE_MS = 300;
 
@@ -359,9 +359,9 @@ interface CountedRead {
 }
 
 /**
- * The page's own response unless the host maps to no organization (`404`) or to a suspended one (`503`), both before any
- * limiter hit, or the limiter refuses the read; whatever goes wrong in the resolver or the limiter is the page's own
- * response. A refusal is the one moment the exemption is asked (ADR 0187 decision 4): an allowed page performs no
+ * The page's own response unless the host maps to no organization (`404`) or to a suspended one (`503`), both before
+ * any limiter hit, or the limiter refuses the read; whatever goes wrong in the resolver or the limiter is the page's
+ * own response. A refusal is the one moment the exemption is asked (ADR 0187 decision 4): an allowed page performs no
  * session lookup. The hit was already counted; an exempt session only has its refusal lifted.
  */
 async function answerCountedRead({

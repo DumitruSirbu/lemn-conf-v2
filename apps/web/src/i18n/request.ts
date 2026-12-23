@@ -7,7 +7,7 @@ import { locale as getRootLocale } from "next/root-params";
 import type { AppLocale } from "@/i18n/routing";
 import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
-  isOrganizationDirectoryFailure,
+  isDirectoryOutage,
   loadDeployedMessagesAfterDirectoryFailure,
   loadEffectiveMessagesForRequest,
   type DeployedMessages,
@@ -46,16 +46,17 @@ export default getRequestConfig(({ locale }) =>
 
 /**
  * The published texts over the deploy's files, or the files alone when the directory cannot say which organization the
- * request's host names (ADR 0188 D3 step 4, ADR 0197 decision 6). Only a failure of the directory falls back: an
- * unmapped host (`notFound()`), a misconfigured host source and Next's own control flow (all rethrown as they are) end
- * the request as they would anywhere else.
+ * request's host names (ADR 0188 D3 step 4, ADR 0197 decision 6). Only an outage of the directory falls back
+ * (`isDirectoryOutage`): an unmapped host (`notFound()`), a suspended organization, a row the directory cannot read
+ * (`unexpected-answer`), a misconfigured host source and Next's own control flow (all rethrown as they are) end the
+ * request as they would anywhere else.
  */
 async function messagesOfRequest(locale: AppLocale): Promise<DeployedMessages> {
   let organization: OrganizationId;
   try {
     ({ id: organization } = await resolveRequestOrganization());
   } catch (failure) {
-    if (isOrganizationDirectoryFailure(failure)) {
+    if (isDirectoryOutage(failure)) {
       return loadDeployedMessagesAfterDirectoryFailure(failure, locale);
     }
     throw failure;

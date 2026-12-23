@@ -3,29 +3,27 @@ import { posix } from "node:path";
 import ts from "typescript";
 
 /**
- * The scanner of the organization census (M23 W1 S5): which readers a page, a layout or a route CAN call for a request.
+ * The scanner of the organization census: which readers a page, a layout or a route CAN call for a request.
  *
  * A call counts only when it can run for the request and means what its name says:
- * - it sits in code reached from what Next renders or runs for the request: the default export of a page, layout or
- *   not-found, or an exported HTTP method of a route; and from there only through local functions that are called or
- *   referenced by code that is itself reached, never a function nobody mentions. `generateMetadata` and
- *   `generateViewport` are NOT such code: Next sends the UI without waiting for them (installed docs, generate-metadata,
- *   "Streaming metadata"), so a refusal there does not stop the body;
- * - it is not after an unconditional `return` or `throw`, and not under a literal that is never true (`if (false)`,
- *   `false && ...`, `cond ? a : b` with a literal condition);
- * - its callee is the import itself: the compiler's own symbol for the name, so a parameter, a local or a function of
- *   the same name that shadows the import is not it, and neither is a type-only import;
- * - the answer is used: awaited, returned, handed on as an argument or chained with `then`. `void reader()` and a bare
- *   `reader();` ask for an organization and wait for nothing, so a refusal never reaches the request.
+ * - it sits in code Next renders or runs for the request: the default export of a page, layout or not-found, or an
+ *   exported HTTP method of a route, and the local functions that code calls or mentions. `generateMetadata` and
+ *   `generateViewport` are not such code: Next sends the UI without waiting for them, so a refusal there does not stop
+ *   the body;
+ * - it is not after an unconditional `return` or `throw`, and not under a literal that is never true;
+ * - its callee is the import itself (the compiler's symbol), so a shadowing local or a type-only import is not it;
+ * - the answer is used: awaited, returned, handed on as an argument or chained with `then`.
  * A reader handed on as the method or default export (`export { reader as GET } from ...`) counts as handed on.
- * A `NextIntlClientProvider` of `next-intl` rendered in that code, in a file that is not a client component, with no
- * `messages` prop and no spread, counts as a render of the provider: its server form awaits `getMessages()`, which runs
- * `i18n/request.ts`, which resolves the organization (next-intl 4.14.2, `react-server/NextIntlClientProviderServer`).
  *
- * What this scan does NOT prove, and does not try to: it reads syntax and the binder's symbols, so it cannot tell whether
- * an element is ever rendered, a callback ever run, a refusal swallowed by a `catch`, a `Promise.race` or `allSettled`,
- * or a returned refusal ignored. Where the code reads as asking and waiting, it credits the call; the runtime census
- * (`organization-census-routes.test.ts`) is what holds routes to account for those, and nothing does for a page.
+ * A layout protects no page. A page's own payload is still sent after its layout throws, and a soft navigation does not
+ * render the layout, so nothing a layout does is credited to a page. The one provider credit, a server
+ * `NextIntlClientProvider` of `next-intl` with no `messages` prop and no spread, which awaits the request config and
+ * through it the organization, is there to class the layout file itself.
+ *
+ * What this scan does not prove: it reads syntax and the binder's symbols, so it cannot tell whether an element is ever
+ * rendered, a callback ever run, a refusal swallowed by a `catch`, a `Promise.race` or `allSettled`, or a returned
+ * refusal ignored. Where the code reads as asking and waiting, it credits the call. The runtime census
+ * (`organization-census-routes.test.ts`) holds routes to account for the rest; nothing does for a page.
  */
 
 export interface EntrySource {
@@ -55,7 +53,6 @@ const HTTP_METHODS: ReadonlySet<string> = new Set([
   "HEAD",
   "OPTIONS",
 ]);
-const REQUEST_TIME_EXPORTS: ReadonlySet<string> = new Set(["default"]);
 const MESSAGE_PROVIDER = {
   module: "next-intl",
   name: "NextIntlClientProvider",
@@ -95,22 +92,30 @@ function applicationModule(pathUnderSource: string): string {
     : pathUnderSource;
 }
 
-const NOTHING: Resolutions = {
+export const NO_RESOLUTIONS: Resolutions = {
   calls: new Set(),
   handedOn: new Set(),
   renders: new Set(),
 };
-const CODE_FILE = /\.(tsx?|jsx?)$/;
+
+/** Every extension Next serves code with under `app/`, with its default `pageExtensions`. */
+export const CODE_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js"];
+export const isCodeFile = (path: string): boolean =>
+  CODE_EXTENSIONS.some((extension) => path.endsWith(extension));
+
+/** A route handler file; replacing the match with nothing leaves the directory it answers for. */
+export const ROUTE_FILE = /(^|\/)route\.(tsx?|jsx?)$/;
+export const isRouteFile = (path: string): boolean => ROUTE_FILE.test(path);
 
 /** A file that is not code (an icon, a sitemap.xml) calls nothing: it is in the census and no class takes it but the allowlist. */
 export function resolutionsOfAll(
   files: readonly EntrySource[],
 ): ReadonlyMap<string, Resolutions> {
-  const codeFiles = files.filter((file) => CODE_FILE.test(file.path));
+  const codeFiles = files.filter((file) => isCodeFile(file.path));
   const program = programOf(codeFiles);
   const checker = program.getTypeChecker();
   const resolutions = new Map<string, Resolutions>(
-    files.map((file) => [file.path, NOTHING]),
+    files.map((file) => [file.path, NO_RESOLUTIONS]),
   );
   for (const file of codeFiles) {
     const tree = program.getSourceFile(virtualNameOf(file.path));
@@ -184,13 +189,15 @@ class FileScan {
   private readonly renders = new Set<string>();
   private readonly walkedFunctions = new Set<ts.Node>();
   private readonly isRoute: boolean;
+  private readonly isClientComponent: boolean;
 
   constructor(
     private readonly tree: ts.SourceFile,
     private readonly path: string,
     private readonly checker: ts.TypeChecker,
   ) {
-    this.isRoute = /(^|\/)route\.(tsx?|jsx?)$/.test(path);
+    this.isRoute = isRouteFile(path);
+    this.isClientComponent = hasUseClientDirective(tree);
   }
 
   scan(): Resolutions {
@@ -205,9 +212,7 @@ class FileScan {
   }
 
   private isRequestTimeExport(name: string): boolean {
-    return this.isRoute
-      ? HTTP_METHODS.has(name)
-      : REQUEST_TIME_EXPORTS.has(name);
+    return this.isRoute ? HTTP_METHODS.has(name) : name === DEFAULT_EXPORT;
   }
 
   private scanExport(statement: ts.Statement): void {
@@ -240,7 +245,9 @@ class FileScan {
   private walkEntryExpression(expression: ts.Expression): void {
     const inner = withoutWrappers(expression);
     if (ts.isIdentifier(inner)) {
-      this.handOnOrFollow(inner);
+      this.handOnImportOrWalkLocalFunction(
+        this.checker.getSymbolAtLocation(inner),
+      );
     } else if (isFunctionLike(inner)) {
       this.walkFunction(inner);
     } else {
@@ -271,17 +278,14 @@ class FileScan {
         this.handedOn.add(keyOf(module, name));
         continue;
       }
-      this.followSymbol(
+      this.handOnImportOrWalkLocalFunction(
         this.checker.getExportSpecifierLocalTargetSymbol(element),
       );
     }
   }
 
-  private handOnOrFollow(identifier: ts.Identifier): void {
-    this.followSymbol(this.checker.getSymbolAtLocation(identifier));
-  }
-
-  private followSymbol(symbol: ts.Symbol | undefined): void {
+  /** What a name stands for: an import handed on as the handler, or a local function that then runs. */
+  private handOnImportOrWalkLocalFunction(symbol: ts.Symbol | undefined): void {
     const declaration = symbol?.declarations?.[0];
     if (declaration === undefined) return;
     const binding = this.importBindingOf(declaration);
@@ -342,7 +346,7 @@ class FileScan {
     else if (isShortCircuit(node)) this.walkShortCircuit(node);
     else if (isFunctionLike(node)) this.walkFunctionExpression(node);
     else if (ts.isVariableDeclaration(node)) this.walkInitializer(node);
-    else if (ts.isIdentifier(node)) this.handOnOrFollowLocal(node);
+    else if (ts.isIdentifier(node)) this.walkLocalFunctionNamedBy(node);
     else return isDeclarationOnly(node);
     return true;
   }
@@ -382,7 +386,7 @@ class FileScan {
   }
 
   /** A name that stands for a local function in live code is a reference to it: it may be called from there. */
-  private handOnOrFollowLocal(identifier: ts.Identifier): void {
+  private walkLocalFunctionNamedBy(identifier: ts.Identifier): void {
     const declaration =
       this.checker.getSymbolAtLocation(identifier)?.declarations?.[0];
     if (declaration !== undefined) this.walkLocalFunction(declaration);
@@ -406,17 +410,6 @@ class FileScan {
     if (isProvider && !suppliesItsOwnMessages(element)) {
       this.renders.add(MESSAGE_PROVIDER_KEY);
     }
-  }
-
-  private get isClientComponent(): boolean {
-    for (const statement of this.tree.statements) {
-      const isDirective =
-        ts.isExpressionStatement(statement) &&
-        ts.isStringLiteral(statement.expression);
-      if (!isDirective) return false;
-      if (statement.expression.text === USE_CLIENT) return true;
-    }
-    return false;
   }
 
   private calleeBindingOf(callee: ts.Expression): ImportedBinding | undefined {
@@ -480,6 +473,17 @@ class FileScan {
   }
 }
 
+function hasUseClientDirective(tree: ts.SourceFile): boolean {
+  for (const statement of tree.statements) {
+    const isDirective =
+      ts.isExpressionStatement(statement) &&
+      ts.isStringLiteral(statement.expression);
+    if (!isDirective) return false;
+    if (statement.expression.text === USE_CLIENT) return true;
+  }
+  return false;
+}
+
 /** A `messages` attribute, or a spread that may carry one: the provider then need not ask the request config. */
 function suppliesItsOwnMessages(
   element: ts.JsxOpeningElement | ts.JsxSelfClosingElement,
@@ -534,17 +538,27 @@ function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
   );
 }
 
+/** Parentheses and type-only wrappers: they change nothing of what an expression does. */
+function isWrapper(
+  node: ts.Node,
+): node is
+  | ts.ParenthesizedExpression
+  | ts.AsExpression
+  | ts.NonNullExpression
+  | ts.SatisfiesExpression
+  | ts.TypeAssertion {
+  return (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isTypeAssertionExpression(node)
+  );
+}
+
 function withoutWrappers(expression: ts.Expression): ts.Expression {
   let current = expression;
-  while (
-    ts.isParenthesizedExpression(current) ||
-    ts.isAsExpression(current) ||
-    ts.isNonNullExpression(current) ||
-    ts.isSatisfiesExpression(current) ||
-    ts.isTypeAssertionExpression(current)
-  ) {
-    current = current.expression;
-  }
+  while (isWrapper(current)) current = current.expression;
   return current;
 }
 
@@ -609,10 +623,7 @@ function isRunByItsContext(fn: FunctionLike): boolean {
 
 function isTransparentContainer(node: ts.Node): boolean {
   return (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isNonNullExpression(node) ||
-    ts.isSatisfiesExpression(node) ||
+    isWrapper(node) ||
     ts.isObjectLiteralExpression(node) ||
     ts.isPropertyAssignment(node) ||
     ts.isArrayLiteralExpression(node) ||

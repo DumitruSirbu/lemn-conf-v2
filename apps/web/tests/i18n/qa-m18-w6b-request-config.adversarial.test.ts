@@ -37,11 +37,11 @@ vi.mock("next/root-params", () => ({ locale: vi.fn() }));
 vi.mock(
   "@/lib/server/translations/effective-messages",
   async (importOriginal) => ({
-    isOrganizationDirectoryFailure: (
+    isDirectoryOutage: (
       await importOriginal<
         typeof import("@/lib/server/translations/effective-messages")
       >()
-    ).isOrganizationDirectoryFailure,
+    ).isDirectoryOutage,
     loadEffectiveMessagesForRequest: (organization: unknown) => {
       world.overlayAskedFor.push(organization);
       return Promise.resolve(OVERLAY_MESSAGES);
@@ -88,13 +88,32 @@ const DIRECTORY_FAILURES: readonly (readonly [
   ["a database failure", new OrganizationDirectoryError("database"), false],
   ["a missing grant", new OrganizationDirectoryError("unavailable"), false],
   [
-    "an answer it cannot read",
-    new OrganizationDirectoryError("unexpected-answer"),
+    "a misconfigured connection",
+    new OrganizationDirectoryError("misconfigured"),
     false,
   ],
   [
     "a synchronous throw of its own error",
     new OrganizationDirectoryError("database"),
+    true,
+  ],
+];
+
+// A row the directory answered but cannot read is no outage: the request ends, whatever the shape it is thrown in
+// (ruling of M23 W1 round 4, ADR 0188 promises the files for an unreachable database only).
+const UNREADABLE_ANSWERS: readonly (readonly [
+  string,
+  OrganizationDirectoryError,
+  boolean,
+])[] = [
+  [
+    "an answer it cannot read",
+    new OrganizationDirectoryError("unexpected-answer"),
+    false,
+  ],
+  [
+    "a synchronous throw of an answer it cannot read",
+    new OrganizationDirectoryError("unexpected-answer"),
     true,
   ],
 ];
@@ -121,6 +140,20 @@ describe("a directory that cannot answer, behind the real resolver", () => {
       expect(world.filesAskedFor).toEqual(["ro"]);
       expect(world.overlayAskedFor).toEqual([]);
       expect(world.directoryFailuresReported).toEqual([failure]);
+    },
+  );
+
+  it.each(UNREADABLE_ANSWERS)(
+    "ends the request with it, serving no file and no overlay, when the directory fails with %s",
+    async (_name, failure, isSynchronous) => {
+      serveRequestsFrom(ACME_HOST);
+      useOrganizationDirectory(directoryFailingWith(failure, isSynchronous));
+
+      await expect(createI18nRequestConfig("ro")).rejects.toBe(failure);
+
+      expect(world.filesAskedFor).toEqual([]);
+      expect(world.overlayAskedFor).toEqual([]);
+      expect(world.directoryFailuresReported).toEqual([]);
     },
   );
 

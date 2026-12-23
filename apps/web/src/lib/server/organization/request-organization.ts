@@ -19,7 +19,7 @@ export class HostSourceMisconfiguredError extends Error {
 
 /** The host names an organization that is suspended: a temporary refusal, never a `404` (which tells a search engine
  *  the shop is gone) and never the fallback organization. The proxy answers `503` for it; behind the proxy, a route
- *  answers its own `503` and a page ends in the framework's server error (plan M23 W1, D9 and D10). Its message holds
+ *  answers its own `503` and a page ends in the framework's server error. Its message holds
  *  no host, slug or id, and it is deliberately not an `OrganizationDirectoryError`: the directory answered. */
 export class OrganizationSuspendedError extends Error {
   constructor() {

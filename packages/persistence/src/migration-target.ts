@@ -36,19 +36,23 @@ export const DATABASE_NAMES_BY_ENVIRONMENT: ReadonlyMap<
 ]);
 
 /**
- * The test databases other branches use, M18's included, which `ALLOWED_TEST_DATABASE_NAMES` omits on M23's branch so
- * that no run of M23's migrations from it can reach them. While they are off that list no label claims them, so without this the ad-hoc rule
- * below would accept `migrate lemn-conf-v2-staging` as "the exact, unclaimed name". They are refused as labels until
- * M23's last commit before the merge restores the allowlist (M23 W1 plan, S0), where `test` claims them again; delete this constant in that commit.
+ * Test databases that no label may reach on this branch. No environment claims them, so the ad-hoc rule would accept
+ * one as "the exact, unclaimed name". Removed before M23 merges.
  */
 const SHARED_TEST_DATABASE_NAMES: readonly string[] = [
   "lemnaria_test",
   "lemn-conf-v2-staging",
-  "lemn_conf_m18_test",
-  "lemn_conf_m18_dev",
-  "lemn_conf_m18_w8a",
-  "lemn_conf_m18_drill",
 ];
+
+/** Every database whose name starts with this is M18's, including one made later. */
+const M18_DATABASE_NAME_PREFIX = "lemn_conf_m18_";
+
+function isSharedTestDatabase(databaseName: string): boolean {
+  return (
+    SHARED_TEST_DATABASE_NAMES.includes(databaseName) ||
+    databaseName.startsWith(M18_DATABASE_NAME_PREFIX)
+  );
+}
 
 const LISTED_DATABASE_NAMES: readonly string[] = [
   ...DATABASE_NAMES_BY_ENVIRONMENT.values(),
@@ -119,7 +123,7 @@ function reachesItsOwnUnclaimedName(
 ): boolean {
   if (isNeverTrustedShape(databaseName)) return false;
   if (environment !== databaseName) return false;
-  if (SHARED_TEST_DATABASE_NAMES.includes(databaseName)) return false;
+  if (isSharedTestDatabase(databaseName)) return false;
   return environmentClaiming(databaseName) === undefined;
 }
 
@@ -171,10 +175,7 @@ function refuseUnlistedMismatch(
   databaseName: string,
 ): MigrationTargetMismatchError {
   const claimedBy = environmentClaiming(databaseName);
-  if (
-    claimedBy === undefined &&
-    SHARED_TEST_DATABASE_NAMES.includes(databaseName)
-  ) {
+  if (claimedBy === undefined && isSharedTestDatabase(databaseName)) {
     return buildRefusal(
       environment,
       databaseName,

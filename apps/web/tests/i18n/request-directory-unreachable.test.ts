@@ -29,11 +29,11 @@ vi.mock(
 vi.mock(
   "@/lib/server/translations/effective-messages",
   async (importOriginal) => ({
-    isOrganizationDirectoryFailure: (
+    isDirectoryOutage: (
       await importOriginal<
         typeof import("@/lib/server/translations/effective-messages")
       >()
-    ).isOrganizationDirectoryFailure,
+    ).isDirectoryOutage,
     loadEffectiveMessagesForRequest: (organization: unknown) => {
       world.overlayAskedFor.push(organization);
       return Promise.resolve(OVERLAY_MESSAGES);
@@ -77,6 +77,29 @@ describe("the request config when the directory cannot answer", () => {
     await createI18nRequestConfig("ro");
 
     expect(world.directoryFailuresReported).toEqual([failure]);
+  });
+
+  it.each(["unavailable", "database", "misconfigured"] as const)(
+    "serves the deploy's files for an outage of kind %s",
+    async (kind) => {
+      world.resolution = () =>
+        Promise.reject(new OrganizationDirectoryError(kind));
+
+      const config = await createI18nRequestConfig("ro");
+
+      expect(config.messages).toBe(roMessages);
+      expect(world.overlayAskedFor).toEqual([]);
+    },
+  );
+
+  it("ends the request for a row the directory cannot read, and serves neither the files nor an overlay", async () => {
+    const failure = new OrganizationDirectoryError("unexpected-answer");
+    world.resolution = () => Promise.reject(failure);
+
+    await expect(createI18nRequestConfig("ro")).rejects.toBe(failure);
+    expect(world.filesAskedFor).toEqual([]);
+    expect(world.overlayAskedFor).toEqual([]);
+    expect(world.directoryFailuresReported).toEqual([]);
   });
 
   it("propagates a failure that is not the directory's, and serves nothing", async () => {

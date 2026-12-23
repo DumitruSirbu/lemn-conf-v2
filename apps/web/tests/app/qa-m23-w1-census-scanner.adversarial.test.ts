@@ -424,3 +424,73 @@ describe("the NextIntlClientProvider credit: a server provider with no messages 
     ).toBe(false);
   });
 });
+
+describe("round 4: a reader written inside a wrapper that changes nothing", () => {
+  it.each([
+    [
+      "parentheses around the callee",
+      `export default async function Page() { await (resolveRequestOrganization)(); return null; }`,
+    ],
+    [
+      "a type assertion on the callee",
+      `export default async function Page() { await (resolveRequestOrganization as () => Promise<unknown>)(); return null; }`,
+    ],
+    [
+      "a non-null assertion on the callee",
+      `export default async function Page() { await resolveRequestOrganization!(); return null; }`,
+    ],
+    [
+      "a satisfies expression on the callee",
+      `export default async function Page() { await (resolveRequestOrganization satisfies () => Promise<unknown>)(); return null; }`,
+    ],
+    [
+      "parentheses around the awaited call",
+      `export default async function Page() { await (resolveRequestOrganization()); return null; }`,
+    ],
+    [
+      "a type assertion on the awaited call",
+      `export default async function Page() { (await resolveRequestOrganization()) as unknown; return null; }`,
+    ],
+    [
+      "a non-null assertion on the awaited call",
+      `export default async function Page() { (await resolveRequestOrganization())!; return null; }`,
+    ],
+    [
+      "a satisfies expression on the awaited call",
+      `export default async function Page() { (await resolveRequestOrganization()) satisfies unknown; return null; }`,
+    ],
+    [
+      "a default export that is wrapped",
+      `const Page = async () => { await resolveRequestOrganization(); return null; };\nexport default (Page as () => Promise<null>);`,
+    ],
+  ])("counts it through %s", (_name, body) => {
+    expect(pageHas(body)).toBe(true);
+  });
+});
+
+describe("round 4: which file names are route handlers", () => {
+  const GET = `export async function GET() { await readOrganizationOrRefuse({ report: () => undefined, unavailable: () => new Response(null) }); return new Response("ok"); }`;
+
+  it.each([
+    "route.ts",
+    "route.tsx",
+    "route.js",
+    "route.jsx",
+    "api/planted/route.ts",
+    "api/planted/route.js",
+    "api/planted/route.jsx",
+    "api/planted/route.tsx",
+  ])("counts the method of %s", (path) => {
+    expect(passes(path, `${ROUTE_READER}\n${GET}`, readerKey)).toBe(true);
+  });
+
+  it.each([
+    "api/planted/staff-route.ts",
+    "api/planted/xroute.js",
+    "api/planted/routes.ts",
+    "api/planted/route.mjs",
+    "api/planted/route.ts.txt",
+  ])("does not count the method of %s: it is no route handler", (path) => {
+    expect(passes(path, `${ROUTE_READER}\n${GET}`, readerKey)).toBe(false);
+  });
+});

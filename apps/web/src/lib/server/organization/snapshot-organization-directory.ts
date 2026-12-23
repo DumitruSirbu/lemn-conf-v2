@@ -3,8 +3,7 @@ import "server-only";
 import {
   OrganizationDirectoryError,
   UNMAPPED_HOST,
-  isOrganizationId,
-  isOrganizationKind,
+  isHostDirectoryEntry,
   isStoredHostShape,
 } from "@lemnaria/persistence";
 import type {
@@ -17,7 +16,7 @@ import type {
   OrganizationFilter,
 } from "@lemnaria/persistence";
 
-/** Short enough that a remapped or suspended host takes effect within the minute (the lifetime the per-host cache had). */
+/** Short enough that a remapped or suspended host takes effect within the minute. */
 export const SNAPSHOT_INTERVAL_MS = 30_000;
 
 /** Covers the read's own retries (500 and 1,500 ms of back-off) and a cold start; a longer wait fails the request. */
@@ -45,10 +44,10 @@ interface HoldsSnapshot {
 export type SnapshotSource = OrganizationDirectory & HostDirectorySource;
 
 /**
- * Answers `resolveHost` from one read of every organization and its hosts, so a client that invents hosts never causes a
- * query (backlog 388). The snapshot is refreshed by the request that finds it older than its interval, one ask at a time
- * per instance, bounded by a deadline. A failed or late refresh fails the request: an old snapshot is never served in
- * its place. `listOrganizations` passes straight through, so jobs always read fresh.
+ * Answers `resolveHost` from one read of every organization and its hosts, so a client that invents hosts never
+ * causes a query. The request that finds the snapshot older than its interval refreshes it, one ask at a time per
+ * instance, bounded by a deadline. A failed or late refresh fails the request: an old snapshot is never served in its
+ * place. `listOrganizations` passes straight through, so jobs always read fresh.
  */
 export class SnapshotOrganizationDirectory implements OrganizationDirectory {
   private pendingAsk: Promise<HeldSnapshot> | undefined;
@@ -105,7 +104,7 @@ function heldSnapshot(): HeldSnapshot | undefined {
   return isHeldSnapshot(held) ? held : undefined;
 }
 
-/** Cheap and shallow on purpose: a field this module did not know of (W2b adds one to the entry) is not refused. */
+/** Shallow on purpose: a field of an entry that this module does not know is not refused. */
 function isHeldSnapshot(value: unknown): value is HeldSnapshot {
   return (
     typeof value === "object" &&
@@ -119,47 +118,9 @@ function isHeldSnapshot(value: unknown): value is HeldSnapshot {
   );
 }
 
-function isHostDirectoryEntry(value: unknown): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "organization" in value &&
-    (value.organization === "unreadable" ||
-      isOrganizationShape(value.organization)) &&
-    "hosts" in value &&
-    Array.isArray(value.hosts) &&
-    value.hosts.every((host) => typeof host === "string") &&
-    "isFallbackForUnmappedHosts" in value &&
-    typeof value.isFallbackForUnmappedHosts === "boolean"
-  );
-}
-
 /**
- * What a resolution hands a caller: an id and a kind by the directory's own rules, and the three texts. Fields beyond
- * these are not refused.
- */
-function isOrganizationShape(value: unknown): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "id" in value &&
-    isOrganizationId(value.id) &&
-    "slug" in value &&
-    typeof value.slug === "string" &&
-    "displayName" in value &&
-    typeof value.displayName === "string" &&
-    "status" in value &&
-    typeof value.status === "string" &&
-    "kind" in value &&
-    isOrganizationKind(value.kind)
-  );
-}
-
-/**
- * The slot takes an answer that replaces the very snapshot its ask set out to replace, whatever the clock now says: a
- * clock that stepped back must not make a refresh's answer lose to the snapshot it was refreshing. Against any other
- * snapshot, one a newer ask filled meanwhile, the ask that started later wins and a tie keeps the held one, so a late
- * old answer leaves the newer one in place. Answers the snapshot the slot holds afterwards.
+ * An answer replaces the snapshot its ask set out to replace, whatever the clock now says. Against a snapshot a newer
+ * ask filled meanwhile, the later ask wins and a tie keeps the held one. Returns what the slot holds afterwards.
  */
 function hold(
   answer: HeldSnapshot,
@@ -234,5 +195,5 @@ function organizationOf({ organization }: HostDirectoryEntry): Organization {
   if (organization === "unreadable") {
     throw new OrganizationDirectoryError("unexpected-answer");
   }
-  return Object.freeze({ ...organization });
+  return organization;
 }

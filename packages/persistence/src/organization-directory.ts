@@ -32,8 +32,7 @@ export function assertOrganizationId(value: unknown): OrganizationId {
   return value;
 }
 
-/** The rule itself, for a reader that must answer rather than throw. */
-export function isOrganizationId(value: unknown): value is OrganizationId {
+function isOrganizationId(value: unknown): value is OrganizationId {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
@@ -75,6 +74,27 @@ export interface UncheckedOrganizationFields {
 }
 
 /**
+ * Whether `value` is an organization as a directory answers it: an id that is a whole number of at least 1 (text is not
+ * accepted here), a kind from the closed list, and the other three fields as text. Fields beyond these are not refused.
+ */
+function isOrganization(value: unknown): value is Organization {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    isOrganizationId(value.id) &&
+    "slug" in value &&
+    typeof value.slug === "string" &&
+    "kind" in value &&
+    isOrganizationKind(value.kind) &&
+    "displayName" in value &&
+    typeof value.displayName === "string" &&
+    "status" in value &&
+    typeof value.status === "string"
+  );
+}
+
+/**
  * The organization the fields describe, or `"unreadable"` when any of them breaks the directory's rules: an id that is
  * not a whole number of at least 1, a kind the table does not allow, a field that is not text. One rule for the Neon and
  * the fake directory, so a row one of them cannot read the other cannot read either.
@@ -83,19 +103,8 @@ export function readableOrganizationOf(
   fields: UncheckedOrganizationFields,
 ): Organization | "unreadable" {
   const { id, slug, kind, displayName, status } = fields;
-  if (
-    typeof slug !== "string" ||
-    !isOrganizationKind(kind) ||
-    typeof displayName !== "string" ||
-    typeof status !== "string"
-  ) {
-    return "unreadable";
-  }
-  try {
-    return { id: parseOrganizationId(id), slug, kind, displayName, status };
-  } catch {
-    return "unreadable";
-  }
+  const organization = { id: numberOf(id), slug, kind, displayName, status };
+  return isOrganization(organization) ? organization : "unreadable";
 }
 
 /** The answer for a host that maps to no organization when none is the fallback: a value, never `null`. */
@@ -188,6 +197,27 @@ export function hostDirectoryEntryOf(
     hosts: textHosts.sort(compareByCodeUnit),
     isFallbackForUnmappedHosts: isFallbackForUnmappedHosts === true,
   };
+}
+
+/**
+ * Whether `value` is an entry of a host directory as `hostDirectoryEntryOf` makes it, for a reader that holds one it did
+ * not make. Fields beyond these are not refused.
+ */
+export function isHostDirectoryEntry(
+  value: unknown,
+): value is HostDirectoryEntry {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "organization" in value &&
+    (value.organization === "unreadable" ||
+      isOrganization(value.organization)) &&
+    "hosts" in value &&
+    Array.isArray(value.hosts) &&
+    value.hosts.every((host) => typeof host === "string") &&
+    "isFallbackForUnmappedHosts" in value &&
+    typeof value.isFallbackForUnmappedHosts === "boolean"
+  );
 }
 
 function compareByCodeUnit(left: string, right: string): number {

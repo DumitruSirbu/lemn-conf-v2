@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createI18nRequestConfig } from "@/i18n/request";
 import { readOrganizationOrRefuse } from "@/lib/server/organization/read-organization-or-refuse";
+import { requireOrganizationOrOutage } from "@/lib/server/organization/require-organization-or-outage";
 import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import {
@@ -76,6 +77,7 @@ const resumeRequest = (host: string) =>
 /** Every `driven` reader of the census, by name, called the way its callers call it. */
 const DRIVERS: Readonly<Record<string, () => Promise<unknown>>> = {
   resolveRequestOrganization: () => resolveRequestOrganization(),
+  requireOrganizationOrOutage: () => requireOrganizationOrOutage(),
   readOrganizationOrRefuse: () =>
     readOrganizationOrRefuse({ report: () => undefined, unavailable: refused }),
   readRouteOrganization: () => readRouteOrganization("login"),

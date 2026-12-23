@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { ForgotPasswordForm } from "@/account/forgot-password-form";
 import { resolveAccountForgotCopy } from "@/i18n/content";
 import { routing } from "@/i18n/routing";
+import { requireOrganizationOrOutage } from "@/lib/server/organization/require-organization-or-outage";
 import { readChallengePageProps } from "@/lib/server/account/challenge-page-props";
 
 interface ForgotPasswordPageProps {
@@ -30,6 +31,7 @@ export default async function ForgotPasswordPage({
 }: ForgotPasswordPageProps) {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
+  await requireOrganizationOrOutage();
   const { siteKey, nonce } = await readChallengePageProps();
   return <ForgotPasswordForm locale={locale} siteKey={siteKey} nonce={nonce} />;
 }

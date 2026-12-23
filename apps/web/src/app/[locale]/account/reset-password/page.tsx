@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import { ResetPasswordForm } from "@/account/reset-password-form";
 import { resolveAccountResetCopy } from "@/i18n/content";
 import { routing } from "@/i18n/routing";
+import { requireOrganizationOrOutage } from "@/lib/server/organization/require-organization-or-outage";
 
 interface ResetPasswordPageProps {
   readonly params: Promise<{ locale: string }>;
@@ -34,5 +35,6 @@ export default async function ResetPasswordPage({
   await connection();
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
+  await requireOrganizationOrOutage();
   return <ResetPasswordForm locale={locale} />;
 }
