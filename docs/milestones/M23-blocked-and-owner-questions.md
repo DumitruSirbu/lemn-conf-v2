@@ -76,7 +76,7 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 ## D. Before M23 merges
 
 1. **Revert `3f06f390`** (the S0 commit).
-2. **Merge M18's last commit, `eb4eb104`, only then.** It opens the shared test databases again, and this branch should
+2. **Merge M18's final tip only then** (it contains `eb4eb104`; the tip was `1e886d28` on 2026-12-23). `eb4eb104` opens the shared test databases again, and this branch should
    stay refused from them until its own merge. It removes `SHARED_TEST_DATABASE_NAMES`; this branch had added the
    `lemn_conf_m18_` refusal beside it in `packages/persistence/src/migration-target.ts`, and that part goes by hand:
    the file ends as M18 has it. `design-db-restore.md` keeps M18's imported version constant (checked on M18's branch,
@@ -84,5 +84,10 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
    **From that merge on, the code no longer refuses `lemnaria_test` and `lemn-conf-v2-staging`.** Before any live run or
    migration on this branch, check which database `TEST_DATABASE_URL` and `MIGRATION_DATABASE_URL` name: `0056` to `0058`
    must not reach those two while other branches use them.
+   **The same merge brings main's PR 35:** a connection that never opened is now repeated under every repeat policy
+   except `never`. Read against M23's code, not run: the platform rate-limit store gains the repeat, which is safe since
+   no statement ran; provisioning uses `never` and is unchanged; the W3 S1 tests raise failures without a socket cause,
+   so they should not change. Re-run `qa-m23-w3-s1-*` and `neon-platform-rate-limit-store.test.ts` after the merge. Any
+   test from main that opens the organizations' `NeonRateLimitStore` by URL must open it through `openScopedExecutor`.
 3. M18's own gates stay open (restore drills with `0054` and `0055`, your S0.1 on preview and production, option (c));
    see STATUS.
