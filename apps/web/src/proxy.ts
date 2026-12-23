@@ -81,8 +81,8 @@ const PASSED_ON_STATUS = 200;
 const UNMAPPED_HOST_STATUS = 404;
 const MISCONFIGURED_HOST_STATUS = 503;
 /** A suspended organization is away for a while, which a `404` would tell a search engine it is not (M23 W1 D9). */
-const SUSPENDED_ORGANIZATION_STATUS = 503;
-const SUSPENDED_ORGANIZATION_ROBOTS_TAG = "noindex";
+const SUSPENDED_HOST_STATUS = 503;
+const SUSPENDED_HOST_ROBOTS_TAG = "noindex";
 
 interface LineSource {
   readonly label: string;
@@ -225,8 +225,8 @@ async function resolvedWithinReadDeadline(request: NextRequest) {
 /** Empty, and no limiter hit: the organization is paused, not gone. */
 function refusalOfSuspendedOrganization(): NextResponse {
   return new NextResponse(null, {
-    status: SUSPENDED_ORGANIZATION_STATUS,
-    headers: { "X-Robots-Tag": SUSPENDED_ORGANIZATION_ROBOTS_TAG },
+    status: SUSPENDED_HOST_STATUS,
+    headers: { "X-Robots-Tag": SUSPENDED_HOST_ROBOTS_TAG },
   });
 }
 

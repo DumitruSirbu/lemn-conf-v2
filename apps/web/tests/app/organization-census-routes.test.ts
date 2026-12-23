@@ -113,16 +113,19 @@ interface RouteFile {
   readonly params: Record<string, string | string[]>;
 }
 
+/** Every extension Next serves a route handler with; the directory is what is left when the file name goes. */
+const ROUTE_FILE = /\/?route\.(tsx?|jsx?)$/;
+
 function routeFilesOnDisk(): RouteFile[] {
   return readdirSync(ROUTES_ROOT, { recursive: true, encoding: "utf8" })
     .map((entry) => entry.split(sep).join("/"))
-    .filter((entry) => entry === "route.ts" || entry.endsWith("/route.ts"))
+    .filter((entry) => ROUTE_FILE.test(entry))
     .sort()
     .map((path) => routeFileOf(path));
 }
 
 function routeFileOf(path: string): RouteFile {
-  const directory = path.slice(0, -"/route.ts".length);
+  const directory = path.replace(ROUTE_FILE, "");
   const params: Record<string, string | string[]> = {};
   const urlSegments = directory.split("/").map((segment) => {
     const rest = /^\[\.\.\.(.+)\]$/.exec(segment);

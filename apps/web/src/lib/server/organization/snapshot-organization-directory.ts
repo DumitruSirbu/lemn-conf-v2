@@ -85,8 +85,9 @@ export class SnapshotOrganizationDirectory implements OrganizationDirectory {
   /** What the deadline does not cancel: an answer that comes late still fills the slot, if it is the newest. */
   private async askAndHold(): Promise<HeldSnapshot> {
     const askedAtMs = Date.now();
+    const replacing = heldSnapshot();
     const answer = await this.source.readHostDirectory();
-    return hold({ directory: plainCopyOf(answer), askedAtMs });
+    return hold({ directory: plainCopyOf(answer), askedAtMs }, replacing);
   }
 }
 
@@ -102,29 +103,57 @@ function heldSnapshot(): HeldSnapshot | undefined {
   return isHeldSnapshot(held) ? held : undefined;
 }
 
+/** Cheap and shallow on purpose: a field this module did not know of (W2b adds one to the entry) is not refused. */
 function isHeldSnapshot(value: unknown): value is HeldSnapshot {
   return (
     typeof value === "object" &&
     value !== null &&
     "directory" in value &&
     Array.isArray(value.directory) &&
+    value.directory.every(isHostDirectoryEntry) &&
     "askedAtMs" in value &&
-    typeof value.askedAtMs === "number"
+    typeof value.askedAtMs === "number" &&
+    Number.isFinite(value.askedAtMs)
   );
 }
 
-/** The slot takes the answer only if its ask started later than the held one's, or the held one is from the future.
- *  Answers the snapshot the slot holds afterwards, which a late old answer therefore leaves as it was. */
-function hold(answer: HeldSnapshot): HeldSnapshot {
+function isHostDirectoryEntry(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "organization" in value &&
+    (value.organization === "unreadable" ||
+      (typeof value.organization === "object" &&
+        value.organization !== null)) &&
+    "hosts" in value &&
+    Array.isArray(value.hosts) &&
+    value.hosts.every((host) => typeof host === "string") &&
+    "isFallbackForUnmappedHosts" in value &&
+    typeof value.isFallbackForUnmappedHosts === "boolean"
+  );
+}
+
+/**
+ * The slot takes an answer that replaces the very snapshot its ask set out to replace, whatever the clock now says: a
+ * clock that stepped back must not make a refresh's answer lose to the snapshot it was refreshing. Against any other
+ * snapshot, one a newer ask filled meanwhile, the ask that started later wins and a tie keeps the held one, so a late
+ * old answer leaves the newer one in place. Answers the snapshot the slot holds afterwards.
+ */
+function hold(
+  answer: HeldSnapshot,
+  replacing: HeldSnapshot | undefined,
+): HeldSnapshot {
   const held = heldSnapshot();
-  if (held !== undefined && !answerReplaces(held, answer)) return held;
+  if (held !== undefined && held !== replacing && !isLater(answer, held)) {
+    return held;
+  }
   (globalThis as unknown as HoldsSnapshot)[HOST_DIRECTORY_SNAPSHOT_KEY] =
     answer;
   return answer;
 }
 
-function answerReplaces(held: HeldSnapshot, answer: HeldSnapshot): boolean {
-  return held.askedAtMs > Date.now() || answer.askedAtMs > held.askedAtMs;
+function isLater(answer: HeldSnapshot, held: HeldSnapshot): boolean {
+  return answer.askedAtMs > held.askedAtMs;
 }
 
 /** Plain frozen objects whatever the source handed over, so nothing the source keeps can edit the shared slot. */

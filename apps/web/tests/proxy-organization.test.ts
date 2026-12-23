@@ -6,6 +6,10 @@ import type {
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  CONTENT_SECURITY_POLICY_MODE,
+  cspResponseHeaderName,
+} from "../src/lib/security-headers";
 import { TRUSTED_HOST_SOURCE_VARIABLE } from "../src/lib/server/organization/host-source";
 import {
   ACME_HOST,
@@ -304,8 +308,7 @@ describe("proxy: a suspended organization on a counted page read (W1-4)", () => 
       expect(await answer.text()).toBe("");
       expect(answer.headers.get("x-robots-tag")).toBe(robotsTag);
       expect(
-        answer.headers.has("content-security-policy") ||
-          answer.headers.has("content-security-policy-report-only"),
+        answer.headers.has(cspResponseHeaderName(CONTENT_SECURITY_POLICY_MODE)),
       ).toBe(true);
       expect(answer.headers.get("x-middleware-next")).toBeNull();
       expect(pageLimiter.refusalOfPageRead).not.toHaveBeenCalled();
