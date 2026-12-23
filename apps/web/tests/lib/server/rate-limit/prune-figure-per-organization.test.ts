@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { MINT_DAILY_FIGURE } from "@/lib/server/rate-limit/limit-policy";
 import { pruneEveryOrganization } from "@/lib/server/rate-limit/prune-rate-limits";
+import { QUIET_PLATFORM_PRUNE_TARGET } from "../../../support/quiet-platform-prune-target";
 
 import { ACME, BETA } from "../organization/directory-for-tests";
 
@@ -61,6 +62,7 @@ describe("the prune's day totals are read against the organization's own figure 
       storeOf: (organization) => storeOf(stores, organization),
       instant: NOW,
       report: () => undefined,
+      platform: QUIET_PLATFORM_PRUNE_TARGET,
     });
 
     const figuresOf = (organization: OrganizationId) =>

@@ -48,6 +48,9 @@ export type PlatformCeilingLine =
  * a rejection, a deadline, a missing digest secret or a ceiling that cannot be chosen, lets the mail through with one
  * line: Lemnaria's mail must not stop for a missing table (D8). The message and the inner sender's outcome pass
  * through as they are, and the inner sender is never called for a refused mail.
+ *
+ * It counts attempts and not deliveries: the hit is taken before the inner sender is called, so a message the inner
+ * sender cannot send and a send the provider fails spend the day's figure as a delivered mail does.
  */
 export function guardedByPlatformMailCeiling<Message>(
   send: (message: Message) => Promise<MailOutcome>,

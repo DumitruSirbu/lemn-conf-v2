@@ -168,7 +168,7 @@ function directoryOf(organizations: readonly FakeOrganization[]) {
 
 async function nightOf(options: {
   readonly organizations: readonly FakeOrganization[];
-  readonly platform: FakePlatformRateLimitStore | undefined;
+  readonly platform: FakePlatformRateLimitStore;
 }) {
   const tables = new FakeRateLimitTables();
   const stores = new Map<OrganizationId, FakeRateLimitStore>(
@@ -178,7 +178,7 @@ async function nightOf(options: {
     ]),
   );
   for (const [, store] of stores) await plantTheNight(store);
-  if (options.platform !== undefined) await plantTheNight(options.platform);
+  await plantTheNight(options.platform);
   const organizationLines: OrganizationPruneLine[] = [];
   const platformLines: PlatformPruneLine[] = [];
   const order: string[] = [];
@@ -199,21 +199,15 @@ async function nightOf(options: {
       },
       instant: NOW,
       report: (line) => organizationLines.push(line),
-      ...(options.platform === undefined
-        ? {}
-        : {
-            platform: {
-              store: {
-                pruneExpired: (cutoff: Date) => {
-                  order.push("platform");
-                  return (
-                    options.platform?.pruneExpired(cutoff) ?? Promise.resolve(0)
-                  );
-                },
-              },
-              report: (line: PlatformPruneLine) => platformLines.push(line),
-            },
-          }),
+      platform: {
+        store: {
+          pruneExpired: (cutoff: Date) => {
+            order.push("platform");
+            return options.platform.pruneExpired(cutoff);
+          },
+        },
+        report: (line: PlatformPruneLine) => platformLines.push(line),
+      },
     });
   return { run, stores, organizationLines, platformLines, order };
 }
@@ -307,7 +301,7 @@ describe("pruneEveryOrganization with a platform step (D10)", () => {
     const outcome = await night.run();
 
     expect(outcome.status).toBe("failed");
-    expect(outcome.platform?.status).toBe("failed");
+    expect(outcome.platform.status).toBe("failed");
     expect(outcome.organizations.map(({ status }) => status)).toEqual([
       "pruned",
       "pruned",
@@ -345,7 +339,7 @@ describe("pruneEveryOrganization with a platform step (D10)", () => {
     const outcome = await night.run();
 
     expect(outcome.status).toBe("failed");
-    expect(outcome.platform?.status).toBe("pruned");
+    expect(outcome.platform.status).toBe("pruned");
     expect(await windowsOf(platform, 40)).toBe(0);
   });
 
@@ -373,17 +367,5 @@ describe("pruneEveryOrganization with a platform step (D10)", () => {
 
     expect(outcome.status).toBe("failed");
     expect(outcome.platform).toEqual({ status: "failed", removedAtLeast: 0 });
-  });
-
-  it("answers no platform member and runs no platform step when no platform counter is handed in", async () => {
-    const night = await nightOf({
-      organizations: [LEMNARIA],
-      platform: undefined,
-    });
-
-    const outcome = await night.run();
-
-    expect(outcome.status).toBe("pruned");
-    expect("platform" in outcome).toBe(false);
   });
 });

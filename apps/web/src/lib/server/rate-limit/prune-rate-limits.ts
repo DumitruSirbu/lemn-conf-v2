@@ -86,8 +86,9 @@ export interface PruneEveryOrganizationRequest {
   readonly storeOf: (organization: OrganizationId) => PruneRequest["store"];
   readonly instant: Date;
   readonly report: (line: OrganizationPruneLine) => void;
-  /** The platform's counter, pruned once after the organizations with the same cutoffs. Absent, no platform step runs. */
-  readonly platform?: PlatformPruneTarget;
+  /** The platform's counter, pruned once after the organizations with the same cutoffs. Required: a night that is
+   *  not handed it would answer without a platform result, which cannot be told from a night that was never wired. */
+  readonly platform: PlatformPruneTarget;
 }
 
 /** What the platform step is handed: the counter every organization shares, and where its one line goes. */
@@ -125,9 +126,9 @@ export interface EveryOrganizationPruneOutcome {
   readonly status: PruneOutcome["status"];
   readonly removedAtLeast: number;
   readonly organizations: readonly OrganizationPruneOutcome[];
-  /** The platform step's own result, present when the night was handed a platform counter. It is part of the night's
-   *  status and of its total, and never changes what the organizations' steps did. */
-  readonly platform?: PruneOutcome;
+  /** The platform step's own result, always present. It is part of the night's status and of its total, and never
+   *  changes what the organizations' steps did. */
+  readonly platform: PruneOutcome;
 }
 
 // The failure rule below (an empty or failing organization list answers failure; one organization's failure does not
@@ -146,29 +147,28 @@ export async function pruneEveryOrganization(
   for (const { id } of listed) {
     organizations.push(await pruneOrganization(request, id));
   }
-  const platform = await pruneThePlatformIfAsked(request);
+  const platform = await pruneThePlatform(request);
   const hasFailed =
     organizations.length === 0 ||
     organizations.some(({ status }) => status === "failed") ||
-    platform?.status === "failed";
+    platform.status === "failed";
   return {
     status: hasFailed ? "failed" : "pruned",
     removedAtLeast:
       organizations.reduce(
         (total, { removedAtLeast }) => total + removedAtLeast,
         NONE_REMOVED,
-      ) + (platform?.removedAtLeast ?? NONE_REMOVED),
+      ) + platform.removedAtLeast,
     organizations,
-    ...(platform === undefined ? {} : { platform }),
+    platform,
   };
 }
 
 /** After the organizations, whatever they did, and independent of them: the platform's rows are not an organization's. */
-async function pruneThePlatformIfAsked({
+async function pruneThePlatform({
   platform,
   instant,
-}: PruneEveryOrganizationRequest): Promise<PruneOutcome | undefined> {
-  if (platform === undefined) return undefined;
+}: PruneEveryOrganizationRequest): Promise<PruneOutcome> {
   try {
     return await prunePlatformCounters({ ...platform, instant });
   } catch {

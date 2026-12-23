@@ -4,6 +4,11 @@ import type { LogClassification } from "./log-organization-census-entries";
 export const PLATFORM_CEILING_LOG_CLASSIFICATIONS: Readonly<
   Record<string, LogClassification>
 > = {
+  "lib/server/rate-limit/platform-prune-log.ts": {
+    kind: "allowlisted",
+    reason:
+      "The platform prune step's one line, written when a step on the platform's own counter fails: it names the step and a count, and no organization, since the counter belongs to none. It has a writer of its own so the prune route's organization writer stays typed to require an organization.",
+  },
   "lib/server/mail/platform-mail-ceiling.ts": {
     kind: "allowlisted",
     reason:

@@ -28,6 +28,7 @@ import { PUBLIC_ORIGIN_VARIABLE } from "../../../src/lib/server/public-origin-va
 import { TRANSLATIONS_FILES_ONLY_FLAG } from "../../../src/lib/server/translations/files-only-flag";
 import { runStaffChangeDigestForEveryManufacturer } from "../../../src/lib/server/staff/run-staff-change-digest-for-manufacturers";
 import { pruneEveryOrganization } from "../../../src/lib/server/rate-limit/prune-rate-limits";
+import { QUIET_PLATFORM_PRUNE_TARGET } from "../../support/quiet-platform-prune-target";
 import type { OrganizationPruneLine } from "../../../src/lib/server/rate-limit/prune-rate-limits";
 import type { StaffChangeDigestCopy } from "../../../src/i18n/content";
 import {
@@ -411,6 +412,7 @@ const pruneJob: JobUnderSweep = {
       },
       instant: NOW,
       report: (line) => lineObjects.push(line),
+      platform: QUIET_PLATFORM_PRUNE_TARGET,
     });
     for (const line of lineObjects) {
       lines.written.push(line as unknown as LoggedLine);
@@ -431,6 +433,7 @@ const pruneJob: JobUnderSweep = {
       }),
       instant: NOW,
       report: () => undefined,
+      platform: QUIET_PLATFORM_PRUNE_TARGET,
     }),
 };
 

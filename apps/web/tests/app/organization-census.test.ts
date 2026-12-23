@@ -734,6 +734,7 @@ describe("QA part B: an allowlist entry whose reason can stop holding is pinned 
       "next/server",
       "@/lib/server/cron-auth",
       "@/lib/server/organization/organization-directory-instance",
+      "@/lib/server/rate-limit/platform-prune-log",
       "@/lib/server/rate-limit/platform-rate-limit-store-instance",
       "@/lib/server/rate-limit/prune-rate-limits",
     ],

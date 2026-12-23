@@ -94,17 +94,20 @@ describe("GET /api/cron/prune-rate-limits: the platform step", () => {
     expect((await platform.totalsOfWindow(old, 0)).buckets).toBe(0);
   });
 
-  it("adds no platform member to the answer of a night on which the platform step removed nothing", async () => {
+  it("answers the platform member on a night on which the platform step removed nothing, so its absence never reads as not wired", async () => {
     spiesOnTheConsole();
 
     const response = await GET(nightRequest());
 
     expect(response.status).toBe(200);
-    expect(Object.keys((await response.json()) as object).sort()).toEqual([
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual([
       "organizations",
+      "platform",
       "removedAtLeast",
       "status",
     ]);
+    expect(body.platform).toEqual({ status: "pruned", removedAtLeast: 0 });
   });
 
   it("removes a row of an organization and a row of the platform, both expired, each by its own step", async () => {

@@ -8,13 +8,12 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { isAuthorizedCronRequest } from "@/lib/server/cron-auth";
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
+import { writePlatformPruneLine } from "@/lib/server/rate-limit/platform-prune-log";
 import { getPlatformRateLimitStore } from "@/lib/server/rate-limit/platform-rate-limit-store-instance";
 import {
   pruneEveryOrganization,
   type EveryOrganizationPruneOutcome,
   type OrganizationPruneLine,
-  type PlatformPruneLine,
-  type PruneOutcome,
   type PruneRequest,
 } from "@/lib/server/rate-limit/prune-rate-limits";
 
@@ -70,7 +69,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         pruneExpired: (cutoff) =>
           getPlatformRateLimitStore().pruneExpired(cutoff),
       },
-      report: writeLine,
+      report: writePlatformPruneLine,
     },
   });
   const refused = jobStores.organizationsRefused();
@@ -137,8 +136,7 @@ function answerOf(
   outcome: EveryOrganizationPruneOutcome,
   refused: readonly OrganizationId[],
 ): NextResponse {
-  const { removedAtLeast } = outcome;
-  const platform = platformAnswerOf(outcome);
+  const { removedAtLeast, platform } = outcome;
   const organizations = outcome.organizations.map((result) =>
     refused.includes(result.organizationId)
       ? { ...result, failureCause: "context-mismatch" }
@@ -149,7 +147,7 @@ function answerOf(
       status: "ok",
       removedAtLeast,
       organizations,
-      ...platform,
+      platform,
     });
   }
   return NextResponse.json(
@@ -158,31 +156,14 @@ function answerOf(
       errorCode: PRUNE_FAILED_CODE,
       removedAtLeast,
       organizations,
-      ...platform,
+      platform,
     },
     { status: PRUNE_FAILED_STATUS },
   );
 }
 
-/**
- * The platform step's result, beside the organizations', only when it has news: it removed something or it failed. A
- * night whose platform step ran clean and removed nothing answers as it did before the step existed, so a monitor that
- * reads the body sees no new member on an ordinary night.
- */
-function platformAnswerOf(
-  outcome: EveryOrganizationPruneOutcome,
-): { readonly platform: PruneOutcome } | Record<string, never> {
-  const { platform } = outcome;
-  const hasNews =
-    platform !== undefined &&
-    (platform.status === "failed" || platform.removedAtLeast > 0);
-  return hasNews ? { platform } : {};
-}
-
 /** A diagnostic that can fail must not replace what it reports, so a transport that throws is silent. */
-function writeLine(
-  line: OrganizationPruneLine | ContextMismatchLine | PlatformPruneLine,
-): void {
+function writeLine(line: OrganizationPruneLine | ContextMismatchLine): void {
   const write =
     line.event === "rate-limit-day-totals" ? console.info : console.error;
   try {

@@ -143,6 +143,7 @@ describe("what one night removes from a table of day rows and hour rows", () => 
           removedAtLeast: endedLongAgo.length,
         },
       ],
+      platform: { status: "pruned", removedAtLeast: 0 },
     });
     expect(gone).toEqual([0, 0, 0, 0]);
     expect(stayed).toEqual([1, 1, 1, 1]);

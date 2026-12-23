@@ -90,6 +90,7 @@ describe("GET /api/cron/prune-rate-limits: every organization, each under its ow
         status: "pruned",
         removedAtLeast: 2,
       })),
+      platform: { status: "pruned", removedAtLeast: 0 },
     });
   });
 
@@ -152,6 +153,7 @@ describe("GET /api/cron/prune-rate-limits: every organization, each under its ow
       errorCode: "RATE_LIMIT_PRUNE_FAILED",
       removedAtLeast: 0,
       organizations: [],
+      platform: { status: "pruned", removedAtLeast: 0 },
     });
   });
 
