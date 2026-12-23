@@ -194,6 +194,16 @@ describe("the rules refuse what the table would, and nothing it would accept", (
       { displayName: "😀".repeat(121) },
       "organizations_display_name_length",
     ],
+    [
+      "a display name with half of a surrogate pair, which PostgreSQL cannot hold",
+      { displayName: "Acme\ud800" },
+      "organizations_display_name_length",
+    ],
+    [
+      "a display name with half of a surrogate pair, for the settings table too",
+      { displayName: "\udc00Acme" },
+      "organization_settings_display_name_length",
+    ],
     ["an address of two characters", { email: "a@" }, "accounts_email_length"],
     [
       "an address of 255 characters",

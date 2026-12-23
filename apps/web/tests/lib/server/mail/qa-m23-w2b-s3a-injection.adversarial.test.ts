@@ -425,17 +425,14 @@ describe("an encoded word written out as text in a name", () => {
 });
 
 describe("a name the library cannot write as it was given", () => {
-  it("is rewritten, silently, when it holds a lone surrogate: the rule does not refuse it, and no database can hold one (documented)", async () => {
+  it("is refused unsent on both paths when it holds a lone surrogate, which the library would rewrite silently", async () => {
     const name = "Acme\ud800Mobila";
 
-    const attempt = await viaShop(organization(name));
-    const { headers } = headersOf(present(attempt.composed).raw);
-    const shown = mailboxOf(valueOf(headers, "from")).name;
-
     expect(hasLoneSurrogate(name)).toBe(true);
-    expect(isUsableMailDisplayName(name)).toBe(true);
-    expect(attempt.outcome.ok).toBe(true);
-    expect(shown).toBe("Acme\ufffdMobila");
+    expect(isUsableMailDisplayName(name)).toBe(false);
+    for (const send of [viaShop, viaCustomer]) {
+      expectNothingReachedTheLibrary(await send(organization(name)));
+    }
   });
 
   it("is written within the line limit at the table's 120 characters, and past it at 2,000, which only a name the table refuses reaches (documented)", async () => {

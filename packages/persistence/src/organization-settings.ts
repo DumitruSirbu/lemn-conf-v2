@@ -1,3 +1,8 @@
+import {
+  ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
+  ORGANIZATION_DISPLAY_NAME_MIN_LENGTH,
+} from "@lemnaria/configurator-domain";
+
 /**
  * One organization's settings as `organization_settings` holds them (migration `0057`), read through
  * the organization's own executor. Plain data: no class instance, so a reader may keep it in a shared slot.
@@ -57,7 +62,10 @@ export interface UncheckedOrganizationSettings {
 
 const LOCALE_SHAPE = /^[a-z]{2}$/;
 const MOST_LOCALES = 8;
-const DISPLAY_NAME_LENGTH = { least: 1, most: 120 } as const;
+const DISPLAY_NAME_LENGTH = {
+  least: ORGANIZATION_DISPLAY_NAME_MIN_LENGTH,
+  most: ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
+} as const;
 const NOTIFICATION_ADDRESS_LENGTH = { least: 3, most: 254 } as const;
 
 interface LengthRange {

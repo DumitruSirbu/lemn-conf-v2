@@ -1,3 +1,8 @@
+import {
+  ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
+  ORGANIZATION_DISPLAY_NAME_MIN_LENGTH,
+} from "@lemnaria/configurator-domain";
+
 import { isMintedId } from "./dashboard-store-shapes.js";
 import type { NewSignUp } from "./provisioning-sign-up-store.js";
 
@@ -21,7 +26,12 @@ export interface ValueRange {
 /** `organizations_slug_is_a_dns_label`. */
 export const SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 /** `organizations_display_name_length` and `organization_settings_display_name_length`, in characters. */
-export const DISPLAY_NAME_LENGTH: ValueRange = { least: 1, most: 120 };
+export const DISPLAY_NAME_LENGTH: ValueRange = {
+  least: ORGANIZATION_DISPLAY_NAME_MIN_LENGTH,
+  most: ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
+};
+/** Half of a surrogate pair: PostgreSQL cannot store one, so no name that holds one reaches a table. */
+const LONE_SURROGATE = /\p{Cs}/u;
 /** `accounts_email_length`, `accounts_email_normal_form_length` and `organization_settings_notification_address_length`. */
 export const ADDRESS_LENGTH: ValueRange = { least: 3, most: 254 };
 /** `accounts_locale_shape`. */
@@ -62,12 +72,14 @@ export const SIGN_UP_ROW_RULES: readonly SignUpRowRule[] = [
   {
     source: "organizations_display_name_length",
     isMetBy: ({ displayName }) =>
-      isWithin(DISPLAY_NAME_LENGTH, charactersIn(displayName)),
+      isWithin(DISPLAY_NAME_LENGTH, charactersIn(displayName)) &&
+      !LONE_SURROGATE.test(displayName),
   },
   {
     source: "organization_settings_display_name_length",
     isMetBy: ({ displayName }) =>
-      isWithin(DISPLAY_NAME_LENGTH, charactersIn(displayName)),
+      isWithin(DISPLAY_NAME_LENGTH, charactersIn(displayName)) &&
+      !LONE_SURROGATE.test(displayName),
   },
   {
     source: "accounts_email_length",

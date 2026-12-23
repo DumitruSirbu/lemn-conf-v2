@@ -1,0 +1,178 @@
+import { judgeSubdomain } from "@lemnaria/configurator-domain";
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
+import { judgeSignUpAvailability } from "@/lib/server/organization/signup-availability";
+import type { SignUpHosts } from "@/lib/server/organization/signup-availability";
+
+import { fakeSignUpPorts } from "../../../support/fake-signup-availability-ports";
+import { readSource } from "../server-source-support";
+
+// The availability answer of the sign-up form (parent plan 5.3 item 2, W5-1): the shape and reserved words are
+// `judgeSubdomain`'s; a name is taken by an existing slug, a held name or an existing host; the sign-up host is reserved by
+// whole host; a port that fails is never "available".
+const NOW_MS = Date.UTC(2026, 11, 23);
+const HOURS = 3_600_000;
+const HOSTS: SignUpHosts = {
+  tenantApex: "tenants.example.test",
+  platformSignupHost: "zzsignup.tenants.example.test",
+};
+
+const answer = (candidate: unknown, ports = fakeSignUpPorts(), hosts = HOSTS) =>
+  judgeSignUpAvailability(candidate, hosts, ports);
+
+describe("the answers", () => {
+  it("is available for a name nobody has", async () => {
+    expect(await answer("freshname")).toEqual({ kind: "available" });
+  });
+
+  it.each([
+    ["an existing organization's slug", { organizationSlugs: ["acme"] }],
+    [
+      "a host already mapped as <name>.<apex>",
+      { mappedHosts: ["acme.tenants.example.test"] },
+    ],
+    [
+      "an unexpired sign-up's name",
+      {
+        signUps: [
+          { slug: "acme", expiresAtMs: NOW_MS + HOURS, isConsumed: false },
+        ],
+      },
+    ],
+  ])("is taken for %s", async (_name, world) => {
+    expect(await answer("acme", fakeSignUpPorts(world))).toEqual({
+      kind: "taken",
+    });
+  });
+
+  it("is available for the name of an expired sign-up, and for a consumed one the directory will answer for", async () => {
+    const ports = fakeSignUpPorts({
+      signUps: [
+        { slug: "oldname", expiresAtMs: NOW_MS - 1, isConsumed: false },
+        { slug: "doneone", expiresAtMs: NOW_MS + HOURS, isConsumed: true },
+      ],
+    });
+
+    expect(await answer("oldname", ports)).toEqual({ kind: "available" });
+    expect(await answer("doneone", ports)).toEqual({ kind: "available" });
+  });
+
+  it("is reserved by the list's words in any case, and invalid by the shape, exactly as the domain judges them", async () => {
+    expect(await answer("admin")).toEqual({ kind: "reserved" });
+    expect(await answer("ADMIN")).toEqual({ kind: "reserved" });
+    expect(await answer("Acme")).toEqual({ kind: "invalid" });
+    expect(await answer("ab")).toEqual({ kind: "invalid" });
+    expect(await answer("xn--abc")).toEqual({ kind: "invalid" });
+    expect(await answer(undefined)).toEqual({ kind: "invalid" });
+    expect(await answer(" acme ")).toEqual({ kind: "invalid" });
+  });
+
+  it("is reserved when <name>.<apex> is the sign-up host, by whole host, and asks no port", async () => {
+    expect(judgeSubdomain("zzsignup").ok).toBe(true);
+    const ports = fakeSignUpPorts();
+
+    expect(await answer("zzsignup", ports)).toEqual({ kind: "reserved" });
+    expect(ports.asked).toEqual([]);
+  });
+
+  it("compares whole hosts: the same label under another apex, or a longer name, is not the sign-up host", async () => {
+    const other: SignUpHosts = {
+      ...HOSTS,
+      platformSignupHost: "zzsignup.elsewhere.test",
+    };
+
+    expect(await answer("zzsignup", fakeSignUpPorts(), other)).toEqual({
+      kind: "available",
+    });
+    expect(await answer("zzsignup2")).toEqual({ kind: "available" });
+  });
+
+  it("asks no port for an invalid or a reserved name", async () => {
+    const ports = fakeSignUpPorts();
+
+    for (const candidate of ["Acme", "admin", "", "a", 7, null])
+      await answer(candidate, ports);
+
+    expect(ports.asked).toEqual([]);
+  });
+
+  it("asks the directory by slug and by whole host, and the store by slug", async () => {
+    const ports = fakeSignUpPorts();
+
+    await answer("acme", ports);
+
+    expect([...ports.asked].sort()).toEqual([
+      "held: acme",
+      "host: acme.tenants.example.test",
+      "slug: acme",
+    ]);
+  });
+});
+
+describe("a port that fails", () => {
+  const PORTS = ["slug", "host", "held"] as const;
+  const FAILURES = ["rejects", "throws", "answers-nonsense"] as const;
+
+  it.each(
+    PORTS.flatMap((port) =>
+      FAILURES.map((failure) => [port, failure] as const),
+    ),
+  )(
+    "%s %s: the name is unanswerable and never available",
+    async (port, failure) => {
+      const ports = fakeSignUpPorts();
+      ports.setBehaviour(port, failure);
+
+      expect(await answer("freshname", ports)).toEqual({
+        kind: "unanswerable",
+      });
+    },
+  );
+
+  it("is still taken when another port says the name is in use", async () => {
+    const ports = fakeSignUpPorts({ organizationSlugs: ["acme"] });
+    ports.setBehaviour("host", "rejects");
+    ports.setBehaviour("held", "rejects");
+
+    expect(await answer("acme", ports)).toEqual({ kind: "taken" });
+  });
+
+  it("asks every port even when one has failed, so one rejection hides no answer", async () => {
+    const ports = fakeSignUpPorts({
+      mappedHosts: ["acme.tenants.example.test"],
+    });
+    ports.setBehaviour("slug", "rejects");
+
+    expect(await answer("acme", ports)).toEqual({ kind: "taken" });
+    expect(ports.asked).toHaveLength(3);
+  });
+
+  it("every failure of every port, for any name, is never available (property)", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.stringMatching(/^[a-z][a-z0-9]{3,12}$/),
+        fc.constantFrom(...PORTS),
+        fc.constantFrom(...FAILURES),
+        async (name, port, failure) => {
+          const ports = fakeSignUpPorts();
+          ports.setBehaviour(port, failure);
+
+          expect((await answer(name, ports)).kind).not.toBe("available");
+        },
+      ),
+      { numRuns: 100, seed: 20_261_224 },
+    );
+  });
+});
+
+describe("the module", () => {
+  it("is pure: it reads no environment, no clock and no network, and imports no server-only code", () => {
+    const source = readSource("lib/server/organization/signup-availability.ts");
+
+    expect(source).not.toMatch(
+      /process\.env|Date\.now|new Date|fetch\(|server-only/,
+    );
+    expect(source).toContain('from "@lemnaria/configurator-domain"');
+  });
+});

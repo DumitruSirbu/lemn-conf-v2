@@ -1,3 +1,7 @@
+export {
+  ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
+  ORGANIZATION_DISPLAY_NAME_MIN_LENGTH,
+} from "./display-name.js";
 export { RESERVED_SUBDOMAINS } from "./reserved-subdomains.js";
 export {
   isSubdomainShape,
