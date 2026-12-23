@@ -438,6 +438,9 @@ lock rather than on a bug. **Which file goes where is computed, not listed:**
 `packages/persistence/tests/support/run-lock-partition.ts` reads each file's registration with the
 census scanner, behind the package scripts `test:exclusive-lock` and `test:non-exclusive-lock`. The
 exclusive files are a serial floor that no shard count shortens; their growth is BACKLOG 307.
+**Since 2026-12-23 the exclusive job is three legs** (`--shard=i/3`) that share one concurrency group, so they still run
+one at a time: the 30 files took 38 minutes in run 51192774107 and passed the 45-minute ceiling in run 51246939741, when
+the same files ran slower. The split gives each leg its own ceiling; it does not shorten the total.
 `pnpm test` and `ci:local` still run the whole suite serially. The split removes waits between a
 run's own jobs, not between runs. **Between CI runs, the two jobs carry repository-wide
 `concurrency` groups with `queue: max` (2026-12-13):** one exclusive job at a time across all runs,

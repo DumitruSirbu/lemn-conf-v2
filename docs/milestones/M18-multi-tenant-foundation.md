@@ -832,6 +832,9 @@ steps 2 and 3 of one attended session, and organization 2 is the only manufactur
 push to main runs the live suites against the shared database, which by then receives 0036+ in §5.4's sequence); the
 archive commit then removes `lemn_conf_m18_test`, the `ci.yml` branch condition, the M18 CI action or script, the boundary
 step and the `gate:boundary` addition.
+**The same commit has a second half (found 2026-12-23):** delete `SHARED_TEST_DATABASE_NAMES` and its two uses from
+`packages/persistence/src/migration-target.ts`, and return the tests that assert the narrowed state to the restored one
+(`migration-target.test.ts`, `migration-target-cli.test.ts`, `qa-8b-test-database-guard.adversarial.test.ts`).
 
 The coordinator runs `pnpm check` and `pnpm ci:local` at each wave close and quotes them; e2e is re-run alone before
 any red is diagnosed. At the close: the test audit (`skills/lemnaria-test-audit/SKILL.md`); §5.4 applied per
