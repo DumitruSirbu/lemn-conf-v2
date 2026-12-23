@@ -1,17 +1,27 @@
-import { Client } from "@neondatabase/serverless";
+import type { Client } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
-import { readMigrationFiles } from "../src/migration-files.js";
 import { executableStatementsOf } from "../src/migration-safety.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
-  liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import {
   MEASURED_POLICY_TEXT,
   POLICY_NAME,
 } from "./support/row-security-catalogue.js";
+import {
+  CHECK_VIOLATION,
+  FOREIGN_KEY_VIOLATION,
+  INSUFFICIENT_PRIVILEGE,
+  NOT_NULL_VIOLATION,
+  TEST_TIMEOUT_MS,
+  UNIQUE_VIOLATION,
+  migrationNamed,
+  refusalOf,
+  scratchSchemaRunner,
+} from "./support/scratch-schema-migrations.js";
+import type { Refusal } from "./support/scratch-schema-migrations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive, as the census requires of a file that names a schema alteration and a whole-table count: everything here
@@ -27,9 +37,9 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 /**
  * Migration `0057` against a real Postgres (M23 W2, the plan's sections 5, 9 and 10, W2-6): what the text test cannot
  * show, that the table refuses what its checks name and accepts what the store can read, that the two seeds land, and
- * that a second run changes no row (the policy gets a new oid). `0036` then `0057` are applied to private tables in a scratch schema inside one
- * transaction that is always rolled back, so `public` is never written and nothing is left behind. A refusal is asserted
- * by its SQLSTATE **and its constraint name**.
+ * that a second run changes no row (the policy gets a new oid). `0036` then `0057` are applied to private tables in a
+ * scratch schema inside one transaction that is always rolled back, so `public` is never written and nothing is left
+ * behind. A refusal is asserted by its SQLSTATE **and its constraint name**.
  *
  * Postgres fires a table's check constraints in the alphabetical order of their names. A row that breaks two checks is
  * therefore reported under the first, and every case below breaks one alone, but the empty list: no `default_locale` is
@@ -37,17 +47,11 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  */
 const SCRATCH_SCHEMA = "m23_w2_s0057_scratch";
 const BOUND_ROLE = "m23_w2_s0057_bound_role";
-const CHECK_VIOLATION = "23514";
-const NOT_NULL_VIOLATION = "23502";
-const FOREIGN_KEY_VIOLATION = "23503";
-const UNIQUE_VIOLATION = "23505";
-const INSUFFICIENT_PRIVILEGE = "42501";
 const LOCALES_SHAPE = "organization_settings_locales_shape";
 const DEFAULT_IS_OFFERED = "organization_settings_default_is_offered";
 const DISPLAY_NAME_LENGTH = "organization_settings_display_name_length";
 const NOTIFICATION_ADDRESS_LENGTH =
   "organization_settings_notification_address_length";
-const TEST_TIMEOUT_MS = 60_000;
 const OTHER_ORGANIZATION = 9;
 const LEMNARIA_ORGANIZATION_ID = 2;
 const PLATFORM_ORGANIZATION_ID = 1;
@@ -60,41 +64,10 @@ const INSERT_SETTINGS_WITH_ADDRESS = `insert into organization_settings
   (organization_id, locales, default_locale, display_name, notification_address)
   values (${String(OTHER_ORGANIZATION)}, '{ro}', 'ro', 'Name', $1)`;
 
-interface Refusal {
-  readonly code: string | undefined;
-  readonly constraint: string | undefined;
-  readonly column: string | undefined;
-}
-
-function migrationNamed(prefix: string): string {
-  const found = readMigrationFiles().find(({ fileName }) =>
-    fileName.startsWith(prefix),
-  );
-  if (found === undefined)
-    throw new Error(`no migration starts with ${prefix}`);
-  return found.sql;
-}
-
 const ORGANIZATIONS_SQL = migrationNamed("0036_");
 const SETTINGS_SQL = migrationNamed("0057_");
 
-/** Runs `work` on one session in a transaction that is always rolled back, with a private schema first on the path. */
-async function inScratchSchema<Result>(
-  work: (client: Client) => Promise<Result>,
-): Promise<Result> {
-  const client = new Client(liveTestDatabaseUrl);
-  client.on("error", () => undefined);
-  await client.connect();
-  try {
-    await client.query("begin");
-    await client.query(`create schema ${SCRATCH_SCHEMA}`);
-    await client.query(`set local search_path to ${SCRATCH_SCHEMA}`);
-    return await work(client);
-  } finally {
-    await client.query("rollback").catch(() => undefined);
-    await client.end().catch(() => undefined);
-  }
-}
+const inScratchSchema = scratchSchemaRunner(SCRATCH_SCHEMA);
 
 /** `0036`, a second organization, and `0057`, with that organization's context set so its rows may be written. */
 async function withSettingsApplied<Result>(
@@ -109,24 +82,6 @@ async function withSettingsApplied<Result>(
     );
     return work(client);
   });
-}
-
-/** How a statement is refused, or `undefined` when it is accepted; either way nothing is kept. */
-async function refusalOf(
-  client: Client,
-  statement: string,
-  values: unknown[] = [],
-): Promise<Refusal | undefined> {
-  await client.query("savepoint probe");
-  try {
-    await client.query(statement, values);
-    return undefined;
-  } catch (failure) {
-    const { code, constraint, column } = failure as Refusal;
-    return { code, constraint, column };
-  } finally {
-    await client.query("rollback to savepoint probe");
-  }
 }
 
 function checkRefusal(constraint: string): Refusal {

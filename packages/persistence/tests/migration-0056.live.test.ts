@@ -1,12 +1,18 @@
-import { Client } from "@neondatabase/serverless";
+import type { Client } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
-import { readMigrationFiles } from "../src/migration-files.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
-  liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  CHECK_VIOLATION,
+  TEST_TIMEOUT_MS,
+  UNIQUE_VIOLATION,
+  migrationNamed,
+  refusalOf,
+  scratchSchemaRunner,
+} from "./support/scratch-schema-migrations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive, as the census requires of a file that names a schema alteration: everything here happens in a private
@@ -26,52 +32,19 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * checks of `0036` raise the same code.
  */
 const SCRATCH_SCHEMA = "m23_w1_s1_scratch";
-const CHECK_VIOLATION = "23514";
-const UNIQUE_VIOLATION = "23505";
 const HOST_ALPHABET = "organization_domains_host_alphabet";
 const ID_IS_POSITIVE = "organizations_id_is_positive";
 const ONE_CANONICAL = "organization_domains_one_canonical";
-const TEST_TIMEOUT_MS = 60_000;
 
 const INSERT_DOMAIN =
   "insert into organization_domains (host, organization_id, kind) values ($1, 2, 'custom')";
 const INSERT_ORGANIZATION =
   "insert into organizations (id, slug, kind, display_name) values ($1, $2, 'manufacturer', 'qa')";
 
-interface Refusal {
-  readonly code: string | undefined;
-  readonly constraint: string | undefined;
-}
-
-function migrationNamed(prefix: string): string {
-  const found = readMigrationFiles().find(({ fileName }) =>
-    fileName.startsWith(prefix),
-  );
-  if (found === undefined)
-    throw new Error(`no migration starts with ${prefix}`);
-  return found.sql;
-}
-
 const ORGANIZATIONS_SQL = migrationNamed("0036_");
 const HOST_AND_ID_CHECKS_SQL = migrationNamed("0056_");
 
-/** Runs `work` on one session in a transaction that is always rolled back, with a private schema first on the path. */
-async function inScratchSchema<Result>(
-  work: (client: Client) => Promise<Result>,
-): Promise<Result> {
-  const client = new Client(liveTestDatabaseUrl);
-  client.on("error", () => undefined);
-  await client.connect();
-  try {
-    await client.query("begin");
-    await client.query(`create schema ${SCRATCH_SCHEMA}`);
-    await client.query(`set local search_path to ${SCRATCH_SCHEMA}`);
-    return await work(client);
-  } finally {
-    await client.query("rollback").catch(() => undefined);
-    await client.end().catch(() => undefined);
-  }
-}
+const inScratchSchema = scratchSchemaRunner(SCRATCH_SCHEMA);
 
 async function withBothApplied<Result>(
   work: (client: Client) => Promise<Result>,
@@ -81,24 +54,6 @@ async function withBothApplied<Result>(
     await client.query(HOST_AND_ID_CHECKS_SQL);
     return work(client);
   });
-}
-
-/** How a statement is refused, or `undefined` when it is accepted; either way nothing is kept. */
-async function refusalOf(
-  client: Client,
-  statement: string,
-  values: unknown[] = [],
-): Promise<Refusal | undefined> {
-  await client.query("savepoint probe");
-  try {
-    await client.query(statement, values);
-    return undefined;
-  } catch (failure) {
-    const { code, constraint } = failure as Refusal;
-    return { code, constraint };
-  } finally {
-    await client.query("rollback to savepoint probe");
-  }
 }
 
 async function countOf(client: Client, statement: string): Promise<number> {

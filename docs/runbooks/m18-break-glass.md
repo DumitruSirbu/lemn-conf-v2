@@ -372,14 +372,14 @@ commit;
 ```
 
 Run as the owner, in one session with the default `search_path`, as above. Of the file's statements only the last four
-write what this step is for: `enable`, `force`, and the policy dropped and created again, which restore row security. The
-statement before them reads the catalogue and raises, rolling the whole transaction back, when a policy of another name is
-on the table (**row security is then still off on it**: tell the owner, who decides about that policy, and run this
-transaction again as soon as it is gone); the table statement and the two seeds are no-ops here (the table exists, and each seed runs under its own
-organization's context and does nothing on `on conflict`). Two consequences of running the whole file: **the policy gets a
-new oid** (it is dropped and created again; nothing in this repository refers to the oid), and **a settings row that was
-deleted in the meantime is seeded again**, Lemnaria's with its three `uses_deployment_*` flags true and the platform's with
-none. A row the owner edited is left as edited. **Never run this
+write what this step is for: `enable`, `force`, and the policy dropped and created again, which restore row security.
+The statement before them reads the catalogue and raises, rolling the whole transaction back, when a policy of another
+name is on the table (**row security is then still off on it**: tell the owner, who decides about that policy, and run
+this transaction again as soon as it is gone); the table statement and the two seeds are no-ops here (the table exists,
+and each seed runs under its own organization's context and does nothing on `on conflict`). Two consequences of running
+the whole file: **the policy gets a new oid** (it is dropped and created again; nothing in this repository refers to the
+oid), and **a settings row that was deleted in the meantime is seeded again**, Lemnaria's with its three
+`uses_deployment_*` flags true and the platform's with none. A row the owner edited is left as edited. **Never run this
 when the ledger does not hold `0057`**: the file would then create and seed the table, and that first apply is the
 migration runner's (attended), never this. Never insert into `schema_migrations`.
 

@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { fc } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
@@ -11,9 +13,15 @@ import type {
   RateLimitWindow,
 } from "../../src/rate-limit-store.js";
 
-const HOUR_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
 /** Far in the past, so a prune at these instants can reach nothing a real run wrote. */
 const FIRST_WINDOW_START_MS = Date.UTC(2001, 0, 1);
+
+/** A new lowercase SHA-256 digest, which is all a bucket key is: no two calls give the same one. */
+export function randomBucketKey(): string {
+  return randomBytes(32).toString("hex");
+}
+
 /** The right length and alphabet but for the case: the table's check admits lowercase only. */
 const UPPERCASE_DIGEST = "A".repeat(64);
 

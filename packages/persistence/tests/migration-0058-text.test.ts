@@ -165,6 +165,13 @@ describe("the header", () => {
     expect(header).toContain("frozen, comments included");
   });
 
+  it("names no plan section, wave or slice, only decisions and paths that last, and keeps every comment line within 120 characters", () => {
+    expect(header).not.toMatch(
+      /\b(?:W\d+b?|S\d+[ab]?|wave|slice|section \d+|plan)\b/i,
+    );
+    expect(header.split("\n").filter((line) => line.length > 120)).toEqual([]);
+  });
+
   it("holds no comment inside the statements, where the screen would refuse one", () => {
     expect(statements.join("\n")).not.toMatch(/--|\/\*/);
   });

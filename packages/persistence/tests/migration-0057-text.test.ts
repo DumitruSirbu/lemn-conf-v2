@@ -372,10 +372,11 @@ describe("the isolation rule of M18 W9-4", () => {
 });
 
 describe("the header", () => {
-  const header = rawSql
+  const headerLines = rawSql
     .split("\n")
-    .filter((line) => line.startsWith("--"))
-    .join("\n");
+    .filter((line) => line.startsWith("--"));
+  const header = headerLines.join("\n");
+  const flat = header.replaceAll(/\n-- ?/g, " ");
 
   it("says it is attended, to be applied before the code and the grant, and frozen once applied", () => {
     expect(header).toContain("Attended");
@@ -388,38 +389,53 @@ describe("the header", () => {
   });
 
   it("says why each seed sets its own context, and that the refusal holds for a role that row security binds", () => {
-    expect(header).toContain("forgets and re-applies every file from 0036");
-    expect(header).toContain(
-      "That holds for a role that row security binds; a role that bypasses it (the owner may) is",
+    expect(flat).toContain("forgets and re-applies every file from 0036");
+    expect(flat).toContain(
+      "That holds for a role that row security binds; a role that bypasses it (the owner may) is not refused either way.",
     );
   });
 
-  it("says that setting the three deployment flags is the owner's alone and no write grant to another role may include them", () => {
-    expect(header.replaceAll(/\n-- ?/g, " ")).toContain(
-      "Setting them is the owner's alone: no grant of insert or update to any other role may include them",
+  it("names what happens to the context before the switches by the two statements it is emptied before", () => {
+    expect(flat).toContain(
+      "emptied before row security is enabled and forced.",
+    );
+    expect(flat).not.toContain("switches");
+  });
+
+  it("says once, in one passage, that setting the three deployment flags is the owner's alone and no write grant to another role may include them", () => {
+    expect(flat.match(/uses_deployment_\*/g) ?? []).toHaveLength(1);
+    expect(flat).toContain(
+      "Setting the flags is the owner's alone: no grant of insert or update to any other role may include them, whether a table grant or a column list.",
     );
   });
 
-  it("says what a missing table, grant or row does today: the phone hidden, all mail stopped once W2b is in, the export failing", () => {
-    const flat = header.replaceAll(/\n-- ?/g, " ");
-
+  it("says what a missing table, grant or row does today: the phone hidden, all mail stopped, the export failing", () => {
     expect(flat).toContain("hides the shop's phone");
     expect(flat).toContain("all mail stops, Lemnaria's included");
     expect(flat).toContain(
-      "the nightly price-dashboard export fails for every organization",
+      "The nightly price-dashboard export fails for every organization while the table or the grant is missing, and for any organization that has no row.",
     );
-    expect(flat).toContain("for any organization that has no row");
   });
 
-  it("says which statements act on a re-run: the policy gets a new oid, a deleted Lemnaria row is seeded again, a policy of another name stops it", () => {
-    const flat = header.replaceAll(/\n-- ?/g, " ");
-
-    expect(flat).toContain("a re-run gives it a new oid");
+  it("says which statements act on a re-run in short sentences: the policy gets a new oid, a deleted Lemnaria row is seeded again, a policy of another name stops it", () => {
     expect(flat).toContain(
-      "a deleted Lemnaria row is seeded again with its three flags true",
+      "Re-running it leaves every row that exists as it is, because the seeds do nothing on conflict.",
+    );
+    expect(flat).toContain(
+      "It drops and creates the policy again, so the policy gets a new oid.",
+    );
+    expect(flat).toContain(
+      "A Lemnaria row deleted in the meantime is seeded again with its three flags true.",
     );
     expect(flat).toContain(
       "A policy of another name on the table stops the file, as in 0054.",
     );
+  });
+
+  it("names no plan section, wave or slice, only decisions and paths that last, and keeps every comment line within 120 characters", () => {
+    expect(header).not.toMatch(
+      /\b(?:W\d+b?|S\d+[ab]?|wave|slice|section \d+|plan)\b/i,
+    );
+    expect(headerLines.filter((line) => line.length > 120)).toEqual([]);
   });
 });

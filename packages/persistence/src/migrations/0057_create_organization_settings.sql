@@ -1,32 +1,32 @@
--- M23 wave W2 (ADR 0197 decisions 2 and 7). One row per organization of what it chooses for itself: the languages it offers,
--- the one a visitor is sent to, its display name, an optional notification address, and three flags that say whether the
--- deployment's own notification address, shop phone and public origin are the organization's too.
--- The row is read through the organization's own executor, so the table is tenant data: row security enabled and forced,
--- with the canonical `organization_isolation` policy of 0054.
+-- ADR 0197 decisions 2 and 7. One row per organization of what it chooses for itself: the languages it offers, the one
+-- a visitor is sent to, its display name, an optional notification address, and three `uses_deployment_*` flags that
+-- say whether the deployment's own notification address, shop phone and public origin are the organization's too.
+-- Setting the flags is the owner's alone: no grant of insert or update to any other role may include them, whether a
+-- table grant or a column list.
+-- The row is read through the organization's own executor, so the table is tenant data: row security enabled and
+-- forced, with the canonical `organization_isolation` policy of 0054.
 --
--- The two seeds name the two organizations 0036 created, by the slugs 0036 gave them, so no numeric id appears here. Each is
--- run under that organization's context: the migration runner forgets and re-applies every file from 0036 in its test, and
--- by then this table is forced, so a seed without its own context would be refused by the policy's check before `on
--- conflict` can make it a no-op. That holds for a role that row security binds; a role that bypasses it (the owner may) is
--- not refused either way. The context is set for the transaction only and is emptied before the switches.
+-- The two seeds name the two organizations 0036 created, by the slugs 0036 gave them, so no numeric id appears here.
+-- Each runs under that organization's context. The migration runner forgets and re-applies every file from 0036 in its
+-- test, and by then this table is forced, so a seed without its own context would be refused by the policy's check
+-- before `on conflict` can make it a no-op. That holds for a role that row security binds; a role that bypasses it
+-- (the owner may) is not refused either way. The context is set for the transaction only, and is emptied before row
+-- security is enabled and forced.
 --
 -- The table accepts a language named twice, because a check cannot hold a subquery. The store and the reader refuse it.
 --
--- The three `uses_deployment_*` flags decide whether the deployment's own notification address, shop phone and origin are
--- the organization's too. Setting them is the owner's alone: no grant of insert or update to any other role may include
--- them, whether a table grant or a column list.
---
--- **APPLY THIS BEFORE THE CODE THAT READS IT SHIPS, AND BEFORE THE GRANT.** The one grant, `select` to `app_designs`, is a
--- separate step by the owner (docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md). What a missing
--- table, grant or row does today: every read of an organization's settings is unreadable, which hides the shop's phone;
--- once W2b is in the build, a sender that cannot read whose mail it is sends nothing, so all mail stops, Lemnaria's
--- included; and the nightly price-dashboard export fails for every organization when the table or the grant is missing,
--- and for any organization that has no row.
+-- **APPLY THIS BEFORE THE CODE THAT READS IT SHIPS, AND BEFORE THE GRANT.** The one grant, `select` to `app_designs`,
+-- is a separate step by the owner (docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md).
+-- Until the table, the grant and the row are all there, every read of an organization's settings is unreadable, which
+-- hides the shop's phone. Once each organization's mail is sent from its own settings, a sender that cannot read them
+-- sends nothing, so all mail stops, Lemnaria's included. The nightly price-dashboard export fails for every
+-- organization while the table or the grant is missing, and for any organization that has no row.
 --
 -- Attended (ADR 0096 decision 5): it changes row security, which the unattended screen refuses. The first apply is the
--- migration runner's, listed in `ATTENDED_MIGRATIONS`. Re-running it leaves every row that exists as it
--- is (the seeds do nothing on conflict), but the policy is dropped and created again, so a re-run gives it a new oid, and a
--- deleted Lemnaria row is seeded again with its three flags true. A policy of another name on the table stops the file, as in 0054.
+-- migration runner's, listed in `ATTENDED_MIGRATIONS`.
+-- Re-running it leaves every row that exists as it is, because the seeds do nothing on conflict. It drops and creates
+-- the policy again, so the policy gets a new oid. A Lemnaria row deleted in the meantime is seeded again with its three
+-- flags true. A policy of another name on the table stops the file, as in 0054.
 -- Frozen once applied anywhere, comments included.
 create table if not exists organization_settings (
   organization_id bigint not null primary key references organizations (id),

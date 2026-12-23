@@ -53,7 +53,14 @@ const THE_MERGE = stepText(
   "### The merge: once",
   "### What an older checkout says",
 );
-const STEP_1 = stepText("**1. Apply", "**1b. Before the grants");
+const NAMED_COMMIT = stepText(
+  "### The named commit",
+  "### What each statement locks",
+);
+const LOCKS = stepText(
+  "### What each statement locks",
+  "### The order, per environment",
+);
 const STEP_1B = stepText("**1b. Before the grants", "**2. Both grants");
 
 function textAfter(text: string, from: string, to: string): string {
@@ -334,7 +341,7 @@ describe("step 0 and step 1 on locks: open transactions, the documented lock lev
   });
 
   it("quotes the manual for each lock level and says that 0056 blocks reads, and the runner sets no lock_timeout", () => {
-    const text = collapseWhitespace(STEP_1);
+    const text = collapseWhitespace(LOCKS);
 
     expect(text).toContain(
       "An ACCESS EXCLUSIVE lock is acquired unless explicitly noted.",
@@ -373,18 +380,21 @@ describe("step 0 and step 1 on locks: open transactions, the documented lock lev
       ),
       "utf8",
     ).toLowerCase();
-    const text = collapseWhitespace(STEP_1);
+    const rows = LOCKS.split("\n").filter((line) =>
+      line.startsWith("| `0056`"),
+    );
 
     expect((sql.match(/alter table \w+ add constraint/g) ?? []).length).toBe(2);
     expect(sql).toContain(
       "create unique index if not exists organization_domains_one_canonical",
     );
-    expect(text).toContain(
-      "`alter table organization_domains add constraint organization_domains_host_alphabet check` | `organization_domains` | ACCESS EXCLUSIVE",
+    expect(rows).toHaveLength(3);
+    expect(rows.filter((row) => row.includes("ACCESS EXCLUSIVE"))).toHaveLength(
+      2,
     );
-    expect(text).toContain(
-      "`alter table organizations add constraint organizations_id_is_positive check` | `organizations` | ACCESS EXCLUSIVE",
-    );
+    expect(rows.filter((row) => row.includes("| SHARE |"))).toHaveLength(1);
+    expect(rows.join("\n")).toContain("`organization_domains`");
+    expect(rows.join("\n")).toContain("`organizations`");
   });
 });
 
@@ -402,5 +412,70 @@ describe("step 1b reads pg_default_acl before the grants, and the grants block s
       SECTION.indexOf("**2. Both grants"),
     );
     expect(STEP_2).not.toContain("pg_default_acl");
+  });
+});
+
+describe("the section reads in order for a stranger: the named commit, then the locks, then step 0", () => {
+  it("explains the named commit and the locks before step 0, and before the first command that needs the checkout", () => {
+    const at = (marker: string) => SECTION.indexOf(marker);
+
+    expect(at("### The named commit")).toBeGreaterThan(-1);
+    expect(at("### The named commit")).toBeLessThan(
+      at("### What each statement locks"),
+    );
+    expect(at("### What each statement locks")).toBeLessThan(
+      at("**0. Preflight."),
+    );
+    expect(at("### The named commit")).toBeLessThan(at("pnpm --filter"));
+    expect(collapseWhitespace(NAMED_COMMIT)).toContain(
+      "check it out **before step 0**",
+    );
+    expect(collapseWhitespace(STEP_0)).toContain(
+      "from the checkout of the named commit",
+    );
+  });
+
+  it("names its queries in the Stop list and never 'the last' of them", () => {
+    const text = collapseWhitespace(STEP_0);
+
+    for (const name of [
+      "the ledger query's highest version",
+      "the tables query",
+      "the organizations query",
+      "either of the two `0056` queries",
+      "the open-transactions query",
+    ]) {
+      expect(text, name).toContain(name);
+    }
+    expect(text).not.toMatch(/the last (?:two )?quer/);
+  });
+
+  it("checks both organizations' display names in step 0, as step 3 expects them", () => {
+    const query = /-- Expect exactly two rows[^\n]*/.exec(STEP_0)?.[0] ?? "";
+
+    expect(query).toContain("1 / platform / Consumer platform");
+    expect(query).toContain("2 / lemnaria / Lemnaria");
+    expect(collapseWhitespace(STEP_3)).toContain(
+      "display name `Consumer platform`",
+    );
+    expect(collapseWhitespace(STEP_3)).toContain(
+      "display name **exactly `Lemnaria`**",
+    );
+  });
+
+  it("keeps every line of prose within 120 characters, tables, headings and statements apart", () => {
+    let inFence = false;
+    const tooLong = SECTION.split("\n").filter((line) => {
+      if (line.startsWith("```")) inFence = !inFence;
+      return (
+        !inFence &&
+        !line.startsWith("```") &&
+        !line.startsWith("|") &&
+        !line.startsWith("#") &&
+        line.length > 120
+      );
+    });
+
+    expect(tooLong).toEqual([]);
   });
 });

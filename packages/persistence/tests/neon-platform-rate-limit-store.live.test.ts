@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 import { NeonDbError, neon } from "@neondatabase/serverless";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -20,8 +18,10 @@ import {
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import {
+  HOUR_MS,
   describeSingleStoreRateLimitContract,
   hourWindowContaining,
+  randomBucketKey,
 } from "./support/rate-limit-store-contract.js";
 import {
   CONTRACT_SUITE_ERA,
@@ -41,7 +41,6 @@ holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "NeonPlatformRateLimitStore (live test database)";
 const SLUG_MARKER = "m23w3-platform-live-";
-const HOUR_MS = 3_600_000;
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -64,7 +63,7 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 const keysWritten: string[] = [];
 
 function newKey(): string {
-  const key = randomBytes(32).toString("hex");
+  const key = randomBucketKey();
   keysWritten.push(key);
   return key;
 }

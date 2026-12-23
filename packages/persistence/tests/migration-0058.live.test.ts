@@ -1,7 +1,6 @@
-import { Client } from "@neondatabase/serverless";
+import type { Client } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
-import { readMigrationFiles } from "../src/migration-files.js";
 import {
   PLATFORM_WINDOW_CHECK_NAME,
   prunePlatformExpiredStatement,
@@ -11,9 +10,18 @@ import {
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
-  liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { recordedStatement } from "./support/recording-scoped-executor.js";
+import { HOUR_MS } from "./support/rate-limit-store-contract.js";
+import {
+  CHECK_VIOLATION,
+  NOT_NULL_VIOLATION,
+  TEST_TIMEOUT_MS,
+  UNIQUE_VIOLATION,
+  migrationNamed,
+  refusalOf,
+  scratchSchemaRunner,
+} from "./support/scratch-schema-migrations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive, as the census requires of a file that names a schema alteration and a whole-table count: everything here
@@ -37,60 +45,26 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * states another end. The statements' behaviour under concurrency, and atomicity across a request, are
  * `neon-platform-rate-limit-store.live.test.ts`'s, which needs autocommit; the grants are `application-role-privileges.test.ts`'s.
  */
+// No era of `rate-limit-test-eras.ts`: the windows below are rows of a table in the scratch schema, never of
+// `platform_rate_limit_counters` in `public`, so no prune of another suite reaches them.
 const SCRATCH_SCHEMA = "m23_w3_s0058_scratch";
 const TABLE = "platform_rate_limit_counters";
 const ORGANIZATIONS_TABLE = "rate_limit_counters";
-const CHECK_VIOLATION = "23514";
-const UNIQUE_VIOLATION = "23505";
-const NOT_NULL_VIOLATION = "23502";
 const KEY_IS_SHA256 = "platform_rate_limit_counters_bucket_key_is_sha256";
 const HITS_IS_POSITIVE = "platform_rate_limit_counters_hits_is_positive";
 const WINDOW_IS_NOT_EMPTY = "platform_rate_limit_counters_window_is_not_empty";
 const PRIMARY_KEY = "platform_rate_limit_counters_pkey";
 const WINDOW_END_INDEX = "platform_rate_limit_counters_window_end";
-const TEST_TIMEOUT_MS = 60_000;
-const HOUR_MS = 3_600_000;
 const START = "2003-01-01T00:00:00.000Z";
 const HOUR_LATER = new Date(Date.parse(START) + HOUR_MS).toISOString();
 const DAY_LATER = new Date(Date.parse(START) + 24 * HOUR_MS).toISOString();
 const KEY = "a".repeat(64);
 const OTHER_KEY = "b".repeat(64);
 
-interface Refusal {
-  readonly code: string | undefined;
-  readonly constraint: string | undefined;
-  readonly column: string | undefined;
-}
-
-function migrationNamed(prefix: string): string {
-  const found = readMigrationFiles().find(({ fileName }) =>
-    fileName.startsWith(prefix),
-  );
-  if (found === undefined)
-    throw new Error(`no migration starts with ${prefix}`);
-  return found.sql;
-}
-
 const ORGANIZATIONS_COUNTER_SQL = migrationNamed("0007_");
 const PLATFORM_COUNTER_SQL = migrationNamed("0058_");
 
-/** Runs `work` on one session in a transaction that is always rolled back, with a private schema first on the path. */
-async function inScratchSchema<Result>(
-  work: (client: Client) => Promise<Result>,
-): Promise<Result> {
-  const client = new Client(liveTestDatabaseUrl);
-  client.on("error", () => undefined);
-  await client.connect();
-  try {
-    await client.query("begin");
-    await client.query(`create schema ${SCRATCH_SCHEMA}`);
-    await client.query(`set local search_path to ${SCRATCH_SCHEMA}`);
-    return await work(client);
-  } finally {
-    await client.query("rollback").catch(() => undefined);
-    await client.end().catch(() => undefined);
-  }
-}
+const inScratchSchema = scratchSchemaRunner(SCRATCH_SCHEMA);
 
 /** Both counters, the organizations' (`0007`, without the organization column `0042` adds) beside the platform's. */
 async function withTableApplied<Result>(
@@ -101,24 +75,6 @@ async function withTableApplied<Result>(
     await client.query(PLATFORM_COUNTER_SQL);
     return work(client);
   });
-}
-
-/** How a statement is refused, or `undefined` when it is accepted; either way nothing is kept. */
-async function refusalOf(
-  client: Client,
-  statement: string,
-  values: unknown[] = [],
-): Promise<Refusal | undefined> {
-  await client.query("savepoint probe");
-  try {
-    await client.query(statement, values);
-    return undefined;
-  } catch (failure) {
-    const { code, constraint, column } = failure as Refusal;
-    return { code, constraint, column };
-  } finally {
-    await client.query("rollback to savepoint probe");
-  }
 }
 
 const INSERT_ROW = `insert into ${TABLE} (bucket_key, window_start, window_end, hits) values ($1, $2, $3, $4)`;

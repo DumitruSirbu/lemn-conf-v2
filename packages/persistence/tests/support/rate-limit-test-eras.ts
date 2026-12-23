@@ -3,8 +3,8 @@
  * that ended at or before its instant, whoever wrote it, so a suite that asserts an exact prune count, or deletes what
  * an interrupted run left, relies on no other writer using its era. A new live suite takes a new era here.
  *
- * The eras are ordered: a prune by the contract suite, at an instant in its own era, also reaches a QA row left behind,
- * and a prune by the QA suite reaches nothing of the contract suite's.
+ * The eras are ordered by year, because a prune reaches every era up to its own instant: a suite that prunes takes an era
+ * later than the suites whose rows it may remove and earlier than those it must leave alone.
  */
 export interface RateLimitTestEra {
   readonly startsAtMs: number;

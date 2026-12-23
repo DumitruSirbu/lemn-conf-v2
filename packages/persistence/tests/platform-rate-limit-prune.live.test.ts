@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 import { neon } from "@neondatabase/serverless";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -14,6 +12,10 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  HOUR_MS,
+  randomBucketKey,
+} from "./support/rate-limit-store-contract.js";
 import { PLATFORM_PRUNE_SUITE_ERA } from "./support/rate-limit-test-eras.js";
 import {
   createTestOrganizations,
@@ -29,7 +31,6 @@ holdExclusiveTestSchemaLock();
 const SUITE_NAME =
   "the platform counter's prune, beside the organizations' (live test database)";
 const SLUG_MARKER = "m23w3-prune-live-";
-const HOUR_MS = 3_600_000;
 const NOW = new Date(PLATFORM_PRUNE_SUITE_ERA.startsAtMs + 100 * HOUR_MS);
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
@@ -50,7 +51,7 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 const keysWritten: string[] = [];
 
 function newKey(): string {
-  const key = randomBytes(32).toString("hex");
+  const key = randomBucketKey();
   keysWritten.push(key);
   return key;
 }
