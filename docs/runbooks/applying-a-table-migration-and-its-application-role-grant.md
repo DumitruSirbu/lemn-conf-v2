@@ -3063,9 +3063,9 @@ The files are `migration-0057.live.test.ts`, `neon-organization-settings-store.l
 
 ## For `0059_create_organization_signups.sql` (M23 wave W4, added 2026-12-23)
 
-**Written, and not run on any database.** The migration has not been applied anywhere, and
-`migration-0059.live.test.ts` and the guarded arms of `application-role-privileges.test.ts` that check it are written
-and type-checked and have not been run (`docs/milestones/M23-owed-database-checks.md`). The decision is ADR 0201
+**Run on the test database `lemn_conf_m23_test` only (2026-12-24), and not on preview or production.** The migration, its
+three grants and the tests that check it ran there; the results are in `docs/milestones/M23-owed-database-checks.md`.
+The decision is ADR 0201
 decisions 2, 4 and 6 with its note that the password is chosen at confirmation, and the owner's ruling that the terms
 are accepted there too; the table is a further platform table of ADR 0197 decision 9.
 

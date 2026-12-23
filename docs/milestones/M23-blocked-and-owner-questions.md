@@ -1,7 +1,7 @@
 # M23: what it waits for, in one list
 
 Written 2026-12-23. This is the page for the owner. Everything that can be built without a database, a role or a
-deployment is built. **Nothing is pushed, merged or deployed, `0056` to `0058` are applied on M23's test database only, and you have ruled on Q1, Q5, Q10, Q15, Q16 and Q17 and approved the
+deployment is built. **Nothing is pushed, merged or deployed, `0056` to `0059` are applied on M23's test database only, and you have ruled on Q1, Q5, Q10, Q15, Q16 and Q17 and approved the
 Romanian sign-up texts (all 2026-12-23, relayed by the M18 session).** Every
 other recommendation below is "recommended, built on, owner has not ruled". Where this page repeats a detail, the file named
 beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md).
@@ -11,14 +11,13 @@ beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md
 1. **Done, except the CI secret:** `lemn_conf_m23_test` exists and, on your direct word, M23 works there. Never use
    `lemn_conf_m18_test`.
 2. **Read `0056`, `0057` and `0058`** before they go to preview and production.
-3. **Done on the test database (2026-12-23):** `0001` to `0058` and the grants, read back.
-4. **Done, except one test and the restore drill:** 660 database tests passed, 1 failed. The failing one is a mistake in the
+3. **Done on the test database (2026-12-23):** `0001` to `0059` and the grants, read back.
+4. **Done, except one test and the restore drill:** every database test passes but one. That one is a mistake in the
    test; its fix creates a temporary role and removes it, so rerunning it waits for your yes
    ([`M23-owed-database-checks.md`](M23-owed-database-checks.md)).
 5. **Create the role `app_provisioning`** and its grants (E3), and set its variable `PROVISIONING_DATABASE_URL`.
 6. **Run the probes P0 to P8** (E7). P0 to P5 come before W4 is dispatched; P6 to P8 need the sign-up table.
-7. **Migration `0059`** (the sign-up table) is written. M23 applies it on the test database after its review; preview and
-   production are yours.
+7. **Done on the test database (2026-12-24):** `0059`, the sign-up table, and its grants. Preview and production are yours.
 8. **Before the merge, apply to preview and then production**: the migrations, the grants and Lemnaria's settings row,
    in the order of the deploy runbook. Before that, list Lemnaria's published overrides of `brand` and of the 18 mail keys
    and of W2's three changed keys (read-only, empty means go on), and check that organization 2's `display_name` is
