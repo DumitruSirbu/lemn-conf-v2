@@ -6,11 +6,15 @@ import {
 } from "@/lib/server/mail/create-mail-sender";
 import type { CustomerMailSender } from "@/lib/server/mail/customer-mail";
 import { createFakeCustomerMailSender } from "@/lib/server/mail/fake-mail-sender";
-import { createGmailCustomerMailSender } from "@/lib/server/mail/gmail-mail-sender";
+import {
+  createGmailCustomerMailSender,
+  DEFAULT_MAKE_TRANSPORT,
+} from "@/lib/server/mail/gmail-mail-sender";
 import {
   readMailConfiguration,
   type MailEnvironment,
 } from "@/lib/server/mail/mail-configuration";
+import { DEPLOYMENT_MAIL_IDENTITY } from "@/lib/server/mail/mail-identity";
 import { guardedByPlatformMailCeiling } from "@/lib/server/mail/platform-mail-ceiling";
 import { selectMailSender } from "@/lib/server/mail/select-mail-sender";
 
@@ -56,7 +60,11 @@ function buildProvider(
   if (configured.status === "unavailable") {
     return { kind: "unavailable", variables: configured.variables };
   }
-  const provider = createGmailCustomerMailSender(configured.configuration);
+  const provider = createGmailCustomerMailSender(
+    configured.configuration,
+    DEFAULT_MAKE_TRANSPORT,
+    DEPLOYMENT_MAIL_IDENTITY,
+  );
   return {
     kind: "sender",
     sender: {

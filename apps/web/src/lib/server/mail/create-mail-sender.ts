@@ -1,12 +1,19 @@
 import "server-only";
 
 import { createFakeMailSender } from "@/lib/server/mail/fake-mail-sender";
-import { createGmailMailSender } from "@/lib/server/mail/gmail-mail-sender";
+import {
+  createGmailMailSender,
+  DEFAULT_MAKE_TRANSPORT,
+} from "@/lib/server/mail/gmail-mail-sender";
 import {
   readMailConfiguration,
   type MailEnvironment,
   type MailVariableName,
 } from "@/lib/server/mail/mail-configuration";
+import {
+  DEPLOYMENT_MAIL_IDENTITY,
+  DEPLOYMENT_MAIL_RECIPIENT,
+} from "@/lib/server/mail/mail-identity";
 import type { MailSender } from "@/lib/server/mail/mail-sender";
 import { guardedByPlatformMailCeiling } from "@/lib/server/mail/platform-mail-ceiling";
 import {
@@ -58,7 +65,14 @@ function buildProvider(environment: MailEnvironment): MailSenderCreation {
   if (configured.status === "unavailable") {
     return { kind: "unavailable", variables: configured.variables };
   }
-  const provider = createGmailMailSender(configured.configuration);
+  const provider = createGmailMailSender(
+    configured.configuration,
+    DEFAULT_MAKE_TRANSPORT,
+    {
+      recipient: DEPLOYMENT_MAIL_RECIPIENT,
+      identity: DEPLOYMENT_MAIL_IDENTITY,
+    },
+  );
   return {
     kind: "sender",
     sender: {
