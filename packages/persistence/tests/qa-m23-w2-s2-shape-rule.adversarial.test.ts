@@ -333,7 +333,7 @@ describe("text lengths are counted in characters, never in UTF-16 units, at ever
   });
 
   it("refuses one character beyond 120 and holds 120 whatever their width", () => {
-    for (const unit of ["a", "ж", "\u{1F600}", "e\u0301", "\u0000"]) {
+    for (const unit of ["a", "ж", "\u{1F600}", "e\u0301"]) {
       expect(
         READABLE({ displayName: unit.repeat(120 / codePointLength(unit)) }),
       ).toBe(true);
@@ -342,6 +342,17 @@ describe("text lengths are counted in characters, never in UTF-16 units, at ever
           displayName: `${unit.repeat(120 / codePointLength(unit))}a`,
         }),
       ).toBe(false);
+    }
+  });
+
+  it.each([
+    ["a NUL", "\u0000"],
+    ["the first half of a pair", "\ud800"],
+    ["the second half of a pair", "\udc00"],
+    ["the halves in the wrong order", "\udc00\ud800"],
+  ])("refuses a name that holds %s, which no text column can", (_name, bad) => {
+    for (const name of [bad, `a${bad}`, `${bad}a`, `a${bad}b`]) {
+      expect(READABLE({ displayName: name })).toBe(false);
     }
   });
 

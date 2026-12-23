@@ -70,6 +70,7 @@ export function tableAcceptsRow(row: RowFields): boolean {
   if (typeof defaultLocale !== "string") return false;
   if (!(row.locales as string[]).includes(defaultLocale)) return false;
   if (!isTextBetween(displayName, SECTION_5.displayName)) return false;
+  if (!canBeStoredAsText(displayName as string)) return false;
   const isAbsent = notificationAddress === null;
   if (
     !isAbsent &&
@@ -82,6 +83,20 @@ export function tableAcceptsRow(row: RowFields): boolean {
     row.usesDeploymentShopPhone,
     row.usesDeploymentOrigin,
   ].every((flag) => typeof flag === "boolean");
+}
+
+/** What a `text` column cannot hold: a NUL, or a half of a surrogate pair. By hand, so no rule is shared with the code. */
+export function canBeStoredAsText(text: string): boolean {
+  for (let index = 0; index < text.length; index += 1) {
+    const unit = text.charCodeAt(index);
+    if (unit === 0) return false;
+    if (unit < 0xd800 || unit > 0xdfff) continue;
+    const next = index + 1 < text.length ? text.charCodeAt(index + 1) : 0;
+    const isPair = unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+    if (!isPair) return false;
+    index += 1;
+  }
+  return true;
 }
 
 /** The table's rule and the one rule it cannot hold, a locale named twice (the store may be stricter: the ruling). */
@@ -147,6 +162,8 @@ const TEXT_UNITS = [
   "e\u0301",
   "\u200d",
   "\u0000",
+  "\ud800",
+  "\udc00",
   " ",
   "\n",
   "\u{10FFFF}",
