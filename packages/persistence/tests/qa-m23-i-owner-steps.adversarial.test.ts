@@ -334,7 +334,8 @@ describe("step 0 and step 1 on locks: open transactions, the documented lock lev
     ).replaceAll(/--.*$/gm, "");
 
     expect(block).toContain("from pg_stat_activity");
-    expect(block).toContain("xact_start is not null");
+    // a session the role may not inspect has neither column, so a filter on xact_start alone would leave it out
+    expect(block).toContain("(xact_start is not null or state is null)");
     expect(block).not.toMatch(/\bquery\b/);
     expect(text).toContain("idle in transaction");
     expect(text).toContain("**End your own SQL editor session's transaction**");

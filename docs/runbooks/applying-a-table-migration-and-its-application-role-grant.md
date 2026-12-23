@@ -2825,10 +2825,12 @@ The **open-transactions query**:
 
 ```sql
 -- Open transactions on this database, the oldest first. Expect no row with xact_start older than a minute, and none
--- whose state is 'idle in transaction'. The query text is left out on purpose: it may hold a person's data.
+-- whose state is 'idle in transaction'. A row with an empty state is one this role may not inspect: see below.
+-- The query text is left out on purpose: it may hold a person's data.
 select pid, usename, application_name, state, xact_start, now() - xact_start as open_for
 from pg_stat_activity
-where datname = current_database() and pid <> pg_backend_pid() and xact_start is not null
+where datname = current_database() and pid <> pg_backend_pid()
+  and (xact_start is not null or state is null)
 order by xact_start;
 ```
 
@@ -2848,7 +2850,11 @@ order by xact_start;
   the organizations query);
 - the open-transactions query shows a transaction open for more than a minute, or any session `idle in transaction`:
   step 1 asks for locks that wait for it (see *What each statement locks*), and everything that asks for those tables
-  queues behind the waiting statement.
+  queues behind the waiting statement;
+- the open-transactions query shows a row whose `state` is empty and whose `usename` is `app_designs` or any role of
+  ours: Postgres hides `state` and `xact_start` of a session this role may not inspect, so an open transaction there
+  cannot be ruled out [inf: from the documentation of `pg_stat_activity`; not observed]. Ask again as a role that may
+  read it. A row of the provider's own roles or with no `usename` is normal and stops nothing; write it down.
 
 **End your own SQL editor session's transaction** (`rollback;`) before step 1 and leave none open while it runs: a
 `begin;` left standing after a read holds a lock on the table it read.
@@ -2973,10 +2979,11 @@ changed byte in an applied file, a comment included, changes its checksum, and `
 both databases [src: `src/migration-plan.ts` refuses a changed checksum]. A new migration in that range is also not
 empty: it is not applied anywhere yet, so stop and ask the owner. **Stop** on any output.
 
-Then merge through the Git integration as `m18-deploy-order.md` step 2 does. Read back the deployed commit (Pre-check B
-there) and compare it with the merge commit. After the deploy, load a Lemnaria page and check that it still shows the
-shop's phone: an unreadable settings row hides it, so a missing phone is the sign that the grant or the seed is wrong
-[inf: from the migration header; not observed].
+Then merge through the Git integration as `m18-deploy-order.md` step 2 does. Read back **production's** deployed
+commit (Pre-check B there) and compare it with the merge commit. A merge deploys production only, so this cannot be
+asked of preview: there, compare the branch's own preview deployment with the branch's last commit. After the deploy,
+load a Lemnaria page and check that it still shows the shop's phone: an unreadable settings row hides it, so a missing
+phone is the sign that the grant or the seed is wrong [inf: from the migration header; not observed].
 
 ### What an older checkout says once the ledger holds the two files
 
