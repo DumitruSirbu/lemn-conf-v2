@@ -1,0 +1,265 @@
+import "server-only";
+
+import type {
+  OrganizationId,
+  OrganizationSettings,
+} from "@lemnaria/persistence";
+
+import { routing } from "@/i18n/routing";
+import { getOrganizationSettingsStore } from "@/lib/server/organization/organization-settings-instance";
+import {
+  claimFirstLine,
+  type LineOrganization,
+} from "@/lib/server/organization/log-organization";
+
+/** A reading younger than this is answered as it is held (parent M23 5.2: 30 s, as the host snapshot). */
+export const SETTINGS_LIFETIME_MS = 30_000;
+
+/**
+ * What a read waits for the store before the settings count as unreadable, wherever the caller has no deadline of its
+ * own. Longer than the proxy's 300 ms, which races the same read and gives up sooner; the read goes on and fills the
+ * slot if it answers late.
+ */
+export const SETTINGS_READ_DEADLINE_MS = 1_000;
+
+/**
+ * The key the readings are held under, on `globalThis` and not in module scope: the proxy, the pages and the routes load
+ * separate copies of this module and see one `globalThis`. Exported for the tests that need an empty slot.
+ */
+export const ORGANIZATION_SETTINGS_SNAPSHOT_KEY: unique symbol = Symbol.for(
+  "lemnaria.organizationSettingsSnapshot",
+);
+
+export type SettingsReading =
+  | { readonly status: "read"; readonly settings: OrganizationSettings }
+  | { readonly status: "unreadable" };
+
+const UNREADABLE: SettingsReading = Object.freeze({ status: "unreadable" });
+
+/**
+ * Why settings were not read, for the line that says so. `no-row` and `unreadable` are the store's own failures;
+ * `no-platform-locale` and `default-outside-platform` are a row the store holds that this platform cannot serve (D4);
+ * `deadline` and `store-unavailable` are a store that did not answer, or could not be made.
+ */
+export type UnreadableCause =
+  | "no-row"
+  | "unreadable"
+  | "no-platform-locale"
+  | "default-outside-platform"
+  | "deadline"
+  | "store-unavailable";
+
+const UNREADABLE_EVENT = "organization-settings-unreadable";
+
+/** The organization's id and the cause, and nothing of its host, its name or its notification address. */
+interface UnreadableSettingsLine extends LineOrganization {
+  readonly event: typeof UNREADABLE_EVENT;
+  readonly cause: UnreadableCause;
+}
+
+/** Settled plain data only: no promise, no error and no class instance, so any module copy reads it as it is. */
+interface HeldSettings {
+  readonly settings: OrganizationSettings;
+  readonly askedAtMs: number;
+}
+
+/** One entry per organization the directory has minted, under the organization's id as text. */
+type HeldByOrganization = Readonly<Record<string, HeldSettings>>;
+
+interface HoldsSettings {
+  [ORGANIZATION_SETTINGS_SNAPSHOT_KEY]: HeldByOrganization | undefined;
+}
+
+/** The reads under way, so requests that arrive while one is asked share it. Never holds an answer. */
+const readsInFlight = new Map<OrganizationId, Promise<SettingsReading>>();
+
+/** A cause is announced once per organization for the life of the process. */
+const announcedCauses = new Set<string>();
+
+/**
+ * The settings of one organization, read through its own store and kept for `SETTINGS_LIFETIME_MS`, one entry per
+ * organization: an entry is answered only to the organization it was read for. It never rejects. A row the platform
+ * cannot serve is `unreadable` as a missing row is, and a row naming languages the platform does not serve is read
+ * with those dropped. A read that fails is not kept, so the next call asks again; a read that answers after the
+ * caller stopped waiting still fills the slot when it is the newest.
+ */
+export function readOrganizationSettings(
+  organization: OrganizationId,
+): Promise<SettingsReading> {
+  const held = heldFor(organization);
+  if (held !== undefined && isFresh(held, Date.now())) {
+    return Promise.resolve(readingOf(held));
+  }
+  return readsInFlight.get(organization) ?? startRead(organization);
+}
+
+function startRead(organization: OrganizationId): Promise<SettingsReading> {
+  const read = readUnderDeadline(organization);
+  readsInFlight.set(organization, read);
+  void read.then(() => {
+    if (readsInFlight.get(organization) === read) {
+      readsInFlight.delete(organization);
+    }
+  });
+  return read;
+}
+
+/** The one place a failure becomes a line: the store's, the platform's and the deadline's, each once for the read. */
+function readUnderDeadline(
+  organization: OrganizationId,
+): Promise<SettingsReading> {
+  return new Promise((resolve) => {
+    let isOver = false;
+    const finish = (reading: SettingsReading, cause?: UnreadableCause) => {
+      if (isOver) return;
+      isOver = true;
+      clearTimeout(timer);
+      if (cause !== undefined) announceUnreadable(organization, cause);
+      resolve(reading);
+    };
+    const timer = setTimeout(() => {
+      finish(UNREADABLE, "deadline");
+    }, SETTINGS_READ_DEADLINE_MS);
+    void askAndHold(organization).then(
+      (held) => {
+        finish(readingOf(held));
+      },
+      (failure: unknown) => {
+        finish(UNREADABLE, causeOf(failure));
+      },
+    );
+  });
+}
+
+/** What the deadline does not cancel: an answer that comes late still fills the slot, if it is the newest. */
+async function askAndHold(organization: OrganizationId): Promise<HeldSettings> {
+  const askedAtMs = Date.now();
+  const replacing = heldFor(organization);
+  const answer = await getOrganizationSettingsStore(organization).read();
+  return hold(
+    organization,
+    { settings: offeredSettingsOf(answer), askedAtMs },
+    replacing,
+  );
+}
+
+class UnreadableSettings extends Error {
+  readonly reason: UnreadableCause;
+
+  constructor(reason: UnreadableCause) {
+    super(`The organization's settings are unreadable: ${reason}.`);
+    this.name = "UnreadableSettings";
+    this.reason = reason;
+  }
+}
+
+/**
+ * The row as the platform serves it: its languages in the platform's own order with those the platform does not serve
+ * dropped, and a copy that nothing can edit. A row left with no language, or whose default was one of those dropped,
+ * is no row a page could be served from.
+ */
+function offeredSettingsOf(
+  settings: OrganizationSettings,
+): OrganizationSettings {
+  const offered = routing.locales.filter((locale) =>
+    settings.locales.includes(locale),
+  );
+  if (offered.length === 0) throw new UnreadableSettings("no-platform-locale");
+  if (!(offered as readonly string[]).includes(settings.defaultLocale)) {
+    throw new UnreadableSettings("default-outside-platform");
+  }
+  return Object.freeze({ ...settings, locales: Object.freeze(offered) });
+}
+
+function causeOf(failure: unknown): UnreadableCause {
+  if (failure instanceof UnreadableSettings) return failure.reason;
+  return storeFailureOf(failure) ?? "store-unavailable";
+}
+
+/** Read by name, so the store's error is known whichever copy of the persistence package raised it. */
+function storeFailureOf(failure: unknown): "no-row" | "unreadable" | undefined {
+  if (!(failure instanceof Error)) return undefined;
+  if (failure.name !== "OrganizationSettingsStoreError") return undefined;
+  const { failure: held } = failure as { failure?: unknown };
+  return held === "no-row" || held === "unreadable" ? held : undefined;
+}
+
+function announceUnreadable(
+  organization: OrganizationId,
+  cause: UnreadableCause,
+): void {
+  if (!claimFirstLine(announcedCauses, organization, cause)) return;
+  writeUnreadableLine({
+    event: UNREADABLE_EVENT,
+    organizationId: organization,
+    cause,
+  });
+}
+
+function writeUnreadableLine(line: UnreadableSettingsLine): void {
+  console.warn("[organization]", line);
+}
+
+function readingOf({ settings }: HeldSettings): SettingsReading {
+  return { status: "read", settings };
+}
+
+function isFresh({ askedAtMs }: HeldSettings, nowMs: number): boolean {
+  // An `askedAtMs` in the future is old: a clock stepped back must not freeze a reading.
+  return askedAtMs <= nowMs && nowMs - askedAtMs < SETTINGS_LIFETIME_MS;
+}
+
+function slotOfReadings(): HeldByOrganization {
+  const slot: unknown = (globalThis as unknown as HoldsSettings)[
+    ORGANIZATION_SETTINGS_SNAPSHOT_KEY
+  ];
+  const isSlot =
+    typeof slot === "object" && slot !== null && !Array.isArray(slot);
+  return isSlot ? (slot as HeldByOrganization) : {};
+}
+
+function heldFor(organization: OrganizationId): HeldSettings | undefined {
+  const slot = slotOfReadings();
+  const key = String(organization);
+  if (!Object.hasOwn(slot, key)) return undefined;
+  const held: unknown = slot[key];
+  return isHeldSettings(held) ? held : undefined;
+}
+
+/** Shallow on purpose: a field of an entry that this module does not know is not refused. */
+function isHeldSettings(value: unknown): value is HeldSettings {
+  if (typeof value !== "object" || value === null) return false;
+  const { settings, askedAtMs } = value as Partial<HeldSettings>;
+  return (
+    typeof askedAtMs === "number" &&
+    Number.isFinite(askedAtMs) &&
+    typeof settings === "object" &&
+    settings !== null &&
+    Array.isArray(settings.locales) &&
+    settings.locales.length > 0 &&
+    settings.locales.every((locale) => typeof locale === "string") &&
+    typeof settings.defaultLocale === "string"
+  );
+}
+
+/**
+ * An answer replaces the entry its ask set out to replace, whatever the clock now says. Against an entry a newer ask
+ * filled meanwhile, the later ask wins and a tie keeps the held one. Returns what the slot holds afterwards.
+ */
+function hold(
+  organization: OrganizationId,
+  answer: HeldSettings,
+  replacing: HeldSettings | undefined,
+): HeldSettings {
+  const held = heldFor(organization);
+  if (
+    held !== undefined &&
+    held !== replacing &&
+    answer.askedAtMs <= held.askedAtMs
+  ) {
+    return held;
+  }
+  (globalThis as unknown as HoldsSettings)[ORGANIZATION_SETTINGS_SNAPSHOT_KEY] =
+    { ...slotOfReadings(), [String(organization)]: answer };
+  return answer;
+}

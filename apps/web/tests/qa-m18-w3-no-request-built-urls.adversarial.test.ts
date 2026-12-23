@@ -32,7 +32,7 @@ const ALLOWED_READERS: Readonly<Record<string, string>> = {
   "app/api/csp-reports/route.ts":
     "classifies a report's document-uri as own or foreign by the origin the report arrived at; builds nothing",
   "proxy.ts":
-    "deletes the client's x-forwarded-host from the forwarded request, so nothing behind it can build one; reads no value",
+    "deletes the client's x-forwarded-host from the forwarded request, so nothing behind it can build one; its own redirect only changes the language of the visitor's own address, for that visitor",
 };
 
 function withoutComments(source: string): string {

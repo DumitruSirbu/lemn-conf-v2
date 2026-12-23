@@ -7,20 +7,30 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ACCOUNT_PAGE_HEADERS,
   CONTENT_SECURITY_POLICY_MODE,
   cspResponseHeaderName,
+  SHARE_VIEW_HEADERS,
 } from "../src/lib/security-headers";
 import { TRUSTED_HOST_SOURCE_VARIABLE } from "../src/lib/server/organization/host-source";
 import {
+  ACME,
   ACME_HOST,
+  BETA,
   BETA_HOST,
   countingDirectory,
   directoryWithFallback,
   directoryWithoutFallback,
   LEMNARIA,
+  SUSPENDED,
   SUSPENDED_HOST,
 } from "./lib/server/organization/directory-for-tests";
 import type { CountingDirectory } from "./lib/server/organization/directory-for-tests";
+import {
+  LEMNARIA_SETTINGS,
+  probeSettingsStore,
+  seedSettings,
+} from "./support/organization-settings-world";
 
 const world = vi.hoisted(() => ({ directory: undefined as unknown }));
 
@@ -512,5 +522,419 @@ describe("proxy: the pre-check's deadline (D8)", () => {
 
     expect(answer.status).toBe(503);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+/** The organization's languages (M23 W2 S3, D5): the `307` is the proxy's, and next-intl is narrowed only after it. */
+describe("proxy: the languages an organization offers (W2-2)", () => {
+  const A_DESIGN = "/ro/d/V1StGXR8Z5jdHi6BmyT_a";
+  const LATE_MS = 300;
+
+  function offering(
+    host: string,
+    locales: readonly string[],
+    defaultLocale: string,
+  ): { host: string } {
+    const organization = host === BETA_HOST ? BETA : ACME;
+    seedSettings(organization.id, {
+      ...LEMNARIA_SETTINGS,
+      locales,
+      defaultLocale,
+    });
+    return { host };
+  }
+
+  function offeringRussianOnly() {
+    return offering(ACME_HOST, ["ru"], "ru");
+  }
+
+  /** The `Location` of a redirect, parsed against the request's own address. */
+  function locationOf(answer: Response): URL {
+    return new URL(
+      answer.headers.get("location") ?? "",
+      "https://lemnaria.test",
+    );
+  }
+
+  function silenceWarnings() {
+    return vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  }
+
+  beforeEach(() => {
+    vi.stubEnv(TRUSTED_HOST_SOURCE_VARIABLE, "host");
+    silenceWarnings();
+  });
+
+  it("answers 307 to the same path and the same parameters in the default language, a repeated one included", async () => {
+    const headers = offeringRussianOnly();
+    const proxy = await freshProxy();
+
+    const answer = await proxy(requestTo("/ro/plain?a=1&a=2&b=%20x", headers));
+
+    const location = locationOf(answer);
+    expect(answer.status).toBe(307);
+    expect(location.pathname).toBe("/ru/plain");
+    expect(location.searchParams.getAll("a")).toEqual(["1", "2"]);
+    expect(location.searchParams.get("b")).toBe(" x");
+    expect([...location.searchParams.keys()].sort()).toEqual(["a", "a", "b"]);
+  });
+
+  it.each([
+    "/ro",
+    "/ro/account/login",
+    "/ro/staff/kitchens",
+    "/ro/privacy-notice",
+    "/ro/configurator/room",
+    A_DESIGN,
+    "/ro/s/abcdefghijkl",
+  ])(
+    "answers 307 to the same path under /ru for %s: every page path, not only the customer's",
+    async (path) => {
+      const headers = offeringRussianOnly();
+      const proxy = await freshProxy();
+
+      const answer = await proxy(requestTo(path, headers));
+
+      expect(answer.status).toBe(307);
+      expect(locationOf(answer).pathname).toBe(path.replace("/ro", "/ru"));
+    },
+  );
+
+  it("ends on /ru in one redirect for / with a Romanian cookie and a Romanian Accept-Language", async () => {
+    const headers = offeringRussianOnly();
+    const proxy = await freshProxy();
+    const asked = {
+      ...headers,
+      cookie: "NEXT_LOCALE=ro",
+      "accept-language": "ro",
+    };
+
+    const first = await proxy(requestTo("/", asked));
+    const second = await proxy(requestTo(locationOf(first).pathname, asked));
+
+    expect(first.status).toBe(307);
+    expect(locationOf(first).pathname).toBe("/ru");
+    expect(second.status).toBe(200);
+    expect(second.headers.get("location")).toBeNull();
+  });
+
+  it("sends / to the row's own default, not the platform's: {ro,ru} with the default ru is /ru", async () => {
+    const headers = offering(ACME_HOST, ["ro", "ru"], "ru");
+    const proxy = await freshProxy();
+
+    const answer = await proxy(requestTo("/", headers));
+
+    expect(locationOf(answer).pathname).toBe("/ru");
+  });
+
+  it("gives the redirect the page's own headers: the policy, the share view's and the account page's", async () => {
+    const headers = offeringRussianOnly();
+    const proxy = await freshProxy();
+
+    const share = await proxy(requestTo("/ro/s/abcdefghijkl", headers));
+    const account = await proxy(requestTo("/ro/account/login", headers));
+
+    const policy = cspResponseHeaderName(CONTENT_SECURITY_POLICY_MODE);
+    expect(share.headers.has(policy)).toBe(true);
+    for (const { key, value } of SHARE_VIEW_HEADERS) {
+      expect(share.headers.get(key), key).toBe(value);
+    }
+    for (const { key, value } of ACCOUNT_PAGE_HEADERS) {
+      expect(account.headers.get(key), key).toBe(value);
+    }
+  });
+
+  it.each([
+    "/ru/ro/plain",
+    "/ru",
+    "/api/presets",
+    "/internal/scene-shot",
+    "/api/cron/prune-rate-limits",
+  ])("leaves %s alone under {ru}", async (path) => {
+    const headers = offeringRussianOnly();
+    const proxy = await freshProxy();
+
+    const answer = await proxy(requestTo(path, headers));
+
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("location")).toBeNull();
+  });
+
+  it("serves /ro and /ru both when the organization offers both", async () => {
+    const headers = offering(ACME_HOST, ["ro", "ru"], "ro");
+    const proxy = await freshProxy();
+
+    for (const path of ["/ro", "/ru"]) {
+      const answer = await proxy(requestTo(path, headers));
+
+      expect(answer.status, path).toBe(200);
+      expect(answer.headers.get("location"), path).toBeNull();
+    }
+  });
+
+  it("serves Lemnaria exactly as before: its row names both languages, and an unmapped host is its fallback", async () => {
+    const proxy = await freshProxy();
+
+    for (const path of ["/ro", "/ru", "/ro/account/login"]) {
+      const answer = await proxy(requestTo(path, { host: "unmapped.example" }));
+
+      expect(answer.status, path).toBe(200);
+      expect(answer.headers.get("location"), path).toBeNull();
+    }
+  });
+
+  it("keeps A's languages from B: A {ru} redirects, B {ro,ru} serves, and each is read once for three requests", async () => {
+    const aHeaders = offeringRussianOnly();
+    const bHeaders = offering(BETA_HOST, ["ro", "ru"], "ro");
+    const aStore = probeSettingsStore(ACME.id, () =>
+      Promise.resolve({
+        ...LEMNARIA_SETTINGS,
+        locales: ["ru"],
+        defaultLocale: "ru",
+      }),
+    );
+    const bStore = probeSettingsStore(BETA.id, () =>
+      Promise.resolve({ ...LEMNARIA_SETTINGS }),
+    );
+    const proxy = await freshProxy();
+
+    const answers = [];
+    for (const headers of [aHeaders, bHeaders, aHeaders, bHeaders, aHeaders]) {
+      answers.push((await proxy(requestTo("/ro", headers))).status);
+    }
+
+    expect(answers).toEqual([307, 200, 307, 200, 307]);
+    expect([aStore.reads(), bStore.reads()]).toEqual([1, 1]);
+  });
+
+  it("does not count a page it redirects, and counts the one it serves, under a network source", async () => {
+    vi.stubEnv("CLIENT_NETWORK_SOURCE", "vercel");
+    const headers = offeringRussianOnly();
+    const proxy = await freshProxy();
+
+    const redirected = await proxy(requestTo("/ro", headers));
+    expect(redirected.status).toBe(307);
+    expect(pageLimiter.refusalOfPageRead).not.toHaveBeenCalled();
+
+    const served = await proxy(requestTo("/ru", headers));
+    expect(served.status).toBe(200);
+    expect(pageLimiter.refusalOfPageRead).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers a misspelled locale 404, as before, and not a redirect", async () => {
+    const headers = offeringRussianOnly();
+    const proxy = await freshProxy();
+
+    const answer = await proxy(requestTo("/RO/plain", headers));
+
+    expect(answer.status).toBe(404);
+  });
+
+  it("cannot loop on doubled slashes: the path it redirects to begins with the default language", async () => {
+    const headers = offeringRussianOnly();
+    const proxy = await freshProxy();
+
+    const answer = await proxy(
+      new NextRequest("https://lemnaria.test//ro/plain", { headers }),
+    );
+
+    expect(answer.status).toBe(307);
+    expect(locationOf(answer).pathname).toBe("/ru/plain");
+  });
+
+  it("refuses a suspended organization with 503 and never a redirect, though its row offers another language only", async () => {
+    seedSettings(SUSPENDED.id, {
+      ...LEMNARIA_SETTINGS,
+      locales: ["ru"],
+      defaultLocale: "ru",
+    });
+    const proxy = await freshProxy();
+
+    const suspended = await proxy(requestTo("/ro", { host: SUSPENDED_HOST }));
+
+    expect(suspended.status).toBe(503);
+    expect(suspended.headers.get("location")).toBeNull();
+  });
+
+  it("never redirects to a default the organization does not offer, whatever the shared slot holds", async () => {
+    const proxy = await freshProxy();
+    (globalThis as Record<symbol, unknown>)[
+      Symbol.for("lemnaria.organizationSettingsSnapshot")
+    ] = {
+      [String(ACME.id)]: {
+        settings: {
+          ...LEMNARIA_SETTINGS,
+          locales: ["ru"],
+          defaultLocale: "ro",
+        },
+        askedAtMs: Date.now(),
+      },
+    };
+
+    const answer = await proxy(requestTo("/ro", { host: ACME_HOST }));
+
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("location")).toBeNull();
+  });
+
+  describe("settings that cannot be read enforce nothing (parent 5.2)", () => {
+    function unreadable() {
+      return [
+        ["no row", () => undefined],
+        [
+          "a row that offers only a language the platform does not serve",
+          () => offering(ACME_HOST, ["en"], "en"),
+        ],
+        [
+          "a row whose default is not served",
+          () =>
+            probeSettingsStore(ACME.id, () =>
+              Promise.resolve({
+                ...LEMNARIA_SETTINGS,
+                locales: ["ru", "xx"],
+                defaultLocale: "xx",
+              }),
+            ),
+        ],
+        [
+          "a store that fails",
+          () =>
+            probeSettingsStore(ACME.id, () =>
+              Promise.reject(new Error("the database is down")),
+            ),
+        ],
+      ] as const;
+    }
+
+    it.each(unreadable())(
+      "serves /ro with no redirect and no 404, and /ru and an account page too, for %s",
+      async (_name, arrange) => {
+        arrange();
+        const proxy = await freshProxy();
+
+        for (const path of ["/ro", "/ru", "/ro/account/login", A_DESIGN]) {
+          const answer = await proxy(requestTo(path, { host: ACME_HOST }));
+
+          expect(answer.status, path).toBe(200);
+          expect(answer.headers.get("location"), path).toBeNull();
+        }
+      },
+    );
+
+    it("serves ten requests in a row while the store is down, none a 503 or a redirect, each asking the store again", async () => {
+      const store = probeSettingsStore(ACME.id, () =>
+        Promise.reject(new Error("the database is down")),
+      );
+      const proxy = await freshProxy();
+
+      const statuses: number[] = [];
+      for (let request = 0; request < 10; request += 1) {
+        statuses.push(
+          (await proxy(requestTo("/ro", { host: ACME_HOST }))).status,
+        );
+      }
+
+      expect(statuses).toEqual(Array<number>(10).fill(200));
+      expect(store.reads()).toBe(10);
+    });
+
+    it("serves on at 300 ms when the store never answers, with one line naming the organization and the error, never the host", async () => {
+      const warn = silenceWarnings();
+      const proxy = await freshProxy();
+      await proxy(requestTo(API_ROUTE, { host: ACME_HOST }));
+      probeSettingsStore(ACME.id, () => new Promise(() => undefined));
+      warn.mockClear();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      let answer: Response | undefined;
+      void Promise.resolve(proxy(requestTo("/ro", { host: ACME_HOST }))).then(
+        (response) => {
+          answer = response;
+        },
+      );
+
+      await vi.advanceTimersByTimeAsync(LATE_MS - 1);
+      expect(answer).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(answer?.status).toBe(200);
+      expect(answer?.headers.get("location")).toBeNull();
+      expect(warn.mock.calls).toEqual([
+        [
+          "[organization]",
+          {
+            event: "organization-settings-unavailable",
+            organizationId: ACME.id,
+            errorName: "ReadDeadlinePassedError",
+          },
+        ],
+      ]);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(ACME_HOST);
+    });
+
+    it("never turns a slow settings read into a refusal: the host was resolved, and the page is served", async () => {
+      const proxy = await freshProxy();
+      await proxy(requestTo(API_ROUTE, { host: SUSPENDED_HOST }));
+      probeSettingsStore(ACME.id, () => new Promise(() => undefined));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      let status: number | undefined;
+      void Promise.resolve(proxy(requestTo("/ro", { host: ACME_HOST }))).then(
+        (response) => {
+          status = response.status;
+        },
+      );
+
+      await vi.advanceTimersByTimeAsync(LATE_MS);
+
+      expect(status).toBe(200);
+    });
+  });
+
+  describe("what the language rule adds to a request", () => {
+    it("asks the store once for a request and no more for the requests that follow within the lifetime, so a warm request waits on no timer", async () => {
+      offeringRussianOnly();
+      const store = probeSettingsStore(ACME.id, () =>
+        Promise.resolve({
+          ...LEMNARIA_SETTINGS,
+          locales: ["ru"],
+          defaultLocale: "ru",
+        }),
+      );
+      const proxy = await freshProxy();
+      await proxy(requestTo("/ro", { host: ACME_HOST }));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+      const answer = await proxy(requestTo("/ro", { host: ACME_HOST }));
+
+      expect(answer.status).toBe(307);
+      expect(store.reads()).toBe(1);
+    });
+
+    it("reads no settings, and loads no reader, with no host source, a cron path, a refused host or a misconfigured one", async () => {
+      vi.stubEnv(TRUSTED_HOST_SOURCE_VARIABLE, undefined);
+      const store = probeSettingsStore(ACME.id, () =>
+        Promise.resolve(LEMNARIA_SETTINGS),
+      );
+      const fallbackStore = probeSettingsStore(LEMNARIA.id, () =>
+        Promise.resolve(LEMNARIA_SETTINGS),
+      );
+      const suspendedStore = probeSettingsStore(SUSPENDED.id, () =>
+        Promise.resolve(LEMNARIA_SETTINGS),
+      );
+      const proxy = await freshProxy();
+
+      const answer = proxy(requestTo("/ro", { host: ACME_HOST }));
+      expect(answer).not.toBeInstanceOf(Promise);
+      vi.stubEnv(TRUSTED_HOST_SOURCE_VARIABLE, "host");
+      await proxy(
+        requestTo("/api/cron/prune-rate-limits", { host: ACME_HOST }),
+      );
+      await proxy(requestTo("/ro", { host: SUSPENDED_HOST }));
+      vi.stubEnv(TRUSTED_HOST_SOURCE_VARIABLE, "Host");
+      await proxy(requestTo("/ro", { host: ACME_HOST }));
+
+      expect(
+        [store, fallbackStore, suspendedStore].map((probe) => probe.reads()),
+      ).toEqual([0, 0, 0]);
+    });
   });
 });

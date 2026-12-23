@@ -3,6 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import nextConfig from "../next.config";
 import { config, proxy } from "../src/proxy";
+import { LEMNARIA_ORGANIZATION_ID } from "./support/lemnaria-organization";
+import {
+  LEMNARIA_SETTINGS,
+  probeSettingsStore,
+} from "./support/organization-settings-world";
 import {
   CONTENT_SECURITY_POLICY_MODE,
   CSP_ENFORCED_HEADER,
@@ -631,5 +636,38 @@ describe("proxy: the address a client claims is not written into a response (W1-
     });
 
     expect(response.headers.get("link")).toMatch(/^<http:\/\//);
+  });
+});
+
+describe("proxy locale routing with no host source: no organization is resolved, so no language is enforced (M23 W2 S3)", () => {
+  it("serves /ro at once, and asks no settings store, though the fallback organization's row offers only Russian", () => {
+    const store = probeSettingsStore(LEMNARIA_ORGANIZATION_ID, () =>
+      Promise.resolve({
+        ...LEMNARIA_SETTINGS,
+        locales: ["ru"],
+        defaultLocale: "ru",
+      }),
+    );
+
+    const response = respondTo("/ro");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(store.reads()).toBe(0);
+  });
+
+  it("negotiates / as it always did, the platform's default first, whatever a row would say", () => {
+    probeSettingsStore(LEMNARIA_ORGANIZATION_ID, () =>
+      Promise.resolve({
+        ...LEMNARIA_SETTINGS,
+        locales: ["ru"],
+        defaultLocale: "ru",
+      }),
+    );
+
+    const response = respondTo("/", { "accept-language": "xx" });
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toMatch(/\/ro$/);
   });
 });

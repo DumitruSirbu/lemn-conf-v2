@@ -3,6 +3,7 @@ import { hasLocale } from "next-intl";
 import { NextRequest, NextResponse } from "next/server";
 
 import { routing } from "@/i18n/routing";
+import type { AppLocale } from "@/i18n/routing";
 import { selectHostSource } from "@/lib/server/organization/host-source";
 import { claimFirstLine } from "@/lib/server/organization/first-line-claim";
 import { selectNetworkSource } from "@/lib/server/rate-limit/network-source";
@@ -99,6 +100,10 @@ const EXEMPTION_SOURCE: LineSource = {
   label: "[page-limit-exemption]",
   event: "page-read-exemption-unavailable",
 };
+const SETTINGS_SOURCE: LineSource = {
+  label: "[organization]",
+  event: "organization-settings-unavailable",
+};
 const HOST_LABEL_AND_EVENT = {
   label: "[organization]",
   event: "host-resolution-unavailable",
@@ -112,6 +117,9 @@ const ORGANIZATION_HEADER_PREFIX = "x-lemnaria-organization";
  *  from this header ahead of `Host`, so a client's value would be written into a response. Its sibling
  *  `x-forwarded-proto` stays: it is what makes those links `https` behind a TLS proxy. */
 const FORWARDED_HOST_HEADER = "x-forwarded-host";
+
+/** The status of the redirect that sends a locale the organization does not offer to the one it does. */
+const LOCALE_REDIRECT_STATUS = 307;
 
 /** What a request waits for the organization's resolution, and a counted page read for the limiter's judgement as well,
  *  after which the request goes on (ADR 0156 decision 4). Spelled again here because this file may import
@@ -181,8 +189,9 @@ function isCronPath(pathname: string): boolean {
 async function answerUnlessHostIsRefused(
   request: NextRequest,
 ): Promise<NextResponse> {
-  const refusal = await refusalOfHostOrNothing(request);
-  return refusal ?? answerRequest(request);
+  const judgement = await judgeHostOfRequest(request);
+  if (judgement.kind === "refused") return judgement.refusal;
+  return answerRequest(request, judgement.offered);
 }
 
 /** The owner's variable is wrong: `503`, as the limiter answers a misconfigured network source. */
@@ -190,36 +199,127 @@ function refusalOfMisconfiguredHost(): NextResponse {
   return new NextResponse(null, { status: MISCONFIGURED_HOST_STATUS });
 }
 
+/** The languages an organization offers and the one its visitors are sent to, as the proxy holds them for one request. */
+interface OfferedLocales {
+  readonly locales: readonly AppLocale[];
+  readonly defaultLocale: AppLocale;
+}
+
+/** What the host check decided: a refusal to answer in place of the page, or the page served, under the organization's
+ *  language rule when its settings were read and under none when they were not. */
+type HostJudgement =
+  | { readonly kind: "refused"; readonly refusal: NextResponse }
+  | { readonly kind: "served"; readonly offered?: OfferedLocales };
+
+const SERVED_WITHOUT_LANGUAGE_RULE: HostJudgement = Object.freeze({
+  kind: "served",
+});
+
 /**
  * The resolver loads by dynamic import, as the limiter does, so its persistence chain loads only under a host source.
  * A chain that cannot load or run, or does not answer within the read deadline, is announced once per error name and
  * the request goes on: the proxy is never the only check, so each route resolves the organization itself and fails
  * there.
  */
-async function refusalOfHostOrNothing(
+async function judgeHostOfRequest(
   request: NextRequest,
-): Promise<NextResponse | undefined> {
+): Promise<HostJudgement> {
   try {
-    await importedResolverModules();
-    const outcome = await resolvedWithinReadDeadline(request);
-    if (outcome.status === "resolved") return undefined;
-    if (outcome.status === "suspended") return refusalOfSuspendedOrganization();
-    // `proxy` refused a misconfigured source before this ran, so what is left is not-found.
-    return new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
+    await loadModulesOfHostCheck();
+    return await judgedWithinReadDeadline(request);
   } catch (failure) {
     announceHostUnavailable(failure);
+    return SERVED_WITHOUT_LANGUAGE_RULE;
+  }
+}
+
+/** The settings reader's module fails alone: a reader that cannot load costs the language rule, never the host check. */
+async function loadModulesOfHostCheck(): Promise<void> {
+  const [resolver] = await Promise.allSettled([
+    importedResolverModules(),
+    importedSettingsReader(),
+  ]);
+  if (resolver.status === "rejected") throw resolver.reason;
+}
+
+/**
+ * One deadline for the host and the settings together (parent M23 5.2): the settings get what the resolution left. It
+ * starts once the modules are loaded, which is once for a process and no wait on a directory or a store.
+ */
+async function judgedWithinReadDeadline(
+  request: NextRequest,
+): Promise<HostJudgement> {
+  const deadline = startReadDeadline();
+  try {
+    const outcome = await organizationOfProxiedRequest(
+      request,
+      deadline.within,
+    );
+    if (outcome.status === "resolved") {
+      return await servedUnderSettingsOf(
+        outcome.organization.id,
+        deadline.within,
+      );
+    }
+    if (outcome.status === "suspended") {
+      return { kind: "refused", refusal: refusalOfSuspendedOrganization() };
+    }
+    // `proxy` refused a misconfigured source before this ran, so what is left is not-found.
+    return {
+      kind: "refused",
+      refusal: new NextResponse(null, { status: UNMAPPED_HOST_STATUS }),
+    };
+  } finally {
+    deadline.cancel();
+  }
+}
+
+async function servedUnderSettingsOf(
+  organization: OrganizationIdOfRead,
+  within: Within,
+): Promise<HostJudgement> {
+  const offered = await offeredLocalesOf(organization, within);
+  return offered === undefined
+    ? SERVED_WITHOUT_LANGUAGE_RULE
+    : { kind: "served", offered };
+}
+
+/**
+ * The languages the organization offers, or nothing when they cannot be told: settings that were not read, were read
+ * after the deadline, or name no language this platform serves enforce no rule. Nothing here can refuse the request or
+ * fail it: a reader that cannot load or answer is one line for a process and an error's name, and the page is served.
+ */
+async function offeredLocalesOf(
+  organization: OrganizationIdOfRead,
+  within: Within,
+): Promise<OfferedLocales | undefined> {
+  try {
+    const { readOrganizationSettings } = await importedSettingsReader();
+    const reading = await within(readOrganizationSettings(organization));
+    return reading.status === "read"
+      ? enforceableOf(reading.settings)
+      : undefined;
+  } catch (failure) {
+    announceUnavailable(organization, SETTINGS_SOURCE, failure);
     return undefined;
   }
 }
 
-/** The deadline starts once the modules are loaded, which is once for a process and no wait on a directory. */
-async function resolvedWithinReadDeadline(request: NextRequest) {
-  const deadline = startReadDeadline();
-  try {
-    return await organizationOfProxiedRequest(request, deadline.within);
-  } finally {
-    deadline.cancel();
-  }
+/**
+ * The offer in the platform's own order, or nothing when it is no offer a visitor could be sent to: a default outside
+ * the offered languages is what would loop, so it is never redirected to, whatever the reader answered.
+ */
+function enforceableOf(settings: {
+  readonly locales: readonly string[];
+  readonly defaultLocale: string;
+}): OfferedLocales | undefined {
+  const locales = routing.locales.filter((locale) =>
+    settings.locales.includes(locale),
+  );
+  const { defaultLocale } = settings;
+  return hasLocale(locales, defaultLocale)
+    ? { locales, defaultLocale }
+    : undefined;
 }
 
 /** Empty, and no limiter hit: the organization is paused, not gone. */
@@ -249,6 +349,22 @@ function importedResolverModules() {
   return resolverModules;
 }
 
+/** The settings reader's one module, imported once per process on the same terms as the resolver's, and kept apart from
+ *  them so that a reader that cannot load never takes the host check with it. */
+let settingsReaderModule: ReturnType<typeof importSettingsReader> | undefined;
+
+function importSettingsReader() {
+  return import("@/lib/server/organization/organization-settings-reader");
+}
+
+function importedSettingsReader() {
+  settingsReaderModule ??= importSettingsReader().catch((failure: unknown) => {
+    settingsReaderModule = undefined;
+    throw failure;
+  });
+  return settingsReaderModule;
+}
+
 /** Bounds a wait by the deadline the caller holds. */
 type Within = <Result>(work: Promise<Result>) => Promise<Result>;
 
@@ -275,6 +391,7 @@ async function organizationOfProxiedRequest(
  */
 function answerRequest(
   request: NextRequest,
+  offered?: OfferedLocales,
 ): NextResponse | Promise<NextResponse> {
   const nonce = createNonce();
   const policy = buildContentSecurityPolicy({
@@ -291,15 +408,107 @@ function answerRequest(
   );
   const securedRequest = new NextRequest(request, { headers: requestHeaders });
 
-  const response = hasMisspelledLocalePrefix(request.nextUrl.pathname)
-    ? new NextResponse(null, { status: 404 })
-    : isCustomerPath(request.nextUrl.pathname)
-      ? handleLocaleRouting(securedRequest)
-      : NextResponse.next({ request: { headers: requestHeaders } });
+  const response = responseOfPage({
+    request,
+    securedRequest,
+    requestHeaders,
+    offered,
+  });
 
   applyPageHeaders(response, { pathname: request.nextUrl.pathname, policy });
   if (!isCountedPageRead(request, response)) return response;
   return answerCountedRead({ request, response, policy });
+}
+
+interface PageRequest {
+  readonly request: NextRequest;
+  readonly securedRequest: NextRequest;
+  readonly requestHeaders: Headers;
+  readonly offered: OfferedLocales | undefined;
+}
+
+/**
+ * What the page's own path gets: a `404` for a misspelled locale, then the language rule (a `307` for a locale the
+ * organization does not offer, for any path whose first segment is one), and only then the locale middleware, narrowed
+ * to the organization's languages: narrowed first, it would not know a dropped prefix for one (`/ro/plain` would become
+ * `/ru/ro/plain`).
+ */
+function responseOfPage({
+  request,
+  securedRequest,
+  requestHeaders,
+  offered,
+}: PageRequest): NextResponse {
+  const { pathname } = request.nextUrl;
+  if (hasMisspelledLocalePrefix(pathname)) {
+    return new NextResponse(null, { status: 404 });
+  }
+  if (offered !== undefined && isLocaleNotOffered(pathname, offered)) {
+    return redirectToDefaultLocale(request, offered.defaultLocale);
+  }
+  if (!isCustomerPath(pathname)) {
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+  return localeMiddlewareOf(offered)(securedRequest);
+}
+
+/** A path whose first segment is a platform locale the organization does not offer; `/api`, `/internal` and cron paths
+ *  begin with none. */
+function isLocaleNotOffered(
+  pathname: string,
+  offered: OfferedLocales,
+): boolean {
+  const [firstSegment] = pathname.split("/").filter(Boolean);
+  return (
+    hasLocale(routing.locales, firstSegment) &&
+    !offered.locales.includes(firstSegment)
+  );
+}
+
+/** The same path and query, in the default locale. The path is rebuilt from its segments, so its first is the default
+ *  whatever slashes preceded it, and the redirect cannot meet itself. The query is the request's own, re-serialized by
+ *  the framework. */
+function redirectToDefaultLocale(
+  request: NextRequest,
+  defaultLocale: string,
+): NextResponse {
+  const url = request.nextUrl.clone();
+  const [, ...rest] = url.pathname.split("/").filter(Boolean);
+  url.pathname = `/${[defaultLocale, ...rest].join("/")}`;
+  return NextResponse.redirect(url, LOCALE_REDIRECT_STATUS);
+}
+
+/**
+ * Locale middleware for a language list, made on first use and kept: one per distinct offer, which is a subset of the
+ * platform's locales and a default among them, so the map is as small as that. The platform's own list, and every
+ * request with no rule, take `handleLocaleRouting`, which is what Lemnaria's row names.
+ */
+const localeMiddlewareByOffer = new Map<
+  string,
+  ReturnType<typeof createMiddleware>
+>();
+
+function localeMiddlewareOf(offered: OfferedLocales | undefined) {
+  if (offered === undefined || isPlatformOffer(offered)) {
+    return handleLocaleRouting;
+  }
+  const key = `${offered.defaultLocale}:${offered.locales.join(",")}`;
+  const kept = localeMiddlewareByOffer.get(key);
+  if (kept !== undefined) return kept;
+  const made = createMiddleware<readonly AppLocale[]>({
+    ...routing,
+    locales: offered.locales,
+    defaultLocale: offered.defaultLocale,
+  });
+  localeMiddlewareByOffer.set(key, made);
+  return made;
+}
+
+function isPlatformOffer({ locales, defaultLocale }: OfferedLocales): boolean {
+  return (
+    defaultLocale === routing.defaultLocale &&
+    locales.length === routing.locales.length
+  );
 }
 
 function withPageHeaders(
