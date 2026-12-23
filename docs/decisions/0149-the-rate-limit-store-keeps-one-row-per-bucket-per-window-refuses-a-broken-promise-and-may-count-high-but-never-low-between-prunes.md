@@ -236,3 +236,8 @@ d9, d13; its table, row 0149) [doc-quoted]. Sources for what follows: the [M18 p
 row fails the organization listing, and so the whole prune night); the prune at many organizations is a note on backlog
 348. `listOrganizations`, the first caller of which is this prune, moved to W1b (plan §7 W1). Nothing else here is
 superseded.
+
+## Note — 2026-12-23: a hit is also repeated when its connection never opened
+
+[ADR 0145](0145-a-persistence-retry-covers-an-empty-reply-and-a-retried-write-leaves-no-trace.md), amendment of the same date, adds that failure to
+the ones retried. Decision 3's over-count does not apply to it: no connection opened, so the first attempt counted nothing.

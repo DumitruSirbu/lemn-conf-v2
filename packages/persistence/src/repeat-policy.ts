@@ -7,8 +7,9 @@ import type { Attempt } from "./retry-on-transient-failure.js";
  * write is not idempotent picks a narrower policy than ADR 0145's default (ADR 0149 for the rate-limit upsert, ADR 0162
  * for the CSP ring).
  *
- * - `any-transient`: the proxy's cold-start refusal and an empty reply, as `retryOnTransientFailure` repeats them.
- * - `cold-start-only`: the cold-start refusal alone. An empty reply follows a reply that began well, so the statement
+ * - `any-transient`: every failure `retryOnTransientFailure` repeats: the proxy's cold-start refusal, a connection that
+ *   never opened, and an empty reply.
+ * - `cold-start-only`: the first two alone, where no statement ran. An empty reply follows a reply that began well, so the statement
  *   most likely landed and a repeat would count it twice.
  * - `never`: one attempt.
  */
