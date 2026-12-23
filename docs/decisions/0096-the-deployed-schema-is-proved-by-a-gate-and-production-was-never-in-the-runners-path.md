@@ -538,3 +538,13 @@ From [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) on b
 joins `ATTENDED_MIGRATIONS`, which now holds **eight attended files, `0048` to `0055`**. On `lemn_conf_m18_w8a` at
 ledger 54, `migrate:attended-pending-check test` exited 1 naming only `0055`; after the apply it exited 0 [coord,
 relayed].
+
+## Dated note — 2026-12-23, on decision 5: the owner accepts option (c)
+
+Asked for *"your OK to update both databases (preview and production) before the merge"*, the owner answered *"yes do a
+backup before"*. This replaces the coordinator ruling recorded on 2026-12-15 as option (c)'s authority. The backup is step
+0 of [`m18-deploy-order.md`](../runbooks/m18-deploy-order.md): the restore instant, the three exports and the counts, on each
+environment, before step 1.
+
+The restore instant reaches back 6 hours on Neon's Free plan (`design-db-restore.md`, Path 1), and no export holds the
+accounts. A Neon branch of each database, taken just before step 1, was recommended to the owner; it is not ruled on.

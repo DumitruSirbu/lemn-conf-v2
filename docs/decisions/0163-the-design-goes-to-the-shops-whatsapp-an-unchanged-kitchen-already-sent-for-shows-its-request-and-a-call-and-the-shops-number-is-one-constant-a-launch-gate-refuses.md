@@ -357,3 +357,10 @@ erased.
 - **d3 is unchanged:** the WhatsApp message still carries the reference and the customer's own live share link. The
   shop's frozen e-mail link (ADR 0165 D3) is a separate table, so the two links are independent. The refusal of Q5 (c)
   stands.
+
+## Dated note — 2026-12-23, on decision 2: M18 goes live with the placeholder
+
+Asked for the shop's real number before M18's go-live, the owner answered *"use place holder"*. `+37300000000` therefore
+stays, as it already is on `main`, and the call and WhatsApp links do not reach the shop until a real number replaces it. The
+launch gate is unchanged: it runs in `deploy.yml` only, so it refuses a production run of that workflow, and M18's one merge
+deploys through Vercel's Git integration, which does not run it.

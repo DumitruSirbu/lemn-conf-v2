@@ -56,9 +56,12 @@ scribe; no test counts are restated.
     designs restore script stamping an old schema version; it is fixed.
   - **The last commit before the merge**: the two shared names are back on `ALLOWED_TEST_DATABASE_NAMES` (M18 §11).
 
-  Open, in order: the shop's real phone number (`apps/web/src/shop/shop-phone.ts` holds a placeholder); a full gate and a
-  green CI on the branch's tip; the owner's S0.1 on preview and production; the owner's word on option (c); then
-  [`runbooks/m18-deploy-order.md`](runbooks/m18-deploy-order.md), whose one merge comes after both databases are expanded.
+  - **Owner rulings, 2026-12-23:** M18 goes live with the placeholder phone number (ADR 0163's note of that date), and
+    both databases are backed up and expanded before the one merge (option (c); ADR 0096's note of that date).
+
+  Open, in order: a full gate and a green CI on the branch's tip; the owner's S0.1 on preview and production; then
+  [`runbooks/m18-deploy-order.md`](runbooks/m18-deploy-order.md), run by the owner. The shop's real number
+  (`apps/web/src/shop/shop-phone.ts`) is still owed, after go-live.
 - **M18 W9 (no default and proof; migration `0055`) is merged into the M18 branch** (merge `a1fbe055`; the `w8a`
   allowlist entry reverted as `2c85f787`) and `0055` is applied to `lemn_conf_m18_test` [coord, relayed]. Close record:
   [plan §13](milestones/M18-W9-no-default-plan.md). Post-merge local CI [coord, relayed]:
@@ -87,7 +90,7 @@ scribe; no test counts are restated.
   - **`m18_test` apply and drill at merge** (coordinator). Merge note: first run `migrate:attended-pending-check test`
     read-only on `m18_test` and expect exit 1 naming `0054` alone.
   - **Revert `f8d9066a`** (the `w8a` allowlist entry) at merge.
-  - Option (c) rests on a coordinator ruling, not an owner ruling (ADR 0096's note of 2026-12-15): to be surfaced to the owner.
+  - Option (c): accepted by the owner on 2026-12-23 (ADR 0096's note of that date).
   - Backlog 398 to 400 recorded. **Next: W9** (`0055`), now implemented, see above.
 - **M18 W8a (contract and foreign keys; migrations `0048` to `0053`) is implemented, QA'd and reviewed on branch
   `claude/m18-w8a-contract-fks-02c6ac`; *corrected 2026-12-15:* it was merged as `06f604ba` and pushed at `ee0ca75e`, and
