@@ -1,10 +1,21 @@
 # M23: the database checks that are owed
 
-**`0001` to `0058` are applied on `lemn_conf_m23_test`, and steps 1 to 6 have run there without `0059`** (2026-12-23, by
-the coordinator, with the owner's direct word for this one database; commit `551acd95`, PostgreSQL 18.7). Results are in the
-table below. **Still owed:** everything of `0059`, one test of `0057`'s live file, and steps 7 to 10. Never use
-`lemn_conf_m18_test`, which M18's CI uses. Expected results that depend on Postgres are inference until a line here is run
-and quoted.
+**`0001` to `0059` are applied on `lemn_conf_m23_test`, and steps 1 to 6 have run there** (2026-12-23 and 2026-12-24, by
+the coordinator, with the owner's direct word for this one database; PostgreSQL 18.7). Results are in the two sections
+below. **Still owed:** one test of `0057`'s live file, and steps 7 to 10. Never use `lemn_conf_m18_test`, which M18's CI
+uses. `0059`'s bytes are frozen from commit `37942d45` on.
+
+## Results of 2026-12-24, at version 59
+
+[run] Before it was applied, `0059`'s live file passed 78 of 79 in its rolled-back scratch schema (one skipped for want of
+the real table). `migrate test` at `37942d45`: *"applied 0059_create_organization_signups.sql against lemn_conf_m23_test (58
+already applied)"*; `migrate:status test`: level. The three grants were issued to `app_m18`. Read back: no row security, 13
+checks and 16 constraints, `SELECT` on three columns, `INSERT` on nine, `UPDATE` on none.
+
+[run] **Every file of steps 5 and 6 but `migration-0057.live` ran again: 25 files, 705 passed, 0 failed, 0 skipped.**
+`migration-0059.live` 79, `application-role-privileges` 108; every other file has the count of the table below.
+`migration-0057.live` was left out because one of its tests creates a role. The section *What `0059`'s live file is owed* is
+met by this run, except where it names a file that did not run.
 
 ## Results of 2026-12-23, at version 58
 
