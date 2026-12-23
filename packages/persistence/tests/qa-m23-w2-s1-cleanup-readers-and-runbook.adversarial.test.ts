@@ -214,6 +214,8 @@ describe("the reader scan's blind spots, measured", () => {
       "grants per table; owed to I (section 6.3)",
     "qa-m18-w5-cross-linked-rows.live.adversarial.test.ts":
       "10 tables of M18 W5's cross-linked rows; history",
+    "qa-m23-w4-early-migration-reader.adversarial.test.ts":
+      "the seven tables a new organization is seeded in, compared with the migrations' own text; the rest are columns' tables",
   };
 
   it("every file that names a list identifier or holds 10 tenant tables as literals without importing a list is judged", () => {
