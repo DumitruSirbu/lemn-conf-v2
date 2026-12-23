@@ -1,3 +1,4 @@
+import { isStorableText } from "@lemnaria/configurator-domain";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
@@ -17,12 +18,14 @@ import type { NewSignUp } from "../src/provisioning-sign-up-store.js";
 import { liveSignUpGuardStatement } from "../src/provisioning-sign-up-statements.js";
 import { grantsOfDecisionTwo } from "./support/qa-m23-w4-early-support.js";
 import {
+  PHC_PASSWORD_HASH,
   REFERENCE_NOW,
   SIGN_UP_COLUMNS,
   flatText,
   predicateHolds,
   publicGrantsOnSignUps,
   signUpColumnsNamedIn,
+  tokenHashOf,
   updatedColumnsOf,
 } from "./support/qa-m23-w4-early2-support.js";
 import {
@@ -38,12 +41,12 @@ import type { RecordedStatement } from "./support/recording-scoped-executor.js";
  */
 const SIGN_UP: NewSignUp = {
   id: "signUpIdForTheTest000",
-  tokenHash: "token-hash-sentinel",
+  tokenHash: tokenHashOf("token-hash-sentinel"),
   slug: "acme",
   displayName: "Acme",
   email: "owner@acme.example.test",
   emailNormalForm: "owner@acme.example.test",
-  passwordHash: "$argon2id$sentinel",
+  passwordHash: PHC_PASSWORD_HASH,
   locales: ["ro", "ru"],
   defaultLocale: "ro",
   consentVersion: "1.0",
@@ -140,28 +143,58 @@ describe("the public statements against those grants, in every clause", () => {
     }
   });
 
-  it("binds every value of the row, and a hostile value is a value", () => {
+  it("binds every value of the row that no process rule judges, and a hostile value there is a value", () => {
     fc.assert(
-      fc.property(fc.string({ unit: "binary", maxLength: 60 }), (hostile) => {
-        const reference = holdNameStatements(recordedStatement, SIGN_UP).map(
-          ({ text }) => text,
-        );
-        const hostileStatements = holdNameStatements(recordedStatement, {
-          ...SIGN_UP,
-          slug: hostile,
-          displayName: hostile,
-          email: hostile,
-          emailNormalForm: hostile,
-          passwordHash: hostile,
-          tokenHash: hostile,
-          consentVersion: hostile,
-          defaultLocale: hostile,
-          locales: [hostile, hostile],
-        });
+      fc.property(
+        fc.string({ unit: "binary", maxLength: 60 }).filter(isStorableText),
+        (hostile) => {
+          const reference = holdNameStatements(recordedStatement, SIGN_UP).map(
+            ({ text }) => text,
+          );
+          const hostileStatements = holdNameStatements(recordedStatement, {
+            ...SIGN_UP,
+            displayName: hostile,
+            email: hostile,
+            emailNormalForm: hostile,
+            passwordHash: hostile,
+            consentVersion: hostile,
+            defaultLocale: hostile,
+            locales: [hostile],
+          });
 
-        expect(hostileStatements.map(({ text }) => text)).toEqual(reference);
-        expect(hostileStatements[1].values).toContain(hostile);
-      }),
+          expect(hostileStatements.map(({ text }) => text)).toEqual(reference);
+          expect(hostileStatements[1].values).toContain(hostile);
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+
+  it("refuses a hostile value in a field a process rule judges, before any statement is made, and the refusal carries no value", () => {
+    fc.assert(
+      fc.property(
+        fc.string({ unit: "binary", minLength: 1, maxLength: 60 }),
+        fc.constantFrom("slug", "tokenHash", "id", "locales"),
+        (hostile, field) => {
+          const marked = `HOSTILE-${hostile}`;
+          const row: NewSignUp =
+            field === "locales"
+              ? { ...SIGN_UP, locales: [marked, marked] }
+              : { ...SIGN_UP, [field]: marked };
+          let message = "";
+
+          expect(() => {
+            try {
+              holdNameStatements(recordedStatement, row);
+            } catch (failure) {
+              message = failure instanceof Error ? failure.message : "";
+              throw failure;
+            }
+          }).toThrow(RangeError);
+
+          expect(message).not.toContain("HOSTILE-");
+        },
+      ),
       { numRuns: 300 },
     );
   });

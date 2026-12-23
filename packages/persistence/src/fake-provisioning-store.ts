@@ -7,10 +7,12 @@ import type {
 import { rowOfStep, tableOfStep } from "./fake-provisioning-rows.js";
 import type { InsertStepName } from "./fake-provisioning-rows.js";
 import { PROVISIONING_STEP_ORDER } from "./provisioning-batch.js";
-import { settledOutcomeOf } from "./provisioning-store.js";
+import { requireProvisioningStoreHosts } from "./tenant-apex-shape.js";
+import { settleLink } from "./provisioning-store.js";
 import type {
   ProvisioningOutcome,
   ProvisioningStore,
+  SignUpRowState,
   SignUpState,
 } from "./provisioning-store.js";
 
@@ -24,6 +26,8 @@ const GUARD_ABORT_MESSAGE = "zero raised to a negative power is undefined";
 
 export interface FakeProvisioningStoreOptions {
   readonly tenantApex: string;
+  /** The platform's own sign-up host: a sign-up whose `<slug>.<apex>` is this host is told "taken" and creates nothing. */
+  readonly platformSignUpHost: string;
   /** Draws the 21-character ids of the administrator and of the first price book version. */
   readonly mintId: () => string;
 }
@@ -40,12 +44,16 @@ export class FakeProvisioningStore implements ProvisioningStore {
   constructor(
     protected readonly database: FakeProvisioningDatabase,
     protected readonly options: FakeProvisioningStoreOptions,
-  ) {}
+  ) {
+    requireProvisioningStoreHosts(options);
+  }
 
-  // eslint-disable-next-line @typescript-eslint/require-await -- a rejected promise for a refusal, as the Neon store gives.
   async provisionOrganization(tokenHash: string): Promise<ProvisioningOutcome> {
     const row = this.findByTokenHash(tokenHash);
     if (row === undefined) return this.settle(tokenHash);
+    if (this.isLive(row) && this.isPlatformSignUpHost(row.slug)) {
+      return this.settle(tokenHash);
+    }
     try {
       this.sendBatch(row);
     } catch {
@@ -55,8 +63,17 @@ export class FakeProvisioningStore implements ProvisioningStore {
   }
 
   /** What the visitor is told when the batch failed or its reply was lost. */
-  protected settleAfterFailure(tokenHash: string): ProvisioningOutcome {
+  protected settleAfterFailure(
+    tokenHash: string,
+  ): Promise<ProvisioningOutcome> {
     return this.settle(tokenHash);
+  }
+
+  /** Whether `<slug>.<apex>` is the platform's own sign-up host, which no organization may take. */
+  protected isPlatformSignUpHost(slug: string): boolean {
+    return (
+      `${slug}.${this.options.tenantApex}` === this.options.platformSignUpHost
+    );
   }
 
   /** Whether the guard lets the batch go on: exactly one live row. */
@@ -177,11 +194,26 @@ export class FakeProvisioningStore implements ProvisioningStore {
     );
   }
 
-  private settle(tokenHash: string): ProvisioningOutcome {
-    return settledOutcomeOf(this.stateOf(tokenHash), this.options.tenantApex);
+  /** The settlement: the slug, then the directory, then the row last, in the order `settleLink` makes them. */
+  protected settle(tokenHash: string): Promise<ProvisioningOutcome> {
+    return settleLink(
+      {
+        slugOfLink: () =>
+          Promise.resolve(this.findByTokenHash(tokenHash)?.slug),
+        directoryHolds: (slug) => Promise.resolve(this.directoryHolds(slug)),
+        signUpRow: async () => {
+          await this.database.runInterleavedAction();
+          return rowStateOf(this.stateOf(tokenHash));
+        },
+      },
+      this.options.tenantApex,
+    );
   }
 
-  /** Reads the link's sign-up row and the directory, as the settlement reads them. */
+  /**
+   * Reads the link's sign-up row. A live row also carries the directory's answer as it stands now; the settlement does
+   * not use that answer, because it reads the directory first (`settleLink`).
+   */
   protected stateOf(tokenHash: string): SignUpState {
     const row = this.findByTokenHash(tokenHash);
     if (row === undefined) return { kind: "absent" };
@@ -202,6 +234,7 @@ export class FakeProvisioningStore implements ProvisioningStore {
 
   protected directoryHolds(slug: string): boolean {
     const host = `${slug}.${this.options.tenantApex}`;
+    if (host === this.options.platformSignUpHost) return true;
     return [...this.database.committed().organizations.values()].some(
       (tables) =>
         (tables["organizations"] ?? []).some(
@@ -212,6 +245,10 @@ export class FakeProvisioningStore implements ProvisioningStore {
         ),
     );
   }
+}
+
+function rowStateOf(state: SignUpState): SignUpRowState {
+  return state.kind === "live" ? { kind: "live", slug: state.slug } : state;
 }
 
 /** A name is one organization's: a second organization row or host with the same value is a unique violation. */

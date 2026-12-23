@@ -4,6 +4,7 @@ import type {
 } from "../../src/fake-provisioning-database.js";
 import { FakeProvisioningSignUpStore } from "../../src/fake-provisioning-sign-up-store.js";
 import { FakeProvisioningStore } from "../../src/fake-provisioning-store.js";
+import { SignUpStoreError } from "../../src/provisioning-sign-up-store.js";
 import type {
   HoldNameOutcome,
   NewSignUp,
@@ -27,7 +28,10 @@ import {
   TwoAdministratorsStore,
 } from "./qa-m23-w4-early2-support.js";
 import { settledOutcomeOf } from "../../src/provisioning-store.js";
-import type { ProvisioningOutcome } from "../../src/provisioning-store.js";
+import type {
+  ProvisioningOutcome,
+  SignUpState,
+} from "../../src/provisioning-store.js";
 
 /**
  * Provisioning stores with one planted defect each, to show the contract suite is not satisfied by anything that looks
@@ -53,12 +57,34 @@ export class ConsumedRowKeepsItsHashStore extends FakeProvisioningStore {
 export class TakenAfterLostReplyStore extends FakeProvisioningStore {
   protected override settleAfterFailure(
     tokenHash: string,
-  ): ProvisioningOutcome {
+  ): Promise<ProvisioningOutcome> {
     const state = this.stateOf(tokenHash);
     if (state.kind === "consumed" && this.directoryHolds(state.slug)) {
-      return { kind: "address-taken" };
+      return Promise.resolve({ kind: "address-taken" });
     }
+    return Promise.resolve(settledOutcomeOf(state, this.options.tenantApex));
+  }
+}
+
+/** The settlement reads the row first and the directory second, so a commit between them reads as "taken". */
+export class RowBeforeDirectoryStore extends FakeProvisioningStore {
+  protected override async settle(
+    tokenHash: string,
+  ): Promise<ProvisioningOutcome> {
+    const row = this.stateOf(tokenHash);
+    await this.database.runInterleavedAction();
+    const state: SignUpState =
+      row.kind === "live"
+        ? { ...row, nameExistsInDirectory: this.directoryHolds(row.slug) }
+        : row;
     return settledOutcomeOf(state, this.options.tenantApex);
+  }
+}
+
+/** The platform's own sign-up host is provisioned like any other name. */
+export class SignUpHostIsAnOrdinaryNameStore extends FakeProvisioningStore {
+  protected override isPlatformSignUpHost(): boolean {
+    return false;
   }
 }
 
@@ -95,6 +121,23 @@ export class TouchesAnotherOrganizationStore extends FakeProvisioningStore {
 export class LenientHoldSignUps extends FakeProvisioningSignUpStore {
   protected override isRefusedByTheTable(): boolean {
     return false;
+  }
+}
+
+/** The process's own rules (token hash, slug, languages once) are not kept: only the tables' checks are. */
+export class LenientProcessHoldSignUps extends FakeProvisioningSignUpStore {
+  protected override isRefusedByTheProcess(): boolean {
+    return false;
+  }
+}
+
+/** The tables' checks are applied before the name is looked up, so a held name answers with an error. */
+export class TableChecksBeforeHeldSignUps extends FakeProvisioningSignUpStore {
+  override holdName(signUp: NewSignUp): Promise<HoldNameOutcome> {
+    if (this.isRefusedByTheTable(signUp)) {
+      return Promise.reject(new SignUpStoreError("hold a name"));
+    }
+    return super.holdName(signUp);
   }
 }
 
@@ -218,6 +261,26 @@ export const PLANTED_FAULTS: readonly PlantedFault[] = [
     fault: "a failed batch still consumes the sign-up",
     parts: { makeStore: (db, o) => new ConsumesOnFailureStore(db, o) },
     caughtBy: /a failure at any statement/,
+  },
+  {
+    fault: "a settlement that reads the row before the directory",
+    parts: { makeStore: (db, o) => new RowBeforeDirectoryStore(db, o) },
+    caughtBy: /reads the directory before the sign-up row/,
+  },
+  {
+    fault: "the platform's own sign-up host is provisioned as an ordinary name",
+    parts: { makeStore: (db, o) => new SignUpHostIsAnOrdinaryNameStore(db, o) },
+    caughtBy: /the platform's own sign-up host/,
+  },
+  {
+    fault: "a hold that does not keep the process's own rules",
+    parts: { makeSignUps: (db) => new LenientProcessHoldSignUps(db) },
+    caughtBy: /the process's rules refuse/,
+  },
+  {
+    fault: "a hold that applies the tables' checks before it looks up the name",
+    parts: { makeSignUps: (db) => new TableChecksBeforeHeldSignUps(db) },
+    caughtBy: /answered 'already held'/,
   },
   {
     fault: "a hold deletes another visitor's live hold",

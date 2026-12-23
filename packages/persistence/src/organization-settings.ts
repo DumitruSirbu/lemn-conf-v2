@@ -1,7 +1,12 @@
+import { isStorableOrganizationName } from "@lemnaria/configurator-domain";
+
 import {
-  ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
-  ORGANIZATION_DISPLAY_NAME_MIN_LENGTH,
-} from "@lemnaria/configurator-domain";
+  ADDRESS_LENGTH,
+  DISPLAY_NAME_LENGTH,
+  LOCALE_CODE,
+  LOCALE_COUNT,
+} from "./organization-field-bounds.js";
+import type { ValueRange } from "./organization-field-bounds.js";
 
 /**
  * One organization's settings as `organization_settings` holds them (migration `0057`), read through
@@ -60,20 +65,7 @@ export interface UncheckedOrganizationSettings {
   readonly usesDeploymentOrigin: unknown;
 }
 
-const LOCALE_SHAPE = /^[a-z]{2}$/;
-const MOST_LOCALES = 8;
-const DISPLAY_NAME_LENGTH = {
-  least: ORGANIZATION_DISPLAY_NAME_MIN_LENGTH,
-  most: ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
-} as const;
-const NOTIFICATION_ADDRESS_LENGTH = { least: 3, most: 254 } as const;
-
-interface LengthRange {
-  readonly least: number;
-  readonly most: number;
-}
-
-function characterRangeText({ least, most }: LengthRange): string {
+function characterRangeText({ least, most }: ValueRange): string {
   return `${String(least)} to ${String(most)} characters`;
 }
 
@@ -87,7 +79,7 @@ interface SettingsCheck {
 const SETTINGS_CHECKS: readonly SettingsCheck[] = [
   {
     field: "locales",
-    rule: `1 to ${String(MOST_LOCALES)} distinct two-letter lower-case codes`,
+    rule: `${String(LOCALE_COUNT.least)} to ${String(LOCALE_COUNT.most)} distinct two-letter lower-case codes`,
     isMet: ({ locales }) => isLocaleList(locales),
   },
   {
@@ -101,15 +93,14 @@ const SETTINGS_CHECKS: readonly SettingsCheck[] = [
   {
     field: "display name",
     rule: characterRangeText(DISPLAY_NAME_LENGTH),
-    isMet: ({ displayName }) =>
-      isTextOfLength(displayName, DISPLAY_NAME_LENGTH),
+    isMet: ({ displayName }) => isStorableOrganizationName(displayName),
   },
   {
     field: "notification address",
-    rule: `absent or ${characterRangeText(NOTIFICATION_ADDRESS_LENGTH)}`,
+    rule: `absent or ${characterRangeText(ADDRESS_LENGTH)}`,
     isMet: ({ notificationAddress }) =>
       notificationAddress === null ||
-      isTextOfLength(notificationAddress, NOTIFICATION_ADDRESS_LENGTH),
+      isTextOfLength(notificationAddress, ADDRESS_LENGTH),
   },
   {
     field: "deployment notification address flag",
@@ -201,17 +192,17 @@ function firstBrokenCheckOf(
 function isLocaleList(value: unknown): value is readonly string[] {
   return (
     Array.isArray(value) &&
-    value.length >= 1 &&
-    value.length <= MOST_LOCALES &&
+    value.length >= LOCALE_COUNT.least &&
+    value.length <= LOCALE_COUNT.most &&
     value.every(
-      (locale) => typeof locale === "string" && LOCALE_SHAPE.test(locale),
+      (locale) => typeof locale === "string" && LOCALE_CODE.test(locale),
     ) &&
     new Set(value).size === value.length
   );
 }
 
 /** The table's `char_length` counts characters, not UTF-16 units. */
-function isTextOfLength(value: unknown, { least, most }: LengthRange): boolean {
+function isTextOfLength(value: unknown, { least, most }: ValueRange): boolean {
   if (typeof value !== "string") return false;
   const characters = Array.from(value).length;
   return characters >= least && characters <= most;

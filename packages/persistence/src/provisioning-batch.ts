@@ -1,3 +1,4 @@
+import { consumeSignUpStatement } from "./provisioning-consume-statement.js";
 import {
   insertAdministratorStatement,
   insertCanonicalDomainStatement,
@@ -29,7 +30,7 @@ export interface ProvisioningInput {
 }
 
 /** One statement of the batch: what it is called, the table it writes (none for the guard), and how it is built. */
-export interface ProvisioningStep {
+interface ProvisioningStep {
   readonly name: string;
   readonly kind: "guard" | "insert";
   readonly table: string | undefined;
@@ -44,14 +45,15 @@ export interface ProvisioningStep {
  * the sign-up is known to be live; then the organization, its host and its administrator; then its settings, the
  * rows a migration seeded for the first shop, and the first price book version with the draft already pointed at it.
  *
- * **The step after these, and the last, is not here.** It consumes the sign-up row and erases its address and hash,
- * which is an `update`, and this file holds inserts and a guard only. It belongs to the store that sends the batch,
- * which sends it after the last of these in the same transaction. **These statements are never sent without it.**
+ * The step after these, and the last, consumes the sign-up row and erases its address and hash (an `update`, so not a
+ * step of this list): `provisioningStatements` appends it, and is the one way these statements are built, so that none
+ * is sent without it.
  *
  * That the guard aborts the whole batch, and what a second submit then sees, is probe P6 and stays owed: this list
- * shows an order and not a behaviour.
+ * shows an order and not a behaviour. It is not exported: `PROVISIONING_STEPS` shows its names, and no module can build
+ * one step alone.
  */
-export const PROVISIONING_STEPS = [
+const STEPS = [
   {
     name: "guard",
     kind: "guard",
@@ -136,16 +138,36 @@ export const PROVISIONING_STEPS = [
   },
 ] as const satisfies readonly ProvisioningStep[];
 
-export type ProvisioningStepName = (typeof PROVISIONING_STEPS)[number]["name"];
+export type ProvisioningStepName = (typeof STEPS)[number]["name"];
+
+/** What a step is, without how it is built. */
+export interface ProvisioningStepInfo {
+  readonly name: ProvisioningStepName;
+  readonly kind: "guard" | "insert";
+  readonly table: string | undefined;
+}
+
+/** The steps in the order they are sent: their names, kinds and tables. */
+export const PROVISIONING_STEPS: readonly ProvisioningStepInfo[] = STEPS.map(
+  ({ name, kind, table }) => ({ name, kind, table }),
+);
 
 /** The steps' names in the order they are sent. */
 export const PROVISIONING_STEP_ORDER: readonly ProvisioningStepName[] =
   PROVISIONING_STEPS.map(({ name }) => name);
 
-/** The batch's statements, in `PROVISIONING_STEPS`' order, built under the scope of the organization being created. */
+/**
+ * The only way to build the batch: under the scope of the organization being created, the guard, the inserts in
+ * `PROVISIONING_STEPS`' order, and last the statement that consumes the sign-up row. Sent as one transaction with
+ * `PROVISIONING_SEND_OPTIONS`. Each statement that copies from the sign-up row also asks for it live, so a batch
+ * whose guard is dropped creates nothing.
+ */
 export function provisioningStatements<Statement>(
   scope: StatementScope<Statement>,
   input: ProvisioningInput,
 ): readonly Statement[] {
-  return PROVISIONING_STEPS.map((step) => step.build(scope, input));
+  return [
+    ...STEPS.map((step) => step.build(scope, input)),
+    consumeSignUpStatement(scope, { signUpId: input.signUpId }),
+  ];
 }

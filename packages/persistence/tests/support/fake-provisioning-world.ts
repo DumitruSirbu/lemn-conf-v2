@@ -14,6 +14,7 @@ import type {
 } from "./provisioning-contract.js";
 
 const TENANT_APEX = "tenants.example.test";
+const PLATFORM_SIGN_UP_HOST = `join.${TENANT_APEX}`;
 const START_OF_THE_TEST_DAY_MS = Date.UTC(2026, 11, 23);
 
 /** The tag every name of this run carries, and a count over all worlds of the run, so that no two names meet. */
@@ -68,6 +69,7 @@ export function fakeProvisioningWorld(
   };
   const options: FakeProvisioningStoreOptions = {
     tenantApex: TENANT_APEX,
+    platformSignUpHost: PLATFORM_SIGN_UP_HOST,
     mintId,
   };
 
@@ -80,6 +82,7 @@ export function fakeProvisioningWorld(
       parts.makeStore ?? ((db, opts) => new FakeProvisioningStore(db, opts))
     )(database, options),
     tenantApex: TENANT_APEX,
+    platformSignUpHost: PLATFORM_SIGN_UP_HOST,
     statementsPerBatch: FAKE_BATCH_STATEMENTS.length,
     freshName: (base) => {
       namesMade += 1;
@@ -118,6 +121,13 @@ export function fakeProvisioningWorld(
     },
     dropNextReply: () => {
       database.dropNextReply();
+      return Promise.resolve();
+    },
+    commitBetweenSettlementReads: (tokenHash) => {
+      const otherCall = new FakeProvisioningStore(database, options);
+      database.interleaveBetweenSettlementReads(async () => {
+        await otherCall.provisionOrganization(tokenHash);
+      });
       return Promise.resolve();
     },
     batchesSent: () => Promise.resolve(database.batchesSent()),

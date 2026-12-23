@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { parseOrganizationId } from "../src/organization-directory.js";
@@ -62,13 +65,22 @@ function flat(statement: RecordedStatement): string {
 describe("the order of the batch", () => {
   it("is ADR 0201 decision 3's, as one list the statements are built from", async () => {
     expect(PROVISIONING_STEP_ORDER).toEqual(EXPECTED_ORDER);
-    expect(await theBatch()).toHaveLength(EXPECTED_ORDER.length);
+    expect(await theBatch()).toHaveLength(EXPECTED_ORDER.length + 1);
+  });
+
+  it("ends with the statement that consumes the sign-up row, which no step of the list builds", async () => {
+    const statements = (await theBatch()).map(flat);
+
+    expect(statements.at(-1)).toMatch(/^update organization_signups set /);
+    expect(
+      statements.slice(0, -1).filter((text) => text.startsWith("update")),
+    ).toEqual([]);
   });
 
   it("sends the guard first, and nothing is inserted before it", async () => {
     const statements = (await theBatch()).map(flat);
 
-    expect(PROVISIONING_STEPS[0].kind).toBe("guard");
+    expect(PROVISIONING_STEPS[0]?.kind).toBe("guard");
     const firstInsert = statements.findIndex((text) =>
       text.startsWith("insert into"),
     );
@@ -99,7 +111,7 @@ describe("the order of the batch", () => {
     );
 
     const [transaction] = transactions;
-    expect(transaction?.statements).toHaveLength(EXPECTED_ORDER.length + 1);
+    expect(transaction?.statements).toHaveLength(EXPECTED_ORDER.length + 2);
     expect(transaction?.statements[0]?.text).toMatch(/set_config/);
     expect(transaction?.statements.slice(1).map(flat)).toEqual(
       (await theBatch()).map(flat),
@@ -126,7 +138,8 @@ describe("the guard", () => {
 
 describe("what the statements are not", () => {
   it("write nothing but inserts after the guard: no update, delete, conflict clause, returning or select list of a tenant table", async () => {
-    const [, ...afterTheGuard] = (await theBatch()).map(flat);
+    const [, ...afterTheGuardAndConsume] = (await theBatch()).map(flat);
+    const afterTheGuard = afterTheGuardAndConsume.slice(0, -1);
 
     expect(afterTheGuard).toHaveLength(EXPECTED_ORDER.length - 1);
     for (const text of afterTheGuard) {
@@ -164,7 +177,7 @@ describe("what varies is bound, and what is written is the new organization's", 
       /organization_id|insert into organizations/.test(text),
     );
 
-    expect(inserts.length).toBe(EXPECTED_ORDER.length - 1);
+    expect(inserts.length).toBe(EXPECTED_ORDER.length);
     for (const { text, values } of inserts) {
       expect(text).not.toContain(String(ORGANIZATION));
       expect(values).toContain(ORGANIZATION);
@@ -172,7 +185,7 @@ describe("what varies is bound, and what is written is the new organization's", 
   });
 
   it("copies the e-mail, the hash and the address from the sign-up row and never binds them", async () => {
-    const statements = await theBatch();
+    const statements = (await theBatch()).slice(0, -1);
     const fromTheRow = statements.filter(({ text }) =>
       /password_hash|email/.test(text),
     );
@@ -197,6 +210,63 @@ describe("what varies is bound, and what is written is the new organization's", 
       ORGANIZATION,
       INPUT.signUpId,
     ]);
+  });
+});
+
+describe("a batch whose guard was dropped creates nothing", () => {
+  const LIVE_ROW = "s.consumed_at is null and s.expires_at > now()";
+
+  it("asks for a live sign-up row in every statement that copies from it, and the consume for an unconsumed one", async () => {
+    const statements = (await theBatch()).map(flat);
+    const copies = statements.filter((text) =>
+      text.includes("from organization_signups s"),
+    );
+
+    expect(copies).toHaveLength(4);
+    for (const text of copies) {
+      expect(text).toContain(`where s.id = ?::text and ${LIVE_ROW}`);
+    }
+    expect(statements.at(-1)).toContain(
+      "where id = ?::text and consumed_at is null",
+    );
+  });
+});
+
+describe("the batch has one builder, and a settlement one reader of the state", () => {
+  const SOURCE_FOLDER = join(import.meta.dirname, "..", "src");
+  const STEP_MODULES = [
+    "provisioning-sign-up-statements",
+    "provisioning-seed-statements",
+    "provisioning-consume-statement",
+  ];
+
+  it("is the only module of the package that imports a module a step is built in", () => {
+    const importers = readdirSync(SOURCE_FOLDER)
+      .filter((file) => file.endsWith(".ts"))
+      .filter((file) => {
+        const text = readFileSync(join(SOURCE_FOLDER, file), "utf8");
+        return STEP_MODULES.some((module) => text.includes(`/${module}.js"`));
+      });
+
+    expect(importers).toEqual(["provisioning-batch.ts"]);
+  });
+
+  it("is the only module of the package that names `settledOutcomeOf`, so no store settles from reads it ordered itself", () => {
+    const namers = readdirSync(SOURCE_FOLDER)
+      .filter((file) => file.endsWith(".ts"))
+      .filter((file) =>
+        readFileSync(join(SOURCE_FOLDER, file), "utf8").includes(
+          "settledOutcomeOf",
+        ),
+      );
+
+    expect(namers).toEqual(["provisioning-store.ts"]);
+  });
+
+  it("does not export the steps' builders, only their names, kinds and tables", () => {
+    for (const step of PROVISIONING_STEPS) {
+      expect(Object.keys(step).sort()).toEqual(["kind", "name", "table"]);
+    }
   });
 });
 

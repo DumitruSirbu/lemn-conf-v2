@@ -9,9 +9,7 @@ import type { StatementScope } from "./scoped-executor.js";
  * only to find its row. The guard locked that row earlier in the same transaction, so the update cannot match nothing;
  * if it did, nothing would abort, which is why it must stay after the guard and never be sent alone.
  *
- * It is not yet one of `PROVISIONING_STEPS`. The store that sends the batch joins them: it appends this statement after
- * the last step, in the same `queryAll` and with `repeat: "never"`. That store does not exist yet, and `PROVISIONING_STEPS`
- * stays the inserts and the guard until it does.
+ * `provisioningStatements` appends it after the last insert; it is never built or sent alone.
  */
 export function consumeSignUpStatement<Statement>(
   scope: StatementScope<Statement>,

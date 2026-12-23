@@ -1,4 +1,6 @@
+export { isStorableText } from "./storable-text.js";
 export {
+  isStorableOrganizationName,
   ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
   ORGANIZATION_DISPLAY_NAME_MIN_LENGTH,
 } from "./display-name.js";

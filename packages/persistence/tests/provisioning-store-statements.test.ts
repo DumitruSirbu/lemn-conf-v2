@@ -32,12 +32,13 @@ import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 const ORGANIZATION = parseOrganizationId(424_242);
 const SIGN_UP: NewSignUp = {
   id: "SIGNUP-ID-SENTINEL-01",
-  tokenHash: "TOKEN-HASH-SENTINEL",
+  tokenHash: "feedface".repeat(8),
   slug: "slug-sentinel",
   displayName: "DISPLAY-SENTINEL",
   email: "email-sentinel@example.test",
   emailNormalForm: "email-normal-sentinel@example.test",
-  passwordHash: "HASH-SENTINEL",
+  passwordHash:
+    "$argon2id$v=19$m=1,t=1,p=1$SALTSENTINELSALTSENTINEL$HASHSENTINELHASHSENTINEL",
   locales: ["ro", "ru"],
   defaultLocale: "ro",
   consentVersion: "CONSENT-SENTINEL",
@@ -175,6 +176,28 @@ describe("the public side's statements on the sign-up table", () => {
       expect(text).not.toMatch(/select \*|returning \*/);
     }
   });
+
+  it.each([
+    [
+      "a token hash that is not 64 lower-case hexadecimal characters",
+      { tokenHash: "TOKEN-HASH" },
+    ],
+    ["a reserved slug", { slug: "admin" }],
+    ["a slug of two characters", { slug: "ab" }],
+    [
+      "a slug with two hyphens at its third and fourth places",
+      { slug: "ab--cd" },
+    ],
+    ["a language listed twice", { locales: ["ro", "ro"] }],
+    ["an id of the wrong shape", { id: "short" }],
+  ] as const)(
+    "builds nothing for %s, and names no value in the refusal",
+    (_what, change) => {
+      expect(() =>
+        holdNameStatements(recordedStatement, { ...SIGN_UP, ...change }),
+      ).toThrow(/^(?!.*(SENTINEL|feedface)).*process's rules/s);
+    },
+  );
 
   it("binds every value of the row and writes none into the text", () => {
     const statements = holdNameStatements(recordedStatement, SIGN_UP);

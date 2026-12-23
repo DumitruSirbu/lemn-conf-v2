@@ -108,7 +108,7 @@ describe("hostile values reach the statements as values and never as text", () =
     );
   });
 
-  it("binds the sign-up id in the guard and in each of the four copies, and the apex in the domain statement only", async () => {
+  it("binds the sign-up id in the guard, in each of the four copies and in the consume that ends the batch, and the apex in the domain statement only", async () => {
     const batch = await recorded({
       ...VALID_INPUT,
       signUpId: "SIGN-UP-SENTINEL-0001",
@@ -119,7 +119,14 @@ describe("hostile values reach the statements as values and never as text", () =
       batch.flatMap(({ values }, index) =>
         values.includes(sentinel) ? [index] : [],
       );
-    expect(named("SIGN-UP-SENTINEL-0001")).toEqual([0, 1, 2, 3, 4]);
+    expect(named("SIGN-UP-SENTINEL-0001")).toEqual([
+      0,
+      1,
+      2,
+      3,
+      4,
+      batch.length - 1,
+    ]);
     expect(named("apex-sentinel.test")).toEqual([2]);
   });
 
@@ -453,7 +460,7 @@ describe("the guard locks the row it counts, and counts it exactly", () => {
 });
 
 describe("a copy step finds the row it was told to, or no row, or two", () => {
-  it("copies only `where s.id = ?::text`, with no limit, ordering or second branch, so a missing row inserts nothing and two rows insert two", async () => {
+  it("copies only `where s.id = ?::text and s.consumed_at is null and s.expires_at > now()`, with no limit, ordering or second branch, so a missing or a spent row inserts nothing and two rows insert two", async () => {
     const copies = (await theBatchFor())
       .map(flat)
       .filter((text) => text.includes("from organization_signups s"));
@@ -461,7 +468,9 @@ describe("a copy step finds the row it was told to, or no row, or two", () => {
     expect(copies).toHaveLength(4);
     for (const text of copies) {
       expect(
-        text.endsWith("from organization_signups s where s.id = ?::text"),
+        text.endsWith(
+          "from organization_signups s where s.id = ?::text and s.consumed_at is null and s.expires_at > now()",
+        ),
       ).toBe(true);
       expect(text).not.toMatch(/\b(limit|order by|distinct|or|union|offset)\b/);
     }

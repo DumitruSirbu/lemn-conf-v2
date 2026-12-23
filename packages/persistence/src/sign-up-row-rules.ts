@@ -1,55 +1,47 @@
 import {
-  ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
-  ORGANIZATION_DISPLAY_NAME_MIN_LENGTH,
+  isStorableOrganizationName,
+  isStorableText,
+  judgeSubdomain,
 } from "@lemnaria/configurator-domain";
 
 import { isMintedId } from "./dashboard-store-shapes.js";
+import { ADDRESS_LENGTH, LOCALE_COUNT } from "./organization-field-bounds.js";
+import type { ValueRange } from "./organization-field-bounds.js";
 import type { NewSignUp } from "./provisioning-sign-up-store.js";
 
 /**
- * What a sign-up row must be for the batch to turn it into an organization, written once. The batch copies the row's
- * values into `organizations`, `accounts` and `organization_settings`, and each of those tables refuses what its own
- * checks refuse; a row that breaks one would be held, mailed, and then abort the batch at every attempt until its day
- * ends. So the sign-up table must refuse the same rows when they are held, and a fake of the table must too.
- *
- * Each rule names the check it is taken from, and its figures are exported so that a test reads the same check from the
- * migrations' text and compares: a check that changes turns that test red (`sign-up-row-rules.test.ts`). The password
- * hash is not here: `accounts_password_hash_is_phc` would refuse a hash that is not a PHC string, but the fakes' fixtures
- * hold sentinels that are not one, so that check is owed to the table's own migration and the Neon store.
+ * What a sign-up row must be to become an organization: the process's own rules, and the checks of the tables the batch
+ * copies it into. A row that breaks one would abort the batch at every attempt, so it is refused when it is held.
  */
-
-export interface ValueRange {
-  readonly least: number;
-  readonly most: number;
-}
-
-/** `organizations_slug_is_a_dns_label`. */
-export const SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
-/** `organizations_display_name_length` and `organization_settings_display_name_length`, in characters. */
-export const DISPLAY_NAME_LENGTH: ValueRange = {
-  least: ORGANIZATION_DISPLAY_NAME_MIN_LENGTH,
-  most: ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
-};
-/** Half of a surrogate pair: PostgreSQL cannot store one, so no name that holds one reaches a table. */
-const LONE_SURROGATE = /\p{Cs}/u;
-/** `accounts_email_length`, `accounts_email_normal_form_length` and `organization_settings_notification_address_length`. */
-export const ADDRESS_LENGTH: ValueRange = { least: 3, most: 254 };
-/** `accounts_locale_shape`. */
-export const LOCALE_PATTERN = /^[a-z]{2}(-[a-z]{2})?$/;
-/** `accounts_privacy_notice_version_shape`. */
-export const CONSENT_VERSION_PATTERN = /^[a-z0-9.-]{1,32}$/;
-/** `organization_settings_locales_shape`: how many languages. */
-export const LOCALE_COUNT: ValueRange = { least: 1, most: 8 };
-/** `organization_settings_locales_shape`: the languages joined by commas. */
-export const LOCALES_JOINED_PATTERN = /^[a-z]{2}(,[a-z]{2})*$/;
-
 export interface SignUpRowRule {
-  /** The check of the target table this rule is taken from (or, for the id, the shape the process mints). */
+  /** The check of the target table the rule is taken from, or the process rule it states. */
   readonly source: string;
   readonly isMetBy: (row: NewSignUp) => boolean;
 }
 
-const ID_RULE = "the id the process mints: 21 URL-safe characters";
+/** `organizations_slug_is_a_dns_label`. */
+export const SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+/** `accounts_locale_shape`. */
+export const LOCALE_PATTERN = /^[a-z]{2}(-[a-z]{2})?$/;
+/** `accounts_privacy_notice_version_shape`. */
+export const CONSENT_VERSION_PATTERN = /^[a-z0-9.-]{1,32}$/;
+/** `organization_settings_locales_shape`: the languages joined by commas. */
+export const LOCALES_JOINED_PATTERN = /^[a-z]{2}(,[a-z]{2})*$/;
+/** `accounts_password_hash_is_phc`. */
+export const PASSWORD_HASH_PATTERN =
+  /^[$][a-z0-9-]{1,32}([$]v=[0-9]+)?[$][^$]+[$][A-Za-z0-9+/]{16,}[$][A-Za-z0-9+/]{16,}$/;
+/** The hash of a link's token: SHA-256, as 64 lower-case hex characters. */
+export const TOKEN_HASH_PATTERN = /^[0-9a-f]{64}$/;
+
+export const MINTED_ID_SOURCE =
+  "the id the process mints: 21 URL-safe characters";
+export const TOKEN_HASH_SOURCE = "the token hash: 64 lower-case hex characters";
+export const SLUG_JUDGEMENT_SOURCE =
+  "the sign-up form's slug rule (`judgeSubdomain`)";
+export const STORABLE_TEXT_SOURCE =
+  "every text a column of the row holds: no NUL and no half of a surrogate pair";
+export const LANGUAGES_ONCE_SOURCE =
+  "each language named once (the settings reader refuses a repeat)";
 
 function charactersIn(text: string): number {
   return Array.from(text).length;
@@ -59,27 +51,59 @@ function isWithin(range: ValueRange, count: number): boolean {
   return count >= range.least && count <= range.most;
 }
 
+function textsOf(row: NewSignUp): readonly string[] {
+  return [
+    row.id,
+    row.tokenHash,
+    row.slug,
+    row.displayName,
+    row.email,
+    row.emailNormalForm,
+    row.passwordHash,
+    row.defaultLocale,
+    row.consentVersion,
+    ...row.locales,
+  ];
+}
+
 function joinedLocalesOf(row: NewSignUp): string {
   return row.locales.join(",");
 }
 
-export const SIGN_UP_ROW_RULES: readonly SignUpRowRule[] = [
-  { source: ID_RULE, isMetBy: ({ id }) => isMintedId(id) },
+/** Rules the process keeps itself: a row that breaks one is refused before any statement is sent. */
+export const PROCESS_ROW_RULES: readonly SignUpRowRule[] = [
+  { source: MINTED_ID_SOURCE, isMetBy: ({ id }) => isMintedId(id) },
+  {
+    source: TOKEN_HASH_SOURCE,
+    isMetBy: ({ tokenHash }) => TOKEN_HASH_PATTERN.test(tokenHash),
+  },
+  {
+    source: SLUG_JUDGEMENT_SOURCE,
+    isMetBy: ({ slug }) => judgeSubdomain(slug).ok,
+  },
+  {
+    source: STORABLE_TEXT_SOURCE,
+    isMetBy: (row) => textsOf(row).every(isStorableText),
+  },
+  {
+    source: LANGUAGES_ONCE_SOURCE,
+    isMetBy: ({ locales }) => new Set(locales).size === locales.length,
+  },
+];
+
+/** The checks of the tables the batch copies a row into. They bind a row only when it is inserted. */
+export const TABLE_ROW_RULES: readonly SignUpRowRule[] = [
   {
     source: "organizations_slug_is_a_dns_label",
     isMetBy: ({ slug }) => SLUG_PATTERN.test(slug),
   },
   {
     source: "organizations_display_name_length",
-    isMetBy: ({ displayName }) =>
-      isWithin(DISPLAY_NAME_LENGTH, charactersIn(displayName)) &&
-      !LONE_SURROGATE.test(displayName),
+    isMetBy: ({ displayName }) => isStorableOrganizationName(displayName),
   },
   {
     source: "organization_settings_display_name_length",
-    isMetBy: ({ displayName }) =>
-      isWithin(DISPLAY_NAME_LENGTH, charactersIn(displayName)) &&
-      !LONE_SURROGATE.test(displayName),
+    isMetBy: ({ displayName }) => isStorableOrganizationName(displayName),
   },
   {
     source: "accounts_email_length",
@@ -93,6 +117,10 @@ export const SIGN_UP_ROW_RULES: readonly SignUpRowRule[] = [
   {
     source: "organization_settings_notification_address_length",
     isMetBy: ({ email }) => isWithin(ADDRESS_LENGTH, charactersIn(email)),
+  },
+  {
+    source: "accounts_password_hash_is_phc",
+    isMetBy: ({ passwordHash }) => PASSWORD_HASH_PATTERN.test(passwordHash),
   },
   {
     source: "accounts_locale_shape",
@@ -116,9 +144,29 @@ export const SIGN_UP_ROW_RULES: readonly SignUpRowRule[] = [
   },
 ];
 
-/** The sources of the rules a row breaks, in the order of `SIGN_UP_ROW_RULES`. Empty for a row the table would accept. */
+/** The sources of the rules a row breaks among `rules`, in their order. Empty for a row they all accept. */
+function brokenAmong(
+  rules: readonly SignUpRowRule[],
+  row: NewSignUp,
+): readonly string[] {
+  return rules.filter((rule) => !rule.isMetBy(row)).map(({ source }) => source);
+}
+
+export function processRulesBrokenBy(row: NewSignUp): readonly string[] {
+  return brokenAmong(PROCESS_ROW_RULES, row);
+}
+
+export function tableRulesBrokenBy(row: NewSignUp): readonly string[] {
+  return brokenAmong(TABLE_ROW_RULES, row);
+}
+
+/** Every rule a row is held to, the process's first. */
+export const SIGN_UP_ROW_RULES: readonly SignUpRowRule[] = [
+  ...PROCESS_ROW_RULES,
+  ...TABLE_ROW_RULES,
+];
+
+/** Every rule a row breaks: the process's, then the tables'. */
 export function rulesBrokenBy(row: NewSignUp): readonly string[] {
-  return SIGN_UP_ROW_RULES.filter((rule) => !rule.isMetBy(row)).map(
-    ({ source }) => source,
-  );
+  return [...processRulesBrokenBy(row), ...tableRulesBrokenBy(row)];
 }

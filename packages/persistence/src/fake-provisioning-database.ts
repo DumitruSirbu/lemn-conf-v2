@@ -66,6 +66,7 @@ export class FakeProvisioningDatabase {
     | undefined;
   private isNextReplyDropped = false;
   private sentBatches = 0;
+  private interleaved: (() => Promise<void>) | undefined;
 
   constructor(private readonly readClockMs: () => number) {}
 
@@ -117,6 +118,18 @@ export class FakeProvisioningDatabase {
     if (planned?.statementIndex !== statementIndex) return;
     this.plannedFailure = undefined;
     throw failureOf(planned.kind);
+  }
+
+  /** Arranges that `action` runs once, between the directory read and the row read of the next settlement. */
+  interleaveBetweenSettlementReads(action: () => Promise<void>): void {
+    this.interleaved = action;
+  }
+
+  /** Runs the arranged action, if any, once: a settlement calls this between its two reads, whichever it reads first. */
+  async runInterleavedAction(): Promise<void> {
+    const action = this.interleaved;
+    this.interleaved = undefined;
+    await action?.();
   }
 
   takeDroppedReply(): boolean {

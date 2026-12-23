@@ -10,7 +10,9 @@ import type {
 import type { NewSignUp } from "../src/provisioning-sign-up-store.js";
 import { grantsOfDecisionTwo } from "./support/qa-m23-w4-early-support.js";
 import {
+  PHC_PASSWORD_HASH,
   ShapedFailureDatabase,
+  tokenHashOf,
   worldWith,
 } from "./support/qa-m23-w4-early2-support.js";
 import type { FailureShape } from "./support/qa-m23-w4-early2-support.js";
@@ -27,12 +29,12 @@ function signUp(slug: string, overrides: Partial<NewSignUp> = {}): NewSignUp {
   const tag = String(sequence).padStart(6, "0");
   return {
     id: `qa2SignUp${tag}`.padEnd(21, "0").slice(0, 21),
-    tokenHash: `qa2-token-${tag}`,
+    tokenHash: tokenHashOf(`qa2-token-${tag}`),
     slug,
     displayName: `Display ${slug}`,
     email: "owner@qa2.example.test",
     emailNormalForm: "owner@qa2.example.test",
-    passwordHash: "$argon2id$qa2-sentinel",
+    passwordHash: PHC_PASSWORD_HASH,
     locales: ["ro", "ru"],
     defaultLocale: "ro",
     consentVersion: "1.0",

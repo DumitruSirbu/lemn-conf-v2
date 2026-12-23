@@ -1,10 +1,10 @@
-import { isMintedId } from "./dashboard-store-shapes.js";
 import {
   CONSUMED_SIGN_UP_KEPT_HOURS,
   SIGN_UP_LIFETIME_HOURS,
 } from "./provisioning-sign-up-store.js";
 import type { NewSignUp } from "./provisioning-sign-up-store.js";
 import type { StatementTag } from "./preset-statements.js";
+import { processRulesBrokenBy } from "./sign-up-row-rules.js";
 
 /**
  * The public side's statements on `organization_signups`, as text. The application's role holds `INSERT` on the
@@ -34,9 +34,10 @@ export function holdNameStatements<Statement>(
   sql: StatementTag<Statement>,
   signUp: NewSignUp,
 ): readonly [Statement, Statement] {
-  if (!isMintedId(signUp.id)) {
+  const broken = processRulesBrokenBy(signUp);
+  if (broken.length > 0) {
     throw new RangeError(
-      "A sign-up id must be the 21 URL-safe characters a row is given.",
+      `A sign-up row must keep the process's rules before it is held: ${broken.join("; ")}.`,
     );
   }
   return [

@@ -211,11 +211,11 @@ describe("what the statements read, against the SELECT grants", () => {
     }
   });
 
-  it("selects `from organization_signups s` in exactly the four statements that copy from it, and the guard", async () => {
+  it("selects `from organization_signups s` in exactly the four statements that copy from it, and the guard; the consume, which ends the batch, names the table to update it", async () => {
     const statements = (await theBatchFor()).map(flat);
     const reading = statements.filter((text) => text.includes(SIGN_UP_TABLE));
 
-    expect(reading).toHaveLength(5);
+    expect(reading).toHaveLength(6);
     expect(
       PROVISIONING_STEPS.filter((_, index) =>
         (statements[index] ?? "").includes(SIGN_UP_TABLE),
@@ -227,6 +227,12 @@ describe("what the statements read, against the SELECT grants", () => {
       "administrator",
       "settings",
     ]);
+    expect(
+      statements.filter((text) => text.includes(`from ${SIGN_UP_TABLE} s`)),
+    ).toHaveLength(4);
+    expect(statements.at(-1)).toMatch(
+      new RegExp(`^update ${SIGN_UP_TABLE} set `),
+    );
   });
 });
 
@@ -242,20 +248,25 @@ describe("what a statement may not do, with a role that holds INSERT and nothing
     }
   });
 
-  it("names no returning, conflict, update, delete, merge, lock or sequence in any statement but the guard's `for update`", async () => {
+  it("names no returning, conflict, update, delete, merge, lock or sequence in any statement but the guard's `for update` and the one `update` that ends the batch, which consumes the sign-up", async () => {
     const [guard, ...rest] = (await theBatchFor()).map((statement) =>
       withoutLiterals(flat(statement)),
     );
+    const consume = rest.pop() ?? "";
+    const FORBIDDEN =
+      /\b(returning|on conflict|do update|do nothing|delete|merge|for update|for share|for no key|nextval|currval|setval|lastval|truncate|lock)\b/;
 
     expect(guard).toMatch(/\bfor update\b/);
     expect(guard).not.toMatch(
       /\b(returning|on conflict|update set|delete|merge|nextval|insert)\b/,
     );
     for (const text of rest) {
-      expect(text).not.toMatch(
-        /\b(returning|on conflict|do update|do nothing|update|delete|merge|for update|for share|for no key|nextval|currval|setval|lastval|truncate|lock)\b/,
-      );
+      expect(text).not.toMatch(FORBIDDEN);
+      expect(text).not.toMatch(/\bupdate\b/);
     }
+    expect(consume).toMatch(/^update organization_signups set /);
+    expect(consume).not.toMatch(FORBIDDEN);
+    expect(consume.match(/\bupdate\b/g)).toHaveLength(1);
   });
 });
 

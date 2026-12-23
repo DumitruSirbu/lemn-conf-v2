@@ -3,16 +3,27 @@ import { describe, expect, it } from "vitest";
 import type { NewSignUp } from "../src/provisioning-sign-up-store.js";
 import {
   ADDRESS_LENGTH,
-  CONSENT_VERSION_PATTERN,
   DISPLAY_NAME_LENGTH,
-  LOCALES_JOINED_PATTERN,
   LOCALE_COUNT,
+} from "../src/organization-field-bounds.js";
+import type { ValueRange } from "../src/organization-field-bounds.js";
+import {
+  CONSENT_VERSION_PATTERN,
+  LOCALES_JOINED_PATTERN,
   LOCALE_PATTERN,
+  LANGUAGES_ONCE_SOURCE,
+  MINTED_ID_SOURCE,
+  PASSWORD_HASH_PATTERN,
+  PROCESS_ROW_RULES,
   SIGN_UP_ROW_RULES,
+  SLUG_JUDGEMENT_SOURCE,
   SLUG_PATTERN,
+  STORABLE_TEXT_SOURCE,
+  TOKEN_HASH_SOURCE,
+  processRulesBrokenBy,
   rulesBrokenBy,
+  tableRulesBrokenBy,
 } from "../src/sign-up-row-rules.js";
-import type { ValueRange } from "../src/sign-up-row-rules.js";
 import {
   MigrationText,
   shippedMigrationText,
@@ -53,6 +64,7 @@ const EXPECTED_CHECKS: Readonly<Record<string, string>> = {
     "notification_address",
     ADDRESS_LENGTH,
   ),
+  accounts_password_hash_is_phc: `password_hash ~ '${PASSWORD_HASH_PATTERN.source}'`,
   accounts_locale_shape: `locale ~ '${LOCALE_PATTERN.source}'`,
   accounts_privacy_notice_version_shape: `privacy_notice_version ~ '${CONSENT_VERSION_PATTERN.source}'`,
   organization_settings_locales_shape: [
@@ -76,7 +88,7 @@ describe("the rules are the checks of the tables the batch copies a row into", (
     );
     expect(
       SIGN_UP_ROW_RULES.filter(({ source }) => !(source in EXPECTED_CHECKS)),
-    ).toHaveLength(1);
+    ).toEqual(PROCESS_ROW_RULES);
   });
 
   it.each(Object.entries(EXPECTED_CHECKS))(
@@ -103,14 +115,17 @@ describe("the rules are the checks of the tables the batch copies a row into", (
   });
 });
 
+const PHC_HASH =
+  "$argon2id$v=19$m=1,t=1,p=1$c2VudGluZWxzYWx0c2VudGluZWw$c2VudGluZWxoYXNobmV2ZXJyZXR1cm5lZA";
+
 const ACCEPTED: NewSignUp = {
   id: "signUpRowRules0000001",
-  tokenHash: "token-hash",
+  tokenHash: "0123456789abcdef".repeat(4),
   slug: "acme",
   displayName: "Acme",
   email: "owner@acme.example.test",
   emailNormalForm: "owner@acme.example.test",
-  passwordHash: "hash",
+  passwordHash: PHC_HASH,
   locales: ["ro", "ru"],
   defaultLocale: "ro",
   consentVersion: "1.0",
@@ -142,6 +157,25 @@ describe("the rules refuse what the table would, and nothing it would accept", (
         locales: ["aa", "ab", "ac", "ad", "ae", "af", "ag", "ah"],
         defaultLocale: "ah",
       },
+    ];
+
+    for (const overrides of edges) {
+      expect(
+        tableRulesBrokenBy(row(overrides)),
+        JSON.stringify(overrides),
+      ).toEqual([]);
+    }
+  });
+
+  it("holds a row the process accepts, at the edge of its own figures", () => {
+    const edges: Partial<NewSignUp>[] = [
+      {},
+      { slug: "abc" },
+      { slug: ofLength(40) },
+      { slug: "a-b-c" },
+      { slug: "ab-cd" },
+      { tokenHash: "f".repeat(64) },
+      { locales: ["ro"], defaultLocale: "ro" },
     ];
 
     for (const overrides of edges) {
@@ -274,13 +308,98 @@ describe("the rules refuse what the table would, and nothing it would accept", (
       "organization_settings_locales_shape",
     ],
     [
-      "an id that is not 21 characters",
-      { id: "short" },
-      "the id the process mints: 21 URL-safe characters",
+      "a password hash that is not in the PHC form",
+      { passwordHash: "hash" },
+      "accounts_password_hash_is_phc",
+    ],
+    [
+      "a password hash with a short salt",
+      {
+        passwordHash:
+          "$argon2id$v=19$m=1,t=1,p=1$c2FsdA$c2VudGluZWxoYXNobmV2ZXJyZXR1cm5lZA",
+      },
+      "accounts_password_hash_is_phc",
     ],
   ];
 
   it.each(REFUSED)("refuses %s", (_name, overrides, source) => {
+    expect(tableRulesBrokenBy(row(overrides))).toContain(source);
     expect(rulesBrokenBy(row(overrides))).toContain(source);
   });
+
+  const REFUSED_BY_THE_PROCESS: readonly (readonly [
+    string,
+    Partial<NewSignUp>,
+    string,
+  ])[] = [
+    ["an id that is not 21 characters", { id: "short" }, MINTED_ID_SOURCE],
+    [
+      "a token hash of 63 hexadecimal characters",
+      { tokenHash: "a".repeat(63) },
+      TOKEN_HASH_SOURCE,
+    ],
+    [
+      "a token hash of 65 hexadecimal characters",
+      { tokenHash: "a".repeat(65) },
+      TOKEN_HASH_SOURCE,
+    ],
+    [
+      "a token hash in capitals",
+      { tokenHash: "A".repeat(64) },
+      TOKEN_HASH_SOURCE,
+    ],
+    [
+      "a token hash with a letter outside hexadecimal",
+      { tokenHash: `${"a".repeat(63)}g` },
+      TOKEN_HASH_SOURCE,
+    ],
+    [
+      "a token hash with a line break at the end",
+      { tokenHash: `${"a".repeat(64)}\n` },
+      TOKEN_HASH_SOURCE,
+    ],
+    ["a reserved slug", { slug: "admin" }, SLUG_JUDGEMENT_SOURCE],
+    ["a reserved slug in capitals", { slug: "WWW" }, SLUG_JUDGEMENT_SOURCE],
+    ["a slug of two characters", { slug: "ab" }, SLUG_JUDGEMENT_SOURCE],
+    ["a slug of 41 characters", { slug: ofLength(41) }, SLUG_JUDGEMENT_SOURCE],
+    [
+      "a slug with two hyphens at its third and fourth places",
+      { slug: "ab--cd" },
+      SLUG_JUDGEMENT_SOURCE,
+    ],
+    [
+      "a language listed twice",
+      { locales: ["ro", "ru", "ro"] },
+      LANGUAGES_ONCE_SOURCE,
+    ],
+    ["a NUL in the name", { displayName: "Ac\u0000me" }, STORABLE_TEXT_SOURCE],
+    [
+      "a NUL in the address",
+      { email: "ow\u0000ner@acme.example.test" },
+      STORABLE_TEXT_SOURCE,
+    ],
+    [
+      "half a surrogate pair in the address",
+      { email: "ow\ud800ner@acme.example.test" },
+      STORABLE_TEXT_SOURCE,
+    ],
+    [
+      "half a surrogate pair in the password hash",
+      { passwordHash: `${PHC_HASH}\udc00` },
+      STORABLE_TEXT_SOURCE,
+    ],
+    [
+      "a NUL in the password hash",
+      { passwordHash: PHC_HASH.replace("m=1", "m=1\u0000") },
+      STORABLE_TEXT_SOURCE,
+    ],
+    ["a NUL in the language", { locales: ["ro\u0000"] }, STORABLE_TEXT_SOURCE],
+  ];
+
+  it.each(REFUSED_BY_THE_PROCESS)(
+    "refuses %s before it is sent, whatever the table would say",
+    (_name, overrides, source) => {
+      expect(processRulesBrokenBy(row(overrides))).toContain(source);
+    },
+  );
 });

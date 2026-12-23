@@ -12,7 +12,10 @@ import type {
   NewSignUp,
   PublicSignUpStore,
 } from "./provisioning-sign-up-store.js";
-import { rulesBrokenBy } from "./sign-up-row-rules.js";
+import {
+  processRulesBrokenBy,
+  tableRulesBrokenBy,
+} from "./sign-up-row-rules.js";
 
 const MS_PER_HOUR = 3_600_000;
 
@@ -23,8 +26,9 @@ type SignUpRows = FakeDatabaseState["signUps"];
  * application's role, nothing that reads an e-mail, a hash or a token hash back.
  *
  * A hold is one batch, so it runs on a copy of the database and the copy replaces the database only when the insert
- * has not been refused: a refused insert leaves the expired row its delete would have removed. A refusal is a
- * `SignUpStoreError` that names the operation and no value.
+ * has not been refused: a refused insert leaves the expired row its delete would have removed. The process's rules refuse
+ * before anything is sent; the tables' checks bind only a row that is inserted, so a held name answers `already-held`
+ * first. A refusal is a `SignUpStoreError` that names the operation and no value.
  *
  * The `protected` methods are the places a real defect would sit; a test subclass plants one in each.
  */
@@ -33,7 +37,7 @@ export class FakeProvisioningSignUpStore implements PublicSignUpStore {
 
   // eslint-disable-next-line @typescript-eslint/require-await -- a rejected promise for a refusal, as the Neon store gives.
   async holdName(signUp: NewSignUp): Promise<HoldNameOutcome> {
-    if (this.isRefusedByTheTable(signUp)) throw refusal();
+    if (this.isRefusedByTheProcess(signUp)) throw refusal();
     const transaction = this.database.begin();
     const nowMs = this.database.nowMs();
     deleteExpiredOfSlug(transaction.signUps, signUp.slug, nowMs);
@@ -41,6 +45,7 @@ export class FakeProvisioningSignUpStore implements PublicSignUpStore {
       this.database.commit(transaction);
       return "already-held";
     }
+    if (this.isRefusedByTheTable(signUp)) throw refusal();
     if (this.isKeyTaken(transaction.signUps, signUp)) throw refusal();
     transaction.signUps.set(signUp.id, {
       id: signUp.id,
@@ -61,9 +66,14 @@ export class FakeProvisioningSignUpStore implements PublicSignUpStore {
     return "held";
   }
 
-  /** Whether the table's checks, which `sign-up-row-rules.ts` states, would refuse the row. */
+  /** Whether a rule the process keeps itself is broken: the builder refuses such a row before it sends anything. */
+  protected isRefusedByTheProcess(signUp: NewSignUp): boolean {
+    return processRulesBrokenBy(signUp).length > 0;
+  }
+
+  /** Whether a check of the tables would refuse the row. It binds a row that is inserted, so it comes after "held". */
   protected isRefusedByTheTable(signUp: NewSignUp): boolean {
-    return rulesBrokenBy(signUp).length > 0;
+    return tableRulesBrokenBy(signUp).length > 0;
   }
 
   /** Whether the row's id or its token hash is already a row's: the table's primary key and its unique token hash. */

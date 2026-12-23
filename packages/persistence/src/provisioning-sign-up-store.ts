@@ -1,3 +1,5 @@
+import { reducedCauseOf } from "./migration-errors.js";
+
 /**
  * The public side's view of the sign-up table (`organization_signups`): what the application's own role may do with it.
  * That role can insert a row, read only a row's `slug`, `expires_at` and `consumed_at`, and delete. So nothing in this
@@ -56,12 +58,18 @@ export interface PublicSignUpStore {
   pruneExpired(): Promise<number>;
 }
 
-/** A sign-up store call that failed, naming what it was doing and never a value of the row. */
+/**
+ * A sign-up store call that failed, naming what it was doing and never a value of the row. `failure`, when given, is
+ * the driver's error: only its type name and its code are kept, as a `ReducedCause`, because a driver echoes its input.
+ */
 export class SignUpStoreError extends Error {
   readonly operation: string;
 
-  constructor(operation: string, options?: { readonly cause?: unknown }) {
-    super(`The sign-up store could not ${operation}.`, options);
+  constructor(operation: string, failure?: unknown) {
+    super(
+      `The sign-up store could not ${operation}.`,
+      failure === undefined ? undefined : reducedCauseOf(failure),
+    );
     this.name = "SignUpStoreError";
     this.operation = operation;
   }

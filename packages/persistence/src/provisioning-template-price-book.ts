@@ -4,11 +4,8 @@ import { isMintedId, stampedWithVersion } from "./dashboard-store-shapes.js";
 
 /**
  * What a new organization's version 1 of the price book is written from: the platform template, `SAMPLE_PRICE_BOOK`,
- * and never a copy of another organization's book. A working answer, not yet the owner's: Lemnaria's own version 1 is
- * seeded from the same constant, and whether it may stand as a competitor's starting prices is theirs to confirm.
- *
- * The label and the note are the owner-run seed's (`SEED_VERSION_LABEL`, `SEED_VERSION_NOTE`), so that no wording of
- * the shop's own enters its history. A test holds them equal.
+ * never another organization's book. The label and the note are the owner-run seed's, so that no shop's own wording
+ * enters its history.
  */
 export const TEMPLATE_VERSION_LABEL = "Versiunea 1";
 export const TEMPLATE_VERSION_NOTE = "";

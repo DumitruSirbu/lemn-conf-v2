@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import fc from "fast-check";
 import { expect } from "vitest";
@@ -54,6 +54,8 @@ export interface ProvisioningContractWorld {
   readonly signUps: PublicSignUpStore;
   readonly provisioning: ProvisioningStore;
   readonly tenantApex: string;
+  /** The platform's own sign-up host, which the provisioning store was told: `<a slug no rule reserves>.<tenantApex>`. */
+  readonly platformSignUpHost: string;
   /** How many statements one provisioning batch sends, the guard and the consume included. */
   readonly statementsPerBatch: number;
   /** A name no other check or run has used, made from `base` and a tag of the run: a valid slug. */
@@ -80,6 +82,12 @@ export interface ProvisioningContractWorld {
   signUpRowsOfSlug(slug: string): Promise<number>;
   failAtStatement(statementIndex: number, kind: FailureKind): Promise<void>;
   dropNextReply(): Promise<void>;
+  /**
+   * Arranges that, once, between the directory read and the sign-up row read of the next settlement, another call
+   * provisions the link. Declared only by a world that can put a commit between a store's two reads; the check that
+   * needs it is skipped on any other.
+   */
+  commitBetweenSettlementReads?(tokenHash: string): Promise<void>;
   batchesSent(): Promise<number>;
 }
 
@@ -95,17 +103,24 @@ const MS_PER_MINUTE = 60_000;
 const HOURS_A_ROW_LIVES = 24;
 const DAYS_A_CONSUMED_ROW_IS_KEPT = 7;
 const EMAIL = "owner@acme.example.test";
-const PASSWORD_HASH = "$argon2id$sentinel-hash-never-to-be-returned";
+/** In the form `accounts_password_hash_is_phc` accepts: a salt and a hash of at least 16 characters each. */
+const PASSWORD_HASH =
+  "$argon2id$v=19$m=1,t=1,p=1$c2VudGluZWxzYWx0bmV2ZXJyZXR1cm5lZA$c2VudGluZWxoYXNobmV2ZXJyZXR1cm5lZA";
 const RUN_TAG = randomBytes(3).toString("hex");
 
 let sequence = 0;
+
+/** A token hash as the table keeps it: SHA-256, 64 lower-case hexadecimal characters. */
+function tokenHashOf(seed: string): string {
+  return createHash("sha256").update(seed).digest("hex");
+}
 
 function signUpOf(slug: string, overrides: Partial<NewSignUp> = {}): NewSignUp {
   sequence += 1;
   const tag = String(sequence).padStart(7, "0");
   return {
     id: `signUp${RUN_TAG}${tag}`.padEnd(21, "0").slice(0, 21),
-    tokenHash: `token-hash-sentinel-${RUN_TAG}-${tag}`,
+    tokenHash: tokenHashOf(`sentinel-${RUN_TAG}-${tag}`),
     slug,
     displayName: `Display ${slug}`,
     email: EMAIL,
@@ -218,6 +233,7 @@ const ROWS_THE_TABLE_REFUSES: readonly (readonly [
   ["a default language in capitals", { defaultLocale: "RO", locales: ["RO"] }],
   ["a consent version with a space", { consentVersion: "version 1" }],
   ["a default language not offered", { locales: ["ru"], defaultLocale: "ro" }],
+  ["a password hash that is not in the PHC form", { passwordHash: "hash" }],
   ["no language at all", { locales: [] }],
   [
     "nine languages",
@@ -225,6 +241,31 @@ const ROWS_THE_TABLE_REFUSES: readonly (readonly [
       locales: ["aa", "ab", "ac", "ad", "ae", "af", "ag", "ah", "ai"],
       defaultLocale: "aa",
     },
+  ],
+];
+
+/** Rows the process refuses before a statement is sent: a token hash, a slug or a language list the rules do not allow. */
+const ROWS_THE_PROCESS_REFUSES: readonly (readonly [
+  string,
+  Partial<NewSignUp>,
+])[] = [
+  ["a token hash of 63 characters", { tokenHash: "a".repeat(63) }],
+  ["a token hash in capitals", { tokenHash: "A".repeat(64) }],
+  ["a token hash that is not hexadecimal", { tokenHash: "g".repeat(64) }],
+  ["a language listed twice", { locales: ["ro", "ru", "ro"] }],
+  [
+    "a NUL in the address",
+    { email: "ow\u0000ner@acme.test", emailNormalForm: "owner@acme.test" },
+  ],
+  [
+    "half a surrogate pair in the password hash",
+    { passwordHash: `${PASSWORD_HASH}\ud800` },
+  ],
+  ["a reserved slug", { slug: "admin" }],
+  ["a slug of two characters", { slug: "ab" }],
+  [
+    "a slug with two hyphens at its third and fourth places",
+    { slug: "ab--cd" },
   ],
 ];
 
@@ -399,6 +440,35 @@ const publicSide: readonly ContractCheck[] = [
         expect(await world.signUpRowsOfSlug(row.slug), label).toBe(0);
         expect(await world.signUps.isNameHeld(row.slug), label).toBe(false);
       }
+    },
+  },
+  {
+    name: "a row the process's rules refuse is refused by the hold the same way, and nothing is stored",
+    run: async (makeWorld) => {
+      for (const [label, overrides] of ROWS_THE_PROCESS_REFUSES) {
+        const world = await makeWorld();
+        const row = signUpOf(world.freshName("refused"), overrides);
+
+        const failure = await holdFailureOf(world, row);
+
+        expect(failure, label).toBeInstanceOf(SignUpStoreError);
+        expect(await world.signUpRowsOfSlug(row.slug), label).toBe(0);
+        expect(await world.signUps.isNameHeld(row.slug), label).toBe(false);
+      }
+    },
+  },
+  {
+    name: "a held name is answered 'already held' to a row the table's checks would refuse, as the insert is never reached",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const slug = world.freshName("held");
+      await held(world, slug);
+      const refusedByTheTable = signUpOf(slug, { displayName: "" });
+
+      expect(await world.signUps.holdName(refusedByTheTable)).toBe(
+        "already-held",
+      );
+      expect(await world.signUpRowsOfSlug(slug)).toBe(1);
     },
   },
   {
@@ -608,6 +678,29 @@ const provisioningSide: readonly ContractCheck[] = [
     },
   },
   {
+    name: "a live link whose host is the platform's own sign-up host is told 'taken', consumes nothing and makes nothing",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const { platformSignUpHost } = world;
+      const suffix = `.${world.tenantApex}`;
+      expect(platformSignUpHost.endsWith(suffix)).toBe(true);
+      const slug = platformSignUpHost.slice(0, -suffix.length);
+      const signUp = await held(world, slug);
+
+      const outcome = await world.provisioning.provisionOrganization(
+        signUp.tokenHash,
+      );
+
+      expect(outcome).toEqual({ kind: "address-taken" });
+      expect(await world.organizationIds()).toEqual([]);
+      expect(await world.signUpOf(signUp.tokenHash)).toMatchObject({
+        isConsumed: false,
+        holdsEmail: true,
+        holdsPasswordHash: true,
+      });
+    },
+  },
+  {
     name: "an expired link and an unknown one are told the link has expired, and nothing is made",
     run: async (makeWorld) => {
       const world = await makeWorld();
@@ -692,6 +785,32 @@ const provisioningSide: readonly ContractCheck[] = [
       const slug = world.freshName("acme");
       const signUp = await held(world, slug);
       await world.dropNextReply();
+
+      const outcome = await world.provisioning.provisionOrganization(
+        signUp.tokenHash,
+      );
+
+      expect(outcome).toEqual({
+        kind: "go-to-login",
+        host: `${slug}.${world.tenantApex}`,
+        locale: "ro",
+      });
+      expect(await world.organizationIds()).toHaveLength(1);
+    },
+  },
+  {
+    name: "a settlement reads the directory before the sign-up row: a commit between the two reads is told success, never 'taken'",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      if (world.commitBetweenSettlementReads === undefined) {
+        throw new ContractCheckSkipped(
+          "this world cannot put a commit between a settlement's two reads",
+        );
+      }
+      const slug = world.freshName("between");
+      const signUp = await held(world, slug);
+      await world.failAtStatement(3, "network");
+      await world.commitBetweenSettlementReads(signUp.tokenHash);
 
       const outcome = await world.provisioning.provisionOrganization(
         signUp.tokenHash,

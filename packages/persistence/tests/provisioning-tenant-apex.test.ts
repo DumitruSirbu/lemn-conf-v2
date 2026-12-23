@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import { provisioningStatements } from "../src/provisioning-batch.js";
 import type { ProvisioningInput } from "../src/provisioning-batch.js";
-import { requireTenantApexShape } from "../src/provisioning-sign-up-statements.js";
+import {
+  LONGEST_TENANT_APEX,
+  requireTenantApexShape,
+} from "../src/tenant-apex-shape.js";
 import { newRecordingExecutor } from "./support/recording-scoped-executor.js";
 
 /**
@@ -27,6 +30,21 @@ const ACCEPTED = [
   "9.example",
   "x".repeat(63) + ".test",
 ];
+
+const LONGEST_SLUG = "s".repeat(63);
+const HOST_COLUMN_LENGTH = 253;
+
+/** Labels of 63 characters joined by dots, as long as `length` allows. */
+function apexOfLength(length: number): string {
+  const labels: string[] = [];
+  let remaining = length;
+  while (remaining > 0) {
+    const label = Math.min(63, remaining);
+    labels.push("a".repeat(label));
+    remaining -= label + 1;
+  }
+  return labels.join(".");
+}
 
 const REFUSED: readonly (readonly [string, string])[] = [
   ["empty", ""],
@@ -71,6 +89,21 @@ describe("requireTenantApexShape", () => {
   it.each(REFUSED)("refuses %s", (_reason, apex) => {
     expect(() => {
       requireTenantApexShape(apex);
+    }).toThrow(RangeError);
+  });
+
+  it("leaves room for the longest slug in the host column, and not a character more", () => {
+    const longest = apexOfLength(LONGEST_TENANT_APEX);
+    const tooLong = apexOfLength(LONGEST_TENANT_APEX + 1);
+
+    expect(longest).toHaveLength(LONGEST_TENANT_APEX);
+    expect(`${LONGEST_SLUG}.${longest}`).toHaveLength(HOST_COLUMN_LENGTH);
+    expect(() => {
+      requireTenantApexShape(longest);
+    }).not.toThrow();
+    expect(tooLong).toHaveLength(LONGEST_TENANT_APEX + 1);
+    expect(() => {
+      requireTenantApexShape(tooLong);
     }).toThrow(RangeError);
   });
 
