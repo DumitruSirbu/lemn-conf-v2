@@ -22,7 +22,7 @@ const PATH = "/d/shared-kitchen";
 
 describe("the choices the menu offers", () => {
   it("offers one per configured locale, in routing's own order", () => {
-    const menu = describeLocaleMenu("ro", PATH);
+    const menu = describeLocaleMenu("ro", PATH, routing.locales);
 
     expect(menu.choices.map((choice) => choice.locale)).toEqual([
       ...routing.locales,
@@ -31,7 +31,7 @@ describe("the choices the menu offers", () => {
 
   it("hands every choice the same locale-free path, so a switch is not a move", () => {
     for (const locale of routing.locales) {
-      const menu = describeLocaleMenu(locale, PATH);
+      const menu = describeLocaleMenu(locale, PATH, routing.locales);
 
       expect(menu.pathname).toBe(PATH);
       expect(menu.choices.map((choice) => choice.endonym)).toEqual(
@@ -42,7 +42,7 @@ describe("the choices the menu offers", () => {
 
   it("marks exactly the locale being read, from every locale", () => {
     for (const locale of routing.locales) {
-      const menu = describeLocaleMenu(locale, PATH);
+      const menu = describeLocaleMenu(locale, PATH, routing.locales);
       const marked = menu.choices.filter((choice) => choice.isCurrent);
 
       expect(marked.map((choice) => choice.locale)).toEqual([locale]);
@@ -53,7 +53,7 @@ describe("the choices the menu offers", () => {
   /** A locale the app does not ship — a stale cookie, a hand-typed prefix — must still leave the
    *  customer a usable menu rather than a control with nothing selected and focus nowhere. */
   it("opens at the first language when the current one is not one it offers", () => {
-    const menu = describeLocaleMenu("de", PATH);
+    const menu = describeLocaleMenu("de", PATH, routing.locales);
 
     expect(menu.currentIndex).toBe(0);
     expect(menu.choices.some((choice) => choice.isCurrent)).toBe(false);

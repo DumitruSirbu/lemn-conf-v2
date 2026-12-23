@@ -8,6 +8,7 @@ import {
   LEMNARIA_SETTINGS,
   probeSettingsStore,
   seedSettings,
+  SETTINGS_SLOT,
 } from "../../../support/organization-settings-world";
 import { readSource } from "../server-source-support";
 import { ACME, BETA } from "./directory-for-tests";
@@ -20,7 +21,6 @@ import { ACME, BETA } from "./directory-for-tests";
 const LIFETIME_MS = 30_000;
 const DEADLINE_MS = 1_000;
 const AN_HOUR_MS = 3_600_000;
-const SLOT = Symbol.for("lemnaria.organizationSettingsSnapshot");
 const UNREADABLE_EVENT = "organization-settings-unreadable";
 
 const SETTINGS_OF_ACME: OrganizationSettings = {
@@ -310,7 +310,7 @@ describe("readOrganizationSettings: kept for 30 seconds, one entry per organizat
     const second = await freshReader();
     const reading = await second.readOrganizationSettings(ACME.id);
 
-    const slot = (globalThis as Record<symbol, unknown>)[SLOT];
+    const slot = (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT];
     expect(JSON.parse(JSON.stringify(slot))).toEqual({
       [String(ACME.id)]: {
         settings: SETTINGS_OF_ACME,
@@ -332,7 +332,7 @@ describe("readOrganizationSettings: kept for 30 seconds, one entry per organizat
       const store = probeSettingsStore(ACME.id, () =>
         Promise.resolve(settingsOf({})),
       );
-      (globalThis as Record<symbol, unknown>)[SLOT] = {
+      (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = {
         [String(ACME.id)]: entry(),
       };
 
@@ -342,6 +342,31 @@ describe("readOrganizationSettings: kept for 30 seconds, one entry per organizat
       expect(store.reads()).toBe(1);
     },
   );
+});
+
+describe("readOrganizationSettings: a slot it did not write", () => {
+  it("answers unreadable and writes one line with the cause store-unavailable, when the slot makes its first lines throw", async () => {
+    const { readOrganizationSettings } = await freshReader();
+    (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor: () => {
+          throw new Error("a slot that is not plain data");
+        },
+      },
+    );
+
+    const answer = readOrganizationSettings(ACME.id);
+
+    await expect(answer).resolves.toEqual({ status: "unreadable" });
+    expect(linesWritten()).toEqual([
+      {
+        event: UNREADABLE_EVENT,
+        organizationId: ACME.id,
+        cause: "store-unavailable",
+      },
+    ]);
+  });
 });
 
 describe("readOrganizationSettings: the deadline", () => {

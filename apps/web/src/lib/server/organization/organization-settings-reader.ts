@@ -3,49 +3,48 @@ import "server-only";
 import type {
   OrganizationId,
   OrganizationSettings,
+  OrganizationSettingsFailure,
 } from "@lemnaria/persistence";
 
-import { routing } from "@/i18n/routing";
+import { localeOfferOf, type LocaleOfferRefusal } from "@/i18n/locale-offer";
 import { getOrganizationSettingsStore } from "@/lib/server/organization/organization-settings-instance";
 import {
   claimFirstLine,
   type LineOrganization,
 } from "@/lib/server/organization/log-organization";
 
-/** A reading younger than this is answered as it is held (parent M23 5.2: 30 s, as the host snapshot). */
-export const SETTINGS_LIFETIME_MS = 30_000;
+/** A reading younger than this is answered as it is held; as long as the host snapshot's, so a changed list of
+ *  languages takes effect within the minute. */
+const SETTINGS_LIFETIME_MS = 30_000;
 
 /**
  * What a read waits for the store before the settings count as unreadable, wherever the caller has no deadline of its
  * own. Longer than the proxy's 300 ms, which races the same read and gives up sooner; the read goes on and fills the
  * slot if it answers late.
  */
-export const SETTINGS_READ_DEADLINE_MS = 1_000;
+const SETTINGS_READ_DEADLINE_MS = 1_000;
 
 /**
- * The key the readings are held under, on `globalThis` and not in module scope: the proxy, the pages and the routes load
- * separate copies of this module and see one `globalThis`. Exported for the tests that need an empty slot.
+ * The key the readings are held under, on `globalThis` and not in module scope: the proxy, the pages and the routes
+ * load separate copies of this module and see one `globalThis`. Exported for the tests that need an empty slot.
  */
 export const ORGANIZATION_SETTINGS_SNAPSHOT_KEY: unique symbol = Symbol.for(
   "lemnaria.organizationSettingsSnapshot",
 );
 
-export type SettingsReading =
+type SettingsReading =
   | { readonly status: "read"; readonly settings: OrganizationSettings }
   | { readonly status: "unreadable" };
 
 const UNREADABLE: SettingsReading = Object.freeze({ status: "unreadable" });
 
 /**
- * Why settings were not read, for the line that says so. `no-row` and `unreadable` are the store's own failures;
- * `no-platform-locale` and `default-outside-platform` are a row the store holds that this platform cannot serve (D4);
- * `deadline` and `store-unavailable` are a store that did not answer, or could not be made.
+ * Why settings were not read, for the line that says so: the store's own failure, a row the store holds that this
+ * platform cannot serve, or a store that did not answer in time or could not be made or asked.
  */
-export type UnreadableCause =
-  | "no-row"
-  | "unreadable"
-  | "no-platform-locale"
-  | "default-outside-platform"
+type UnreadableCause =
+  | OrganizationSettingsFailure
+  | LocaleOfferRefusal
   | "deadline"
   | "store-unavailable";
 
@@ -78,12 +77,24 @@ const announcedCauses = new Set<string>();
 
 /**
  * The settings of one organization, read through its own store and kept for `SETTINGS_LIFETIME_MS`, one entry per
- * organization: an entry is answered only to the organization it was read for. It never rejects. A row the platform
- * cannot serve is `unreadable` as a missing row is, and a row naming languages the platform does not serve is read
- * with those dropped. A read that fails is not kept, so the next call asks again; a read that answers after the
- * caller stopped waiting still fills the slot when it is the newest.
+ * organization: an entry is answered only to the organization it was read for. It never rejects and never throws: a
+ * shared slot holding what this module did not write makes its first lines throw, and that is one more unreadable
+ * reading. A row the platform cannot serve is `unreadable` as a missing row is, and a row naming languages the platform
+ * does not serve is read with those dropped. A read that fails is not kept, so the next call asks again; a read that
+ * answers after the caller stopped waiting still fills the slot when it is the newest.
  */
 export function readOrganizationSettings(
+  organization: OrganizationId,
+): Promise<SettingsReading> {
+  try {
+    return heldOrAskedFor(organization);
+  } catch {
+    announceUnreadable(organization, "store-unavailable");
+    return Promise.resolve(UNREADABLE);
+  }
+}
+
+function heldOrAskedFor(
   organization: OrganizationId,
 ): Promise<SettingsReading> {
   const held = heldFor(organization);
@@ -153,22 +164,16 @@ class UnreadableSettings extends Error {
   }
 }
 
-/**
- * The row as the platform serves it: its languages in the platform's own order with those the platform does not serve
- * dropped, and a copy that nothing can edit. A row left with no language, or whose default was one of those dropped,
- * is no row a page could be served from.
- */
+/** The row as the platform serves it, as a copy that nothing can edit; a row that is no offer is unreadable. */
 function offeredSettingsOf(
   settings: OrganizationSettings,
 ): OrganizationSettings {
-  const offered = routing.locales.filter((locale) =>
-    settings.locales.includes(locale),
-  );
-  if (offered.length === 0) throw new UnreadableSettings("no-platform-locale");
-  if (!(offered as readonly string[]).includes(settings.defaultLocale)) {
-    throw new UnreadableSettings("default-outside-platform");
-  }
-  return Object.freeze({ ...settings, locales: Object.freeze(offered) });
+  const answer = localeOfferOf(settings);
+  if ("refusal" in answer) throw new UnreadableSettings(answer.refusal);
+  return Object.freeze({
+    ...settings,
+    locales: Object.freeze(answer.offer.locales),
+  });
 }
 
 function causeOf(failure: unknown): UnreadableCause {
@@ -177,7 +182,9 @@ function causeOf(failure: unknown): UnreadableCause {
 }
 
 /** Read by name, so the store's error is known whichever copy of the persistence package raised it. */
-function storeFailureOf(failure: unknown): "no-row" | "unreadable" | undefined {
+function storeFailureOf(
+  failure: unknown,
+): OrganizationSettingsFailure | undefined {
   if (!(failure instanceof Error)) return undefined;
   if (failure.name !== "OrganizationSettingsStoreError") return undefined;
   const { failure: held } = failure as { failure?: unknown };

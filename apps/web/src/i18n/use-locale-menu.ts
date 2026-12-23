@@ -7,7 +7,7 @@ import { useOrganizationPresentation } from "@/organization/organization-present
 
 import { endonymOf } from "./locale-endonyms";
 import { usePathname } from "./navigation";
-import { routing, type AppLocale } from "./routing";
+import type { AppLocale } from "./routing";
 
 /** One language the top bar offers, named in its own language. */
 export interface LocaleChoice {
@@ -29,10 +29,9 @@ export interface LocaleMenuModel {
 
 /**
  * The locale switcher's whole decision, as a value: a menu of every locale the organization offers (all of
- * `routing.locales` when its settings are unreadable), not a two-locale toggle. `locale-endonyms.ts`'s
- * `Record<AppLocale, string>` fails at build time for a locale with no endonym.
- * Switching changes the language and not the place: every choice's href is this page's own locale-free path, so
- * `/d/{id}` stays `/d/{id}` and a shared link survives the switch.
+ * `routing.locales` when its settings are unreadable). `locale-endonyms.ts`'s `Record<AppLocale, string>` fails at
+ * build time for a locale with no endonym. Switching changes the language and not the place: every choice's href is
+ * this page's own locale-free path, so `/d/{id}` stays `/d/{id}` and a shared link survives the switch.
  */
 export function useLocaleMenu(): LocaleMenuModel {
   const currentLocale = useLocale();
@@ -44,12 +43,12 @@ export function useLocaleMenu(): LocaleMenuModel {
   );
 }
 
-/** The model without React around it — the offered list read straight through (`routing.locales` unless a caller says
- *  otherwise), so a locale added there is a menu item here and no component is edited. */
+/** The model without React around it, the offered list read straight through, so a locale the platform adds is a menu
+ *  item here and no component is edited. */
 export function describeLocaleMenu(
   currentLocale: string,
   pathname: string,
-  offeredLocales: readonly AppLocale[] = routing.locales,
+  offeredLocales: readonly AppLocale[],
 ): LocaleMenuModel {
   const choices = offeredLocales.map((locale) => ({
     locale,

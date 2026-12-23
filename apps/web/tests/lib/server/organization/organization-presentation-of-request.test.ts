@@ -1,11 +1,13 @@
 import type { OrganizationSettings } from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MockInstance } from "vitest";
 
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import {
   LEMNARIA_SETTINGS,
   probeSettingsStore,
   seedSettings,
+  SETTINGS_SLOT,
 } from "../../../support/organization-settings-world";
 import {
   serveRequestsFrom,
@@ -22,8 +24,6 @@ import {
 
 // M23 W2 S4 (D4, D6, D7): what a layout and a handler learn of their organization's settings. The reader is the real
 // one over the fake store the setup puts in place; the directory is the world's, with Lemnaria the fallback.
-
-const SLOT = Symbol.for("lemnaria.organizationSettingsSnapshot");
 
 const UNREADABLE_PRESENTATION = {
   offeredLocales: ["ro", "ru"],
@@ -42,8 +42,10 @@ async function freshModule() {
   );
 }
 
+let warn: MockInstance<typeof console.warn>;
+
 beforeEach(() => {
-  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
 afterEach(() => {
@@ -143,7 +145,7 @@ describe("presentationOfOrganization: what the settings say, and nothing else", 
     },
   );
 
-  it("does not fail when the reader throws before it returns a promise, as a slot holding what it did not write makes it", async () => {
+  it("does not fail when the reader's first lines throw, as a slot holding what it did not write makes them", async () => {
     const hostile = new Proxy(
       {},
       {
@@ -152,17 +154,22 @@ describe("presentationOfOrganization: what the settings say, and nothing else", 
         },
       },
     );
-    (globalThis as Record<symbol, unknown>)[SLOT] = hostile;
+    (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = hostile;
     const { presentationOfOrganization } = await freshModule();
 
     const reading = await presentationOfOrganization(ACME.id);
 
     expect(reading.areSettingsRead).toBe(false);
     expect(reading.presentation).toEqual(UNREADABLE_PRESENTATION);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      "[organization]",
+      expect.objectContaining({ cause: "store-unavailable" }),
+    );
   });
 
   it("is no presentation when a shared slot holds a default the organization does not offer", async () => {
-    (globalThis as Record<symbol, unknown>)[SLOT] = {
+    (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = {
       [String(ACME.id)]: {
         settings: settingsOf({ locales: ["ru"], defaultLocale: "ro" }),
         askedAtMs: Date.now(),

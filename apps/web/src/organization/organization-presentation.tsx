@@ -7,7 +7,8 @@ import { routing, type AppLocale } from "@/i18n/routing";
 /**
  * What the client may know of the organization's settings, and all of it: the languages it offers, the one a visitor
  * is sent to, and whether the shop's phone is shown. The settings row has more (a notification address, a display
- * name), and none of that is in this type, so none of it can be handed to a client component by mistake.
+ * name). What keeps it from a client component is that the server builds this value naming its three fields one by one
+ * (`organization-presentation-of-request.ts`), never spreading the row; a type cannot stop an extra field arriving.
  */
 export interface OrganizationPresentation {
   /** In the platform's own order; never empty. */

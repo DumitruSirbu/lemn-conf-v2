@@ -604,8 +604,8 @@ function onceOf<T>(compute: () => Promise<T>): () => Promise<T> {
  * for the legacy prerender this app builds with). It is not in `loadEffectiveMessages`, because it throws inside `after()`
  * (`:25-26`), inside a build-time generator (`:59-60`) and with no request at all (`:101`).
  *
- * `displayName` is the request's organization's name, which `brand` then reads (`withOrganizationBrand`). Only the request
- * has it: mail and jobs read `loadEffectiveMessages` and keep the files' `brand` until W2b gives them the same function.
+ * `displayName` is the request's organization's name, which `brand` then reads (`withOrganizationBrand`). Only the
+ * request has it: mail and jobs read `loadEffectiveMessages` and keep the files' `brand`.
  */
 export async function loadEffectiveMessagesForRequest(
   overlayOrganization: OrganizationId,
@@ -631,16 +631,11 @@ interface OrganizationBrandInput {
 }
 
 /**
- * The catalogue with `brand` naming the organization (M23 W2 D8), so every `{brand}` and every `translate("brand")` of
- * the request reads the organization's name and no page says "Lemnaria" for another organization (M-3).
- *
- * **`brand` keeps the files' text for Lemnaria, so what Lemnaria reads is byte-identical (M-1).** A published override
- * of `brand` wins: it is told by `brand` differing from the files' text, which an applying override always does (an
- * entry equal to the file text is inert and renders it). The test is made on the merged catalogue and not on the files
- * beneath the overlay because the panel stores every entry's `base` as the *file* text (`deployedTextOf`): placing the
- * name beneath the overlay would make every override of `brand` stale (`classifyEntry`) for any organization whose name
- * is not the file's. The shared, memoised catalogue is never touched: a copy is made, and the memo stays one every path
- * (mail, jobs) shares.
+ * The catalogue with `brand` naming the organization, so no page says "Lemnaria" for another organization. Lemnaria's
+ * own `brand` is the files' text, so what it reads is unchanged. A published override of `brand` wins, told by `brand`
+ * differing from the files' text; the test is made on the merged catalogue, because placing the name beneath the
+ * overlay would make every override of `brand` stale for an organization whose name is not the file's. A copy is made:
+ * the memoised catalogue that mail and jobs share is never touched.
  */
 export function withOrganizationBrand(
   input: OrganizationBrandInput,
@@ -660,11 +655,10 @@ const ICU_OPENS_AN_ARGUMENT_OR_TAG = /[{<]/;
 const ICU_QUOTABLE = /[{}<]/;
 
 /**
- * `name` as the text of a message that reads back as exactly `name`, whatever it holds. A display name is data and never
- * ICU (W2-8), but `brand` is a message: next-intl returns a message with no `{`, `<` or escape pair as it is written
- * (`getPlainMessage`) and compiles every other one. The text is therefore left alone when it would not be compiled
- * (doubling an apostrophe there would show both), and otherwise written for the compiler: every apostrophe doubled,
- * and everything from the first character it could read as syntax to the end inside one quotation.
+ * `name` as the text of a message that reads back as exactly `name`. A name is data and never ICU, but `brand` is a
+ * message: next-intl returns one with no `{`, `<` or escape pair as written and compiles every other. So it is left
+ * alone when it would not be compiled (doubling an apostrophe there would show both), and otherwise every apostrophe is
+ * doubled and everything from the first character that could read as syntax is quoted.
  */
 function brandMessageOf(name: string): string {
   const isCompiled =

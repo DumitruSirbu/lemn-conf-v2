@@ -14,6 +14,7 @@ import {
   useSignOutHere,
 } from "@/account/session/use-logout";
 import { endonymOf } from "@/i18n/locale-endonyms";
+import { otherLocalesThan } from "@/i18n/locale-offer";
 import type { AppLocale } from "@/i18n/routing";
 import {
   useAccountControlCopy,
@@ -236,14 +237,6 @@ export function StaffShell({
       )}
     </main>
   );
-}
-
-/** The organization's other languages: those it offers, and no language it does not. */
-function otherLocalesThan(
-  locale: AppLocale,
-  offeredLocales: readonly AppLocale[],
-): readonly AppLocale[] {
-  return offeredLocales.filter((candidate) => candidate !== locale);
 }
 
 /** This page in another language: a full load, so nothing typed travels. */

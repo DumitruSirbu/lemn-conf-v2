@@ -22,6 +22,7 @@ import {
   LEMNARIA_SETTINGS,
   probeSettingsStore,
   seedSettings,
+  SETTINGS_SLOT,
 } from "../support/organization-settings-world";
 import {
   serveRequestsFrom,
@@ -278,9 +279,7 @@ describe("localized root layout: the organization's languages (M23 W2 S4, D4, D6
   });
 
   it("still renders when the reader throws before it returns a promise", async () => {
-    (globalThis as Record<symbol, unknown>)[
-      Symbol.for("lemnaria.organizationSettingsSnapshot")
-    ] = new Proxy(
+    (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = new Proxy(
       {},
       {
         getOwnPropertyDescriptor: () => {

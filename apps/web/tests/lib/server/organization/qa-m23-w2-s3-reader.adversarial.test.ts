@@ -11,6 +11,7 @@ import {
   LEMNARIA_SETTINGS,
   probeSettingsStore,
   replaceSettingsStore,
+  SETTINGS_SLOT,
 } from "../../../support/organization-settings-world";
 import { ACME, BETA, LEMNARIA } from "./directory-for-tests";
 
@@ -20,7 +21,6 @@ import { ACME, BETA, LEMNARIA } from "./directory-for-tests";
  * store that fails, hangs and recovers. Fakes only.
  */
 
-const SLOT = Symbol.for("lemnaria.organizationSettingsSnapshot");
 const LIFETIME_MS = 30_000;
 const DEADLINE_MS = 1_000;
 const NOW = Date.UTC(2026, 11, 23, 12, 0, 0);
@@ -44,11 +44,11 @@ async function freshReader() {
 }
 
 function slotOfGlobal(): unknown {
-  return (globalThis as Record<symbol, unknown>)[SLOT];
+  return (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT];
 }
 
 function putInSlot(value: unknown): void {
-  (globalThis as Record<symbol, unknown>)[SLOT] = value;
+  (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = value;
 }
 
 let warn: MockInstance<typeof console.warn>;
@@ -60,7 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  Reflect.deleteProperty(globalThis, SLOT);
+  Reflect.deleteProperty(globalThis, SETTINGS_SLOT);
 });
 
 function validEntry(askedAtMs: number, displayName = "HELD") {
@@ -287,7 +287,7 @@ describe("the clock", () => {
 
     for (const stepBackMs of [1, 3_600_000, 31_536_000_000]) {
       vi.setSystemTime(NOW);
-      Reflect.deleteProperty(globalThis, SLOT);
+      Reflect.deleteProperty(globalThis, SETTINGS_SLOT);
       await readOrganizationSettings(ACME.id);
       reads = store.reads();
       vi.setSystemTime(NOW - stepBackMs);
@@ -343,7 +343,7 @@ describe("the clock", () => {
         ),
         async (steps) => {
           vi.setSystemTime(NOW);
-          Reflect.deleteProperty(globalThis, SLOT);
+          Reflect.deleteProperty(globalThis, SETTINGS_SLOT);
           const stores = new Map(
             organizations.map((id) => [
               id,

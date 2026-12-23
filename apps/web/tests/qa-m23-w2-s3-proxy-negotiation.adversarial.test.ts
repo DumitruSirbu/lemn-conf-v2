@@ -15,6 +15,7 @@ import {
 import {
   LEMNARIA_SETTINGS,
   probeSettingsStore,
+  SETTINGS_SLOT,
 } from "./support/organization-settings-world";
 import {
   comparableHeadersOf,
@@ -63,7 +64,6 @@ vi.mock("next-intl/middleware", async (importOriginal) => {
   };
 });
 
-const SLOT = Symbol.for("lemnaria.organizationSettingsSnapshot");
 const RUSSIAN_ONLY = { locales: ["ru"], defaultLocale: "ru" } as const;
 const ROMANIAN_ONLY = { locales: ["ro"], defaultLocale: "ro" } as const;
 
@@ -415,7 +415,7 @@ describe("one middleware for each distinct list, made on first use and kept", ()
         async (steps) => {
           for (const [offer, path] of steps) {
             const { host } = offering("acme", offer);
-            Reflect.deleteProperty(globalThis, SLOT);
+            Reflect.deleteProperty(globalThis, SETTINGS_SLOT);
             await proxy(requestOn(path, { host }));
           }
         },
@@ -547,10 +547,9 @@ describe("one organization's languages never reach another's", () => {
     const answers = await Promise.all(asking);
 
     expect(answers.map(({ status }) => status)).toEqual([307, 200, 200, 200]);
-    const slot = (globalThis as Record<symbol, unknown>)[SLOT] as Record<
-      string,
-      { settings: { locales: string[] } }
-    >;
+    const slot = (globalThis as Record<symbol, unknown>)[
+      SETTINGS_SLOT
+    ] as Record<string, { settings: { locales: string[] } }>;
     expect(Object.keys(slot).sort()).toEqual(
       [String(ACME.id), String(BETA.id)].sort(),
     );
@@ -580,9 +579,12 @@ describe("two processes that hold different readings", () => {
     slot: unknown,
     ask: () => Promise<Result>,
   ): Promise<{ result: Result; slot: unknown }> {
-    (globalThis as Record<symbol, unknown>)[SLOT] = slot;
+    (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = slot;
     const result = await ask();
-    return { result, slot: (globalThis as Record<symbol, unknown>)[SLOT] };
+    return {
+      result,
+      slot: (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT],
+    };
   }
 
   it("bounces a visitor between two of them while both readings are fresh, and ends once both are older than 30 s", async () => {

@@ -83,7 +83,18 @@ export const ORGANIZATION_SETTINGS_STATE_ENTRIES: readonly CensusEntry[] = [
     },
   },
   {
-    path: "proxy.ts",
+    path: "lib/server/organization/organization-locale-rule.ts",
+    binding: "platformLocaleMiddleware",
+    form: "call",
+    via: "createMiddleware",
+    classification: {
+      kind: "no-tenant-data",
+      reason:
+        "The locale middleware next-intl builds from the routing table: stateless, and it reads no organization.",
+    },
+  },
+  {
+    path: "lib/server/organization/organization-locale-rule.ts",
     binding: "localeMiddlewareByOffer",
     form: "new",
     via: "Map",

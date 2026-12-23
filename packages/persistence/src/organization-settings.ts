@@ -1,5 +1,5 @@
 /**
- * One organization's settings as `organization_settings` holds them (migration `0057`, M23 W2 section 5), read through
+ * One organization's settings as `organization_settings` holds them (migration `0057`), read through
  * the organization's own executor. Plain data: no class instance, so a reader may keep it in a shared slot.
  */
 export interface OrganizationSettings {
@@ -16,8 +16,8 @@ export interface OrganizationSettings {
 
 export interface OrganizationSettingsStore {
   /**
-   * The settings of the organization the store is bound to. Never answers `null`: an organization with no row, and a row
-   * that breaks the table's rules or cannot be read at all, reject with `OrganizationSettingsStoreError`. Writes
+   * The settings of the organization the store is bound to. Never answers `null`: an organization with no row, and a
+   * row that breaks the table's rules or cannot be read at all, reject with `OrganizationSettingsStoreError`. Writes
    * nothing, and a transient failure is repeated.
    */
   read(): Promise<OrganizationSettings>;
@@ -60,6 +60,15 @@ const MOST_LOCALES = 8;
 const DISPLAY_NAME_LENGTH = { least: 1, most: 120 } as const;
 const NOTIFICATION_ADDRESS_LENGTH = { least: 3, most: 254 } as const;
 
+interface LengthRange {
+  readonly least: number;
+  readonly most: number;
+}
+
+function characterRangeText({ least, most }: LengthRange): string {
+  return `${String(least)} to ${String(most)} characters`;
+}
+
 /** One check of the table, in the order they are made: the field it guards and the rule it states. */
 interface SettingsCheck {
   readonly field: string;
@@ -83,13 +92,13 @@ const SETTINGS_CHECKS: readonly SettingsCheck[] = [
   },
   {
     field: "display name",
-    rule: "1 to 120 characters",
+    rule: characterRangeText(DISPLAY_NAME_LENGTH),
     isMet: ({ displayName }) =>
       isTextOfLength(displayName, DISPLAY_NAME_LENGTH),
   },
   {
     field: "notification address",
-    rule: "absent or 3 to 254 characters",
+    rule: `absent or ${characterRangeText(NOTIFICATION_ADDRESS_LENGTH)}`,
     isMet: ({ notificationAddress }) =>
       notificationAddress === null ||
       isTextOfLength(notificationAddress, NOTIFICATION_ADDRESS_LENGTH),
@@ -115,17 +124,15 @@ const SETTINGS_CHECKS: readonly SettingsCheck[] = [
 ];
 
 /**
- * The settings the fields describe, as a copy, or `"unreadable"` when any of them breaks a rule the table checks, or the
- * one rule it cannot: a locale named twice (a check cannot hold a subquery). One rule for the Neon store, the fake and
- * the fake's seeding, so a row one of them cannot hold the other cannot hold either.
+ * The settings the fields describe, as a copy, or `"unreadable"` when any of them breaks a rule the table checks, or
+ * the one rule it cannot: a locale named twice (a check cannot hold a subquery). One rule for the Neon store, the fake
+ * and the fake's seeding, so a row one of them cannot hold the other cannot hold either.
  */
 export function readableSettingsOf(
   fields: UncheckedOrganizationSettings,
 ): OrganizationSettings | "unreadable" {
-  const read = readOnce(fields);
-  return firstBrokenCheckOf(read) === undefined
-    ? (read as OrganizationSettings)
-    : "unreadable";
+  const snapshot = snapshotOf(fields);
+  return isOrganizationSettings(snapshot) ? snapshot : "unreadable";
 }
 
 /** The settings as a copy, once every check `0057` makes on a row, and the duplicate rule, has passed; refused in code
@@ -133,17 +140,31 @@ export function readableSettingsOf(
 export function requireValidOrganizationSettings(
   settings: UncheckedOrganizationSettings,
 ): OrganizationSettings {
-  const read = readOnce(settings);
-  const broken = firstBrokenCheckOf(read);
-  if (broken === undefined) return read as OrganizationSettings;
+  const snapshot = snapshotOf(settings);
+  assertEveryCheckMet(snapshot);
+  return snapshot;
+}
+
+function assertEveryCheckMet(
+  fields: UncheckedOrganizationSettings,
+): asserts fields is OrganizationSettings {
+  const broken = firstBrokenCheckOf(fields);
+  if (broken === undefined) return;
   throw new Error(
     `Refusing to hold organization settings: their ${broken.field} must be ${broken.rule}. The table would refuse the row.`,
   );
 }
 
+/** Whether every check has passed, which is what makes the unchecked fields the settings they claim to be. */
+function isOrganizationSettings(
+  fields: UncheckedOrganizationSettings,
+): fields is OrganizationSettings {
+  return firstBrokenCheckOf(fields) === undefined;
+}
+
 /** Each field read one time, so that what is checked is what is kept. Copying the list also turns a hole into an
  *  `undefined` element, which the checks refuse and an array method would skip. */
-function readOnce({
+function snapshotOf({
   locales,
   defaultLocale,
   displayName,
@@ -182,10 +203,7 @@ function isLocaleList(value: unknown): value is readonly string[] {
 }
 
 /** The table's `char_length` counts characters, not UTF-16 units. */
-function isTextOfLength(
-  value: unknown,
-  { least, most }: { readonly least: number; readonly most: number },
-): boolean {
+function isTextOfLength(value: unknown, { least, most }: LengthRange): boolean {
   if (typeof value !== "string") return false;
   const characters = Array.from(value).length;
   return characters >= least && characters <= most;

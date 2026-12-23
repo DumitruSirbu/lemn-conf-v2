@@ -4,17 +4,14 @@ import type {
   OrganizationId,
   OrganizationSettings,
 } from "@lemnaria/persistence";
-import { hasLocale } from "next-intl";
-
+import { localeOfferOf } from "@/i18n/locale-offer";
 import { routing, type AppLocale } from "@/i18n/routing";
 import { readOrganizationSettings } from "@/lib/server/organization/organization-settings-reader";
-import type { SettingsReading } from "@/lib/server/organization/organization-settings-reader";
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
-import { isDirectoryOutage } from "@/lib/server/translations/effective-messages";
+import { resolveRequestOrganizationOrOutage } from "@/lib/server/organization/require-organization-or-outage";
 import type { OrganizationPresentation } from "@/organization/organization-presentation";
 
 /** What a page or a handler learned of its organization's settings, and whether it learned it: only a reading that was
- *  read may refuse a locale, because settings that could not be read enforce nothing (D4). */
+ *  read may refuse a locale, because settings that could not be read enforce nothing. */
 export interface PresentationReading {
   readonly areSettingsRead: boolean;
   readonly presentation: OrganizationPresentation;
@@ -32,14 +29,14 @@ const UNREADABLE: PresentationReading = Object.freeze({
 
 /**
  * The presentation of the request's own organization, for a layout. A directory that cannot answer is an outage that
- * leaves the page its files' words (ADR 0188 R2), so it reads as unreadable settings; `notFound()`, a suspended
- * organization, a misconfigured host source and a row the directory cannot read end the request as they would anywhere
- * else.
+ * leaves the page its files' words (ADR 0188, dated note of 2026-12-23), so it reads as unreadable settings;
+ * `notFound()`, a suspended organization, a misconfigured host source and a row the directory cannot read end the
+ * request as they would anywhere else.
  */
 export async function presentationOfRequest(): Promise<PresentationReading> {
-  const organization = await organizationOrUndefinedInOutage();
+  const organization = await resolveRequestOrganizationOrOutage();
   if (organization === undefined) return UNREADABLE;
-  return presentationOfOrganization(organization);
+  return presentationOfOrganization(organization.id);
 }
 
 /** For a handler that already holds the organization's id. Never throws: whatever the reader does, unreadable is the
@@ -47,7 +44,7 @@ export async function presentationOfRequest(): Promise<PresentationReading> {
 export async function presentationOfOrganization(
   organization: OrganizationId,
 ): Promise<PresentationReading> {
-  const reading = await settingsReadingOf(organization);
+  const reading = await readOrganizationSettings(organization);
   return reading.status === "read"
     ? presentationOfSettings(reading.settings)
     : UNREADABLE;
@@ -64,47 +61,20 @@ export function isLocaleRefused(
   );
 }
 
-async function organizationOrUndefinedInOutage(): Promise<
-  OrganizationId | undefined
-> {
-  try {
-    return (await resolveRequestOrganization()).id;
-  } catch (failure) {
-    if (isDirectoryOutage(failure)) return undefined;
-    throw failure;
-  }
-}
-
-/** The reader promises never to reject; a slot holding what it did not write can still make it throw before it returns
- *  a promise, which is the one thing it does not promise. */
-async function settingsReadingOf(
-  organization: OrganizationId,
-): Promise<SettingsReading> {
-  try {
-    return await readOrganizationSettings(organization);
-  } catch {
-    return { status: "unreadable" };
-  }
-}
-
 /**
- * Exactly three fields, named one by one: the settings row is never spread into what a client receives. The list is
- * re-read against the platform's, so whatever a shared slot holds, a default that is not offered, which a visitor could
- * be sent round in circles by, is no presentation at all.
+ * Exactly three fields, named one by one: the settings row is never spread into what a client receives. The offer is
+ * checked here again, so whatever a shared slot holds, settings that are no offer enforce nothing.
  */
 function presentationOfSettings(
   settings: OrganizationSettings,
 ): PresentationReading {
-  const offeredLocales = routing.locales.filter((locale) =>
-    settings.locales.includes(locale),
-  );
-  const { defaultLocale } = settings;
-  if (!hasLocale(offeredLocales, defaultLocale)) return UNREADABLE;
+  const answer = localeOfferOf(settings);
+  if ("refusal" in answer) return UNREADABLE;
   return {
     areSettingsRead: true,
     presentation: {
-      offeredLocales,
-      defaultLocale,
+      offeredLocales: answer.offer.locales,
+      defaultLocale: answer.offer.defaultLocale,
       isShopPhoneShown: settings.usesDeploymentShopPhone,
     },
   };

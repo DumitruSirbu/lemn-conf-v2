@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Every test file that reads a tenant table list, classed as a rule test (the live list) or a history test (M18's
- * frozen list), so that a new reader has to be classed and cannot reach for whichever list is nearer (M23 W2 S1, D14).
+ * frozen list), so that a new reader has to be classed and cannot reach for whichever list is nearer.
  * The scan reads the `import` lines, so a list reached any other way is not seen: the lists are exported from the two
  * files named below and from nowhere else.
  */

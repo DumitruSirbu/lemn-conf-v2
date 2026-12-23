@@ -9,9 +9,8 @@ import {
 import {
   LEMNARIA_SETTINGS,
   replaceSettingsStore,
+  SETTINGS_SLOT,
 } from "./organization-settings-world";
-
-const SETTINGS_SLOT = Symbol.for("lemnaria.organizationSettingsSnapshot");
 
 /** The address every request of the adversarial proxy tests is made on; a real request's `Host` header is set apart. */
 export const ORIGIN = "https://lemnaria.test";

@@ -32,6 +32,7 @@ import {
 import {
   LEMNARIA_SETTINGS,
   probeSettingsStore,
+  SETTINGS_SLOT,
 } from "../support/organization-settings-world";
 import {
   ENFORCEABLE_OFFERS,
@@ -54,7 +55,6 @@ import {
 const getTranslations = vi.hoisted(() => vi.fn());
 vi.mock("next-intl/server", () => ({ getTranslations }));
 
-const SLOT = Symbol.for("lemnaria.organizationSettingsSnapshot");
 const NOT_FOUND = { digest: "NEXT_HTTP_ERROR_FALLBACK;404" };
 const RUSSIAN_ONLY = { locales: ["ru"], defaultLocale: "ru" } as const;
 const ROMANIAN_ONLY = { locales: ["ro"], defaultLocale: "ro" } as const;
@@ -197,7 +197,7 @@ describe("what the layout hands the browser", () => {
 
     for (const offer of ENFORCEABLE_OFFERS) {
       for (const flag of [true, false]) {
-        Reflect.deleteProperty(globalThis, SLOT);
+        Reflect.deleteProperty(globalThis, SETTINGS_SLOT);
         offering(ACME.id, offer, { usesDeploymentShopPhone: flag });
         const current = theOf(offer.locales[0]);
 
@@ -370,7 +370,7 @@ describe("every settings and directory failure leaves a page, never a 404 or a r
 
   it("renders the page when a slot holds an entry whose fields throw when read", async () => {
     serveRequestsFrom(ACME_HOST);
-    (globalThis as Record<symbol, unknown>)[SLOT] = {
+    (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = {
       [String(ACME.id)]: {
         askedAtMs: Date.now(),
         get settings() {
@@ -674,7 +674,7 @@ describe("the backstop against a proxy that holds another reading", () => {
           let path = start;
           let redirects = 0;
           for (;;) {
-            (globalThis as Record<symbol, unknown>)[SLOT] =
+            (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] =
               slotHolding(proxyReading);
             const answer = await proxy(
               new NextRequest(`https://lemnaria.test${path}`, {
@@ -692,7 +692,7 @@ describe("the backstop against a proxy that holds another reading", () => {
           }
           const [first] = path.split("/").filter(Boolean);
           expect(hasLocale(routing.locales, first)).toBe(true);
-          (globalThis as Record<symbol, unknown>)[SLOT] =
+          (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] =
             slotHolding(layoutReading);
 
           const outcome = await layoutFor(first ?? "").then(

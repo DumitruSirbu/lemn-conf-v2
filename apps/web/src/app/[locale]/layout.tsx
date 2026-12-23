@@ -52,9 +52,10 @@ export default async function LocaleLayout({
   const { locale } = await params;
   assertSupportedLocale(locale);
   const reading = await presentationOfRequest();
-  // The backstop, never a second redirect (D6): the proxy answers `307` for a language the organization dropped, so a
+  // The backstop, never a second redirect: the proxy answers `307` for a language the organization dropped, so a
   // request reaches this only when the proxy failed open, and two processes holding different readings must never send
-  // a browser back and forth. It guards this layout's own answer and not the page's own reads, which Next renders in parallel.
+  // a browser back and forth. It guards this layout's own answer and not the page's own reads, which Next renders in
+  // parallel.
   if (isLocaleRefused(reading, locale)) notFound();
 
   return (

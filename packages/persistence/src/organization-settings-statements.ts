@@ -1,7 +1,7 @@
 import type { StatementScope } from "./scoped-executor.js";
 
 /**
- * `NeonOrganizationSettingsStore`'s one statement, on `organization_settings` (migration `0057`, M23 W2 section 5). The
+ * `NeonOrganizationSettingsStore`'s one statement, on `organization_settings` (migration `0057`). The
  * organization comes from the scope alone (ADR 0197 decision 7), so the table's policy and this predicate name the same
  * organization. The role holds `select` on the table and nothing else.
  */

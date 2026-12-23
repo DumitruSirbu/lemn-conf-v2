@@ -825,15 +825,6 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
   },
   {
     path: "proxy.ts",
-    binding: "handleLocaleRouting",
-    form: "call",
-    via: "createMiddleware",
-    classification: noTenantData(
-      "The locale middleware next-intl builds from the routing table: stateless, and it reads no organization.",
-    ),
-  },
-  {
-    path: "proxy.ts",
     binding: "resolverModules",
     form: "let",
     via: NO_VIA,

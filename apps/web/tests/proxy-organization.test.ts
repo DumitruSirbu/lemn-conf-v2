@@ -30,6 +30,7 @@ import {
   LEMNARIA_SETTINGS,
   probeSettingsStore,
   seedSettings,
+  SETTINGS_SLOT,
 } from "./support/organization-settings-world";
 
 const world = vi.hoisted(() => ({ directory: undefined as unknown }));
@@ -758,9 +759,7 @@ describe("proxy: the languages an organization offers (W2-2)", () => {
 
   it("never redirects to a default the organization does not offer, whatever the shared slot holds", async () => {
     const proxy = await freshProxy();
-    (globalThis as Record<symbol, unknown>)[
-      Symbol.for("lemnaria.organizationSettingsSnapshot")
-    ] = {
+    (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = {
       [String(ACME.id)]: {
         settings: {
           ...LEMNARIA_SETTINGS,

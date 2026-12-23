@@ -21,8 +21,11 @@ export const LEMNARIA_SETTINGS: OrganizationSettings = {
   usesDeploymentOrigin: true,
 };
 
-/** The key the reader holds its readings under; spelled here so that clearing the slot imports none of the reader. */
-const SNAPSHOT_KEY = Symbol.for("lemnaria.organizationSettingsSnapshot");
+/** The key the reader holds its readings under, spelled here so that clearing the slot imports none of the reader. A test
+ *  holds it equal to the reader's own (`organization-settings-world.test.ts`). */
+export const SETTINGS_SLOT = Symbol.for(
+  "lemnaria.organizationSettingsSnapshot",
+);
 
 let tables = freshTables();
 const storesOfTest = new Map<OrganizationId, OrganizationSettingsStore>();
@@ -89,5 +92,5 @@ export function probeSettingsStore(
 export function resetSettingsWorld(): void {
   tables = freshTables();
   storesOfTest.clear();
-  Reflect.deleteProperty(globalThis, SNAPSHOT_KEY);
+  Reflect.deleteProperty(globalThis, SETTINGS_SLOT);
 }

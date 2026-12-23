@@ -50,7 +50,7 @@ export default getRequestConfig(({ locale }) =>
  * (`isDirectoryOutage`): an unmapped host (`notFound()`), a suspended organization, a row the directory cannot read
  * (`unexpected-answer`), a misconfigured host source and Next's own control flow (all rethrown as they are) end the
  * request as they would anywhere else. During an outage no organization is known, so no name can be used: the files'
- * own `brand` shows, as it does today (M23 W2 D8, open question Q14).
+ * own `brand` shows, as it does today.
  */
 async function messagesOfRequest(locale: AppLocale): Promise<DeployedMessages> {
   let organization: Organization;

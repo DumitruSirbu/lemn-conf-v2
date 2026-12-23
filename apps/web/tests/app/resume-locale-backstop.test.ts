@@ -11,6 +11,7 @@ import {
   LEMNARIA_SETTINGS,
   probeSettingsStore,
   seedSettings,
+  SETTINGS_SLOT,
 } from "../support/organization-settings-world";
 import {
   serveRequestsFrom,
@@ -121,9 +122,7 @@ describe.each(Object.entries(ROUTES))("%s", (_name, { GET }) => {
     [
       "a reader that throws before it returns",
       () => {
-        (globalThis as Record<symbol, unknown>)[
-          Symbol.for("lemnaria.organizationSettingsSnapshot")
-        ] = new Proxy(
+        (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = new Proxy(
           {},
           {
             getOwnPropertyDescriptor: () => {

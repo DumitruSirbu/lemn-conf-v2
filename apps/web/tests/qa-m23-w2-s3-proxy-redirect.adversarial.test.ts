@@ -22,6 +22,7 @@ import {
   LEMNARIA_SETTINGS,
   probeSettingsStore,
   seedSettings,
+  SETTINGS_SLOT,
 } from "./support/organization-settings-world";
 import {
   ENFORCEABLE_OFFERS,
@@ -580,10 +581,8 @@ describe("proxy language rule: its place in the order of answers", () => {
 });
 
 describe("proxy language rule: a reading another copy of the reader wrote to the shared slot", () => {
-  const SLOT = Symbol.for("lemnaria.organizationSettingsSnapshot");
-
   function holding(locales: unknown, defaultLocale: unknown, ageMs = 0) {
-    (globalThis as Record<symbol, unknown>)[SLOT] = {
+    (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = {
       [String(ACME.id)]: {
         settings: { ...LEMNARIA_SETTINGS, locales, defaultLocale },
         askedAtMs: Date.now() - ageMs,

@@ -166,23 +166,23 @@ export interface PriceDashboardRowSource {
 const READ_EXPORT = "read the price dashboard export";
 
 /**
- * Reads the price dashboard's tables of **one organization** for a scheduled backup (ADR 0012; ADR 0197
- * decisions 7 and 11): its price-book versions, its availability log with its head, its kitchen defaults, its
- * translations and its settings row. Each statement names the organization's rows of one table (`price-dashboard-row-statements.ts`), and none names
- * `designs` or a contact table: those are exported, or deliberately not, by their own scoped exports
+ * Reads the price dashboard's tables of **one organization** for a scheduled backup (ADR 0012; ADR 0197 decisions 7 and
+ * 11): its price-book versions, its availability log with its head, its kitchen defaults, its translations and its
+ * settings row. Each statement names the organization's rows of one table (`price-dashboard-row-statements.ts`), and
+ * none names `designs` or a contact table: those are exported, or deliberately not, by their own scoped exports
  * (`docs/decisions/0012-scheduled-export-is-a-scoped-sql-select.md`). `price_book_draft` is not here: it is working
  * state, and a lost draft costs a re-edit, not history.
  *
- * **The settings add a seventh table**, `organization_settings` (M23 W2 S8), read last. A singleton like the head, the
+ * **The settings are the last table**, `organization_settings`, read last. A singleton like the head, the
  * defaults and the draft: a missing row is a failure, never an empty export.
  *
  * **The translations add two tables to the same export**, `translation_versions` and `translation_draft`. The draft
  * is exported (unlike `price_book_draft`), and one method, `findUnauditedTranslationVersions`, is the named exception
  * to "one table": it is the cross-check of security note S5 and its answer never enters the file.
  *
- * The files these rows make are personal data: five of the seven tables carry the account id of the staff member who
+ * The files these rows make are personal data: five of the tables carry the account id of the staff member who
  * published, switched an item or saved the defaults, and `organization_settings` carries the notification address, an
- * e-mail that may name a person (M23: provisioning sets it to the administrator's own). They are
+ * e-mail that may name a person (provisioning sets it to the administrator's own). They are
  * handled as the designs export is.
  *
  * **Page size.** A version's `book` can be 4 MiB, so a caller must not reuse the designs export's page size of 200; it
