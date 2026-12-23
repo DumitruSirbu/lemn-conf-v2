@@ -139,3 +139,12 @@ before the limiter, for counted page reads only. Decision 4's 300 ms deadline no
 **together**; a resolution timeout or a directory failure serves the page uncounted, as a limiter failure already does.
 Nothing else here is superseded. Record: the amendment to W3 ruling (a) in the
 [M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 (coordinator ruling, from the W1b logic and security reviews).
+
+## Dated note — 2026-12-23: a counted page now has two consecutive 300 ms windows (M23 W1; the scribe; this record's text is not edited)
+
+**Built on M23's branch, not merged; database checks pending.** With a host source named, the proxy's host pre-check has its
+own 300 ms deadline, started after its modules load, and a counted read then gets its own 300 ms window
+([M23 W1 plan](../milestones/M23-W1-host-gate-plan.md) D8). A counted page can therefore wait up to two windows in
+sequence, not one; each late answer fails open with one line per error name. A suspended organization is answered `503`
+in either check, before any limiter hit. Decision 4's 300 ms figure is unchanged for each window. Evidence: W1 plan D8
+[doc]; `proxy.ts` `judgeCountedRead` [source-verified]. No timing was measured.

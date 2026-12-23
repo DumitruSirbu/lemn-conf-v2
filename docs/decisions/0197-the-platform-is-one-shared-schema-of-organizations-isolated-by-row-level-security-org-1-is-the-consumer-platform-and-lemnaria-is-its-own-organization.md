@@ -637,3 +637,20 @@ Recorded from [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan
 - **Break-glass trade-off (security SF-1).** During a procedure (b) window after `0055`, an insert that omits
   `organization_id` lands silently in organization 2 rather than failing. This is accepted because pre-M18 code may need
   to run. The runbook counts organization 2's rows per tenant table before the disable and again after the re-enable (`cc9241ac`); each table that grew, and by how much, goes in the record's reason, never the rows.
+
+## Dated note — 2026-12-23, M23 wave W1, on decision 6 (the scribe; the earlier text is not edited)
+
+**Built on M23's branch, not merged; database checks pending (migration `0056` applied nowhere, no live test run).**
+Recorded from [`M23-W1-host-gate-plan.md`](../milestones/M23-W1-host-gate-plan.md); figures [coord, relayed].
+
+- **The snapshot replaces `HOST_ANSWER_TTL_MS` and `host-resolution-cache.ts`.** The file is deleted [source-verified:
+  the TTL constant no longer appears under `apps/web/src`]. One snapshot of the host directory is refreshed after 30 s,
+  asked once at a time, with a **5,000 ms deadline** that rejects as `unavailable`; a failed refresh is not served stale.
+- **Suspension is its own outcome.** A suspended organization answers `503` (the proxy, and the code behind it), never
+  `404` and never the fallback. Any other status but `active` stays `not-found`.
+- **A bad organization row fails only its own hosts** (`unexpected-answer`); it is never the fallback.
+- **The caveat near line 508 (failure lines) is partly superseded.** The per-host 30 s cache it names no longer exists,
+  but the failure line still resolves late, now against the snapshot, so one request can still be judged under two
+  organizations if a refresh lands between its resolutions (backlog 412).
+- Not decided here: owner question Q14 (what other organizations' hosts show in a full directory outage), and the neutral
+  `503` page (M23 Q12).

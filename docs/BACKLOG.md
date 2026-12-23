@@ -440,6 +440,12 @@ status corrections, in one of these two files:
 | 407 | The W5 cross-linked-rows race test failed once with an organization-2 row in its count | open.md — recorded 2026-12-16 (M18 post-merge CI); flaky, passes alone |
 | 408 | A staff mint whose exemption lookup lapses (250 ms) is counted against the customer's bucket | open.md — recorded 2026-12-23 (M18 close); by design, e2e made tolerant |
 | 409 | The M18 test audit was partial: about 390 web and several persistence test files only searched | open.md — recorded 2026-12-23 (M18 close) |
+| 410 | Stored hosts the request normalizer cannot reach (`127`, `shop.1`, `xn--a.example`) get the fallback; a self-service host insert must require `normalizedHostOrUndefined(host) === host` | open.md — recorded 2026-12-23 (M23 W1 close); W4 |
+| 411 | While the proxy fails open, a refused contact request on a suspended host keeps its own status (415, 403, 413) and logs "unresolved" | open.md — recorded 2026-12-23 (M23 W1 close) |
+| 412 | One request resolves its organization several times and can straddle a remap at a snapshot refresh | open.md — recorded 2026-12-23 (M23 W1 close) |
+| 413 | A forged `x-forwarded-host` reaches the `Link` header on main today; fixed on M23's branch, could land earlier alone | open.md — recorded 2026-12-23 (M23 W1 close) |
+
+*Notes of 2026-12-23 (M23 W1, built, database checks pending) on existing entries:* 384, 388, 391 and 401 carry dated notes in `open.md`; none is closed.
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

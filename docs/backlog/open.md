@@ -26,6 +26,22 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 413. A forged `x-forwarded-host` reaches the alternates `Link` header on main today — RECORDED 2026-12-23 (M23 W1 close)
+
+**What.** [source-verified on M23's branch: `proxy.ts` now deletes the header in the copy of the request it forwards; the unfixed behaviour on main is from W1 plan D12, [inf] for the exact path] A client's `x-forwarded-host` can write the host of the `Link` alternates header. M23's W1 deletes it (`x-forwarded-proto` stays, because it is probably what makes those links `https`). **Fix direction.** The one-line delete could land on main earlier, alone, without waiting for M23's merge. **Owner:** unassigned; the coordinator decides whether to cherry-pick.
+
+## 412. One request resolves its organization several times and can straddle a remap at a snapshot refresh — RECORDED 2026-12-23 (M23 W1 close)
+
+**What.** [coord, relayed; the scribe did not trace each call] The proxy's checks, the page, the route and the failure line each resolve the host again. If the snapshot refreshes between two of those calls and a host was remapped, one request can be judged under two organizations. **Fix direction (undecided).** Resolve once and pass the answer down (also closes the shape of 396). **Owner:** unassigned; before a second organization is reachable.
+
+## 411. While the proxy fails open, a refused contact request on a suspended host keeps its own status — RECORDED 2026-12-23 (M23 W1 close)
+
+**What.** [coord, relayed] With the proxy failing open (its 300 ms deadline passed or the directory down), a contact request on a suspended organization's host that the route refuses for another reason answers that reason's status (`415`, `403` or `413`), not `503`, and its failure line names `"unresolved"`. Nothing is stored. **Fix direction (undecided).** Accept, or resolve before the shape checks in the route. **Owner:** unassigned.
+
+## 410. Stored hosts the request normalizer cannot reach get the fallback organization — RECORDED 2026-12-23 (M23 W1 close)
+
+**What.** [coord, relayed; `normalizedHostOrUndefined` exists in `organization-of-request.ts:94`] A stored host such as `127`, `shop.1` or `xn--a.example` passes `0056`'s alphabet check, yet the request's normalizer never produces it, so no request matches it and the request gets the fallback. **Fix, before any self-service host write:** the insert must require `normalizedHostOrUndefined(host) === host`. The same sentence goes in [`runbooks/mapping-an-organizations-hosts.md`](../runbooks/mapping-an-organizations-hosts.md). **Owner:** W4 (the first self-service host writer).
+
 ## 409. The M18 test audit was partial: about 390 web and several persistence test files were only searched — RECORDED 2026-12-23 (M18 close)
 
 **What.** The three reports in `docs/test-audits/2026-12-22-m18-close-*.md` cover the riskiest files. Not covered: about 390 of 438 changed web test files beyond their titles, the persistence files listed under *Not covered* in the "remaining" report, every live arm (read, never mutated), and 34 isolation-titled fake tests left unsettled. **Consequence:** the next audit must not take `3021a3a8` as a full baseline. Also left by the reports: the near-duplicates, `update only` / `delete from only`, and an `enable` or `force` on another table counting toward a new table (L7, L20, L21). **Owner:** unassigned.
@@ -61,6 +77,8 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 ## 401. The staff census covers only `[locale]/staff` pages, not `api/staff/**/route.ts` — RECORDED 2026-12-16 (M18 W9 close; security SF-2)
 
 **What.** [coord, relayed] W9-5's census compares `BUILT_STAFF_PAGES` with the `page.tsx` files under `apps/web/src/app/[locale]/staff` both ways. The API routes under `apps/web/src/app/api/staff/**/route.ts` are not enumerated, and there is **no foreign-session arm per route** (the `staff-*-per-organization.test.ts` files cover some by hand). **Fix direction (undecided).** Enumerate the routes against a hand-written list both ways and add the foreign-session arm per route. Plan: [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) §13.
+
+**Dated note, 2026-12-23 (M23 W1; the scribe; still open):** [source-verified: files exist] M23's local branch adds `apps/web/tests/app/organization-census*.test.ts` (entry files, routes, text pages). The W1 plan (S5) scoped the staff-route part to the **enumeration half only**; the scribe did not open the census to confirm that it enumerates `api/staff/**/route.ts`, and the foreign-session arm per route is not built. Not merged.
 
 ## 400. About 90 lines over 120 characters remain in W8b's touched test files — RECORDED 2026-12-15 (M18 W8b close)
 
@@ -108,6 +126,8 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 **What.** [doc-quoted: coordinator's brief; not re-read in code by the scribe] One organization row with an unrecognised `kind` makes `listOrganizations` fail, so the prune answers failure for every organization that night. **Fix, in P2:** skip and report the bad row, or fail only that organization. **Owner:** P2.
 
+**Dated note, 2026-12-23 (M23 W1; the scribe; still open):** [source-verified: `readHostDirectory` exists on the Neon, fake and interface files] on M23's local branch the host snapshot marks a bad organization row as unreadable and fails only that organization's hosts (W1 plan D6). That is the request path only. `listOrganizations` passes straight through, and the scribe did not read whether it now tolerates a bad `kind`, so the prune night is not recorded as fixed. Not merged; no live test run.
+
 ## 390. Five `apps/web` test files block the vitest worker for 10 to 17 s — RECORDED 2026-12-12 (M18 W1b QA)
 
 **What.** [doc-quoted: coordinator's brief; durations not re-measured by the scribe] `qa-m14-c1`, `position-actions-over-generated-kitchens`, `qa-7f2-s1-issue-model`, `qa-8c-submit-eligibility` and `qa-8c-parity-with-the-price-surfaces` each hold the worker for 10 to 17 s. That is the next risk for the 60 s vitest RPC timeout. W1b's QA already fixed three other blockers: `qa-8c-refusal-order`, `selection-handles.oracle` and `qa-6k-c-frozen-source`. **Option:** a global `afterEach` yield setup like the domain package's. **Owner:** unassigned.
@@ -119,6 +139,7 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 ## 388. The host resolver needs an in-memory snapshot of the directory before `TRUSTED_HOST_SOURCE` is set — RECORDED 2026-12-12 (M18 W3 security review S1, S3)
 
 **What.** Under the `host` source each distinct `Host` costs one directory query before the page limiter, and the 500-entry FIFO cache can be flushed by client-chosen hosts. **Fix:** the resolver answers from an in-memory snapshot of `organization_domains`, or otherwise bounds directory queries independent of client-chosen hosts. A suspended organization keeps resolving for up to 30 s (TTL). `/api/cron/*` passes the proxy's host check; W7 exempts it or maps the deployment host. **Gate:** no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off before this and the every-route census. **Where.** [M18 plan](../milestones/M18-multi-tenant-foundation.md) §2. **Owner:** P2, before the gate.
+
 
 **Second gate, 2026-12-12 (M18 W1b security review F2; coordinator ruling; also recorded at 349):** no second organization may become reachable (`TRUSTED_HOST_SOURCE=host` with two or more active mapped organizations) while accounts are still global, that is before W4b and W8a (migration `0048`). The login, register and reset lockouts count per organization, so N hosts give N times the guesses against one global account. Mirrored in `best-practices/environments-and-resources.md`, *`TRUSTED_HOST_SOURCE`*.
 
@@ -133,6 +154,8 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 - **O17 pointer carried.** The W6a plan (`:668`) requires that a request-entry reader that resolves internally counts as "calls the resolver" in W3's gate census. W7 does not build that census: it is this entry's every-route census (P2) [doc: W7 plan §3, O17].
 - **A new instance of the unbounded pre-check, from the W7 security review** [coord: the review's note, relayed; the scribe did not re-run its finding]. The failure-path organization resolution (`apps/web/src/lib/server/organization/organization-of-failed-request.ts`) resolves the host when a failure line is about to be written, so a cross-site, media-type or body-size refusal now **waits on the directory when it is degraded**. `host-resolution-cache.ts` sets no deadline on the ask (it has a 30 s TTL and a 500-entry bound and no timeout) [src]. That is the same class as the third gate's unbounded pre-check and **closes with its bound**.
 
+**Dated note, 2026-12-23 (M23 W1; the scribe; nothing here is closed):** [coord, relayed] built on M23's local branch, **not merged, not pushed, database checks pending**: the snapshot of the host directory replaces the per-host cache (`host-resolution-cache.ts` is deleted), a 5,000 ms deadline on its ask, a 300 ms deadline on the proxy's pre-check (the third gate's wait), and the every-route census. Gates one and three are therefore **built, not proven**: no live test, no production-build check was run. Gates two, four and five stand. See [`M23-W1-host-gate-plan.md`](../milestones/M23-W1-host-gate-plan.md) *As built*; new follow-ups 410 to 413.
+
 ## 386. M18's databases are separated from the shared test database by name, not by credential — RECORDED 2026-12-11 (M18 W1 security review S5)
 
 **What.** The M18 databases were created by the staging branch's owner role, and Postgres grants `CONNECT` to `PUBLIC` by default, so the M18 owner string can probably reach `lemn-conf-v2-staging` by changing its path [inf]. Only the name guards (ADR 0006) separate them. **Options (owner, a resource change):** a dedicated owner role for the M18 databases plus `revoke connect on database "lemn-conf-v2-staging" from public`, or accept and record. **Owner:** the owner.
@@ -144,6 +167,8 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 ## 384. Organization hosts and ids need the checks the directory assumes before any writer exists — RECORDED 2026-12-11 (M18 W1 logic review L1, L2; P2)
 
 **What.** `organization_domains` admits hosts `isStoredHostShape` refuses (non-ASCII lower case, spaces, `/`, `@`, a trailing newline), so such a row is stored but never matched; `organizations.id` admits 0 and negatives, which `parseOrganizationId` refuses (a fallback row with such an id would make every unmapped host throw). `0036` is applied and cannot change. **Fix, before P2's first writer of either table:** an unattended guarded-`DO` migration adding `check (host ~ '^[a-z0-9_.-]+$' and host !~ '[.]$')` and `check (id >= 1)`, and the writer validates with `isStoredHostShape`. **Where.** [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.1. **Owner:** P2.
+
+**Dated note, 2026-12-23 (M23 W1; the scribe; still open):** [source-verified: the file exists] migration `0056_organization_host_and_id_checks.sql` is written on M23's local branch. **It has been applied to no database and no live refusal test has run**, so the checks are not in force anywhere. The writer's half stays open and is stricter than this entry asked: backlog 410 (the insert must require `normalizedHostOrUndefined(host) === host`).
 
 ## 383. A mock payment adapter behind the payment port — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L5)
 

@@ -1,7 +1,10 @@
 # M23 — Organization sign-up and onboarding (launch step L2)
 
-> **STATUS: PLANNED — 2026-12-12, refined 2026-12-23.** Entry gates in §4: M18 merged and its §5.4 applied. Only the
-> pure subdomain rules of W5 item 1 are in code (`4cb7473e` to `2f3d585e`). Nothing else is built.
+> **STATUS: PLANNED — 2026-12-12, refined 2026-12-23.** Entry gates in §4: M18 merged and its §5.4 applied. The pure
+> subdomain rules of W5 item 1 are in code (`4cb7473e` to `2f3d585e`). **W1 is built, database checks pending (not
+> closed, not done; commits `a8ff24b5` to `3c602423`, local branch only, nothing pushed, P0 `e2951853` on top)**; its
+> record is [`M23-W1-host-gate-plan.md`](M23-W1-host-gate-plan.md) *As built*. **W2 and W3 are in progress.** Nothing
+> else is built.
 > Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0, row L2. Governing records:
 > [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 > (Accepted) and [ADR 0172](../decisions/0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md);
@@ -102,7 +105,7 @@ which keeps its current values byte for byte.
 | Organizations | `organizations` (identity from 3; `slug` DNS-label check; `kind`; `display_name` 1–120 characters; `status` a shape, default `'active'`; one fallback); `organization_domains` (`host` PK, lower case, no port, no trailing dot; `kind`; `verified_at`; `is_canonical`). Seeds 1 `platform` (consumer) and 2 `lemnaria` (manufacturer, fallback). `app_designs` may only `SELECT` named columns; it is never granted INSERT, UPDATE or DELETE | `packages/persistence/src/migrations/0036_create_organizations.sql` |
 | Directory ‡ | `OrganizationDirectory` has `resolveHost(host)` (an `Organization` or `UNMAPPED_HOST`) and `listOrganizations(filter)`. Neither lists domains or reads a canonical host. `isStoredHostShape` is narrower than the table's checks (backlog 384). An `OrganizationId` is minted only from a directory row (M18 W3 ruling h) | `organization-directory.ts:84-89`, `:125`; `neon-organization-directory.ts:43-64` |
 | Executor ‡ | `openScopedExecutor(id, connectionUrl?)` opens the application connection; `scopedExecutorOver(id, sql)` takes one already open. The first statement is `set_config('app.org_id', id, true)`. There is no public `transaction`: a batch is `queryAll((scope) => [...], { repeat: "never" })` | `scoped-executor.ts:152`, `:222`, `:233` |
-| Resolver ‡ | `resolveRequestOrganization()` is called by pages, routes and `i18n/request.ts` since M18. The cache is per host, 500 entries, 30 s, with no deadline. Any status but `active` answers `404` | `apps/web/src/lib/server/organization/{request-organization,organization-of-request,host-resolution-cache}.ts` |
+| Resolver ‡ | `resolveRequestOrganization()` is called by pages, routes and `i18n/request.ts` since M18. The cache is per host, 500 entries, 30 s, with no deadline. Any status but `active` answers `404`. **Superseded on M23's branch by W1 (built, not merged, database checks pending):** `host-resolution-cache.ts` is deleted; one snapshot of the host directory, refreshed after 30 s with a 5,000 ms deadline; a suspended organization is its own outcome and answers `503`; an unreadable organization row refuses only its own hosts | `apps/web/src/lib/server/organization/{request-organization,organization-of-request,host-resolution-cache}.ts` |
 | Accounts | `accounts.role in ('client','operator','administrator')`, default `'client'`. **The application has no INSERT or UPDATE on `role`**, so every account it creates is a client (ADR 0172 d7). `email_verified_at` exists. Administrators are seeded by the owner per the grants runbook (promote, then end every session). Per-organization e-mail uniqueness lands in M18 W4b (`0044`) and W8a (`0048`) | `0012_create_accounts.sql:30-33,84-91`; runbook `applying-a-table-migration-and-its-application-role-grant.md:707` |
 | Capabilities ‡ | 15 capabilities, `user.manage` among them, which no `apps/web` file uses | `packages/configurator-domain/src/account/capabilities.ts:8-22` |
 | Registration | Client registration with Turnstile, breached-password check, argon2id hash, verification mail through the queued account mail | `apps/web/src/lib/server/account/register-account.ts`, `account-request.ts:94`, `password-hash.ts`, `queue-account-mail.ts` |
@@ -602,6 +605,7 @@ default.
 | Q11 | Refuse any subdomain that contains `lemnaria` (brand lookalikes such as `lemnaria-shop`)? Low priority | Yes, in W5, once the production brand is settled. Exact matching is in code now | Nothing before W5 |
 | Q12 | What does a visitor see on a suspended organization's address? W1 answers an empty `503` | A short neutral page in the organization's language, with no reason given. Asked with a picture before W6, when the owner first gets a way to suspend | W6 |
 | Q13 | May W1 put a 5 s limit on the organization lookup in production too? Without a host source, a request whose lookup takes longer fails where today it waits (W1 plan D7; the one exception to M-1, during a database outage only) | Yes. Otherwise a silent database holds requests with no limit | W1 |
+| Q14 (added 2026-12-23, from W1's build) | During a full directory outage, text-only pages show Lemnaria's own texts on every address (the request config falls back to the deploy's files, ADR 0188 D3 step 4). Must other organizations' hosts show an error instead? | No recommendation recorded. Not ruled | Serving a second organization |
 
 ## 10. Risks
 

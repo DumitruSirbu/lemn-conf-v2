@@ -23,6 +23,11 @@ at it). Write each as the table stores it:
 - `www.example.org` and `example.org` are two hosts and two rows;
 - one name per line, copied from the dashboards and not typed from memory.
 
+**A stored host the request normalizer cannot reach gets the fallback (backlog 410).** The table accepts some strings that the
+request's host normalizer never produces (`127`, `shop.1`, `xn--a.example`), so no request matches such a row and the request is
+served the fallback organization. Do not map a host of that shape by hand. Before any self-service host write exists, its insert
+must require `normalizedHostOrUndefined(host) === host`.
+
 Keep that list. Step 2 is checked against it.
 
 ## 2. Map them

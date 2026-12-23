@@ -229,6 +229,20 @@ No agent sets, reads or prints it. It follows the selection pattern of `CLIENT_N
   (migration `0048`). The login, register and reset lockouts count per organization, so N hosts give N times the guesses
   against one global account.
 
+**Dated note, 2026-12-23 (M23 W1; built on M23's branch, not merged; database checks pending; the text above is not edited).**
+No variable was set or changed by this work.
+- The gate "until the resolver is bounded against client-chosen hosts" is **built, not proven**: the resolver answers from one
+  snapshot of the host directory (refreshed after 30 s, 5,000 ms deadline), the proxy's pre-check has a 300 ms deadline and
+  fails open, and a census of pages and routes exists. No live test, no production-build check and no `0056` run has happened,
+  so keep the gate in force until the owner and the coordinator record those runs.
+- **Absent** is no longer fully "no directory asked": counted page reads still resolve the organization (as amended above), and
+  a suspended fallback organization answers `503` on a counted page. The 5 s deadline also applies without a source, an
+  exception to "Lemnaria unchanged" for a database outage only (M23 Q13, not ruled).
+- A suspended organization answers `503` under `host`, never `404`.
+- A stored host the request normalizer cannot reach gets the fallback (backlog 410); do not map one by hand.
+- In a full directory outage, text-only pages show Lemnaria's texts on every address (M23 Q14, not ruled); it gates serving a
+  second organization.
+
 ### The three mail variables and the e2e flag (wave 8J, 2026-10-09; names only; the owner's, and none is set by an agent)
 
 > **Superseded in part, 2026-10-17 (wave 8J2, [ADR 0164](../decisions/0164-the-shops-notice-leaves-through-gmail-smtp-by-nodemailer-behind-the-unchanged-port-and-the-stored-mark-is-the-only-guard-against-a-second-notice.md)).**

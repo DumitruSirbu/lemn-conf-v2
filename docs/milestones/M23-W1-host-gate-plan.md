@@ -1,6 +1,10 @@
 # M23 W1 — The host gate (dispatch plan)
 
-> **IN PROGRESS since 2026-12-23.** Parent: [M23](M23-organization-sign-up.md) §5.1, §6 row W1, §7 W1-1 to
+> **STATE 2026-12-23: BUILT, DATABASE CHECKS PENDING. Not closed, not done.** Commits `a8ff24b5` to `3c602423` on M23's
+> local branch (nothing pushed); P0 `e2951853` is on top. See *As built* at the end. The rest of this file is the
+> dispatch plan as written.
+>
+> **Dispatched 2026-12-23.** Parent: [M23](M23-organization-sign-up.md) §5.1, §6 row W1, §7 W1-1 to
 > W1-7. **Dispatched 2026-12-23 on M23's branch, stacked on M18** (owner, relayed: "continue with next milestone, dont
 > stop and wait my approves"). E1 now gates merging and deploying, not writing. **No database is used**: `0056` is
 > written and not applied, and every live proof is owed, so the wave ends as "built, database checks pending".
@@ -341,6 +345,9 @@ for hosts nobody mapped. It is never the answer for an organization that is susp
    second manufacturer row outside a test database before W2b.
    a mapped test host serves; the same host answers `503` within 30 s of its status changing,
    and serves again after; the first directory ask is timed against D7. Only a test organization (id 3 or more) is used.
+   **Added at the close:** on a suspended test host, with the proxy made to fail open, request `/ro/account/login` twice,
+   once as a document and once with the RSC headers, and look for the page's payload in each body (the layout resolves
+   no organization, so a page that forgets `requireOrganizationOrOutage()` would show it).
 4. Commits: S0; S1; S2; S3; S4; S5; then the review fixes. A migration never shares a commit with web code.
 5. QA, then review, then the fixes. The wave merges whole.
 6. At the merge: announce `0056` to the other sessions, apply it to the shared test database, and expect every branch that
@@ -374,3 +381,40 @@ Stop and report to the coordinator, do not work around:
 - Backlog 388 speaks of `invalidate`. W1 has none: nothing in W1 would call it, and W4's miss path makes it optional.
 - Backlog 384's trailing-dot clause is dropped as already enforced, and the canonical index is added (D13).
 - The parent's W1 row named `organization-of-request.ts` and `proxy.ts` in one list. They have different owners here.
+
+## 16. As built (2026-12-23; coordinator's relay, with the departures checked against the tree by the scribe)
+
+**State: built, database checks pending.** Commits `a8ff24b5` to `3c602423` (`git log d0911968..3c602423`), local
+branch only, nothing pushed; P0 `e2951853` (empty seams so W2 and W3 share no file) is on the branch.
+
+**Process** [coord, relayed]. QA ran four rounds. Logic, security and clean-code reviews found no blocker. Review fixes
+are in `3c602423`, gated by QA round 4's tests plus **two coordinator fixes made after it that no second reviewer saw**:
+`s/[token]` resolves before its shape check, and the provider credit is for layouts only. Several commits used
+`--no-verify`; the last three W1 commits passed the pre-commit hook.
+
+**Last gate run by the coordinator** [coord, relayed; not re-run by the scribe]: web 256 files, 6033 passed, 1 skipped;
+persistence 23 files, 875 passed, 28 skipped; `tsc` 0 for both.
+
+**Not run:** `0056` on any database, every live test, the provisioning probe, e2e, `pnpm check`, `pnpm ci:local`, the
+production-build check (§12 step 3). W1-3 and W1-1's Neon count therefore have no live evidence.
+
+**Departures from this plan**
+- **D11 is wrong as written.** The counted read resolves the organization "under any source" (`proxy.ts` comment above
+  `organizationOfCountedRead`; `judgeCountedRead` answers `suspended` before the limiter) [source-verified]. So with no
+  host source the pre-check asks nothing, but **a counted page under no host source does answer `503` for a suspended
+  fallback organization**. Other paths still fail behind the proxy. W6's refusal to suspend the fallback stays.
+- **Deployed texts only for an outage.** The request config falls back to the deploy's files only when
+  `isDirectoryOutage(failure)`: an `OrganizationDirectoryError` whose failure is not `unexpected-answer`
+  (`effective-messages.ts:622-629`; `i18n/request.ts` `messagesOfRequest`). `unexpected-answer` (an unreadable row)
+  refuses, as do an unmapped host, a suspended organization and a misconfigured source [source-verified].
+- **The layout protects no page.** `app/[locale]/layout.tsx` has no organization read [source-verified: no match]. A
+  text-only page therefore awaits `requireOrganizationOrOutage()` in its body; it is called by the seven
+  `account/*` entry pages (confirm-email, forgot-password, login, register, reset-password, revert-email, verify-email)
+  and `configurator/contact/page.tsx` [source-verified, grep]. A new text page that omits it is not caught by the layout.
+- **Staff and account notice pages** answer their own "unavailable" notice for an unreadable row (the failure line goes
+  through `organizationOfAbsorbedFailure`). **Ruled acceptable** [coord, relayed]; the scribe did not open those pages to
+  confirm the notice text.
+- **Counted page:** two consecutive 300 ms windows, the pre-check's and the counted read's (ADR 0156 note of this date).
+
+**Owner question:** Q14 in the parent's §9 (full directory outage shows Lemnaria's texts on every address).
+**Follow-ups recorded:** backlog 410 to 413.
