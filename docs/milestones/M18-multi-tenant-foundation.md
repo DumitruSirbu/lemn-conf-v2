@@ -321,6 +321,10 @@ holds, so these are footnotes, not re-measured claims.
 - **Step 3 and the pipeline.** `deploy.yml`'s unattended check refuses every run from `0048`; this is an M18 deploy blocker
   that W8b closes with option (c) (plan §5.1), and ADR 0096 d5's amendment is owed when it ships.
 
+*Amended 2026-12-23 (coordinator; the table above is not edited).* "Per environment, in this order" cannot be followed
+literally: step 2 is one merge, and it deploys production. Steps 0 to 1b run on preview **and** production before it, and
+steps 3 to 5 on each after it. The runbook (`docs/runbooks/m18-deploy-order.md`) carries the order and its stop.
+
 **Step 0, the restore point (owner-run, per environment, before step 1).** Record the instant for Neon's instant
 restore (`runbooks/design-db-restore.md`, Path 1) and run the three backup exports (ADR 0012), quoting their names and
 counts; M-3's before-counts are read in the same session. Kept despite Q6 because it is cheap and the data on these

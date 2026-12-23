@@ -5,8 +5,8 @@ its 2026-12-15 amendment (`docs/milestones/M18-multi-tenant-foundation.md`), and
 it are ADR 0197 decision 11 (the order of a deploy is part of the design) and ADR 0096 decision 5 (an attended file is
 applied by hand, never by the pipeline). Preview and production receive nothing of M18 until this runs.
 
-**Who and when.** The owner, in one attended session per environment, with no soak between the steps (parent Q6).
-An agent never runs this against preview or production.
+**Who and when.** The owner, in one attended sitting that covers both environments, with no soak between the steps
+(parent Q6). An agent never runs this against preview or production.
 
 **Hygiene.** The environment is named `preview` or `production` in every command and is never a URL.
 `MIGRATION_DATABASE_URL` is set in your shell for that environment and is never printed, pasted or written into the
@@ -16,9 +16,24 @@ session record. Delete nothing and overwrite nothing to make a check pass: repor
 
 - Every refusal is a sentence that begins **Stop**. Where one applies and its condition is not met, do not run the next
   step. Write down what you saw and ask the owner.
-- The **session record** is your own note for this environment. It holds the restore instant, the export names and
+- The **session record** is your own note, one for each environment. It holds the restore instant, the export names and
   counts, the before-counts, the commit read back, and the output you quote. It holds no connection string.
 - `migrate:status` and `migrate:attended-pending-check` read the ledger and change nothing. `migrate` applies files.
+
+## The order across the two environments: merge once
+
+There is one merge, and it deploys **production** at once, whichever environment you are working on. So the steps are
+not "all of preview, then all of production":
+
+1. Pre-check A, step 0, step 1 and step 1b on **preview**, then the same four on **production**.
+2. Step 2, the merge, **once**.
+3. Pre-check C, steps 3 to 5 and **After** on **preview**, then the same on **production**, in the same sitting.
+
+**Stop** before step 2 unless both environments' session records hold step 1's level read-back and every read-back of
+step 1b. Merging with production not expanded puts M18 code on a database that lacks its columns.
+
+After steps 3 to 5 on preview, the preview deployments of branches that do not contain M18 stop working until they are
+rebased, because preview deployments share that database (ADR 0054).
 
 ## The open gate: S0.1 (owner-run, **not met**)
 
@@ -53,6 +68,18 @@ In Vercel's environment variables, for the environment this session deploys:
 
 **Stop** before step 2 if either is not so. Write down which name it was: changing a variable is the owner's own decision,
 never an agent's (`docs/best-practices/environments-and-resources.md`).
+
+## The unfinished sessions (before step 1, and again before steps 3 to 5)
+
+A migration that alters a table waits for every open transaction that has read it, and every later query waits behind
+the migration. One forgotten session can therefore make the whole site wait. In the environment's SQL editor:
+
+```sql
+select pid, usename, state, now() - xact_start as open_for from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and coalesce(backend_type, 'client backend') = 'client backend' and (xact_start < now() - interval '1 minute' or state is null)
+```
+
+**Stop** if an unfinished session is listed: close it where it was opened, if it is yours, and run the query again. A row
+whose `state` is empty belongs to a role you cannot inspect; ask before going on. End no session by its `pid` from here.
 
 ## Pre-check A: before step 0
 
@@ -196,10 +223,12 @@ Merge and deploy **through the merge (Vercel's Git integration), not through `de
 *Refuse a pending migration that needs an operator* runs `migrate:attended-pending-check` and exits 1 naming them.
 The pipeline is therefore not step 2's deploy path (ADR 0096 decision 5; plan D7).
 
-**Pre-check B, the deployed commit read back.** Open the deployment Vercel reports as current for the environment and
-read its Git commit SHA. Compare it with `git rev-parse <merge commit>` run in your checkout.
+**Pre-check B, the deployed commit read back.** Open the deployment Vercel reports as current for production and read
+its Git commit SHA. Compare it with `git rev-parse <merge commit>` run in your checkout. The merge does not deploy
+preview: there, M18 code is the preview deployment of M18's own branch, so compare that one with the branch's last commit.
 
-**Stop** before steps 3 to 5 if the SHA differs from the merge commit, or if the deployment is not *Ready*.
+**Stop** before steps 3 to 5 if the SHA differs from the merge commit (on preview, from the branch's last commit), or if
+the deployment is not *Ready*.
 
 *This is the last point where rolling the code back to pre-M18 is safe.*
 
