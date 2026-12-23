@@ -350,11 +350,17 @@ describe("text lengths are counted in characters, never in UTF-16 units, at ever
     ["the first half of a pair", "\ud800"],
     ["the second half of a pair", "\udc00"],
     ["the halves in the wrong order", "\udc00\ud800"],
-  ])("refuses a name that holds %s, which no text column can", (_name, bad) => {
-    for (const name of [bad, `a${bad}`, `${bad}a`, `a${bad}b`]) {
-      expect(READABLE({ displayName: name })).toBe(false);
-    }
-  });
+  ])(
+    "refuses a name and an address that hold %s, which no text column can",
+    (_name, bad) => {
+      for (const name of [bad, `a${bad}`, `${bad}a`, `a${bad}b`]) {
+        expect(READABLE({ displayName: name })).toBe(false);
+      }
+      expect(READABLE({ notificationAddress: `a${bad}@b.example` })).toBe(
+        false,
+      );
+    },
+  );
 
   it("holds an address of 3 to 254 characters at the same bounds, in any width", () => {
     for (const unit of ["a", "\u{1F600}", "e\u0301"]) {

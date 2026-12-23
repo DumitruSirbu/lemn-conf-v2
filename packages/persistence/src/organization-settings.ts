@@ -1,4 +1,7 @@
-import { isStorableOrganizationName } from "@lemnaria/configurator-domain";
+import {
+  isStorableOrganizationName,
+  isStorableText,
+} from "@lemnaria/configurator-domain";
 
 import {
   ADDRESS_LENGTH,
@@ -203,7 +206,7 @@ function isLocaleList(value: unknown): value is readonly string[] {
 
 /** The table's `char_length` counts characters, not UTF-16 units. */
 function isTextOfLength(value: unknown, { least, most }: ValueRange): boolean {
-  if (typeof value !== "string") return false;
+  if (!isStorableText(value)) return false;
   const characters = Array.from(value).length;
   return characters >= least && characters <= most;
 }

@@ -70,7 +70,6 @@ export function tableAcceptsRow(row: RowFields): boolean {
   if (typeof defaultLocale !== "string") return false;
   if (!(row.locales as string[]).includes(defaultLocale)) return false;
   if (!isTextBetween(displayName, SECTION_5.displayName)) return false;
-  if (!canBeStoredAsText(displayName as string)) return false;
   const isAbsent = notificationAddress === null;
   if (
     !isAbsent &&
@@ -110,7 +109,7 @@ function isTextBetween(
   value: unknown,
   { least, most }: { readonly least: number; readonly most: number },
 ): boolean {
-  if (typeof value !== "string") return false;
+  if (typeof value !== "string" || !canBeStoredAsText(value)) return false;
   const length = codePointLength(value);
   return length >= least && length <= most;
 }
@@ -161,32 +160,34 @@ const TEXT_UNITS = [
   "\u{1F600}",
   "e\u0301",
   "\u200d",
-  "\u0000",
-  "\ud800",
-  "\udc00",
   " ",
   "\n",
   "\u{10FFFF}",
   "\u{1F468}\u200d\u{1F469}\u200d\u{1F467}",
 ];
 
+const UNSTORABLE_UNITS = ["\u0000", "\ud800", "\udc00"];
+
+/** Unstorable text is rare, so that enough of the generated rows are ones a table holds. */
+const textUnit = fc.oneof(
+  { weight: 24, arbitrary: fc.constantFrom(...TEXT_UNITS) },
+  { weight: 1, arbitrary: fc.constantFrom(...UNSTORABLE_UNITS) },
+);
+
 /** Text of a given unit repeated near a bound, or short noise: lengths straddle 0, 1, 2, 3, 120, 121, 254 and 255. */
 function textNear(bounds: readonly number[], maxRepeat: number) {
   const atBound = fc
-    .tuple(fc.constantFrom(...TEXT_UNITS), fc.constantFrom(...bounds))
+    .tuple(textUnit, fc.constantFrom(...bounds))
     .chain(([unit, bound]) =>
       fc
         .integer({ min: -1, max: 1 })
         .map((delta) => unit.repeat(Math.max(0, bound + delta))),
     );
   const anywhere = fc
-    .tuple(
-      fc.constantFrom(...TEXT_UNITS),
-      fc.integer({ min: 0, max: maxRepeat }),
-    )
+    .tuple(textUnit, fc.integer({ min: 0, max: maxRepeat }))
     .map(([unit, count]) => unit.repeat(count));
   const mixed = fc
-    .array(fc.constantFrom(...TEXT_UNITS), { minLength: 0, maxLength: 6 })
+    .array(textUnit, { minLength: 0, maxLength: 6 })
     .map((units) => units.join(""));
   return fc.oneof(atBound, anywhere, mixed);
 }
