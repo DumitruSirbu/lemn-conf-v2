@@ -45,10 +45,6 @@ import {
   type AvailableReview,
 } from "@/review/review-model";
 
-/** The language the shop's notice is written in. Owner-owed: the caller resolves the `Content` it passes in this
- *  locale, whatever the customer's own. */
-export const NOTICE_LOCALE = "ro";
-
 /** The purpose of the idempotency key, so a second kind of mail under one provider account cannot meet its keys. */
 export const LEAD_NOTIFICATION_KEY_PREFIX = "lead-notification/";
 
@@ -58,6 +54,12 @@ export interface LeadNotificationInput {
   /** A request the store has accepted, as plain data. */
   readonly submission: ContactSubmissionToRecord;
   readonly content: Content;
+  /**
+   * The one language of the notice: the words of `content` are resolved in it, it is the document's `lang`, the path of
+   * the kitchen link and the language its allow check accepts. It is the organization's default language, never the
+   * customer's, and the caller passes the same value to everything that makes the notice.
+   */
+  readonly locale: AppLocale;
 }
 
 /** The view-only link to the kitchen as sent, or that there is none. A link of any other shape, or under any origin but
@@ -353,7 +355,7 @@ function kitchenLinkViewOf({ input, line }: KitchenSource): NoticeKitchenView {
     publicOrigin.status === "configured" &&
     isKitchenLinkHref(kitchenLink.url, {
       origin: publicOrigin.origin,
-      lang: NOTICE_LOCALE,
+      lang: input.locale,
     })
   ) {
     return {
@@ -505,7 +507,7 @@ function viewOf({
 }: ViewSource): LeadNoticeView {
   const { leadNotice, brand } = input.content;
   return {
-    lang: NOTICE_LOCALE,
+    lang: input.locale,
     title: subject,
     preheader: oneLine("preheader", preheaderOf(input, body)),
     wordmark: oneLine("wordmark", brand),

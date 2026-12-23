@@ -15,6 +15,7 @@ import type {
 import type { NextResponse } from "next/server";
 
 import type { Content } from "@/i18n/content";
+import type { AppLocale } from "@/i18n/routing";
 import { ContactFailure, causeOf } from "@/lib/server/contact/contact-failure";
 import {
   reportContactSentMarkFailed,
@@ -82,6 +83,8 @@ export interface SubmitContactPorts
   readonly createSender: () => MailSenderCreation;
   readonly digester: DigesterOutcome;
   readonly noticeContent: Content;
+  /** The language of the notice, `noticeContent`, its `lang` and its link: the organization's default, never the customer's. */
+  readonly noticeLocale: AppLocale;
   readonly servedLocales: readonly string[];
   readonly makeJudge: (instant: Date) => ContactJudge;
   readonly now: () => Date;
@@ -227,7 +230,10 @@ async function takeNewRequest(admission: Admission): Promise<Reached> {
       refuseWithLine(admission.body.organization, prepared.refusal),
     );
   }
-  proveTheNoticeIsBuildable(prepared.submission, ports.noticeContent);
+  proveTheNoticeIsBuildable(prepared.submission, {
+    content: ports.noticeContent,
+    locale: ports.noticeLocale,
+  });
   return countAndRecord(admission, prepared);
 }
 
@@ -340,6 +346,7 @@ function passOn(
       submission: prepared.submission,
       sender: heldRequest.sender,
       noticeContent: ports.noticeContent,
+      noticeLocale: ports.noticeLocale,
       store: ports.store,
       kitchenLinks: {
         readPublicOrigin: ports.readPublicOrigin,

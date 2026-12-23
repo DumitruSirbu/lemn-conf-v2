@@ -2,6 +2,7 @@ import "server-only";
 
 import type { OrganizationId } from "@lemnaria/persistence";
 
+import { routing } from "@/i18n/routing";
 import { reportContactNoticeRecipientMissing } from "@/lib/server/contact/contact-log";
 import type { SubmitContactPorts } from "@/lib/server/contact/submit-contact";
 import {
@@ -24,7 +25,7 @@ import {
 export interface ContactMailPorts {
   readonly ports: Pick<
     SubmitContactPorts,
-    "createSender" | "readPublicOrigin" | "mintsKitchenLink"
+    "createSender" | "readPublicOrigin" | "mintsKitchenLink" | "noticeLocale"
   >;
   /** The notice's `{brand}`; absent when no notice of the organization can be sent, so its words are never branded. */
   readonly displayName: UsableMailDisplayName | undefined;
@@ -38,6 +39,14 @@ const NO_ORIGIN: PublicOriginOutcome = Object.freeze({
   status: "unavailable",
   variable: PUBLIC_ORIGIN_VARIABLE,
 });
+
+/**
+ * The language the proof before the store is made in when the identity gives none: the platform's own default. No
+ * notice is ever sent in it. An identity that could not be read refuses the request before anything is stored (the
+ * sender is unavailable), and a refused name is given the refusing sender, which drops the message: the proof only has to
+ * show that the notice can be built, and the platform's default language is one every organization's words exist in.
+ */
+const PROOF_LOCALE = routing.defaultLocale;
 
 /** The sender's creation for an identity that could not be read: today's `sender-unusable`, no variable to name. */
 const SENDER_UNAVAILABLE: MailSenderCreation = Object.freeze({
@@ -78,6 +87,7 @@ function unreadableMailPorts(): ContactMailPorts {
       createSender: () => SENDER_UNAVAILABLE,
       readPublicOrigin: () => NO_ORIGIN,
       mintsKitchenLink: false,
+      noticeLocale: PROOF_LOCALE,
     },
     displayName: undefined,
   };
@@ -92,6 +102,7 @@ function refusedMailPorts(
       createSender: () => senderFor(addressing, environment),
       readPublicOrigin: () => NO_ORIGIN,
       mintsKitchenLink: false,
+      noticeLocale: PROOF_LOCALE,
     },
     displayName: undefined,
   };
@@ -102,7 +113,7 @@ function resolvedMailPorts(
   identity: Extract<MailIdentityOutcome, { kind: "resolved" }>["identity"],
   environment: MailEnvironment,
 ): ContactMailPorts {
-  const { origin, addressing, displayName } = identity;
+  const { origin, addressing, displayName, locales } = identity;
   const publicOrigin: PublicOriginOutcome =
     origin.status === "origin"
       ? { status: "configured", origin: origin.origin }
@@ -117,6 +128,7 @@ function resolvedMailPorts(
       },
       readPublicOrigin: () => publicOrigin,
       mintsKitchenLink: addressing.recipient.kind !== "none",
+      noticeLocale: locales.defaultLocale,
     },
     displayName,
   };

@@ -251,6 +251,7 @@ export function noticeInput(
     reference: FIXTURE_REFERENCE,
     submission,
     content: ro,
+    locale: "ro",
     kitchenLink,
     publicOrigin: FIXTURE_PUBLIC_ORIGIN,
   };

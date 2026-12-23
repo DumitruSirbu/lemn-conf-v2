@@ -5,7 +5,9 @@ import {
 } from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { routing } from "@/i18n/routing";
 import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
+import ruMessages from "@/messages/ru.json";
 
 import {
   OWN_NOTIFICATION_ADDRESS,
@@ -230,6 +232,41 @@ describe("what the identity makes of the ports", () => {
     expect(lines[0]?.[1]).toEqual({
       event: "contact-notice-recipient-missing",
       organizationId: ACME.id,
+    });
+  });
+
+  it("hands the organization's default language as the notice's one language, for the words and for the link", async () => {
+    probeSettingsStore(ACME.id, () =>
+      Promise.resolve({
+        ...settingsWithOwnAddress(),
+        locales: ["ro", "ru"],
+        defaultLocale: "ru",
+      }),
+    );
+
+    const ports = await portsOf(callbackBodyOf({ locale: "ro" }));
+
+    expect(ports.noticeLocale).toBe("ru");
+    expect(ports.noticeContent.leadNotice.heading).toBe(
+      ruMessages.leadNotice.heading,
+    );
+  });
+
+  it("proves the notice in the platform's default language when the identity gives none, and the notice cannot then be sent", async () => {
+    probeSettingsStore(ACME.id, () =>
+      Promise.reject(new OrganizationSettingsStoreError("unreadable")),
+    );
+    const unreadable = await portsOf(callbackBodyOf());
+    useAcme("Acme\u202Eevil");
+    const refused = await portsOf(callbackBodyOf());
+
+    expect(unreadable.noticeLocale).toBe(routing.defaultLocale);
+    expect(refused.noticeLocale).toBe(routing.defaultLocale);
+    expect(unreadable.createSender().kind).toBe("unavailable");
+    refused.createSender();
+    expect(spies.createMailSender).toHaveBeenCalledWith(process.env, {
+      recipient: { kind: "none" },
+      identity: { kind: "deployment" },
     });
   });
 

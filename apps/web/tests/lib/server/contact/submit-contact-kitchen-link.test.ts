@@ -399,7 +399,7 @@ describe("a notice is proved sendable, and is sent, whatever the kitchen's size"
     const submission = designSubmission({ clientRequestId: "not a header" });
 
     const thrown = thrownBy(() => {
-      proveTheNoticeIsBuildable(submission, ro);
+      proveTheNoticeIsBuildable(submission, { content: ro, locale: "ro" });
     });
 
     expect(thrown).toBeInstanceOf(ContactFailure);
@@ -408,7 +408,10 @@ describe("a notice is proved sendable, and is sent, whatever the kitchen's size"
 
   it("proves a sendable request without a throw, as the control for the refusal above", () => {
     expect(() => {
-      proveTheNoticeIsBuildable(designSubmission(), ro);
+      proveTheNoticeIsBuildable(designSubmission(), {
+        content: ro,
+        locale: "ro",
+      });
     }).not.toThrow();
   });
 });

@@ -324,6 +324,7 @@ describe("the composed message", () => {
                   requestId,
                 ),
                 content: ro,
+                locale: "ro",
                 kitchenLink: { kind: "unavailable" },
                 publicOrigin: FIXTURE_PUBLIC_ORIGIN,
               });

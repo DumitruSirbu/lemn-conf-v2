@@ -26,7 +26,6 @@ import {
   LEAD_NOTIFICATION_KEY_PREFIX,
   NoticeKitchenError,
   NoticeLineError,
-  NOTICE_LOCALE,
 } from "@/lib/server/mail/lead-notification";
 import {
   isSendableMailMessage,
@@ -36,6 +35,7 @@ import { describeStartingPrice } from "@/price/starting-price";
 import { describeReview, rowDetailOf } from "@/review/review-model";
 
 import { ro } from "../../../support/romanian-content";
+import { readSource } from "../server-source-support";
 import {
   VARIED_ARMS,
   VARIED_L_ARM,
@@ -191,6 +191,7 @@ function noticeOf(submission: ContactSubmissionToRecord) {
     reference: REFERENCE,
     submission,
     content: ro,
+    locale: "ro",
     kitchenLink: { kind: "link", url: KITCHEN_URL },
     publicOrigin: FIXTURE_PUBLIC_ORIGIN,
   });
@@ -292,8 +293,10 @@ describe("the notice's key and subject", () => {
     },
   );
 
-  it("is written in the owner-owed language, one constant", () => {
-    expect(NOTICE_LOCALE).toBe("ro");
+  it("has no constant for its language: the language is the input's, and nothing of the module names one", () => {
+    expect(readSource("lib/server/mail/lead-notification.ts")).not.toMatch(
+      /NOTICE_LOCALE/,
+    );
   });
 });
 
@@ -518,6 +521,7 @@ describe("a line that would hold a control character or a line separator", () =>
           reference: `LM-AB${breaker}CD`,
           submission: designRequest(),
           content: ro,
+          locale: "ro",
           kitchenLink: { kind: "unavailable" },
           publicOrigin: FIXTURE_PUBLIC_ORIGIN,
         }),
@@ -545,6 +549,7 @@ describe("a line that would hold a control character or a line separator", () =>
         reference: REFERENCE,
         submission: designRequest(),
         content,
+        locale: "ro",
         kitchenLink: { kind: "unavailable" },
         publicOrigin: FIXTURE_PUBLIC_ORIGIN,
       }),

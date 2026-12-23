@@ -6,11 +6,14 @@ import {
   FakeSentKitchenViewRepository,
   OrganizationSettingsStoreError,
   type FakeOrganization,
+  type OrganizationSettings,
 } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
+import roMessages from "@/messages/ro.json";
+import ruMessages from "@/messages/ru.json";
 
 import {
   bodyOf,
@@ -430,5 +433,68 @@ describe("the notice's link", () => {
     expect(world.fakes[0]?.sent[0]?.text).toContain(
       "https://lemnaria.example/ro/s/",
     );
+  });
+});
+
+describe("the notice's language (S6, D8)", () => {
+  const LINK_TOKEN = /\/s\/[0-9A-Za-z]{12}/u;
+
+  function offering(defaultLocale: "ro" | "ru") {
+    seedSettingsReplacing({
+      ...settingsWithOwnAddress(),
+      locales: ["ro", "ru"],
+      defaultLocale,
+    });
+  }
+
+  function seedSettingsReplacing(settings: OrganizationSettings): void {
+    probeSettingsStore(ACME.id, () => Promise.resolve(settings));
+  }
+
+  it("is the organization's default language: a {ru} organization's notice is in Russian, with lang ru, and links and prints /ru/s/<token>", async () => {
+    offering("ru");
+
+    const answer = await post(bodyOf({ locale: "ro" }), ACME_CANONICAL_HOST);
+
+    expect(answer.status).toBe(200);
+    const message = world.fakes[0]?.sent[0];
+    expect(message?.html).toContain('lang="ru"');
+    expect(message?.html).toContain(ruMessages.leadNotice.heading);
+    const [firstLine = ""] = (message?.text ?? "").split("\n");
+    expect(firstLine).toContain(`https://${ACME_CANONICAL_HOST}/ru/s/`);
+    expect(message?.text).toMatch(LINK_TOKEN);
+    expect(message?.text).not.toContain("/ro/s/");
+  });
+
+  it("is never the customer's: a {ro} organization's notice stays Romanian when the customer writes in Russian", async () => {
+    offering("ro");
+
+    await post(bodyOf({ locale: "ru" }), ACME_CANONICAL_HOST);
+
+    const message = world.fakes[0]?.sent[0];
+    expect(message?.html).toContain('lang="ro"');
+    expect(message?.html).toContain(roMessages.leadNotice.heading);
+    expect(message?.text).toContain(`https://${ACME_CANONICAL_HOST}/ro/s/`);
+  });
+
+  it("is Lemnaria's own, Romanian, whatever the customer writes in", async () => {
+    await post(bodyOf({ locale: "ru" }), undefined);
+
+    const message = world.fakes[0]?.sent[0];
+    expect(message?.html).toContain('lang="ro"');
+    expect(message?.text).toContain("https://lemnaria.example/ro/s/");
+  });
+
+  it("keeps no kitchen link in a language the notice is not in: the stored copy and the link are one", async () => {
+    offering("ru");
+
+    await post(bodyOf(), ACME_CANONICAL_HOST);
+
+    const views = world.views.get(ACME.id) as FakeSentKitchenViewRepository;
+    expect(views.heldViews()).toHaveLength(1);
+    const links = (world.fakes[0]?.sent[0]?.text ?? "").match(
+      /https:\S+\/s\/\S+/gu,
+    );
+    expect(links?.every((link) => link.includes("/ru/s/"))).toBe(true);
   });
 });

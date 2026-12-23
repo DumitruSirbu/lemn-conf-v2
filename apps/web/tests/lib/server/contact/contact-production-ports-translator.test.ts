@@ -1,8 +1,6 @@
 import { createTranslator } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NOTICE_LOCALE } from "@/lib/server/mail/lead-notification";
-
 import { SAMPLE_PRICE_ROOT } from "../../../support/sample-price-root";
 
 /**
@@ -55,7 +53,7 @@ describe("what a translator does about a leaf that fails", () => {
       .mockImplementation(() => undefined);
     takeOut("band", "base");
     const translate = createTranslator({
-      locale: NOTICE_LOCALE,
+      locale: "ro",
       messages: catalogue,
     }) as unknown as (path: string) => string;
 

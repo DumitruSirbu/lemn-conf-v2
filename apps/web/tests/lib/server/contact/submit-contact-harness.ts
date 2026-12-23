@@ -142,6 +142,7 @@ export interface HarnessOptions {
   readonly createSender?: SubmitContactPorts["createSender"];
   readonly digester?: SubmitContactPorts["digester"];
   readonly noticeContent?: SubmitContactPorts["noticeContent"];
+  readonly noticeLocale?: SubmitContactPorts["noticeLocale"];
   readonly book?: SubmitContactPorts["book"];
   /** The id of the version the book was read as; by default the book's own `version`, so a test that changes the book
    *  changes what is digested. */
@@ -207,6 +208,7 @@ export function aHarness(options: HarnessOptions = {}): Harness {
     availability: options.availability ?? NOTHING_DISABLED,
     digester: options.digester ?? readDigester(environment),
     noticeContent: options.noticeContent ?? ro,
+    noticeLocale: options.noticeLocale ?? "ro",
     servedLocales: ["ro", "ru"],
     loadOwned:
       options.loadOwned ??

@@ -14,7 +14,7 @@ import type {
 } from "@lemnaria/configurator-domain";
 
 import { resolveContent, type Content } from "@/i18n/content";
-import { routing } from "@/i18n/routing";
+import { routing, type AppLocale } from "@/i18n/routing";
 import { readActivePriceBook } from "@/lib/server/active-price-book";
 import { getAccountStore } from "@/lib/server/account/account-store-instance";
 import { ContactFailure } from "@/lib/server/contact/contact-failure";
@@ -36,7 +36,6 @@ import { getSentMarkStore } from "@/lib/server/contact/sent-mark-store-instance"
 import type { SubmitContactPorts } from "@/lib/server/contact/submit-contact";
 import { readDigester } from "@/lib/server/digest/digest-secret";
 import { loadOwnedDesign } from "@/lib/server/load-owned-design";
-import { NOTICE_LOCALE } from "@/lib/server/mail/lead-notification";
 import type { UsableMailDisplayName } from "@/lib/server/mail/mail-identity";
 import {
   readMailIdentity,
@@ -126,7 +125,11 @@ function makeContactPortsWithoutBook(
 /** The ports that need no read of the organization's identity or of the words: all a judgement needs. */
 type PortsBeforeTheIdentity = Omit<
   SubmitContactPorts,
-  "noticeContent" | "createSender" | "readPublicOrigin"
+  | "noticeContent"
+  | "noticeLocale"
+  | "createSender"
+  | "readPublicOrigin"
+  | "mintsKitchenLink"
 >;
 
 /** A request judged before anything of the price store is read: refused by the every-request bucket, or given its ports. */
@@ -274,25 +277,35 @@ async function withMailAndNotice(
   return {
     ...ports,
     ...mail.ports,
-    noticeContent: await noticeContent(organization, mail.displayName),
+    noticeContent: await noticeContent(organization, {
+      locale: mail.ports.noticeLocale,
+      displayName: mail.displayName,
+    }),
   };
 }
 
+/** What the notice's words are made of: the one language of the notice, and the organization's name when it has one. */
+interface NoticeWordsSource {
+  readonly locale: AppLocale;
+  readonly displayName: UsableMailDisplayName | undefined;
+}
+
 /**
- * The shop's notice is written in its own language, whatever the customer's, never through the request's locale (the
- * organization's own default language is S6's, D8); its words are the effective Romanian of the route's organization, the published texts over the files, and the files alone
- * when the translation store cannot answer. The translator's own handler writes a failed leaf to the console, outside the closed lists of lines, and
- * answers the leaf's path as text; this one throws instead, so a leaf that fails is the notice that cannot be built and
- * the one unavailable answer, and nothing is written of it.
+ * The shop's notice is written in the organization's own default language, whatever the customer's and never through the
+ * request's locale; its words are the effective texts of the route's organization in that language, the published texts
+ * over the files, and the files alone when the translation store cannot answer. The translator's own handler writes a
+ * failed leaf to the console, outside the closed lists of lines, and answers the leaf's path as text; this one throws
+ * instead, so a leaf that fails is the notice that cannot be built and the one unavailable answer, and nothing is
+ * written of it.
  */
 async function noticeContent(
   organization: OrganizationId,
-  displayName: UsableMailDisplayName | undefined,
+  source: NoticeWordsSource,
 ): Promise<Content> {
   return resolveContent(
     createTranslator({
-      locale: NOTICE_LOCALE,
-      messages: await noticeMessages(organization, displayName),
+      locale: source.locale,
+      messages: await noticeMessages(organization, source),
       onError: throwTheFailedLeaf,
     }),
   );
@@ -305,11 +318,11 @@ async function noticeContent(
  */
 function noticeMessages(
   organization: OrganizationId,
-  displayName: UsableMailDisplayName | undefined,
+  { locale, displayName }: NoticeWordsSource,
 ) {
   return displayName === undefined
-    ? loadEffectiveMessages(organization, NOTICE_LOCALE)
-    : loadMailMessages(organization, NOTICE_LOCALE, displayName);
+    ? loadEffectiveMessages(organization, locale)
+    : loadMailMessages(organization, locale, displayName);
 }
 
 function throwTheFailedLeaf(failure: IntlError): never {
