@@ -152,7 +152,8 @@ function keySuffixOf(tokenHash: string | undefined): string {
   return tokenHash.slice(0, KEY_HASH_PREFIX_LENGTH);
 }
 
-interface MailParts {
+/** What a mail says, apart from its footer: the account mails and the sign-up mail are laid out from these parts. */
+export interface MailParts {
   readonly subject: string;
   readonly intro: string;
   readonly note: string;
@@ -208,7 +209,14 @@ function linkOf(
   if (!isBareOrigin(origin)) throw new AccountMailLinkError();
   const page = `${origin}/${locale}/account/${PAGE_BY_KIND[request.kind]}`;
   if (!("token" in request.link)) return page;
-  const { token } = request.link;
+  return withTokenFragment(page, request.link.token);
+}
+
+/**
+ * The page's address with the token after `#t=`, the form the token pages read; a fragment is never sent to a server.
+ * @throws AccountMailLinkError for a token that is not URL-safe and of the generator's length.
+ */
+export function withTokenFragment(page: string, token: string): string {
   if (!URL_SAFE_TOKEN.test(token)) throw new AccountMailLinkError();
   return `${page}#t=${token}`;
 }
@@ -221,7 +229,10 @@ function isBareOrigin(origin: string): boolean {
   }
 }
 
-function textOf(parts: MailParts, copy: AccountMailCopy): string {
+/** The two sentences every layout carries besides its parts. */
+export type MailFooterCopy = Pick<AccountMailCopy, "noReply" | "linkFallback">;
+
+export function textOf(parts: MailParts, copy: MailFooterCopy): string {
   const { intro, note, action } = parts;
   const actionLines =
     action === undefined ? [] : [`${action.label}:`, action.url, ""];
@@ -234,9 +245,9 @@ const ACCENT = "#7c5c3d";
 const ON_ACCENT = "#ffffff";
 const FONT = "Helvetica, Arial, sans-serif";
 
-function htmlOf(
+export function htmlOf(
   parts: MailParts,
-  copy: AccountMailCopy,
+  copy: MailFooterCopy,
   locale: AppLocale,
 ): string {
   const body = [
@@ -254,7 +265,7 @@ function htmlOf(
   );
 }
 
-function actionMarkup(parts: MailParts, copy: AccountMailCopy): string[] {
+function actionMarkup(parts: MailParts, copy: MailFooterCopy): string[] {
   const { action } = parts;
   if (action === undefined) return [];
   const url = escapeHtml(action.url);

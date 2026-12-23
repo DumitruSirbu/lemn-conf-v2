@@ -173,5 +173,30 @@
     "ro": "Nu am putut verifica adresa acum. Încearcă din nou.",
     "values": [],
     "status": "unapproved"
+  },
+  {
+    "key": "signUp.mail.subject",
+    "ro": "Confirmă adresa de e-mail pentru configuratorul tău {brand}",
+    "values": ["brand"],
+    "status": "unapproved",
+    "note": "Russian text owed, written once the Romanian is approved. No password sentence: whether the password is chosen at confirmation (Q15) is open."
+  },
+  {
+    "key": "signUp.mail.intro",
+    "ro": "S-a cerut crearea unui configurator {brand} cu această adresă de e-mail. Adresa configuratorului ar fi {host}. Deschide link-ul de mai jos și confirmă pe pagina care se deschide: doar deschiderea link-ului nu creează nimic.",
+    "values": ["brand", "host"],
+    "status": "unapproved"
+  },
+  {
+    "key": "signUp.mail.action",
+    "ro": "Deschide pagina de confirmare",
+    "values": [],
+    "status": "unapproved"
+  },
+  {
+    "key": "signUp.mail.note",
+    "ro": "Link-ul este valabil {hours, plural, one {o oră} few {# ore} other {# de ore}}. Dacă nu ai cerut tu acest configurator, ignoră acest mesaj.",
+    "values": ["hours"],
+    "status": "unapproved"
   }
 ]

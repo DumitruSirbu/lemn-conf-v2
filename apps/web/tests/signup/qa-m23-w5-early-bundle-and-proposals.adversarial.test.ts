@@ -127,7 +127,7 @@ describe("what a browser would load for the form model", () => {
   it("is four files of this application and two packages, and nothing else: a change to that list is a decision", () => {
     expect(relative(model.files)).toEqual([
       "i18n/routing.ts",
-      "lib/server/mail/mail-identity.ts",
+      "mail/usable-mail-display-name.ts",
       "signup/signup-form-model.ts",
       "translations/text-characters.ts",
     ]);
@@ -147,16 +147,18 @@ describe("what a browser would load for the form model", () => {
     }
   });
 
-  it("reaches one file under `lib/server`, and that file imports nothing but the character classes", () => {
-    const underServer = relative(model.files).filter((file) =>
-      file.startsWith("lib/server/"),
-    );
+  it("reaches nothing under `lib/server`, and the name rule it asks lives outside it and imports nothing but the character classes", () => {
+    const reached = relative(model.files);
+    const nameRule = "mail/usable-mail-display-name.ts";
 
-    expect(underServer).toEqual(["lib/server/mail/mail-identity.ts"]);
+    expect(reached.filter((file) => file.startsWith("lib/server/"))).toEqual(
+      [],
+    );
+    expect(reached).toContain(nameRule);
     expect(
-      valueEdgesOf(
-        readFileSync(join(SOURCE_ROOT, underServer.join()), "utf8"),
-      ).map(({ specifier }) => specifier),
+      valueEdgesOf(readFileSync(join(SOURCE_ROOT, nameRule), "utf8")).map(
+        ({ specifier }) => specifier,
+      ),
     ).toEqual(["@/translations/text-characters"]);
   });
 
@@ -380,7 +382,7 @@ describe("every reason the model can give has a key", () => {
 });
 
 /** What each value of a proposal is given when the text is shown: the limit its message speaks of. */
-const SUPPLIED: Readonly<Record<string, Record<string, number>>> = {
+const SUPPLIED: Readonly<Record<string, Record<string, number | string>>> = {
   "signUp.subdomain.hint": {
     least: SUBDOMAIN_MIN_LENGTH,
     most: SUBDOMAIN_MAX_LENGTH,
@@ -397,6 +399,9 @@ const SUPPLIED: Readonly<Record<string, Record<string, number>>> = {
   "signUp.errors.companyNameTooLong": {
     most: ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
   },
+  "signUp.mail.subject": { brand: "Acme Kitchens" },
+  "signUp.mail.intro": { brand: "Acme Kitchens", host: "acme.example.test" },
+  "signUp.mail.note": { hours: 24 },
 };
 
 function nested(
@@ -421,7 +426,10 @@ function translatorOf(entries: readonly { key: string; ro: string }[]) {
     onError: (error) => {
       throw error;
     },
-  }) as unknown as (key: string, values?: Record<string, number>) => string;
+  }) as unknown as (
+    key: string,
+    values?: Record<string, number | string>,
+  ) => string;
 }
 
 describe("the proposals, as the message formatter reads them", () => {
@@ -472,6 +480,25 @@ describe("the proposals, as the message formatter reads them", () => {
     }
 
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("the mail's note, which counts hours in Romanian plural forms", () => {
+  const translate = translatorOf(proposals);
+  const noteFor = (hours: number) =>
+    translate("signUp.mail.note", { hours }).split(" Dacă")[0];
+
+  it.each([
+    [1, "Link-ul este valabil o oră."],
+    [2, "Link-ul este valabil 2 ore."],
+    [19, "Link-ul este valabil 19 ore."],
+    [20, "Link-ul este valabil 20 de ore."],
+    [24, "Link-ul este valabil 24 de ore."],
+    [101, "Link-ul este valabil 101 ore."],
+    [119, "Link-ul este valabil 119 ore."],
+    [120, "Link-ul este valabil 120 de ore."],
+  ])("says %d hours as Romanian does", (hours, expected) => {
+    expect(noteFor(hours)).toBe(expected);
   });
 });
 

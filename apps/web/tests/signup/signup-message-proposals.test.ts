@@ -20,7 +20,7 @@ import {
 // item 1). The Romanian text is in JSON because Romanian belongs in no TypeScript file.
 const KEYS = proposals.map(({ key }) => key);
 const CYRILLIC = /\p{Script=Cyrillic}/u;
-const VALUE_MARK = /\{(\w+)\}/g;
+const VALUE_MARK = /\{(\w+)(?=[,}])/g;
 
 function holds(catalogue: unknown, dottedKey: string): boolean {
   let node: unknown = catalogue;

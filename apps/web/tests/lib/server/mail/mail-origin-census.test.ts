@@ -65,6 +65,11 @@ const READERS: Readonly<Record<string, Reader>> = {
     reason:
       "the one module that resolves an organization's origin, recipient and identity, and the only one that passes the deployment's",
   },
+  "lib/server/mail/signup-verification-mail.ts": {
+    symbols: ["deploymentIdentity"],
+    reason:
+      "the sign-up verification mail has no organization: it goes out as the deployment's own identity, handed back with the message and given to no sender here; its link's host is the sign-up host the caller read",
+  },
   "lib/server/mail/fake-mail-sender.ts": {
     symbols: ["deploymentIdentity"],
     reason:
@@ -140,6 +145,7 @@ function passedOutsideTheIdentityModule(files: Files): string[] {
 const DEPLOYMENT_MAY_BE_NAMED_IN = [
   "lib/server/mail/mail-identity.ts",
   "lib/server/organization/organization-mail-identity.ts",
+  "lib/server/mail/signup-verification-mail.ts",
   "lib/server/mail/fake-mail-sender.ts",
 ];
 
