@@ -55,7 +55,10 @@ import {
   watchTheNextReturnTo,
   type ReturnTiming,
 } from "./support/qa-8k2-return";
-import { expectWriteAccessApplied } from "./support/seeded-design";
+import {
+  expectWriteAccessApplied,
+  FIRST_FRAME_FREEZE_TIMEOUT_MS,
+} from "./support/seeded-design";
 import { test } from "./support/step-one-by-touch";
 
 const TEST_TIMEOUT_MS = 240_000;
@@ -85,6 +88,19 @@ async function settleWithinTheHold(
 ): Promise<void> {
   const left = LONGEST_HOLD_BEFORE_THE_CHECKS_MS - (Date.now() - heldSince);
   await page.waitForTimeout(Math.max(0, Math.min(REQUEST_SETTLE_MS, left)));
+}
+
+/** Waits until the check has ended, because on a slow runner the client's ten seconds can run out after the answer was
+ *  let go and before it arrives: a look taken at once then misses the retry. */
+async function askAgainIfThePageGaveUp(page: Page): Promise<void> {
+  const askAgain = page.getByTestId("panel-access-retry");
+  const editable = page.locator(
+    '[data-testid="global-settings-trigger"]:enabled',
+  );
+  await expect(askAgain.or(editable).first()).toBeVisible({
+    timeout: FIRST_FRAME_FREEZE_TIMEOUT_MS,
+  });
+  if (await askAgain.isVisible()) await press(page, askAgain);
 }
 
 async function editHardwareAndSave(
@@ -224,8 +240,7 @@ test("while the answer about write access is held back, the older copy is on scr
   expect(savesOfTheDesignSince(requests, 0, first.designId)).toHaveLength(0);
 
   await heldAnswer.release();
-  const askAgain = page.getByTestId("panel-access-retry");
-  if (await askAgain.isVisible()) await press(page, askAgain);
+  await askAgainIfThePageGaveUp(page);
   await expectWriteAccessApplied(page);
   await expectStoredEditShownAndNextSaved(page, first, storedTier);
 });
@@ -430,8 +445,7 @@ test("a review returned to from a second design, left by a group's edit link whi
     .getAttribute("data-selection-id");
 
   await heldAnswer.release();
-  const askAgain = page.getByTestId("panel-access-retry");
-  if (await askAgain.isVisible()) await press(page, askAgain);
+  await askAgainIfThePageGaveUp(page);
   await expectWriteAccessApplied(page);
   expect(selectedOnArrival).not.toBe("");
   await readout(page).toHaveAttribute(
