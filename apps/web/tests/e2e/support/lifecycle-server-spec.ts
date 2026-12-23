@@ -40,7 +40,10 @@ import {
   STATE_ROUTE,
   test,
 } from "./price-dashboard-session";
-import { holdPriceDraft, releasePriceDraft } from "./price-draft-lock";
+import {
+  startProductionPolicyServer,
+  type ProductionPolicyServer,
+} from "./production-policy-server";
 import { plainText, wordsOf } from "./publish-page";
 import { shootForReview } from "./staff-pages";
 import {
@@ -58,13 +61,15 @@ import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 // specs of each screen drive. The world is the e2e server's fake price book, in which no saved kitchen uses anything, so
 // every count is 0: a count above 0 is held by the DOM tests over planted designs.
 //
-// Items are switched off through the route and put back on afterwards, so each spec starts from the same state: the
-// availability is one object for the whole server, like the draft.
+// Each viewport has a server of its own. The availability is one object for the whole server, like the draft, and it is
+// what a customer is offered: on the suite's own server, on 2026-12-23, the materials switched off here were missing from
+// the settings sheet a customer spec had just opened in another worker. Items are put back on after each test, so every
+// test starts from the same state.
 
 const AVAILABILITY_ROUTE = "/api/staff/prices/availability";
 const USAGE_ROUTE = "/api/staff/prices/usage";
 const CREATE_CLASS_ROUTE = "/api/staff/prices/draft/hardware-class";
-const FILES_TAKE_TURNS_MS = 600_000;
+const SERVER_START_TIMEOUT_MS = 300_000;
 const NO_SAVED_KITCHENS = 0;
 
 const BLUM_ITEM: ItemRef = { kind: "hardware", tierId: BLUM };
@@ -76,23 +81,27 @@ interface Viewport {
   readonly height: number;
   /** Names a screenshot: `r4a5-<label>-…`. */
   readonly label: string;
+  /** The port of this viewport's own server (`production-policy-server.ts` lists them). */
+  readonly serverPort: number;
 }
 
 export function describeLifecycleAgainstTheServer(viewport: Viewport): void {
+  let server: ProductionPolicyServer | undefined;
   let signedIn: SignedInAdministrator;
   let rateLimitKeys: readonly string[] = [];
 
+  test.use({ baseURL: `http://localhost:${String(viewport.serverPort)}` });
   test.skip(!SERVER_IS_PRODUCTION_BUILD, CI_ONLY_REASON);
 
   test.beforeAll(async () => {
-    test.setTimeout(FILES_TAKE_TURNS_MS);
-    await holdPriceDraft();
+    test.setTimeout(SERVER_START_TIMEOUT_MS);
+    server = await startProductionPolicyServer(viewport.serverPort);
     signedIn = await plantSignedInAdministrator();
-    rateLimitKeys = priceRateLimitKeysOf(signedIn);
+    rateLimitKeys = priceRateLimitKeysOf(signedIn, server.secret);
   });
 
   test.afterAll(async () => {
-    releasePriceDraft();
+    await server?.stop();
     const scope = {
       rateLimitKeys,
       organizationId: LEMNARIA_ORGANIZATION_ID,

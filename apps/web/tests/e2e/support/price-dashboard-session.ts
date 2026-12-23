@@ -60,9 +60,10 @@ export function expectThePriceCountersWereTheServers(
 }
 
 /** The keys of the counters the administrator's price routes leave in the database: the item-usage question's, the
- *  one per-account bucket left on them. */
+ *  one per-account bucket left on them. A spec with a server of its own names that server's secret. */
 export function priceRateLimitKeysOf(
   signedIn: SignedInAdministrator,
+  serverSecret: string = secretOfThisRun(),
 ): readonly string[] {
   const subject = {
     kind: ACCOUNT_KIND,
@@ -70,7 +71,7 @@ export function priceRateLimitKeysOf(
   } as const;
   return [
     bucketKeyOfBlock(
-      secretOfThisRun(),
+      serverSecret,
       STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY.name,
       subject,
     ),
