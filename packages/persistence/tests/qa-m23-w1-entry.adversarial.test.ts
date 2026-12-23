@@ -29,6 +29,7 @@ function entryOf(
   return hostDirectoryEntryOf({
     organization: organization as never,
     hosts,
+    canonicalHosts: [],
     isFallbackForUnmappedHosts: flag === NOT_GIVEN ? false : flag,
   });
 }
@@ -77,6 +78,7 @@ describe("the hosts of an entry", () => {
       organization: "unreadable",
       hosts: ["a.example", "z.example"],
       isFallbackForUnmappedHosts: true,
+      canonical: { kind: "none" },
     });
   });
 
@@ -94,6 +96,7 @@ describe("the hosts of an entry", () => {
         organization: "unreadable",
         hosts: ["a.example", "b.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       });
     },
   );
@@ -113,6 +116,7 @@ describe("the fallback flag of an entry", () => {
         organization: "unreadable",
         hosts: ["a.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       });
     },
   );
@@ -122,12 +126,14 @@ describe("the fallback flag of an entry", () => {
       hostDirectoryEntryOf({
         organization: READABLE as never,
         hosts: ["a.example"],
+        canonicalHosts: [],
         isFallbackForUnmappedHosts: undefined,
       }),
     ).toEqual({
       organization: "unreadable",
       hosts: ["a.example"],
       isFallbackForUnmappedHosts: false,
+      canonical: { kind: "none" },
     });
   });
 
@@ -138,6 +144,7 @@ describe("the fallback flag of an entry", () => {
         organization: READABLE,
         hosts: [],
         isFallbackForUnmappedHosts: flag,
+        canonical: { kind: "none" },
       });
     },
   );
@@ -155,6 +162,7 @@ describe("an unreadable fallback", () => {
       organization: "unreadable",
       hosts: ["a.example"],
       isFallbackForUnmappedHosts: true,
+      canonical: { kind: "none" },
     });
   });
 });
@@ -311,6 +319,7 @@ describe("readableOrganizationOf and the entry predicate, swept", () => {
         const entry = hostDirectoryEntryOf({
           organization: fields,
           hosts,
+          canonicalHosts: [],
           isFallbackForUnmappedHosts: false,
         });
 
@@ -330,6 +339,7 @@ describe("readableOrganizationOf and the entry predicate, swept", () => {
           const entry = hostDirectoryEntryOf({
             organization: fields,
             hosts,
+            canonicalHosts: [],
             isFallbackForUnmappedHosts: flag,
           });
 
@@ -349,6 +359,7 @@ describe("readableOrganizationOf and the entry predicate, swept", () => {
             organization: fields,
             hosts: [],
             isFallbackForUnmappedHosts: false,
+            canonical: { kind: "none" },
           };
 
           expect(isHostDirectoryEntry(asEntry)).toBe(
@@ -369,6 +380,7 @@ describe("readableOrganizationOf and the entry predicate, swept", () => {
             organization: fields,
             hosts: [],
             isFallbackForUnmappedHosts: false,
+            canonical: { kind: "none" },
           };
 
           expect(isHostDirectoryEntry(asEntry)).toBe(false);

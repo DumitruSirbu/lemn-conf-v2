@@ -56,6 +56,7 @@ function entryOf(
     organization: publicFieldsOf(organization),
     hosts,
     isFallbackForUnmappedHosts,
+    canonical: { kind: "none" },
   };
 }
 
@@ -229,6 +230,7 @@ describe("a slot that holds something this module did not write (D4: nothing but
           {
             organization: publicFieldsOf(ACME),
             isFallbackForUnmappedHosts: false,
+            canonical: { kind: "none" },
           },
         ],
         askedAtMs: nowMs,
@@ -242,6 +244,7 @@ describe("a slot that holds something this module did not write (D4: nothing but
             organization: publicFieldsOf(ACME),
             hosts: ACME_HOST,
             isFallbackForUnmappedHosts: false,
+            canonical: { kind: "none" },
           },
         ],
         askedAtMs: nowMs,
@@ -257,7 +260,13 @@ describe("a slot that holds something this module did not write (D4: nothing but
     [
       "an entry with no organization",
       {
-        directory: [{ hosts: [ACME_HOST], isFallbackForUnmappedHosts: true }],
+        directory: [
+          {
+            hosts: [ACME_HOST],
+            isFallbackForUnmappedHosts: true,
+            canonical: { kind: "none" },
+          },
+        ],
         askedAtMs: nowMs,
       },
     ],
@@ -470,6 +479,7 @@ describe("what the source keeps after handing the directory over", () => {
       organization,
       hosts,
       isFallbackForUnmappedHosts: false,
+      canonical: { kind: "none" as const },
     };
     const directory = snapshotOver(
       new ScriptedSource(answering([entryOf(LEMNARIA, [], true), mapped])),

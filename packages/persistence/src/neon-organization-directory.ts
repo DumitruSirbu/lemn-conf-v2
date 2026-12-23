@@ -141,7 +141,7 @@ function listStatement(
 function hostDirectoryStatement(sql: ApplicationSql) {
   return sql`
     select o.id::text as id, o.slug, o.kind, o.display_name, o.status,
-      o.is_fallback_for_unmapped_hosts, d.host
+      o.is_fallback_for_unmapped_hosts, d.host, d.is_canonical
     from organizations o
     left join organization_domains d on d.organization_id = o.id
     order by o.id
@@ -185,26 +185,38 @@ function organizationFieldsOf(row: Row) {
 interface OrganizationRows {
   readonly firstRow: Row;
   readonly hosts: unknown[];
+  readonly canonicalHosts: unknown[];
 }
 
 /** Groups by the raw id text, so a bad id keeps its own hosts; the order is that of the statement, by id. */
 function hostDirectoryFrom(rows: readonly Row[]): HostDirectory {
   const groups = new Map<unknown, OrganizationRows>();
   for (const row of rows) {
-    const { id, host } = row;
-    const group = groups.get(id) ?? { firstRow: row, hosts: [] };
+    const { id, host, is_canonical: isCanonical } = row;
+    const group = groups.get(id) ?? {
+      firstRow: row,
+      hosts: [],
+      canonicalHosts: [],
+    };
     groups.set(id, group);
-    if (host !== null && host !== undefined) group.hosts.push(host);
+    if (host === null || host === undefined) continue;
+    group.hosts.push(host);
+    if (isCanonical === true) group.canonicalHosts.push(host);
   }
   return Array.from(groups.values(), entryOf);
 }
 
-function entryOf({ firstRow, hosts }: OrganizationRows): HostDirectoryEntry {
+function entryOf({
+  firstRow,
+  hosts,
+  canonicalHosts,
+}: OrganizationRows): HostDirectoryEntry {
   const { is_fallback_for_unmapped_hosts: isFallbackForUnmappedHosts } =
     firstRow;
   return hostDirectoryEntryOf({
     organization: organizationFieldsOf(firstRow),
     hosts,
+    canonicalHosts,
     isFallbackForUnmappedHosts,
   });
 }

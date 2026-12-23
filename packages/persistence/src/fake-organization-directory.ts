@@ -29,6 +29,8 @@ export interface FakeOrganization extends Organization {
 export interface FakeDomain {
   readonly host: string;
   readonly organizationId: Organization["id"];
+  /** The organization's canonical host, as `is_canonical` says it; at most one for an organization. Default `false`. */
+  readonly isCanonical?: boolean;
 }
 
 /**
@@ -52,6 +54,10 @@ export class FakeOrganizationDirectory
     Organization["id"],
     readonly string[]
   >;
+  private readonly canonicalHostsByOrganizationId: ReadonlyMap<
+    Organization["id"],
+    readonly string[]
+  >;
 
   constructor(contents: FakeOrganizationDirectoryContents) {
     requireContentsTheTablesWouldHold(contents);
@@ -63,6 +69,9 @@ export class FakeOrganizationDirectory
       ]),
     );
     this.hostsByOrganizationId = hostsByOrganizationOf(contents.domains);
+    this.canonicalHostsByOrganizationId = hostsByOrganizationOf(
+      contents.domains.filter(({ isCanonical }) => isCanonical === true),
+    );
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- the Neon directory's promise, with nothing to wait for.
@@ -94,6 +103,8 @@ export class FakeOrganizationDirectory
     return hostDirectoryEntryOf({
       organization,
       hosts: this.hostsByOrganizationId.get(organization.id) ?? [],
+      canonicalHosts:
+        this.canonicalHostsByOrganizationId.get(organization.id) ?? [],
       isFallbackForUnmappedHosts: organization.isFallbackForUnmappedHosts,
     });
   }
@@ -160,6 +171,12 @@ function requireContentsTheTablesWouldHold({
   requireNoDuplicate(
     domains.map(({ host }) => host),
     "host",
+  );
+  requireNoDuplicate(
+    domains
+      .filter(({ isCanonical }) => isCanonical === true)
+      .map(({ organizationId }) => organizationId),
+    "canonical host for one organization",
   );
   const knownIds = new Set(organizations.map(({ id }) => id));
   if (domains.some(({ organizationId }) => !knownIds.has(organizationId))) {

@@ -47,6 +47,7 @@ function entryOf(
     organization: publicFieldsOf(organization),
     hosts,
     isFallbackForUnmappedHosts,
+    canonical: { kind: "none" },
   };
 }
 
@@ -535,6 +536,7 @@ describe("what a host resolves to (D6)", () => {
             organization: "unreadable",
             hosts: [UNREADABLE_HOST],
             isFallbackForUnmappedHosts: false,
+            canonical: { kind: "none" },
           },
         ]),
       ),
@@ -556,6 +558,7 @@ describe("what a host resolves to (D6)", () => {
             organization: "unreadable",
             hosts: [],
             isFallbackForUnmappedHosts: true,
+            canonical: { kind: "none" },
           },
           entryOf(ACME, [ACME_HOST]),
         ]),
@@ -604,6 +607,7 @@ describe("what the slot holds and what a caller is handed (D4)", () => {
         organization: new SourceOrganization() as Organization,
         hosts: [ACME_HOST],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" as const },
       },
     ];
     const directory = snapshotOver(new ScriptedSource(answering(classy)));

@@ -473,21 +473,25 @@ describe("FakeOrganizationDirectory.readHostDirectory", () => {
         organization: publicFields(CONSUMER),
         hosts: [],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
       {
         organization: publicFields(suspendedFallback),
         hosts: [],
         isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
       },
       {
         organization: publicFields(NORTH),
         hosts: ["a-north.example", "north.example", "www.north.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
       {
         organization: publicFields(SOUTH),
         hosts: ["south.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
     ]);
   });
@@ -516,11 +520,13 @@ describe("FakeOrganizationDirectory.readHostDirectory", () => {
         organization: "unreadable",
         hosts: ["lemnaria.example"],
         isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
       },
       {
         organization: publicFields(NORTH),
         hosts: ["north.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
     ]);
   });
@@ -583,6 +589,7 @@ describe("hostDirectoryEntryOf, the one rule both directories build an entry by"
     const entry = hostDirectoryEntryOf({
       organization: FIELDS,
       hosts,
+      canonicalHosts: [],
       isFallbackForUnmappedHosts: true,
     });
 
@@ -590,6 +597,7 @@ describe("hostDirectoryEntryOf, the one rule both directories build an entry by"
       organization: { ...FIELDS, id: 3 },
       hosts: ["a-b.example", "a.example", "a_b.example", "b.example"],
       isFallbackForUnmappedHosts: true,
+      canonical: { kind: "none" },
     });
     expect(hosts[0]).toBe("b.example");
   });
@@ -606,12 +614,14 @@ describe("hostDirectoryEntryOf, the one rule both directories build an entry by"
         hostDirectoryEntryOf({
           organization: FIELDS,
           hosts: ["n.example"],
+          canonicalHosts: [],
           isFallbackForUnmappedHosts: flag,
         }),
       ).toEqual({
         organization: "unreadable",
         hosts: ["n.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       });
     },
   );
@@ -621,12 +631,14 @@ describe("hostDirectoryEntryOf, the one rule both directories build an entry by"
       hostDirectoryEntryOf({
         organization: FIELDS,
         hosts: ["n.example", 7, null],
+        canonicalHosts: [],
         isFallbackForUnmappedHosts: false,
       }),
     ).toEqual({
       organization: "unreadable",
       hosts: ["n.example"],
       isFallbackForUnmappedHosts: false,
+      canonical: { kind: "none" },
     });
   });
 });
@@ -648,6 +660,7 @@ describe("FakeOrganizationDirectory.readHostDirectory, judged as the Neon direct
         organization: "unreadable",
         hosts: ["n.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
     ]);
   });
@@ -666,7 +679,98 @@ describe("FakeOrganizationDirectory.readHostDirectory, judged as the Neon direct
         organization: "unreadable",
         hosts: ["n.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
     ]);
+  });
+});
+
+describe("the canonical host of an entry (M23 W2b D1)", () => {
+  const BASE = {
+    organization: publicFields(NORTH),
+    hosts: ["a.example", "b.example"],
+    isFallbackForUnmappedHosts: false,
+  };
+
+  it.each([
+    ["no canonical row", [], { kind: "none" }],
+    ["one canonical row", ["b.example"], { kind: "host", host: "b.example" }],
+    ["two canonical rows", ["a.example", "b.example"], { kind: "none" }],
+    ["one row twice", ["a.example", "a.example"], { kind: "none" }],
+    [
+      "a canonical host that is not one of the hosts",
+      ["c.example"],
+      { kind: "none" },
+    ],
+    ["a canonical host that is not text", [7], { kind: "none" }],
+    ["a canonical host that is null", [null], { kind: "none" }],
+  ])("is read from %s", (_name, canonicalHosts, expected) => {
+    const entry = hostDirectoryEntryOf({ ...BASE, canonicalHosts });
+
+    expect(entry.canonical).toEqual(expected);
+    expect(entry.organization).toEqual(publicFields(NORTH));
+  });
+
+  it("never makes an organization unreadable, whatever the canonical rows say", () => {
+    for (const canonicalHosts of [
+      [],
+      ["a.example"],
+      ["a.example", "b.example"],
+      [1, {}],
+    ]) {
+      expect(
+        hostDirectoryEntryOf({ ...BASE, canonicalHosts }).organization,
+      ).not.toBe("unreadable");
+    }
+  });
+});
+
+describe("FakeOrganizationDirectory and the canonical host", () => {
+  const FIRST = { host: "a.example", organizationId: NORTH.id };
+  const SECOND = { host: "b.example", organizationId: NORTH.id };
+  const TWO_HOSTS = [FIRST, SECOND];
+
+  it("answers none by default, and the one host a domain names canonical", async () => {
+    const none = new FakeOrganizationDirectory({
+      organizations: [NORTH, SOUTH],
+      domains: TWO_HOSTS,
+    });
+    const one = new FakeOrganizationDirectory({
+      organizations: [NORTH, SOUTH],
+      domains: [FIRST, { ...SECOND, isCanonical: true }],
+    });
+
+    expect(
+      (await none.readHostDirectory()).map(({ canonical }) => canonical),
+    ).toEqual([{ kind: "none" }, { kind: "none" }]);
+    expect(
+      (await one.readHostDirectory()).map(({ canonical }) => canonical),
+    ).toEqual([{ kind: "host", host: "b.example" }, { kind: "none" }]);
+  });
+
+  it("refuses to be made with two canonical hosts for one organization, as 0056 will", () => {
+    expect(
+      () =>
+        new FakeOrganizationDirectory({
+          organizations: [NORTH],
+          domains: TWO_HOSTS.map((domain) => ({
+            ...domain,
+            isCanonical: true,
+          })),
+        }),
+    ).toThrow(/canonical host for one organization may appear only once/);
+  });
+
+  it("allows one canonical host for each of two organizations", () => {
+    expect(
+      () =>
+        new FakeOrganizationDirectory({
+          organizations: [NORTH, SOUTH],
+          domains: [
+            { host: "n.example", organizationId: NORTH.id, isCanonical: true },
+            { host: "s.example", organizationId: SOUTH.id, isCanonical: true },
+          ],
+        }),
+    ).not.toThrow();
   });
 });

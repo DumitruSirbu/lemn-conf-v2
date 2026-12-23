@@ -26,7 +26,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 /**
  * The two `HostDirectorySource`s give one answer for one set of tables (M23 W1 S1, plan section 4, D3 and D6). The Neon
  * directory reads the rows a stubbed driver plays back, the rows the left join of `organizations` and
- * `organization_domains` returns for the same contents; the fake reads the contents. Each scenario also states its
+ * `organization_domains` returns for the same contents, `is_canonical` included; the fake reads the contents. Each scenario also states its
  * answer as a literal, so two directories that agreed on a wrong answer would still fail. Whether the statement returns
  * those rows from a real database is `neon-organization-directory.live.test.ts`'s.
  */
@@ -75,13 +75,20 @@ function joinRowsOf({
         status: owner.status,
         is_fallback_for_unmapped_hosts: owner.isFallbackForUnmappedHosts,
       };
-      const hosts = domains
+      const owned = domains
         .filter(({ organizationId }) => organizationId === owner.id)
-        .map(({ host }) => host)
         .reverse();
-      const hostsOrNone: (string | null)[] =
-        hosts.length === 0 ? [null] : hosts;
-      return hostsOrNone.map((host) => ({ ...row, host }));
+      const rows: (typeof row & {
+        host: string | null;
+        is_canonical: boolean | null;
+      })[] = owned.map(({ host, isCanonical }) => ({
+        ...row,
+        host,
+        is_canonical: isCanonical === true,
+      }));
+      return rows.length === 0
+        ? [{ ...row, host: null, is_canonical: null }]
+        : rows;
     });
 }
 
@@ -119,16 +126,19 @@ const SCENARIOS: readonly Scenario[] = [
         organization: plain(LEMNARIA),
         hosts: [],
         isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
       },
       {
         organization: plain(NORTH),
         hosts: ["a-north.example", "north.example", "www.north.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
       {
         organization: plain(SOUTH),
         hosts: [],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
     ],
   },
@@ -143,11 +153,13 @@ const SCENARIOS: readonly Scenario[] = [
         organization: plain(PLATFORM),
         hosts: [],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
       {
         organization: plain(NORTH),
         hosts: ["north.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
     ],
   },
@@ -162,11 +174,73 @@ const SCENARIOS: readonly Scenario[] = [
         organization: plain({ ...LEMNARIA, status: "suspended" }),
         hosts: ["lemnaria.example"],
         isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
       },
       {
         organization: plain(NORTH),
         hosts: [],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
+      },
+    ],
+  },
+  {
+    name: "one canonical host among three, whichever of them is listed first, beside one with none",
+    contents: {
+      organizations: [LEMNARIA, NORTH, SOUTH],
+      domains: [
+        { host: "www.north.example", organizationId: NORTH.id },
+        {
+          host: "north.example",
+          organizationId: NORTH.id,
+          isCanonical: true,
+        },
+        { host: "a-north.example", organizationId: NORTH.id },
+        { host: "south.example", organizationId: SOUTH.id },
+      ],
+    },
+    expected: [
+      {
+        organization: plain(LEMNARIA),
+        hosts: [],
+        isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
+      },
+      {
+        organization: plain(NORTH),
+        hosts: ["a-north.example", "north.example", "www.north.example"],
+        isFallbackForUnmappedHosts: false,
+        canonical: { kind: "host", host: "north.example" },
+      },
+      {
+        organization: plain(SOUTH),
+        hosts: ["south.example"],
+        isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
+      },
+    ],
+  },
+  {
+    name: "a canonical host of an unreadable organization, and of the fallback",
+    contents: {
+      organizations: [withKind(NORTH, "tenant"), LEMNARIA],
+      domains: [
+        { host: "north.example", organizationId: NORTH.id, isCanonical: true },
+        { host: "lemnaria.example", organizationId: LEMNARIA.id },
+      ],
+    },
+    expected: [
+      {
+        organization: plain(LEMNARIA),
+        hosts: ["lemnaria.example"],
+        isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
+      },
+      {
+        organization: "unreadable",
+        hosts: ["north.example"],
+        isFallbackForUnmappedHosts: false,
+        canonical: { kind: "host", host: "north.example" },
       },
     ],
   },
@@ -185,11 +259,13 @@ const SCENARIOS: readonly Scenario[] = [
         organization: "unreadable",
         hosts: ["lemnaria.example", "www.lemnaria.example"],
         isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
       },
       {
         organization: plain(NORTH),
         hosts: ["north.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
     ],
   },
@@ -209,11 +285,13 @@ const SCENARIOS: readonly Scenario[] = [
         organization: "unreadable",
         hosts: ["zero.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
       {
         organization: "unreadable",
         hosts: [],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
     ],
   },

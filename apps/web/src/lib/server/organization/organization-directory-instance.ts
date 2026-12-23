@@ -3,9 +3,12 @@ import "server-only";
 import type { OrganizationDirectory } from "@lemnaria/persistence";
 import { NeonOrganizationDirectory } from "@lemnaria/persistence";
 
-import { SnapshotOrganizationDirectory } from "@/lib/server/organization/snapshot-organization-directory";
+import {
+  SnapshotOrganizationDirectory,
+  type OrganizationEntries,
+} from "@/lib/server/organization/snapshot-organization-directory";
 
-let organizationDirectory: OrganizationDirectory | undefined;
+let organizationDirectory: SnapshotOrganizationDirectory | undefined;
 
 /**
  * The organization directory's one instance, made on first use and never at import or build, so no connection is
@@ -15,6 +18,15 @@ let organizationDirectory: OrganizationDirectory | undefined;
  * client invents costs no query. A module of its own so a test fakes the directory without faking anything else.
  */
 export function getOrganizationDirectory(): OrganizationDirectory {
+  return theSnapshot();
+}
+
+/** The same instance, asked by organization id for the mail paths, which hold no host: no second snapshot, no query. */
+export function getOrganizationEntries(): OrganizationEntries {
+  return theSnapshot();
+}
+
+function theSnapshot(): SnapshotOrganizationDirectory {
   organizationDirectory ??= new SnapshotOrganizationDirectory(
     new NeonOrganizationDirectory(),
   );

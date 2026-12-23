@@ -186,16 +186,19 @@ describe("an id the number type cannot hold", () => {
         organization: "unreadable",
         hosts: ["one.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
       {
         organization: "unreadable",
         hosts: ["two.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
       {
         organization: "unreadable",
         hosts: ["three.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
     ]);
   });
@@ -240,6 +243,7 @@ describe("a fallback flag that no boolean column holds", () => {
         organization: "unreadable",
         hosts: ["n.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
     ]);
     expect(fromFake).toEqual(fromNeon);

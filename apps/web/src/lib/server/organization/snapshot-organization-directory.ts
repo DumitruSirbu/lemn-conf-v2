@@ -14,6 +14,7 @@ import type {
   Organization,
   OrganizationDirectory,
   OrganizationFilter,
+  OrganizationId,
 } from "@lemnaria/persistence";
 
 /** Short enough that a remapped or suspended host takes effect within the minute. */
@@ -43,13 +44,29 @@ interface HoldsSnapshot {
 
 export type SnapshotSource = OrganizationDirectory & HostDirectorySource;
 
+/** What the snapshot answers for an id it holds no readable organization under. */
+export const NOT_IN_DIRECTORY = Object.freeze({
+  kind: "not-in-directory",
+} as const);
+
+export type NotInDirectory = typeof NOT_IN_DIRECTORY;
+
+/** The mail paths' read: the organization's entry, canonical host included, from the snapshot the host path holds. */
+export interface OrganizationEntries {
+  entryOfOrganization(
+    organization: OrganizationId,
+  ): Promise<HostDirectoryEntry | NotInDirectory>;
+}
+
 /**
  * Answers `resolveHost` from one read of every organization and its hosts, so a client that invents hosts never
  * causes a query. The request that finds the snapshot older than its interval refreshes it, one ask at a time per
  * instance, bounded by a deadline. A failed or late refresh fails the request: an old snapshot is never served in its
  * place. `listOrganizations` passes straight through, so jobs always read fresh.
  */
-export class SnapshotOrganizationDirectory implements OrganizationDirectory {
+export class SnapshotOrganizationDirectory
+  implements OrganizationDirectory, OrganizationEntries
+{
   private pendingAsk: Promise<HeldSnapshot> | undefined;
 
   constructor(private readonly source: SnapshotSource) {}
@@ -57,6 +74,24 @@ export class SnapshotOrganizationDirectory implements OrganizationDirectory {
   async resolveHost(host: string): Promise<HostResolution> {
     const { directory } = await this.currentSnapshot();
     return resolutionOf(directory, host);
+  }
+
+  /**
+   * The entry of the organization with this id, from the same held snapshot, interval and deadline as `resolveHost`, so
+   * it costs no query a host does not. An id that is no organization, and a row the directory could not read, are
+   * `not-in-directory`: a mail is never addressed from a row nobody could read.
+   */
+  async entryOfOrganization(
+    organization: OrganizationId,
+  ): Promise<HostDirectoryEntry | NotInDirectory> {
+    const { directory } = await this.currentSnapshot();
+    return (
+      directory.find(
+        (entry) =>
+          entry.organization !== "unreadable" &&
+          entry.organization.id === organization,
+      ) ?? NOT_IN_DIRECTORY
+    );
   }
 
   listOrganizations(
@@ -142,15 +177,17 @@ function isLater(answer: HeldSnapshot, held: HeldSnapshot): boolean {
 /** Plain frozen objects whatever the source handed over, so nothing the source keeps can edit the shared slot. */
 function plainCopyOf(directory: HostDirectory): HostDirectory {
   return Object.freeze(
-    directory.map(({ organization, hosts, isFallbackForUnmappedHosts }) =>
-      Object.freeze({
-        organization:
-          organization === "unreadable"
-            ? organization
-            : Object.freeze({ ...organization }),
-        hosts: Object.freeze([...hosts]),
-        isFallbackForUnmappedHosts,
-      }),
+    directory.map(
+      ({ organization, hosts, isFallbackForUnmappedHosts, canonical }) =>
+        Object.freeze({
+          organization:
+            organization === "unreadable"
+              ? organization
+              : Object.freeze({ ...organization }),
+          hosts: Object.freeze([...hosts]),
+          isFallbackForUnmappedHosts,
+          canonical: Object.freeze({ ...canonical }),
+        }),
     ),
   );
 }

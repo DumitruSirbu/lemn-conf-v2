@@ -308,7 +308,7 @@ describe("listing organizations", () => {
 
 describe("reading the host directory", () => {
   const HOST_DIRECTORY_STATEMENT =
-    "select o.id::text as id, o.slug, o.kind, o.display_name, o.status, o.is_fallback_for_unmapped_hosts, d.host " +
+    "select o.id::text as id, o.slug, o.kind, o.display_name, o.status, o.is_fallback_for_unmapped_hosts, d.host, d.is_canonical " +
     "from organizations o left join organization_domains d on d.organization_id = o.id order by o.id";
 
   /** One row of the join: an organization's columns, the fallback flag and one host, or none for an organization with none. */
@@ -316,11 +316,13 @@ describe("reading the host directory", () => {
     organization: Record<string, unknown>,
     host: string | null,
     isFallback = false,
+    isCanonical = false,
   ) {
     return {
       ...organization,
       is_fallback_for_unmapped_hosts: isFallback,
       host,
+      is_canonical: host === null ? null : isCanonical,
     };
   }
   const SOUTH_ROW = { ...NORTH_ROW, id: "4", slug: "south", display_name: "S" };
@@ -338,7 +340,6 @@ describe("reading the host directory", () => {
     const statement = loneStatement();
     expect(normalised(statement)).toBe(HOST_DIRECTORY_STATEMENT);
     expect(statement.values).toEqual([]);
-    expect(normalised(statement)).not.toContain("is_canonical");
     expect(orderByNamesOfAnOutputColumn(normalised(statement))).toEqual([]);
   });
 
@@ -361,16 +362,19 @@ describe("reading the host directory", () => {
         organization: { ...NORTH, status: "suspended" },
         hosts: ["north.example", "www.north.example"],
         isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
       },
       {
         organization: { ...NORTH, id: 4, slug: "south", displayName: "S" },
         hosts: [],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
       {
         organization: { ...NORTH, id: 5, slug: "east", displayName: "E" },
         hosts: ["east.example"],
         isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
       },
     ]);
   });
@@ -412,6 +416,61 @@ describe("reading the host directory", () => {
     ]);
   });
 
+  describe("the canonical host", () => {
+    it("is the host of the one row that says it is canonical, whichever row it comes in", async () => {
+      answerQueryWith([
+        joinRow(NORTH_ROW, "a.example"),
+        joinRow(NORTH_ROW, "c.example", false, true),
+        joinRow(NORTH_ROW, "b.example"),
+        joinRow(SOUTH_ROW, "south.example"),
+        joinRow(EAST_ROW, null),
+      ]);
+
+      const directory = await newDirectory().readHostDirectory();
+
+      expect(directory.map(({ canonical }) => canonical)).toEqual([
+        { kind: "host", host: "c.example" },
+        { kind: "none" },
+        { kind: "none" },
+      ]);
+    });
+
+    it("is none for two canonical rows of one organization, which stays readable with all its hosts, until 0056 forbids the second", async () => {
+      answerQueryWith([
+        joinRow(NORTH_ROW, "a.example", true, true),
+        joinRow(NORTH_ROW, "b.example", true, true),
+        joinRow(NORTH_ROW, "c.example", true),
+      ]);
+
+      const [entry] = await newDirectory().readHostDirectory();
+
+      expect(entry).toEqual({
+        organization: NORTH,
+        hosts: ["a.example", "b.example", "c.example"],
+        isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
+      });
+    });
+
+    it.each([
+      ["the text true", "true"],
+      ["the number 1", 1],
+      ["null", null],
+      ["an object", {}],
+    ])(
+      "counts only a flag that is exactly true: %s is not canonical",
+      async (_name, flag) => {
+        answerQueryWith([
+          { ...joinRow(NORTH_ROW, "a.example"), is_canonical: flag },
+        ]);
+
+        const [entry] = await newDirectory().readHostDirectory();
+
+        expect(entry?.canonical).toEqual({ kind: "none" });
+      },
+    );
+  });
+
   describe("a bad organization row", () => {
     it.each([
       ["a kind the table does not allow", { ...NORTH_ROW, kind: "tenant" }],
@@ -436,11 +495,13 @@ describe("reading the host directory", () => {
             organization: "unreadable",
             hosts: ["bad.example", "www.bad.example"],
             isFallbackForUnmappedHosts: true,
+            canonical: { kind: "none" },
           },
           {
             organization: { ...NORTH, id: 4, slug: "south", displayName: "S" },
             hosts: ["south.example"],
             isFallbackForUnmappedHosts: false,
+            canonical: { kind: "none" },
           },
         ]);
       },
@@ -454,6 +515,7 @@ describe("reading the host directory", () => {
           organization: "unreadable",
           hosts: [],
           isFallbackForUnmappedHosts: false,
+          canonical: { kind: "none" },
         },
       ]);
     });
@@ -476,6 +538,7 @@ describe("reading the host directory", () => {
           organization: "unreadable",
           hosts: ["north.example"],
           isFallbackForUnmappedHosts: false,
+          canonical: { kind: "none" },
         });
         expect(good?.organization).toMatchObject({ slug: "south" });
       },
@@ -495,6 +558,7 @@ describe("reading the host directory", () => {
           organization: "unreadable",
           hosts: ["n.example"],
           isFallbackForUnmappedHosts: false,
+          canonical: { kind: "none" },
         },
       ]);
     });

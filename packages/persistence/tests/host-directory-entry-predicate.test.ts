@@ -18,6 +18,7 @@ function entryOf(organization: unknown): Record<string, unknown> {
     organization,
     hosts: ["acme.example"],
     isFallbackForUnmappedHosts: false,
+    canonical: { kind: "none" },
   };
 }
 
@@ -71,6 +72,7 @@ describe("isHostDirectoryEntry", () => {
         organization: "unreadable",
         hosts: "acme.example",
         isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
       },
     ],
     [
@@ -79,6 +81,7 @@ describe("isHostDirectoryEntry", () => {
         organization: "unreadable",
         hosts: [7],
         isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
       },
     ],
     [
@@ -87,11 +90,48 @@ describe("isHostDirectoryEntry", () => {
         organization: "unreadable",
         hosts: [],
         isFallbackForUnmappedHosts: "true",
+        canonical: { kind: "none" },
       },
     ],
     ["null", null],
     ["an array", []],
   ])("refuses an entry with %s", (_what, entry) => {
     expect(isHostDirectoryEntry(entry)).toBe(false);
+  });
+});
+
+describe("isHostDirectoryEntry and the canonical host", () => {
+  const ENTRY = entryOf("unreadable");
+
+  it("accepts none, and a host that is one of the entry's own", () => {
+    expect(
+      isHostDirectoryEntry({ ...ENTRY, canonical: { kind: "none" } }),
+    ).toBe(true);
+    expect(
+      isHostDirectoryEntry({
+        ...ENTRY,
+        canonical: { kind: "host", host: "acme.example" },
+      }),
+    ).toBe(true);
+  });
+
+  it("refuses an entry with no canonical member at all, so a slot written without it is asked again", () => {
+    const withoutIt: Record<string, unknown> = { ...ENTRY };
+    Reflect.deleteProperty(withoutIt, "canonical");
+
+    expect(isHostDirectoryEntry(withoutIt)).toBe(false);
+  });
+
+  it.each([
+    ["a host that is not among the entry's", { kind: "host", host: "c.x" }],
+    ["a host that is not text", { kind: "host", host: 7 }],
+    ["a host kind with no host", { kind: "host" }],
+    ["a kind nobody defined", { kind: "any" }],
+    ["no kind", { host: "acme.example" }],
+    ["the text none", "none"],
+    ["null", null],
+    ["an array", []],
+  ])("refuses a canonical member that is %s", (_what, canonical) => {
+    expect(isHostDirectoryEntry({ ...ENTRY, canonical })).toBe(false);
   });
 });

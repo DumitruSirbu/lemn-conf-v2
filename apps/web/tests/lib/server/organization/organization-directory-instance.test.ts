@@ -40,11 +40,13 @@ vi.mock("@lemnaria/persistence", async (importOriginal) => {
           organization: publicFieldsOf(LEMNARIA),
           hosts: [],
           isFallbackForUnmappedHosts: true,
+          canonical: { kind: "none" },
         },
         {
           organization: publicFieldsOf(ACME),
           hosts: [ACME_HOST],
           isFallbackForUnmappedHosts: false,
+          canonical: { kind: "none" },
         },
       ]);
     }
@@ -99,5 +101,25 @@ describe("the organization directory's one instance", () => {
 
     expect(neon.listings).toBe(2);
     expect(neon.hostDirectoryReads).toBe(0);
+  });
+
+  it("answers an organization's entry by id from the same one read, so a mail path costs no query of its own", async () => {
+    const { getOrganizationDirectory, getOrganizationEntries } = await import(
+      "@/lib/server/organization/organization-directory-instance"
+    );
+
+    await getOrganizationDirectory().resolveHost(ACME_HOST);
+    const entry = await getOrganizationEntries().entryOfOrganization(ACME.id);
+    const missing = await getOrganizationEntries().entryOfOrganization(
+      99 as typeof ACME.id,
+    );
+
+    expect(entry).toMatchObject({
+      hosts: [ACME_HOST],
+      canonical: { kind: "none" },
+    });
+    expect(missing).toEqual({ kind: "not-in-directory" });
+    expect(neon.hostDirectoryReads).toBe(1);
+    expect(neon.hostQueries).toBe(0);
   });
 });

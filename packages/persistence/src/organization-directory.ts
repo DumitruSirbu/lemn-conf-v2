@@ -165,7 +165,17 @@ export interface HostDirectoryEntry {
   readonly organization: Organization | "unreadable";
   readonly hosts: readonly string[];
   readonly isFallbackForUnmappedHosts: boolean;
+  /** The organization's canonical host, the one its mail links to: one of `hosts`, or `none`. */
+  readonly canonical: CanonicalHostOfEntry;
 }
+
+/**
+ * Plain data told apart by `kind`, never by identity: copies of the snapshot share `globalThis` and not objects. `none`
+ * is the answer for no canonical row and for two or more, so a mail concern never makes an organization unreadable.
+ */
+export type CanonicalHostOfEntry =
+  | { readonly kind: "host"; readonly host: string }
+  | { readonly kind: "none" };
 
 export type HostDirectory = readonly HostDirectoryEntry[];
 
@@ -173,6 +183,8 @@ export type HostDirectory = readonly HostDirectoryEntry[];
 export interface UncheckedHostDirectoryEntry {
   readonly organization: UncheckedOrganizationFields;
   readonly hosts: readonly unknown[];
+  /** The hosts whose row says `is_canonical`, as the database sent them: only a host whose row is exactly `true`. */
+  readonly canonicalHosts: readonly unknown[];
   readonly isFallbackForUnmappedHosts: unknown;
 }
 
@@ -185,7 +197,8 @@ export interface UncheckedHostDirectoryEntry {
 export function hostDirectoryEntryOf(
   found: UncheckedHostDirectoryEntry,
 ): HostDirectoryEntry {
-  const { organization, hosts, isFallbackForUnmappedHosts } = found;
+  const { organization, hosts, canonicalHosts, isFallbackForUnmappedHosts } =
+    found;
   const textHosts = hosts.filter((host) => typeof host === "string");
   const isReadable =
     textHosts.length === hosts.length &&
@@ -196,7 +209,21 @@ export function hostDirectoryEntryOf(
       : "unreadable",
     hosts: textHosts.sort(compareByCodeUnit),
     isFallbackForUnmappedHosts: isFallbackForUnmappedHosts === true,
+    canonical: canonicalHostOf(canonicalHosts, textHosts),
   };
+}
+
+/** One canonical row, and its host among the organization's, is a host; none, two or more, or a host that is not one of
+ *  the organization's own, is `none`: migration `0056` will refuse the second row, and no database has it yet. */
+function canonicalHostOf(
+  canonicalHosts: readonly unknown[],
+  hosts: readonly string[],
+): CanonicalHostOfEntry {
+  const [only, ...others] = canonicalHosts;
+  const isOne = typeof only === "string" && others.length === 0;
+  return isOne && hosts.includes(only)
+    ? { kind: "host", host: only }
+    : { kind: "none" };
 }
 
 /**
@@ -216,7 +243,24 @@ export function isHostDirectoryEntry(
     Array.isArray(value.hosts) &&
     value.hosts.every((host) => typeof host === "string") &&
     "isFallbackForUnmappedHosts" in value &&
-    typeof value.isFallbackForUnmappedHosts === "boolean"
+    typeof value.isFallbackForUnmappedHosts === "boolean" &&
+    "canonical" in value &&
+    isCanonicalHostAmong(value.canonical, value.hosts)
+  );
+}
+
+function isCanonicalHostAmong(
+  canonical: unknown,
+  hosts: readonly string[],
+): boolean {
+  if (typeof canonical !== "object" || canonical === null) return false;
+  if (!("kind" in canonical)) return false;
+  if (canonical.kind === "none") return true;
+  return (
+    canonical.kind === "host" &&
+    "host" in canonical &&
+    typeof canonical.host === "string" &&
+    hosts.includes(canonical.host)
   );
 }
 

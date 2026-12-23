@@ -38,11 +38,13 @@ vi.mock("@lemnaria/persistence", async (importOriginal) => {
           organization: publicFieldsOf(LEMNARIA),
           hosts: [],
           isFallbackForUnmappedHosts: true,
+          canonical: { kind: "none" },
         },
         {
           organization: publicFieldsOf(ACME),
           hosts: [ACME_HOST],
           isFallbackForUnmappedHosts: false,
+          canonical: { kind: "none" },
         },
       ]);
     }

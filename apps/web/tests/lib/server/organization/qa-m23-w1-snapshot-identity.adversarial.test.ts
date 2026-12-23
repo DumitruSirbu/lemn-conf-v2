@@ -40,6 +40,7 @@ function entryOf(
     organization: publicFieldsOf(organization),
     hosts,
     isFallbackForUnmappedHosts,
+    canonical: { kind: "none" },
   };
 }
 
@@ -456,6 +457,7 @@ describe("what a slot must hold to be served (the validation of an entry)", () =
           organization: "unreadable",
           hosts: [ACME_HOST],
           isFallbackForUnmappedHosts: false,
+          canonical: { kind: "none" },
         },
       ],
       askedAtMs: nowMs,
@@ -479,7 +481,12 @@ describe("what an organization of a slot must be to be served (isOrganizationSha
     putInSlot({
       directory: [
         entryOf(LEMNARIA, [], true),
-        { organization, hosts: [ACME_HOST], isFallbackForUnmappedHosts: false },
+        {
+          organization,
+          hosts: [ACME_HOST],
+          isFallbackForUnmappedHosts: false,
+          canonical: { kind: "none" },
+        },
       ],
       askedAtMs: nowMs,
     });
@@ -617,6 +624,7 @@ describe("what a resolution hands out is not the slot's own object", () => {
           organization: handedOver,
           hosts: [ACME_HOST],
           isFallbackForUnmappedHosts: false,
+          canonical: { kind: "none" },
         },
       ]),
     );
