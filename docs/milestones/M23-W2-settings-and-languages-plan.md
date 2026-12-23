@@ -232,6 +232,12 @@ Runs on M23's branch after both lanes are merged (W3 first, then W2). The edits 
    `rls-organization-isolation.application-role.test.ts`.
 6. §5's `locales` check gained its last line after S2: without it one element `"ro,ru"` passes, because the joined text
    does. `migration-0057.live.test.ts` shows the table refusing it. Not run on Postgres.
+7. **From W3-S1's QA.** The platform counter's statements are proved by their text only: the models agree with a wrong
+   statement if both change. The live tests must show, on Postgres, the window check firing through `do update`, the lock
+   order, concurrent counts, atomicity and the grants. `0058` must spell the check
+   `platform_rate_limit_counters_window_is_not_empty`, asserted as a literal: the model imports the constant from `src`.
+8. Before the live files are written, add `NeonPlatformRateLimitStore` (and `NeonOrganizationDirectory`, missing today) to
+   `CONNECTION_OPENERS` in `live-suite-census-scanner.ts`. Without it a live file that builds the store escapes the census.
 
 I's criteria: both suites green offline. W9-4 meets `0058` only in I, in the commit that lists the table. After I a
 planted unlisted table still fails W9-4, and a planted settings statement without a predicate still fails the statement
