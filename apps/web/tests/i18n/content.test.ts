@@ -184,7 +184,9 @@ describe("the localized content resolver", () => {
         const expected =
           path === "configure.step" || path === "configure.stepPill"
             ? translate(path, { step: 2, totalSteps: 4 })
-            : translate(path);
+            : path === "leadNotice.noReply"
+              ? translate(path, { brand: translate("brand") })
+              : translate(path);
         expect(value, path).toBe(expected);
         expect(value, path).not.toBe("");
       }

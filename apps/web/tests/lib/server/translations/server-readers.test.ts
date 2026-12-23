@@ -84,6 +84,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The file's sentence as the shop's mail reads it: `{brand}` is the files' own name for the shop. */
+function shopsNameIn(sentence: string, locale: Locale): string {
+  const brand = locale === "ro" ? roMessages.brand : ruMessages.brand;
+  return sentence.replaceAll("{brand}", brand);
+}
+
 describe("the account mail", () => {
   const ORIGIN_OUTCOME = readPublicOrigin({
     LEMNARIA_PUBLIC_ORIGIN: "https://lemnaria.example",
@@ -124,7 +130,9 @@ describe("the account mail", () => {
         fileSubject + MARK,
       );
 
-      expect(await sentSubjectOf(locale)).toBe(fileSubject + MARK);
+      expect(await sentSubjectOf(locale)).toBe(
+        shopsNameIn(fileSubject, locale) + MARK,
+      );
     },
   );
 
@@ -132,7 +140,7 @@ describe("the account mail", () => {
     storeCannotAnswer();
 
     expect(await sentSubjectOf("ru")).toBe(
-      ruMessages.accountMail.passwordChanged.subject,
+      shopsNameIn(ruMessages.accountMail.passwordChanged.subject, "ru"),
     );
   });
 
@@ -146,7 +154,9 @@ describe("the account mail", () => {
       roMessages,
     );
 
-    expect(mail.subject).toBe(roMessages.accountMail.passwordChanged.subject);
+    expect(mail.subject).toBe(
+      shopsNameIn(roMessages.accountMail.passwordChanged.subject, "ro"),
+    );
     expect(translationStore.readNewestVersionId).not.toHaveBeenCalled();
   });
 });

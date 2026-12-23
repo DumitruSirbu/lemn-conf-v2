@@ -155,7 +155,9 @@ describe("the e-mail preview covers every account e-mail the catalogue holds", (
         const catalogueFamily = COPY[language].accountMail[name] as {
           subject: string;
         };
-        expect(previewed.content.subject).toBe(catalogueFamily.subject);
+        expect(previewed.content.subject).toBe(
+          catalogueFamily.subject.replace("{brand}", COPY[language].brand),
+        );
         expect(previewed.content.text).not.toMatch(/\{|\}/);
         if (previewed.content.text.includes("token=")) {
           expect(previewed.content.text).toContain(PREVIEW_TOKEN);

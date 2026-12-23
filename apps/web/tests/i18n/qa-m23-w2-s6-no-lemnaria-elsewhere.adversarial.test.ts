@@ -43,29 +43,8 @@ const THE_WORD = /lemnaria|лемнария/i;
 const OTHERS_NAME = "Acme Kuhni";
 const LOCALES = ["ro", "ru"] as const;
 
-/** The 18 mail keys (W2b's, plan §2 and §15): each spells the word out. No page renders them, but they are in the
- *  catalogue every page's provider hands the browser, and request handlers compose mail from them through
- *  `loadEffectiveMessages`. The leaf `brand` is not among them: it is the one the request replaces. */
-const KEYS_THAT_STILL_SPELL_THE_WORD_OUT: readonly string[] = [
-  "leadNotice.noReply",
-  "accountMail.noReply",
-  "accountMail.confirmEmail.subject",
-  "accountMail.confirmEmail.intro",
-  "accountMail.alreadyRegistered.subject",
-  "accountMail.alreadyRegistered.intro",
-  "accountMail.resetPassword.subject",
-  "accountMail.passwordChanged.subject",
-  "accountMail.emailChange.subject",
-  "accountMail.emailChange.intro",
-  "accountMail.emailChangeAddressInUse.subject",
-  "accountMail.emailChangeAddressInUse.intro",
-  "accountMail.emailChanged.subject",
-  "accountMail.emailChanged.intro",
-  "accountMail.emailChangeReverted.subject",
-  "accountMail.emailChangeReverted.intro",
-  "accountMail.emailChangeRequested.subject",
-  "accountMail.emailChangeRequested.intro",
-];
+/** The 18 mail keys (W2b S7a) took `{brand}`: no leaf spells the word out but `brand`, which the request replaces. */
+const KEYS_THAT_STILL_SPELL_THE_WORD_OUT: readonly string[] = [];
 
 /** The words of a rendered sentence: a plain string, or the pieces a tagged one is made of. */
 function textOf(sentence: ReactNode): string {
@@ -89,7 +68,7 @@ async function catalogueFor(locale: "ro" | "ru"): Promise<typeof roMessages> {
   return (await createI18nRequestConfig(locale)).messages as typeof roMessages;
 }
 
-describe("another organization's request catalogue says its own name and spells `Lemnaria` out only where mail is made", () => {
+describe("another organization's request catalogue says its own name and spells `Lemnaria` out nowhere", () => {
   beforeEach(() => {
     vi.stubEnv("LEMNARIA_TRANSLATIONS_FILES_ONLY", "");
     useOrganizationDirectory(
@@ -109,7 +88,7 @@ describe("another organization's request catalogue says its own name and spells 
   });
 
   describe.each(LOCALES)("in %s", (locale) => {
-    it("holds the word in exactly the 18 mail keys and nowhere else (the leaf `brand` is the name)", async () => {
+    it("holds the word in no leaf but `brand`, which is the name", async () => {
       const messages = await catalogueFor(locale);
 
       const spelling = leavesOf(messages)
@@ -120,7 +99,7 @@ describe("another organization's request catalogue says its own name and spells 
       expect(spelling).toEqual(KEYS_THAT_STILL_SPELL_THE_WORD_OUT);
     });
 
-    it("has the same 18 keys in the other language's file, so a gap in one cannot hide a key", () => {
+    it("holds it in no other leaf of the other language's file either, so a gap in one cannot hide a key", () => {
       const spelledIn = (file: unknown) =>
         leavesOf(file)
           .filter(([, text]) => THE_WORD.test(text))
@@ -138,7 +117,7 @@ describe("another organization's request catalogue says its own name and spells 
         .filter(([, text]) => text.includes("{brand}"))
         .map(([path]) => path);
 
-      expect(takingBrand).toHaveLength(16);
+      expect(takingBrand).toHaveLength(34);
       for (const key of takingBrand) {
         const sentence = (
           translate as unknown as {
@@ -148,6 +127,7 @@ describe("another organization's request catalogue says its own name and spells 
           brand: translate("brand"),
           reference: "REF",
           link: "LINK",
+          address: "ADDRESS",
           notice: textOf,
           strong: textOf,
         });
@@ -157,14 +137,12 @@ describe("another organization's request catalogue says its own name and spells 
       }
     });
 
-    it("gives every string of every resolver of the application's copy no `Lemnaria` outside the mail copy", async () => {
+    it("gives every string of every resolver of the application's copy, the mail copy included, no `Lemnaria`", async () => {
       const messages = await catalogueFor(locale);
       const translate = createTranslator({ locale, messages });
       const resolvers = Object.entries(contentModule).filter(
         ([name, value]) =>
-          /^resolve[A-Za-z]+Copy$/.test(name) &&
-          typeof value === "function" &&
-          name !== "resolveAccountMailCopy",
+          /^resolve[A-Za-z]+Copy$/.test(name) && typeof value === "function",
       ) as readonly [string, (translate: unknown) => unknown][];
 
       const sayingIt = [
@@ -177,13 +155,8 @@ describe("another organization's request catalogue says its own name and spells 
           .filter(([, text]) => THE_WORD.test(text))
           .map(([path]) => `${name}.${path}`),
       );
-      // `resolveContent` also resolves the shop's lead notice, which is composed on the mail path (W2b), not rendered.
-      const onARequestPath = sayingIt.filter(
-        (path) => !path.startsWith("resolveContent.leadNotice."),
-      );
-
       expect(resolvers.length).toBeGreaterThan(25);
-      expect(onARequestPath).toEqual([]);
+      expect(sayingIt).toEqual([]);
     });
   });
 

@@ -591,7 +591,12 @@ describe("A4-13 the e-mail preview", () => {
 
     expect(answer.status).toBe(200);
     expect(body.status).toBe("previewed");
-    expect(body.subject).toBe(roMessages.accountMail.confirmEmail.subject);
+    expect(body.subject).toBe(
+      roMessages.accountMail.confirmEmail.subject.replace(
+        "{brand}",
+        roMessages.brand,
+      ),
+    );
     expect(body.text).toContain(PREVIEW_TOKEN);
     expect(body.html).toContain(PREVIEW_TOKEN);
     expect(currentAccountWorld().mail.sent).toEqual([]);
@@ -606,7 +611,7 @@ describe("A4-13 the e-mail preview", () => {
       kind: "set",
       locale: "ro",
       key: `${MAIL}.intro`,
-      text: "Intro from the draft.",
+      text: "Intro from the draft of {brand}.",
     });
 
     const drafted = (await jsonOf(await previewOf(session.cookie, {}))) as {
@@ -614,13 +619,13 @@ describe("A4-13 the e-mail preview", () => {
     };
     const typed = (await jsonOf(
       await previewOf(session.cookie, {
-        fields: { intro: "Intro being typed." },
+        fields: { intro: "Intro being typed for {brand}." },
       }),
     )) as { text: string };
 
-    expect(drafted.text).toContain("Intro from the draft.");
-    expect(typed.text).toContain("Intro being typed.");
-    expect(typed.text).not.toContain("Intro from the draft.");
+    expect(drafted.text).toContain("Intro from the draft of Lemnaria.");
+    expect(typed.text).toContain("Intro being typed for Lemnaria.");
+    expect(typed.text).not.toContain("Intro from the draft");
   });
 
   it("previews the same e-mail in Russian", async () => {
@@ -630,18 +635,30 @@ describe("A4-13 the e-mail preview", () => {
       await previewOf(session.cookie, { locale: "ru" }),
     )) as { subject: string };
 
-    expect(body.subject).toBe(ruMessages.accountMail.confirmEmail.subject);
+    expect(body.subject).toBe(
+      ruMessages.accountMail.confirmEmail.subject.replace(
+        "{brand}",
+        ruMessages.brand,
+      ),
+    );
   });
 
   it("leaves nothing it laid over the texts behind: the next preview is the files' again", async () => {
     const { session } = await signedInAdministrator();
 
-    await previewOf(session.cookie, { fields: { subject: "Typed subject" } });
+    await previewOf(session.cookie, {
+      fields: { subject: "Typed subject of {brand}" },
+    });
     const next = (await jsonOf(await previewOf(session.cookie, {}))) as {
       subject: string;
     };
 
-    expect(next.subject).toBe(roMessages.accountMail.confirmEmail.subject);
+    expect(next.subject).toBe(
+      roMessages.accountMail.confirmEmail.subject.replace(
+        "{brand}",
+        roMessages.brand,
+      ),
+    );
   });
 
   it("refuses an unsaved value that would not be admitted as a save, before rendering anything", async () => {

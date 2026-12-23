@@ -882,58 +882,64 @@ export function resolveNoticePreheader(
  * drafted (ADR 0113 decision 2; plan O28b).
  */
 export function resolveAccountMailCopy(translate: ContentTranslator) {
+  const brand = translate("brand");
   return {
-    noReply: translate("accountMail.noReply"),
+    noReply: translate("accountMail.noReply", { brand }),
     linkFallback: translate("accountMail.linkFallback"),
     confirmEmail: {
-      subject: translate("accountMail.confirmEmail.subject"),
-      intro: translate("accountMail.confirmEmail.intro"),
+      subject: translate("accountMail.confirmEmail.subject", { brand }),
+      intro: translate("accountMail.confirmEmail.intro", { brand }),
       action: translate("accountMail.confirmEmail.action"),
       note: translate("accountMail.confirmEmail.note"),
     },
     alreadyRegistered: {
-      subject: translate("accountMail.alreadyRegistered.subject"),
-      intro: translate("accountMail.alreadyRegistered.intro"),
+      subject: translate("accountMail.alreadyRegistered.subject", { brand }),
+      intro: translate("accountMail.alreadyRegistered.intro", { brand }),
       action: translate("accountMail.alreadyRegistered.action"),
       note: translate("accountMail.alreadyRegistered.note"),
     },
     resetPassword: {
-      subject: translate("accountMail.resetPassword.subject"),
+      subject: translate("accountMail.resetPassword.subject", { brand }),
       intro: translate("accountMail.resetPassword.intro"),
       action: translate("accountMail.resetPassword.action"),
       note: translate("accountMail.resetPassword.note"),
     },
     passwordChanged: {
-      subject: translate("accountMail.passwordChanged.subject"),
+      subject: translate("accountMail.passwordChanged.subject", { brand }),
       intro: translate("accountMail.passwordChanged.intro"),
       note: translate("accountMail.passwordChanged.note"),
     },
     emailChange: {
-      subject: translate("accountMail.emailChange.subject"),
-      intro: translate("accountMail.emailChange.intro"),
+      subject: translate("accountMail.emailChange.subject", { brand }),
+      intro: translate("accountMail.emailChange.intro", { brand }),
       action: translate("accountMail.emailChange.action"),
       note: translate("accountMail.emailChange.note"),
     },
     emailChangeAddressInUse: {
-      subject: translate("accountMail.emailChangeAddressInUse.subject"),
-      intro: translate("accountMail.emailChangeAddressInUse.intro"),
+      subject: translate("accountMail.emailChangeAddressInUse.subject", {
+        brand,
+      }),
+      intro: translate("accountMail.emailChangeAddressInUse.intro", { brand }),
       action: translate("accountMail.emailChangeAddressInUse.action"),
       note: translate("accountMail.emailChangeAddressInUse.note"),
     },
     emailChanged: {
-      subject: translate("accountMail.emailChanged.subject"),
-      intro: translate("accountMail.emailChanged.intro"),
+      subject: translate("accountMail.emailChanged.subject", { brand }),
+      intro: translate("accountMail.emailChanged.intro", { brand }),
       action: translate("accountMail.emailChanged.action"),
       note: translate("accountMail.emailChanged.note"),
     },
     emailChangeReverted: {
-      subject: translate("accountMail.emailChangeReverted.subject"),
-      intro: translate("accountMail.emailChangeReverted.intro"),
+      subject: translate("accountMail.emailChangeReverted.subject", { brand }),
+      intro: translate("accountMail.emailChangeReverted.intro", { brand }),
       note: translate("accountMail.emailChangeReverted.note"),
     },
     emailChangeRequested: (address: string) => ({
-      subject: translate("accountMail.emailChangeRequested.subject"),
-      intro: translate("accountMail.emailChangeRequested.intro", { address }),
+      subject: translate("accountMail.emailChangeRequested.subject", { brand }),
+      intro: translate("accountMail.emailChangeRequested.intro", {
+        address,
+        brand,
+      }),
       action: translate("accountMail.emailChangeRequested.action"),
       note: translate("accountMail.emailChangeRequested.note"),
     }),
@@ -3030,7 +3036,7 @@ export function resolveContent(translate: ContentTranslator) {
         translate("leadNotice.groupCount", { heading, count }),
       appendixHeading: translate("leadNotice.appendixHeading"),
       revisionLabel: translate("leadNotice.revisionLabel"),
-      noReply: translate("leadNotice.noReply"),
+      noReply: translate("leadNotice.noReply", { brand: translate("brand") }),
       preheader: (parts: NoticePreheaderParts) =>
         resolveNoticePreheader(translate, parts),
     },

@@ -154,8 +154,8 @@ function renderSentence(
 }
 
 describe("every sentence that takes {brand}, under awkward names", () => {
-  it("is 16 keys, of which the commit changed three, and they are the same 16 in the Russian file", () => {
-    expect(KEYS_TAKING_BRAND).toHaveLength(16);
+  it("is 34 keys, of which S6 changed three and W2b S7a eighteen, and they are the same 34 in the Russian file", () => {
+    expect(KEYS_TAKING_BRAND).toHaveLength(34);
     expect(keysTakingBrand(ruMessages)).toEqual(KEYS_TAKING_BRAND);
   });
 
