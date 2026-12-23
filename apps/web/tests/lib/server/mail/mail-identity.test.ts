@@ -72,19 +72,21 @@ describe("isUsableMailDisplayName", () => {
     "=?UTF-8?Q?a=0D=0ABcc:_v@x.md?=",
     "Acme =?iso-8859-1*en?q?x?= SRL",
     "=?utf-8?b??=",
-  ])("refuses the encoded word %j by its shape", (name) => {
+    "=?utf-8?Q?a b?=",
+    "=??Q?abc?=",
+    "=?utf-8?B?no end",
+    "=?x?Z?y?=",
+    "Acme =? SRL",
+  ])("refuses %j, which holds the opener of an encoded word", (name) => {
     expect(isUsableMailDisplayName(name)).toBe(false);
   });
 
-  it.each([
-    "=== Acme ===",
-    "Acme =? SRL",
-    "a ?= b",
-    "=?utf-8?B?no end",
-    "=?x?Z?y?=",
-  ])("keeps a name that only resembles an encoded word: %j", (name) => {
-    expect(isUsableMailDisplayName(name)).toBe(true);
-  });
+  it.each(["=== Acme ===", "a ?= b", "Acme = ? SRL"])(
+    "keeps a name with no opener of an encoded word: %j",
+    (name) => {
+      expect(isUsableMailDisplayName(name)).toBe(true);
+    },
+  );
 
   it.each([
     "\u3164",

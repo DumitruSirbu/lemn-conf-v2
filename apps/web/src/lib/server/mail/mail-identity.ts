@@ -47,8 +47,9 @@ export const DEPLOYMENT_SHOP_ADDRESSING = Object.freeze({
 });
 
 const FORMAT_CHARACTER = /\p{Cf}/u;
-// An RFC 2047 encoded word's shape: a reader that decodes one inside quotes shows text the other rules never saw.
-const ENCODED_WORD = /=\?[^?\s]+\?[BQ]\?[^?\s]*\?=/i;
+// What opens an RFC 2047 encoded word. Readers differ on the malformed ones they still decode, into text the other rules
+// never saw, and every one of them needs this opener.
+const ENCODED_WORD_OPENER = "=?";
 // Characters that draw nothing. U+2800 (braille blank) is not default-ignorable but is as empty.
 const VISIBLE_CHARACTER =
   /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{M}\u2800]/u;
@@ -56,7 +57,7 @@ const VISIBLE_CHARACTER =
 /**
  * Whether a name may stand as a From display name and as `{brand}` in a subject. Refused, never rewritten: a control,
  * format, line-separator or paragraph-separator character (the format class holds the bidi marks and the zero-width
- * characters, which reorder or hide the text around them); the shape of an encoded word, which a reader may decode into
+ * characters, which reorder or hide the text around them); the opener of an encoded word, which a reader may decode into
  * any of those; and a name with nothing to see, which the library writes as the bare address and so reads as the
  * deployment's. A value that is not a string is refused.
  */
@@ -66,6 +67,6 @@ export function isUsableMailDisplayName(name: unknown): name is string {
     VISIBLE_CHARACTER.test(name) &&
     !LINE_BREAKING_CHARACTER.test(name) &&
     !FORMAT_CHARACTER.test(name) &&
-    !ENCODED_WORD.test(name)
+    !name.includes(ENCODED_WORD_OPENER)
   );
 }
