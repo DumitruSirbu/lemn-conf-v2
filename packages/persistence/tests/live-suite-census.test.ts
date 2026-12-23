@@ -557,7 +557,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 28 listed tables (the five singletons copied from organization 2's seeded row, a host of its own in organization_domains), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
+      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 29 listed tables (the 28 tenant tables and the host map; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
   },
   "migration-0051-0052-foreign-keys.live.test.ts": {
     gate: "live test database",
@@ -581,7 +581,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "M18 W8a S5: walks the price-dashboard backup's six-table read path over the job executor for two manufacturers it creates under its own marker (ids from 3, never organization 2), compares each table's count with the owner's count of that organization's rows only, removes its rows and organizations, asserts no whole-table figure",
+      "M18 W8a S5: walks the price-dashboard backup's seven-table read path over the job executor for two manufacturers it creates under its own marker (ids from 3, never organization 2), compares each table's count with the owner's count of that organization's rows only, removes its rows and organizations, asserts no whole-table figure",
   },
   "migration-0054-catalogue.live.test.ts": {
     gate: "live test database",
@@ -593,7 +593,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 27 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 27 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
+      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 28 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 28 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
   },
   "no-default.application-role.test.ts": {
     gate: "DATABASE_URL",

@@ -80,7 +80,8 @@ was lost or moved**, except where the application itself deletes. New rows are e
 `packages/persistence/src` or `apps/web/src` runs a `delete from` that table on a normal path (a test-only helper is
 not one, and a soft delete such as `deleted_by_client_at` or `revoked_at` is not a row delete); else it is **exact** if
 it has a creation timestamp written once, else **weaker**. The table below is the classification, with the file and line
-of each delete. A new tenant table, or a new delete, fails the test until it is classified here.
+of each delete. This table is M18's 27 and is frozen. A tenant table a later milestone adds (`organization_settings`,
+`0057`) is not classified here and no test fails for it; a new delete on one of the 27 is still read against this table.
 
 <!-- begin m3-classes -->
 
@@ -314,6 +315,9 @@ transaction. Quote its output and its duration. Do not run it twice in parts.
 
    Expect 27 rows, each with `is_listed`, `relrowsecurity`, `relforcerowsecurity` and `is_as_expected` all true and
    `policy_count` 1. Any other row is a table that has row security or a policy and is not in `0054`'s list.
+   On a database that also holds `0057` (M23), the query returns one more row, for `organization_settings`, with
+   `is_listed` false: that table is forced by `0057` and is judged by that file's own post-check
+   (`docs/runbooks/m18-break-glass.md`, the settings section), not by this list.
 
    Output, measured on `lemn_conf_m18_w8a` on 2026-12-15 by the W8b coordinator session, as the role `staging-boss`
    (`rolbypassrls` true) [coordinator-run, relayed]: 27 rows, every one with `is_listed` true, `relrowsecurity` true,

@@ -46,11 +46,12 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 /**
  * M18 W8a S5, the price-dashboard backup's Neon arm that W7 deferred to `0049` (W7 plan 9.2; W6a-16; W8a-23). The job's
- * export reads six tables of one organization through a row source built over `openJobScopedExecutor`, three of them paged
- * and three of them singletons that the job throws on unless exactly one row answers. Before `0049` no test organization
- * could hold a singleton; here both test manufacturers (ids from 3, never organization 2) hold all three, and this file
+ * export reads seven tables of one organization through a row source built over `openJobScopedExecutor`, three of them paged
+ * and four of them singletons that the job throws on unless exactly one row answers (`organization_settings`, `0057`, being
+ * the fourth). Before `0049` no test organization
+ * could hold a singleton; here both test manufacturers (ids from 3, never organization 2) hold all four, and this file
  * walks exactly that read path against the test database, at the page sizes that give several pages and a short one. For
- * each organization and each of the six tables, the walk's count is compared with the owner's count of that organization's
+ * each organization and each of the seven tables, the walk's count is compared with the owner's count of that organization's
  * rows, read inside a transaction that sets that organization's context and asserted greater than 0 first (D2: a per-table
  * comparison is what names a source that drops one table and doubles another while the total stays right).
  *
@@ -78,6 +79,7 @@ const TABLES = [
   "kitchen_defaults",
   "translation_draft",
   "translation_versions",
+  "organization_settings",
 ] as const;
 type DashboardTable = (typeof TABLES)[number];
 type CountByTable = Readonly<Record<DashboardTable, number>>;
@@ -91,6 +93,7 @@ const PLANTED: Record<Which, CountByTable> = {
     kitchen_defaults: 1,
     translation_draft: 1,
     translation_versions: 3,
+    organization_settings: 1,
   },
   b: {
     price_book_versions: 3,
@@ -99,6 +102,7 @@ const PLANTED: Record<Which, CountByTable> = {
     kitchen_defaults: 1,
     translation_draft: 1,
     translation_versions: 2,
+    organization_settings: 1,
   },
 };
 
@@ -188,7 +192,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     }
   }
 
-  /** The three singletons `0049` and `0050` let a second organization hold. */
+  /** The three singletons `0049` and `0050` let a second organization hold, and the settings row `0057` gives each. */
   async function plantSingletons(
     organization: OrganizationId,
     headRevision: number,
@@ -204,6 +208,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     await sql()`
       insert into translation_draft (organization_id, revision, changes)
       values (${organization}::bigint, 0, '{}'::jsonb)
+    `;
+    await sql()`
+      insert into organization_settings (organization_id, locales, default_locale, display_name)
+      values (${organization}::bigint, array['ro', 'ru'], 'ro', 'Dashboard job plant')
     `;
   }
 
@@ -239,7 +247,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     return counted[0]?.total ?? 0;
   }
 
-  /** The walk the job's export makes of one organization's six tables, page by page. */
+  /** The walk the job's export makes of one organization's seven tables, page by page. */
   async function walkOf(source: PriceDashboardRowSource): Promise<RowsByTable> {
     return {
       price_book_versions: await pagesOf(
@@ -261,6 +269,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       catalogue_availability_head: [await source.fetchAvailabilityHead()],
       kitchen_defaults: [await source.fetchKitchenDefaults()],
       translation_draft: [await source.fetchTranslationDraft()],
+      organization_settings: [await source.fetchOrganizationSettings()],
       translation_versions: await pagesOf(
         (after) =>
           source.fetchTranslationVersionPage({
@@ -345,7 +354,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   it.each(["a", "b"] as const)(
-    "walks each of manufacturer %s's six tables over its job executor, and every table's count equals the owner's non-zero count",
+    "walks each of manufacturer %s's seven tables over its job executor, and every table's count equals the owner's non-zero count",
     async (which) => {
       const rows = await walkOf(jobSourceOf(which));
 

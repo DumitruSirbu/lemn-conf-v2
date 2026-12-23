@@ -230,6 +230,38 @@ describe("the scanner's connection reader, on synthetic trees", () => {
     },
   );
 
+  it.each(["NeonOrganizationDirectory", "NeonPlatformRateLimitStore"])(
+    "finds the store %s, which connects on first use, constructed in a file that should connect nowhere",
+    (store) => {
+      const tree: TestTree = new Map([
+        ["unit.test.ts", `const store = new ${store}(url);\n`],
+      ]);
+
+      expect(opensConnection(tree, "unit.test.ts")).toBe(true);
+    },
+  );
+
+  it.each(["NeonOrganizationDirectory", "NeonPlatformRateLimitStore"])(
+    "finds a live file that builds %s only through a support module, so the support module is a connecting one",
+    (store) => {
+      const tree: TestTree = new Map([
+        [
+          "store.live.test.ts",
+          'import { build } from "./support/build-store.js";\nit("x", () => build());\n',
+        ],
+        [
+          "support/build-store.ts",
+          `export const build = () => new ${store}(url);\n`,
+        ],
+      ]);
+
+      expect(opensConnection(tree, "store.live.test.ts")).toBe(true);
+      expect(databaseReachingFiles(tree, ["store.live.test.ts"])).toEqual([
+        "store.live.test.ts",
+      ]);
+    },
+  );
+
   it("treats a test whose support module only calls the guarded opener as database-reaching", () => {
     const tree: TestTree = new Map([
       [

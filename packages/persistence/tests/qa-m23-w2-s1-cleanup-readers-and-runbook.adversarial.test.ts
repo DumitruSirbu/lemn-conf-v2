@@ -4,10 +4,14 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { executableStatementsOf } from "../src/migration-safety.js";
 import { EXPECTED_COMPOSITE_FOREIGN_KEYS } from "./support/m18-contract-catalogue.js";
 import {
+  allValuesListsOf,
+  collapseWhitespace,
   fencedBlocksOf,
   readRepositoryFile,
+  sorted,
   tablesForcedBy0054,
   textBetween,
   valuesListOf,
@@ -252,19 +256,110 @@ describe("the break-glass generator (after 0055) and the live tenant list", () =
     }
   });
 
-  /**
-   * TRIPWIRE, owed to slice I (plan section 6.3, `m18-break-glass.md`). Once 0057 forces organization_settings, this
-   * generator's STOP line fires on every database, and the break-glass steps emit nothing. The frozen assertions of
-   * `m18-break-glass-runbook.test.ts` compare the generator with 0054's 27 tables and pass before and after, so no
-   * offline test notices the generator went stale. `it.fails` runs and asserts today's gap; it goes red the moment I adds
-   * the 28th table to the generator, which is when it must become a plain assertion.
-   */
-  it.fails(
-    "names every live tenant table (a table the generator omits makes the generator STOP)",
-    () => {
-      expect([...valuesListOf(AFTER_0055)].sort()).toEqual(
-        [...liveTenantTables()].sort(),
-      );
-    },
-  );
+  it("names every live tenant table, so the generator's STOP fires for none of them: 0054's 27 and the table 0057 adds", () => {
+    expect(sorted(allValuesListsOf(AFTER_0055))).toEqual(
+      sorted(liveTenantTables()),
+    );
+  });
+
+  it("keeps organization_settings out of 0054's own list and in the later one, which the generator may find absent", () => {
+    expect(valuesListOf(AFTER_0055)).not.toContain(ORGANIZATION_SETTINGS);
+    expect(
+      allValuesListsOf(AFTER_0055).filter(
+        (table) => table === ORGANIZATION_SETTINGS,
+      ),
+    ).toHaveLength(1);
+    expect(collapseWhitespace(AFTER_0055)).toContain(
+      "expected_later(table_name) as ( values ('organization_settings') )",
+    );
+  });
+
+  it("can fail: a generator list without organization_settings is not the live list", () => {
+    const without = AFTER_0055.replace("('organization_settings')", "");
+
+    expect(sorted(allValuesListsOf(without))).not.toEqual(
+      sorted(liveTenantTables()),
+    );
+  });
+
+  it("emits no set default 2 for the later list: that table never had a default", () => {
+    expect(collapseWhitespace(AFTER_0055)).toContain(
+      "set default 2;', a.table_name) from actual a where not exists (select 1 from mismatch) and a.table_name not in (select table_name from expected_later)",
+    );
+  });
+
+  it("expects the later table only where it exists, so one text serves a database at 0054 to 0056 and one at 0057", () => {
+    expect(collapseWhitespace(AFTER_0055)).toContain(
+      "from expected_later l where to_regclass('public.' || l.table_name) is not null and l.table_name not in (select table_name from actual)",
+    );
+  });
+});
+
+describe("the break-glass re-enable of organization_settings, when the ledger holds 0057", () => {
+  const BREAK_GLASS = readRepositoryFile("docs/runbooks/m18-break-glass.md");
+  const HEADING =
+    "#### The settings table, when the ledger holds `0057`: a second transaction, after the form that matches the ledger";
+  const CURRENT_FORM =
+    "#### Ledger holds `0055` (the current form): `0054`'s text, then `0055`'s, in one transaction";
+  const MIGRATION_0057 =
+    "packages/persistence/src/migrations/0057_create_organization_settings.sql";
+  const section = textBetween(BREAK_GLASS, HEADING, CURRENT_FORM);
+  const [reEnableBlock = "", postCheck = ""] =
+    fencedBlocksOf(section).map(collapseWhitespace);
+
+  it("sits before the frozen 0055 form, so that form's own block count and order are untouched", () => {
+    expect(BREAK_GLASS.indexOf(HEADING)).toBeGreaterThan(
+      BREAK_GLASS.indexOf("### Re-enable:"),
+    );
+    expect(BREAK_GLASS.indexOf(HEADING)).toBeLessThan(
+      BREAK_GLASS.indexOf(CURRENT_FORM),
+    );
+  });
+
+  it("is one begin ... commit block over 0057's file text, then one read-only post-check", () => {
+    expect(fencedBlocksOf(section)).toHaveLength(2);
+    expect(reEnableBlock).toBe(
+      "begin; set local application_name = 'break-glass:<ticket>'; -- 0057's file text, unedited commit;",
+    );
+    expect(postCheck).toMatch(/^select /);
+    expect(postCheck).not.toMatch(/\b(insert|update|delete|alter|drop)\b/i);
+    expect(postCheck).toContain("c.relname = 'organization_settings'");
+    expect(collapseWhitespace(section)).toContain(MIGRATION_0057);
+  });
+
+  it("names 0057's file by a path that exists, and says never to run it when the ledger lacks 0057", () => {
+    expect(() => readRepositoryFile(MIGRATION_0057)).not.toThrow();
+    expect(collapseWhitespace(section)).toContain(
+      "**Never run this when the ledger does not hold `0057`**",
+    );
+  });
+
+  it("says that of the file's statements only the last four act: enable, force, the dropped policy and the created one", () => {
+    const statements = executableStatementsOf(
+      readRepositoryFile(MIGRATION_0057),
+    );
+
+    expect(statements.slice(-4)).toEqual([
+      "alter table organization_settings enable row level security",
+      "alter table organization_settings force row level security",
+      "drop policy if exists organization_isolation on organization_settings",
+      expect.stringMatching(
+        /^create policy organization_isolation on organization_settings /,
+      ),
+    ]);
+    expect(collapseWhitespace(section)).toContain(
+      "Of the file's statements only the last four act",
+    );
+  });
+
+  it("holds no set default and no 0054 text, so the frozen forms still hold their own fragments", () => {
+    expect(section).not.toMatch(/set default/i);
+    expect(section).not.toContain("-- 0054's file text, unedited");
+  });
+
+  it("says the catalogue query reads the table as a 28th, unlisted row, and that the settings check judges it", () => {
+    expect(collapseWhitespace(section)).toContain(
+      "also returns a 28th row, for `organization_settings`, with `is_listed` false",
+    );
+  });
 });

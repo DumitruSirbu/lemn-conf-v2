@@ -387,7 +387,7 @@ describe("the survivor's rows, offline", () => {
     (statement) => /^\s*insert into (\w+)/.exec(statement)?.[1],
   );
 
-  it("inserts into each of the 27 tenant tables and the host map, and into nothing else", () => {
+  it("inserts into each of the 28 tenant tables and the host map, and into nothing else", () => {
     expect(insertedTables).not.toContain(undefined);
     expect(
       listDisagreements(
@@ -692,7 +692,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SURVIVOR_SUITE_NAME, () => {
     }
   }, STEP_TIMEOUT_MS);
 
-  it("holds a row of its own in each of the 27 tenant tables and the host map, and is not a test organization", async () => {
+  it("holds a row of its own in each of the 28 tenant tables and the host map, and is not a test organization", async () => {
     const counts = await ownerRowCounts(client, ORGANIZATION_CLEANUP_TABLES, [
       survivor.id,
     ]);
