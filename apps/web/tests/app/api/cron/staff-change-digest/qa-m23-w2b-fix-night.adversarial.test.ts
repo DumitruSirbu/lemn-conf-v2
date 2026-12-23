@@ -33,20 +33,28 @@ import {
   seenWorldOf,
 } from "../../../../support/staff-seen-world";
 
-const { createTransportMock } = vi.hoisted(() => ({
+const { createTransportMock, executorsOpened } = vi.hoisted(() => ({
   createTransportMock: vi.fn(),
+  executorsOpened: [] as number[],
 }));
 vi.mock("nodemailer", () => ({ createTransport: createTransportMock }));
-vi.mock("@lemnaria/persistence", async (importOriginal) =>
-  (
+vi.mock("@lemnaria/persistence", async (importOriginal) => {
+  const faked = (
     await import("../../../../support/fake-job-kitchen-change-stores")
   ).withFakeJobKitchenChangeStores(
     await importOriginal<typeof import("@lemnaria/persistence")>(),
     (organization: OrganizationId): KitchenChangeStore =>
       seenWorldOf(organization).port,
     (organization: OrganizationId) => settingsStoreOfTest(organization),
-  ),
-);
+  );
+  return {
+    ...faked,
+    openJobScopedExecutor: (organization: OrganizationId) => {
+      executorsOpened.push(organization);
+      return faked.openJobScopedExecutor(organization);
+    },
+  };
+});
 
 const { GET } = await import("@/app/api/cron/staff-change-digest/route");
 
@@ -194,6 +202,7 @@ function startTheNight(shape: NightShape): void {
     });
   }
   sentTo = [];
+  executorsOpened.length = 0;
   transport.sendMail.mockReset();
   transport.sendMail.mockImplementation((options: { to: string }) => {
     sentTo.push(options.to);
@@ -455,6 +464,14 @@ describe("a generated night over many organizations with random slowness", () =>
           }
         });
 
+        for (const { id } of shape.organizations) {
+          const model = modelled.find((one) => one.id === id);
+          expect(
+            executorsOpened.filter((opened) => opened === id),
+            `organization ${String(id)}: one job executor, shared by its store, its settings and its words`,
+          ).toHaveLength(model?.isStarted === true ? 1 : 0);
+        }
+
         const notReached = body.organizations.filter(
           ({ errorCode }) => errorCode === "DIGEST_NOT_REACHED",
         );
@@ -626,6 +643,16 @@ describe("a refusal that an abandoned run notes after its organization's outcome
     ],
   };
 
+  /** The last organization takes 29,000 ms, so the answer is built after the abandoned run's refusal at 60,000 ms. */
+  const SLOW_LAST: NightShape = {
+    leadInMs: 0,
+    organizations: [
+      { id: LEMNARIA, kind: "mails", claimMs: 0 },
+      { id: 10 as OrganizationId, kind: "mails", claimMs: 0 },
+      { id: 11 as OrganizationId, kind: "mails", claimMs: 29_000 },
+    ],
+  };
+
   function claimRefusedAfter(
     id: OrganizationId,
     ms: number,
@@ -648,13 +675,14 @@ describe("a refusal that an abandoned run notes after its organization's outcome
   }
 
   it("changes neither that organization's answer nor its line, and is not carried into the next night", async () => {
-    startTheNight(SHAPE);
+    startTheNight(SLOW_LAST);
     const late = claimRefusedAfter(10 as OrganizationId, 60_000);
 
     const first = await runTheNight();
     await vi.advanceTimersByTimeAsync(120_000);
 
     expect(late.fired()).toBe(true);
+    expect(first.elapsedMs).toBeGreaterThan(60_000);
     expect(first.body.organizations[1]).toEqual({
       organizationId: 10,
       status: "failed",
@@ -663,7 +691,7 @@ describe("a refusal that an abandoned run notes after its organization's outcome
     expect(digestLines()).toEqual([first.body.organizations[1]]);
     expect(first.httpStatus).toBe(503);
 
-    startTheNight(SHAPE);
+    startTheNight(SLOW_LAST);
     vi.setSystemTime(RUN_INSTANT);
     const second = await runTheNight();
 

@@ -512,6 +512,12 @@ describe("an identity that cannot be read or has no name that can stand", () => 
       expect(store.heldSubmissions()).toHaveLength(1);
       const views = world.views.get(ACME.id) as FakeSentKitchenViewRepository;
       expect(views.heldViews()).toHaveLength(0);
+      // No link is attempted for a notice that will not be sent, so no line says one could not be made.
+      expect(
+        vi
+          .mocked(console.error)
+          .mock.calls.filter(([label]) => label === "[sent-kitchen-link]"),
+      ).toEqual([]);
     },
   );
 });
