@@ -11,11 +11,8 @@ const APPLICATION_PASSWORD = "application-secret-7c21";
 
 const TEST_URL = `postgres://owner:${OWNER_PASSWORD}@ep-test.example.invalid/lemn_conf_m18_test`;
 const APPLICATION_ROLE_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/lemn_conf_m18_test`;
-// A second allowlisted name exists only outside M18's narrowed list (one name, W8a-27); with one name, a different
-// database is already refused by the allowlist, so the database-name comparison is exercised only when two exist.
-const OTHER_ALLOWED_DATABASE_NAME = ALLOWED_TEST_DATABASE_NAMES.find(
-  (name) => name !== "lemn_conf_m18_test",
-);
+// The archive commit after M18's merge takes `lemn_conf_m18_test` off the allowlist; this one stays on it.
+const OTHER_ALLOWED_DATABASE_NAME = "lemnaria_test";
 const OTHER_HOST_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-elsewhere.example.invalid/lemn_conf_m18_test`;
 const NOT_ALLOWLISTED_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/production_like`;
 const UNPARSABLE = `not a url ${APPLICATION_PASSWORD}`;
@@ -84,14 +81,12 @@ describe("the DATABASE_URL the e2e server is started with", () => {
     },
   );
 
-  it.skipIf(OTHER_ALLOWED_DATABASE_NAME === undefined)(
-    "refuses an override that names a different allowlisted database on the same host",
-    () => {
-      const override = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/${OTHER_ALLOWED_DATABASE_NAME ?? ""}`;
+  it("refuses an override that names a different allowlisted database on the same host", () => {
+    const override = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/${OTHER_ALLOWED_DATABASE_NAME}`;
 
-      expect(refusalOf(override)).toMatch(/same host and database/);
-    },
-  );
+    expect(ALLOWED_TEST_DATABASE_NAMES).toContain(OTHER_ALLOWED_DATABASE_NAME);
+    expect(refusalOf(override)).toMatch(/same host and database/);
+  });
 
   it("refuses an override that names a different database on the same host", () => {
     const override = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/lemn_conf_m18_other`;

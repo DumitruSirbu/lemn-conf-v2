@@ -839,6 +839,10 @@ step and the `gate:boundary` addition.
 **The same commit has a second half (found 2026-12-23):** delete `SHARED_TEST_DATABASE_NAMES` and its two uses from
 `packages/persistence/src/migration-target.ts`, and return the tests that assert the narrowed state to the restored one
 (`migration-target.test.ts`, `migration-target-cli.test.ts`, `qa-8b-test-database-guard.adversarial.test.ts`).
+**Done 2026-12-23.** Two more files asserted the narrowed state and were returned too: `test-database-url.test.ts` and
+`test-database-connection-errors.test.ts`. The test skipped while one name was listed
+(`e2e-server-database-url.test.ts`) runs again and was shown red under the audit's mutation B2. `lemn_conf_m18_test`
+stays listed until the archive commit, because the branch's CI uses it.
 
 The coordinator runs `pnpm check` and `pnpm ci:local` at each wave close and quotes them; e2e is re-run alone before
 any red is diagnosed. At the close: the test audit (`skills/lemnaria-test-audit/SKILL.md`); §5.4 applied per

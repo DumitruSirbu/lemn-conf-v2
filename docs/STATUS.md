@@ -26,8 +26,8 @@ scribe; no test counts are restated.
   0196 at its merge (backlog 340, resolved). Its two open backlog entries were renumbered 333/334 → 378/379 when main
   was merged into the platform branch, because that branch had already used 333 to 377.
 - **Next phase: the platform expansion**, program in [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) (phases P1 to P9).
-  **M18, multi-tenant foundation (P1), is Planned**: [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md);
-  nothing built, no branch. Its records are ADR 0197 (**Accepted** 2026-12-11) and ADR 0198 (**Proposed**). Later
+  **M18, multi-tenant foundation (P1), is built and closing, not merged or live** (see its close entry below):
+  [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md). Its records are ADR 0197 (**Accepted** 2026-12-11) and ADR 0198 (**Proposed**). Later
   phases are backlog 342 to 377 and 380 to 383. Research: `research/2026-12-platform/` [doc-quoted, 2026-12-11].
 - **M18 W3 (executor and resolver) closed 2026-12-12 on branch `m18-multi-tenant-foundation`**: implemented, QA green
   after one fix round, reviews (logic, clean-code, security) found no blockers [doc-quoted: coordinator's close-out
@@ -52,9 +52,13 @@ scribe; no test counts are restated.
   - **The test audit** (three reports, `test-audits/2026-12-22-m18-close-*.md`). Its 15 "cannot fail" findings are fixed, each
     shown red under its mutation. The audit is partial (backlog 409). No production defect was found.
 
-  Open, in order: the restore drills with `0054` and `0055` applied (ADR 0013); the owner's S0.1 on preview and production;
-  the owner's word on option (c); then [`runbooks/m18-deploy-order.md`](runbooks/m18-deploy-order.md) per environment. The
-  last commit before the merge restores the two shared names to `ALLOWED_TEST_DATABASE_NAMES` (M18 §11).
+  - **The restore drills with `0054` and `0055` applied** [run, 2026-12-23; ADR 0013's note of that date]. They found the
+    designs restore script stamping an old schema version; it is fixed.
+  - **The last commit before the merge**: the two shared names are back on `ALLOWED_TEST_DATABASE_NAMES` (M18 §11).
+
+  Open, in order: the shop's real phone number (`apps/web/src/shop/shop-phone.ts` holds a placeholder); a full gate and a
+  green CI on the branch's tip; the owner's S0.1 on preview and production; the owner's word on option (c); then
+  [`runbooks/m18-deploy-order.md`](runbooks/m18-deploy-order.md), whose one merge comes after both databases are expanded.
 - **M18 W9 (no default and proof; migration `0055`) is merged into the M18 branch** (merge `a1fbe055`; the `w8a`
   allowlist entry reverted as `2c85f787`) and `0055` is applied to `lemn_conf_m18_test` [coord, relayed]. Close record:
   [plan §13](milestones/M18-W9-no-default-plan.md). Post-merge local CI [coord, relayed]:

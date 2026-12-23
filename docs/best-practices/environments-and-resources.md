@@ -127,6 +127,10 @@ Used 2026-12-15 by M18 W8b, coordinator-approved, nothing created or removed:
   one transaction per table with a count guard. The W8b plan §13 records the counts.
 - `lemn_conf_m18_test` was not touched by W8b. The coordinator applies `0054` there at merge.
 
+Added 2026-12-23 for M18's close, owner-approved: the database `lemn_conf_m18_drill2`, in the same branch, migrated to
+`0055`, the target of the close's restore drill (ADR 0013, note of that date). It holds no grants. Retiring it is the
+owner's decision.
+
 ## Test-database isolation
 
 `resolveTestDatabaseUrl` refuses to run the live suite if its target resolves to the same database

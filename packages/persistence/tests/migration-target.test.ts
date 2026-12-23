@@ -67,6 +67,8 @@ describe("assertDeclaredEnvironmentReaches — a listed environment", () => {
   it.each([
     ["production", "lemn-conf-v2"],
     ["preview", "lemn-conf-v2-preview"],
+    ["test", "lemnaria_test"],
+    ["test", "lemn-conf-v2-staging"],
     ["test", "lemn_conf_m18_test"],
   ])("passes %s against its own database %s", (environment, databaseName) => {
     expectPasses(environment, databaseName);
@@ -79,8 +81,6 @@ describe("assertDeclaredEnvironmentReaches — a listed environment", () => {
     ["production", "<unparseable connection string>"],
     ["production", "lemn-conf-v2 "],
     ["production", "LEMN-CONF-V2"],
-    ["test", "lemnaria_test"],
-    ["test", "lemn-conf-v2-staging"],
     ["test", "lemn_conf_m18_dev"],
   ])(
     "refuses %s against the mismatched or malformed database %s",
@@ -121,30 +121,25 @@ describe("assertDeclaredEnvironmentReaches — an unlisted label", () => {
     }).toThrow(/production/);
   });
 
-  it.each(["lemnaria_test", "lemn-conf-v2-staging"])(
-    "refuses the shared test database %s as a label reaching itself, while it is off the allowlist",
+  it.each(["lemnaria_test", "lemn-conf-v2-staging", "lemn_conf_m18_test"])(
+    "refuses the test database %s as its own label, and says it belongs to test",
     (name) => {
-      expect(ALLOWED_TEST_DATABASE_NAMES).not.toContain(name);
       expect(() => {
         assertDeclaredEnvironmentReaches({
           environment: name,
           databaseName: name,
         });
-      }).toThrow(/shared test database/);
+      }).toThrow(/belongs to "test"/);
     },
   );
 
-  it("refuses lemn_conf_m18_test as a label, and names test, which now lists it", () => {
+  it("refuses the deliberately absent staging label, and names test", () => {
     expect(() => {
       assertDeclaredEnvironmentReaches({
-        environment: "lemn_conf_m18_test",
-        databaseName: "lemn_conf_m18_test",
+        environment: "staging",
+        databaseName: "lemn-conf-v2-staging",
       });
     }).toThrow(/test/);
-  });
-
-  it("lists only M18's test database on this branch: neither the shared test databases nor M18's dev database", () => {
-    expect(ALLOWED_TEST_DATABASE_NAMES).toEqual(["lemn_conf_m18_test"]);
   });
 
   it("refuses Production, case-sensitively, reaching lemn-conf-v2", () => {
@@ -257,13 +252,13 @@ describe("assertDeclaredEnvironmentReaches — the refusal message", () => {
     expect(message).not.toMatch(/:\/\//);
   });
 
-  it("names the one database a listed environment reaches", () => {
+  it("names the expected list for a listed environment with more than one name", () => {
     expect(() => {
       assertDeclaredEnvironmentReaches({
         environment: "test",
         databaseName: "some_other_database",
       });
-    }).toThrow(/"lemn_conf_m18_test"/);
+    }).toThrow(/lemnaria_test/);
   });
 });
 
