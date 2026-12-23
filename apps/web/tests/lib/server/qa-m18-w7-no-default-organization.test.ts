@@ -31,6 +31,8 @@ const ORGANIZATION_CALLEES: ReadonlySet<string> = new Set([
 const DEFAULT_NAME =
   /^(LEMNARIA|DEFAULT|FALLBACK)[_A-Z]*ORG(ANIZATION)?[_A-Z]*$/i;
 const ORGANIZATION_NAME = /organization/i;
+/** A table whose name holds the word: a number given under it is a count of its rows, never an organization. */
+const ORGANIZATION_SETTINGS_TABLE = "organization_settings";
 
 interface Finding {
   readonly line: number;
@@ -85,6 +87,7 @@ function noteNumberIfAnOrganization(
   }
   if (
     ts.isPropertyAssignment(parent) &&
+    parent.name.getText() !== ORGANIZATION_SETTINGS_TABLE &&
     ORGANIZATION_NAME.test(parent.name.getText())
   ) {
     note(literal, `a number given as ${parent.name.getText()}`);
@@ -173,6 +176,7 @@ describe("control: the scan sees each way of defaulting to organization 2", () =
     ["a cast", "const a = 2 as OrganizationId;"],
     ["an angle-bracket assertion", "const a = <OrganizationId>2;"],
     ["a property", "const line = { event: 'x', organizationId: 2 };"],
+    ["a column's name", "const row = { organization_id: 2 };"],
     ["a variable", "const organizationId = 2;"],
     [
       "a nullish default",
@@ -198,6 +202,10 @@ describe("control: the scan sees each way of defaulting to organization 2", () =
     ],
     ["a count of two", "const organizations = list.slice(0, 2);"],
     ["a string", "const a = 'organization 2';"],
+    [
+      "a count under the settings table's name",
+      "const counts = { organization_settings: 0 };",
+    ],
   ])("does not flag a planted module with only %s", (_name, source) => {
     expect(findingsIn("planted.ts", source)).toEqual([]);
   });
