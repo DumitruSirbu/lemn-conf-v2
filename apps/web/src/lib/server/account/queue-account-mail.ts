@@ -7,6 +7,7 @@ import type { OrganizationId } from "@lemnaria/persistence";
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { createCustomerMailSender } from "@/lib/server/mail/create-customer-mail-sender";
 import type { CustomerMailSender } from "@/lib/server/mail/customer-mail";
+import { DEPLOYMENT_MAIL_IDENTITY } from "@/lib/server/mail/mail-identity";
 import {
   accountMailKey,
   accountMailLocaleOf,
@@ -77,7 +78,10 @@ export function prepareAccountMail(
   organization: OrganizationId,
 ): AccountMailPreparation {
   const origin = readPublicOrigin(process.env);
-  const creation = createCustomerMailSender(process.env);
+  const creation = createCustomerMailSender(
+    process.env,
+    DEPLOYMENT_MAIL_IDENTITY,
+  );
   if (origin.status === "unavailable" || creation.kind === "unavailable") {
     reportAccountEvent({
       organizationId: organization,

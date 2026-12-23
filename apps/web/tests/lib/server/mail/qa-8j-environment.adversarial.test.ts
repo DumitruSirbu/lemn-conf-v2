@@ -23,6 +23,7 @@ import {
   FAKE_MAIL_FLAG,
   selectMailSender,
 } from "@/lib/server/mail/select-mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import {
   forbidFetch,
@@ -286,7 +287,10 @@ describe("every combination of the flag and the three mail variables", () => {
   it("builds a sender exactly for the fake and the provider, and otherwise answers the selection's names", () => {
     spyOnEveryConsoleMethod();
     const wrong = CELLS.filter(({ environment, expectedSelection }) => {
-      const creation = createMailSender(environment);
+      const creation = createMailSender(
+        environment,
+        DEPLOYMENT_SHOP_ADDRESSING,
+      );
       const selected = expectedSelection as { kind: string };
       return selected.kind === "unavailable"
         ? JSON.stringify(creation) !== JSON.stringify(expectedSelection)
@@ -301,7 +305,7 @@ describe("every combination of the flag and the three mail variables", () => {
     const leaking = CELLS.filter(({ environment }) => {
       const readings = everyReadingOf([
         selectMailSender(environment),
-        createMailSender(environment),
+        createMailSender(environment, DEPLOYMENT_SHOP_ADDRESSING),
       ]);
       return SECRETS.some((secret) => readings.includes(secret));
     }).map(({ label }) => label);
@@ -326,7 +330,8 @@ describe("every combination of the flag and the three mail variables", () => {
   it("writes the one warning once for each fake built and nothing in any other cell", () => {
     const consoleSpies = spyOnEveryConsoleMethod();
 
-    for (const { environment } of CELLS) createMailSender(environment);
+    for (const { environment } of CELLS)
+      createMailSender(environment, DEPLOYMENT_SHOP_ADDRESSING);
 
     const lines = consoleCallsOf(consoleSpies);
     expect(lines).toHaveLength(cellsExpecting("fake").length);
@@ -468,7 +473,10 @@ describe("the two retired names beside the flag and the three live ones", () => 
     spyOnEveryConsoleMethod();
     const wrong = RETIRED_CELLS.filter(({ environment }) => {
       const selection = selectMailSender(environment);
-      const creation = createMailSender(environment);
+      const creation = createMailSender(
+        environment,
+        DEPLOYMENT_SHOP_ADDRESSING,
+      );
       return selection.kind === "unavailable"
         ? JSON.stringify(creation) !== JSON.stringify(selection)
         : creation.kind !== "sender";
@@ -483,7 +491,7 @@ describe("the two retired names beside the flag and the three live ones", () => 
       const readings = everyReadingOf([
         selectMailSender(environment),
         readMailConfiguration(environment),
-        createMailSender(environment),
+        createMailSender(environment, DEPLOYMENT_SHOP_ADDRESSING),
       ]);
       return (
         RETIRED_MAIL_VARIABLE_NAMES.some((name) => readings.includes(name)) ||
@@ -560,7 +568,7 @@ describe("what the three functions ask of the environment they are handed", () =
 
       readMailConfiguration(environment);
       selectMailSender(environment);
-      createMailSender(environment);
+      createMailSender(environment, DEPLOYMENT_SHOP_ADDRESSING);
 
       expect([...asked].filter((name) => !SIX_NAMES.includes(name))).toEqual(
         [],
@@ -592,7 +600,10 @@ describe("what the three functions ask of the environment they are handed", () =
     try {
       readMailConfiguration(USABLE_VALUES);
       selectMailSender(USABLE_VALUES);
-      const creation = createMailSender(USABLE_VALUES);
+      const creation = createMailSender(
+        USABLE_VALUES,
+        DEPLOYMENT_SHOP_ADDRESSING,
+      );
       if (creation.kind !== "sender") throw new Error("expected a sender");
       const pending = creation.sender.send(QA_MESSAGE);
       askedDuringTheCalls = [...processAsked];
@@ -633,7 +644,11 @@ describe("a variable the environment cannot hand over", () => {
   it.each([
     ["the reader", readMailConfiguration],
     ["the selection", selectMailSender],
-    ["the factory", createMailSender],
+    [
+      "the factory",
+      (environment: MailEnvironment) =>
+        createMailSender(environment, DEPLOYMENT_SHOP_ADDRESSING),
+    ],
   ])(
     "never makes %s answer a configuration, a provider or a sender, and nothing that comes out holds the key",
     (_label, ask) => {
@@ -697,12 +712,16 @@ describe("an address the reader accepts, once it is in the message", () => {
     setting: "senderAddress" | "notificationAddress",
   ): boolean {
     try {
-      const options = buildGmailMessage(QA_MESSAGE, {
-        senderAddress: OTHER_ADDRESS,
-        appPassword: FAKE_APP_PASSWORD,
-        notificationAddress: OTHER_ADDRESS,
-        [setting]: address,
-      });
+      const options = buildGmailMessage(
+        QA_MESSAGE,
+        {
+          senderAddress: OTHER_ADDRESS,
+          appPassword: FAKE_APP_PASSWORD,
+          notificationAddress: OTHER_ADDRESS,
+          [setting]: address,
+        },
+        DEPLOYMENT_SHOP_ADDRESSING,
+      );
       expect(options.messageId).toMatch(WELL_FORMED_MESSAGE_ID);
       expect(options.from).toBe(
         setting === "senderAddress" ? address : OTHER_ADDRESS,
@@ -753,11 +772,15 @@ describe("an address the reader accepts, once it is in the message", () => {
   );
 
   it("makes an address's bytes appear nowhere in the message's options but in the one member it was configured as", () => {
-    const options = buildGmailMessage(QA_MESSAGE, {
-      senderAddress: FAKE_SENDER,
-      appPassword: FAKE_APP_PASSWORD,
-      notificationAddress: FAKE_INBOX,
-    });
+    const options = buildGmailMessage(
+      QA_MESSAGE,
+      {
+        senderAddress: FAKE_SENDER,
+        appPassword: FAKE_APP_PASSWORD,
+        notificationAddress: FAKE_INBOX,
+      },
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
 
     expect(JSON.stringify({ ...options, from: "", to: "" })).not.toContain(
       FAKE_INBOX,
@@ -773,10 +796,13 @@ describe("an address the reader accepts, once it is in the message", () => {
     const transport = scriptTransport(() =>
       Promise.resolve(ACCEPTED_ONE_RECIPIENT),
     );
-    const creation = createMailSender({
-      ...USABLE_VALUES,
-      GOOGLE_APP_PASSWORD: everyVisibleCharacter,
-    });
+    const creation = createMailSender(
+      {
+        ...USABLE_VALUES,
+        GOOGLE_APP_PASSWORD: everyVisibleCharacter,
+      },
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
     if (creation.kind !== "sender") throw new Error("expected a sender");
 
     const outcome = await creation.sender.send(QA_MESSAGE);
@@ -817,10 +843,13 @@ describe("the password, in what the factory hands back", () => {
 
   it("is in no outcome and no line, whatever a failing transport throws back at the factory's sender", async () => {
     const consoleSpies = spyOnEveryConsoleMethod();
-    const creation = createMailSender({
-      ...USABLE_VALUES,
-      DIGEST_SECRET: WORKING_DIGEST_SECRET,
-    });
+    const creation = createMailSender(
+      {
+        ...USABLE_VALUES,
+        DIGEST_SECRET: WORKING_DIGEST_SECRET,
+      },
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
     if (creation.kind !== "sender") throw new Error("expected a sender");
     const outcomes: unknown[] = [];
 
@@ -840,10 +869,13 @@ describe("the password, in what the factory hands back", () => {
 describe("the fake the factory builds", () => {
   it("writes its line when it is built and never when it is used, refused sends included", async () => {
     const consoleSpies = spyOnEveryConsoleMethod();
-    const creation = createMailSender({
-      [FAKE_MAIL_FLAG]: "1",
-      DIGEST_SECRET: WORKING_DIGEST_SECRET,
-    });
+    const creation = createMailSender(
+      {
+        [FAKE_MAIL_FLAG]: "1",
+        DIGEST_SECRET: WORKING_DIGEST_SECRET,
+      },
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
     if (creation.kind !== "sender") throw new Error("expected a sender");
     const linesAtBuild = consoleCallsOf(consoleSpies).length;
 
@@ -857,7 +889,10 @@ describe("the fake the factory builds", () => {
 
   it("hands back a sender of `send` alone, from which nothing it was sent can be read back", async () => {
     spyOnEveryConsoleMethod();
-    const creation = createMailSender({ [FAKE_MAIL_FLAG]: "1" });
+    const creation = createMailSender(
+      { [FAKE_MAIL_FLAG]: "1" },
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
     if (creation.kind !== "sender") throw new Error("expected a sender");
 
     const outcome = await creation.sender.send(QA_MESSAGE);

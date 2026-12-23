@@ -14,6 +14,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { isAuthorizedCronRequest } from "@/lib/server/cron-auth";
 import { createMailSender } from "@/lib/server/mail/create-mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 import { staffChangeDigestCopy } from "@/lib/server/mail/staff-change-digest";
 import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import { presentDirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
@@ -178,7 +179,8 @@ function portsOfOrganization(
     organizationId: organization,
     openStore: () => run.watchedStoreOf(organization),
     now: () => instant,
-    createSender: () => createMailSender(process.env),
+    createSender: () =>
+      createMailSender(process.env, DEPLOYMENT_SHOP_ADDRESSING),
     readPublicOrigin: () => readPublicOrigin(process.env),
     copy: () => run.wordsOf(organization),
   };

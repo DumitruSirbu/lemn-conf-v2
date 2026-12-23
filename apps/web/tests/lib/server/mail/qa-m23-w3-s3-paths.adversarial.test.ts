@@ -16,6 +16,7 @@ import {
   runStaffChangeDigest,
   type StaffChangeDigestPorts,
 } from "@/lib/server/staff/run-staff-change-digest";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import { freshAccountWorld } from "../../../support/account-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
@@ -88,7 +89,7 @@ const FIGURE = MAIL_SENT_CEILING.figure;
 const SPENT_QUOTA: MailOutcome = { ok: false, kind: "quota-spent" };
 
 async function spendTheBucket(mails: number): Promise<void> {
-  const creation = createMailSender(ENVIRONMENT);
+  const creation = createMailSender(ENVIRONMENT, DEPLOYMENT_SHOP_ADDRESSING);
   if (creation.kind !== "sender") throw new Error("expected a sender");
   for (let sent = 0; sent < mails; sent += 1) {
     await creation.sender.send({
@@ -183,7 +184,9 @@ describe("one bucket, three paths, organizations interleaved", () => {
     await mailAccount(ACME.id);
     await mailAccount(BETA.id);
     const digest = await runStaffChangeDigest(
-      digestPorts(() => createMailSender(ENVIRONMENT)),
+      digestPorts(() =>
+        createMailSender(ENVIRONMENT, DEPLOYMENT_SHOP_ADDRESSING),
+      ),
     );
     await mailAccount(ACME.id);
 
@@ -219,7 +222,9 @@ describe("one bucket, three paths, organizations interleaved", () => {
     const throughTheCeiling = spiesOnTheConsole();
 
     const ceilingAnswer = await runStaffChangeDigest(
-      digestPorts(() => createMailSender(ENVIRONMENT)),
+      digestPorts(() =>
+        createMailSender(ENVIRONMENT, DEPLOYMENT_SHOP_ADDRESSING),
+      ),
     );
 
     expect(ceilingAnswer).toEqual(providerAnswer);

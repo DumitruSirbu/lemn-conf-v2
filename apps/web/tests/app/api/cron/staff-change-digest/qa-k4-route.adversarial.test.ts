@@ -7,6 +7,7 @@ import {
   type MailMessage,
   type MailOutcome,
 } from "@/lib/server/mail/mail-sender";
+import type { ShopMailAddressing } from "@/lib/server/mail/mail-identity";
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 
 import {
@@ -58,10 +59,13 @@ vi.mock("@/lib/server/mail/create-mail-sender", async (importActual) => {
     await importActual<typeof import("@/lib/server/mail/create-mail-sender")>();
   return {
     ...actual,
-    createMailSender: (environment: Record<string, string | undefined>) => {
+    createMailSender: (
+      environment: Record<string, string | undefined>,
+      addressing: ShopMailAddressing,
+    ) => {
       controls.mailCreations += 1;
       if (controls.isRealMailFactory)
-        return actual.createMailSender(environment);
+        return actual.createMailSender(environment, addressing);
       return {
         kind: "sender",
         sender: {

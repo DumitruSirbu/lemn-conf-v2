@@ -9,6 +9,7 @@ import type {
   SubmitContactPorts,
 } from "@/lib/server/contact/submit-contact";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import { bodyOf } from "../../../lib/server/contact/submit-contact-harness";
 import {
@@ -413,7 +414,10 @@ describe("the production ports, each made inside the request", () => {
     const created = handedPorts().createSender();
 
     expect(created).toBe(MAIL_ENVIRONMENT_MARKER);
-    expect(spies.createMailSender).toHaveBeenCalledWith(process.env);
+    expect(spies.createMailSender).toHaveBeenCalledWith(
+      process.env,
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
   });
 
   it("hands a digester made from the process's secret", async () => {

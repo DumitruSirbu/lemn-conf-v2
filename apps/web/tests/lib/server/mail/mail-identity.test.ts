@@ -67,6 +67,52 @@ describe("isUsableMailDisplayName", () => {
     },
   );
 
+  it.each([
+    "=?utf-8?B?QkNDOiB2QHguY29t?=",
+    "=?UTF-8?Q?a=0D=0ABcc:_v@x.md?=",
+    "Acme =?iso-8859-1*en?q?x?= SRL",
+    "=?utf-8?b??=",
+  ])("refuses the encoded word %j by its shape", (name) => {
+    expect(isUsableMailDisplayName(name)).toBe(false);
+  });
+
+  it.each([
+    "=== Acme ===",
+    "Acme =? SRL",
+    "a ?= b",
+    "=?utf-8?B?no end",
+    "=?x?Z?y?=",
+  ])("keeps a name that only resembles an encoded word: %j", (name) => {
+    expect(isUsableMailDisplayName(name)).toBe(true);
+  });
+
+  it.each([
+    "\u3164",
+    "\u115f\u1160\uffa0",
+    "\ufe0f",
+    "\u{e0100}",
+    "\u034f",
+    "\u0301",
+    "\u0301\u0302",
+    "\u2800",
+    "\u2800 \u3164 ",
+  ])("refuses the name with nothing to see %j", (name) => {
+    expect(isUsableMailDisplayName(name)).toBe(false);
+  });
+
+  it.each([
+    "A\u00a0B",
+    "e\u0301",
+    "\u00a0Acme\u0301 ",
+    "A\u2800",
+    "\u3164Д\ufe0f",
+  ])(
+    "keeps a name with visible text among invisible characters: %j",
+    (name) => {
+      expect(isUsableMailDisplayName(name)).toBe(true);
+    },
+  );
+
   it("refuses any usable name with one refused character inserted anywhere", () => {
     const refused = Object.values(REFUSED_CHARACTERS).flat();
     fc.assert(

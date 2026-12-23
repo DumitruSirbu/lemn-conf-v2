@@ -17,6 +17,10 @@ import {
 } from "@/lib/server/mail/mail-configuration";
 import type { MailMessage, MailOutcome } from "@/lib/server/mail/mail-sender";
 import { MAIL_SENT_CEILING } from "@/lib/server/rate-limit/limit-policy";
+import {
+  DEPLOYMENT_SHOP_ADDRESSING,
+  DEPLOYMENT_MAIL_IDENTITY,
+} from "@/lib/server/mail/mail-identity";
 
 import { aHarness, bodyOf } from "../contact/submit-contact-harness";
 
@@ -104,11 +108,16 @@ describe("what the transport is given (M-1), through the factory and bare", () =
     await fc.assert(
       fc.asyncProperty(shopMessage, async (message) => {
         sentOptions.length = 0;
-        const creation = createMailSender(PROVIDER_ENVIRONMENT);
+        const creation = createMailSender(
+          PROVIDER_ENVIRONMENT,
+          DEPLOYMENT_SHOP_ADDRESSING,
+        );
         if (creation.kind !== "sender") throw new Error("expected a sender");
         const wrapped = await creation.sender.send(message);
-        const bare =
-          await createGmailMailSender(configurationOf()).send(message);
+        const bare = await createGmailMailSender(
+          configurationOf(),
+          DEPLOYMENT_SHOP_ADDRESSING,
+        ).send(message);
 
         expect(wrapped).toEqual(bare);
         expect(sentOptions).toHaveLength(2);
@@ -122,9 +131,15 @@ describe("what the transport is given (M-1), through the factory and bare", () =
     await fc.assert(
       fc.asyncProperty(customerMessage, async (message) => {
         sentOptions.length = 0;
-        const creation = createCustomerMailSender(PROVIDER_ENVIRONMENT);
+        const creation = createCustomerMailSender(
+          PROVIDER_ENVIRONMENT,
+          DEPLOYMENT_MAIL_IDENTITY,
+        );
         if (creation.kind !== "sender") throw new Error("expected a sender");
-        const bareSender = createGmailCustomerMailSender(configurationOf());
+        const bareSender = createGmailCustomerMailSender(
+          configurationOf(),
+          DEPLOYMENT_MAIL_IDENTITY,
+        );
         const wrapped = await creation.sender.send(message);
         const bare = await bareSender.send(message);
 
@@ -148,9 +163,15 @@ describe("what the transport is given (M-1), through the factory and bare", () =
   ])(
     "refuses %s unsent exactly as the bare shop sender does, and reaches the transport as little",
     async (_label, message) => {
-      const creation = createMailSender(PROVIDER_ENVIRONMENT);
+      const creation = createMailSender(
+        PROVIDER_ENVIRONMENT,
+        DEPLOYMENT_SHOP_ADDRESSING,
+      );
       if (creation.kind !== "sender") throw new Error("expected a sender");
-      const bareSender = createGmailMailSender(configurationOf());
+      const bareSender = createGmailMailSender(
+        configurationOf(),
+        DEPLOYMENT_SHOP_ADDRESSING,
+      );
 
       const wrapped = await creation.sender.send(message);
       const bare = await bareSender.send(message);
@@ -164,7 +185,10 @@ describe("what the transport is given (M-1), through the factory and bare", () =
   it("writes no line beside the sender's own when the ceiling lets a mail through", async () => {
     const warn = vi.spyOn(console, "warn");
     const error = vi.spyOn(console, "error");
-    const creation = createMailSender(PROVIDER_ENVIRONMENT);
+    const creation = createMailSender(
+      PROVIDER_ENVIRONMENT,
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
     if (creation.kind !== "sender") throw new Error("expected a sender");
 
     await creation.sender.send({ key: "k", subject: "s", text: "t" });
@@ -190,7 +214,13 @@ describe("a refused notice answers as the provider's spent quota does, with the 
     const harness = aHarness({
       outcomes,
       ...(senderOf === "factory"
-        ? { createSender: () => createMailSender(PROVIDER_ENVIRONMENT) }
+        ? {
+            createSender: () =>
+              createMailSender(
+                PROVIDER_ENVIRONMENT,
+                DEPLOYMENT_SHOP_ADDRESSING,
+              ),
+          }
         : {}),
     });
     const answer = await harness.submit(bodyOf());
@@ -216,7 +246,10 @@ describe("a refused notice answers as the provider's spent quota does, with the 
     vi.restoreAllMocks();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const creation = createMailSender(PROVIDER_ENVIRONMENT);
+    const creation = createMailSender(
+      PROVIDER_ENVIRONMENT,
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
     if (creation.kind !== "sender") throw new Error("expected a sender");
     for (let sent = 0; sent < FIGURE; sent += 1) {
       await creation.sender.send({

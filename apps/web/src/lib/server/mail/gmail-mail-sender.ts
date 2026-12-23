@@ -11,11 +11,10 @@ import {
 } from "@/lib/server/mail/customer-mail";
 import type { MailConfiguration } from "@/lib/server/mail/mail-configuration";
 import {
-  DEPLOYMENT_MAIL_IDENTITY,
-  DEPLOYMENT_MAIL_RECIPIENT,
   isUsableMailDisplayName,
-  type MailRecipient,
+  type DeliverableMailRecipient,
   type MailSenderIdentity,
+  type ShopMailAddressing,
 } from "@/lib/server/mail/mail-identity";
 import {
   sendableCopyOf,
@@ -63,17 +62,6 @@ export type MakeMailTransport = (
 ) => MailTransport;
 
 export const DEFAULT_MAKE_TRANSPORT: MakeMailTransport = createTransport;
-
-/** The shop adapter's recipient and identity. A recipient with no mailbox (`none`) has no adapter, so it is not here. */
-export interface ShopMailAddressing {
-  readonly recipient: Exclude<MailRecipient, { readonly kind: "none" }>;
-  readonly identity: MailSenderIdentity;
-}
-
-export const DEPLOYMENT_SHOP_ADDRESSING: ShopMailAddressing = Object.freeze({
-  recipient: DEPLOYMENT_MAIL_RECIPIENT,
-  identity: DEPLOYMENT_MAIL_IDENTITY,
-});
 
 /** A configured address that cannot be written as one plain mailbox. Names the setting, never its value. */
 export class UnusableMailAddressError extends Error {
@@ -125,7 +113,7 @@ export function buildGmailTransportOptions(
 export function buildGmailMessage(
   copy: MailMessage,
   configuration: MailConfiguration,
-  addressing: ShopMailAddressing = DEPLOYMENT_SHOP_ADDRESSING,
+  addressing: ShopMailAddressing<DeliverableMailRecipient>,
 ): GmailMessageOptions {
   const { senderAddress } = configuration;
   const senderDomain = plainDomainOf(senderAddress, "senderAddress");
@@ -148,7 +136,7 @@ export function buildGmailMessage(
 export function buildGmailCustomerMessage(
   copy: CustomerMailMessage,
   configuration: MailConfiguration,
-  identity: MailSenderIdentity = DEPLOYMENT_MAIL_IDENTITY,
+  identity: MailSenderIdentity,
 ): GmailMessageOptions {
   const { senderAddress } = configuration;
   const senderDomain = plainDomainOf(senderAddress, "senderAddress");
@@ -169,8 +157,8 @@ export function buildGmailCustomerMessage(
  */
 export function createGmailMailSender(
   configuration: MailConfiguration,
+  addressing: ShopMailAddressing<DeliverableMailRecipient>,
   makeTransport: MakeMailTransport = DEFAULT_MAKE_TRANSPORT,
-  addressing: ShopMailAddressing = DEPLOYMENT_SHOP_ADDRESSING,
 ): MailSender {
   return {
     send: (message) =>
@@ -187,8 +175,8 @@ export function createGmailMailSender(
  */
 export function createGmailCustomerMailSender(
   configuration: MailConfiguration,
+  identity: MailSenderIdentity,
   makeTransport: MakeMailTransport = DEFAULT_MAKE_TRANSPORT,
-  identity: MailSenderIdentity = DEPLOYMENT_MAIL_IDENTITY,
 ): CustomerMailSender {
   return {
     audience: CUSTOMER_AUDIENCE,
@@ -202,7 +190,7 @@ export function createGmailCustomerMailSender(
 function tryBuildMessage(
   message: MailMessage,
   configuration: MailConfiguration,
-  addressing: ShopMailAddressing,
+  addressing: ShopMailAddressing<DeliverableMailRecipient>,
 ): GmailMessageOptions | undefined {
   try {
     const copy = sendableCopyOf(message);
@@ -231,7 +219,7 @@ function tryBuildCustomerMessage(
 
 /** The deployment's inbox is written as configured; an organization's address as a customer's is, in ASCII form. */
 function shopRecipientOf(
-  recipient: ShopMailAddressing["recipient"],
+  recipient: DeliverableMailRecipient,
   configuration: MailConfiguration,
 ): string {
   if (recipient.kind === "deployment") {
@@ -255,14 +243,17 @@ function senderOptionsOf(
   senderAddress: string,
 ): { readonly from: SmtpSender; readonly replyTo?: string } {
   if (identity.kind === "deployment") return { from: senderAddress };
-  if (!isUsableMailDisplayName(identity.displayName)) {
+  const { displayName, replyTo } = identity;
+  if (!isUsableMailDisplayName(displayName)) {
     throw new UnusableMailIdentityError("displayName");
   }
-  const from = { name: identity.displayName, address: senderAddress };
-  if (identity.replyTo === undefined) return { from };
-  const replyTo = asciiMailboxOf(identity.replyTo);
-  if (replyTo === undefined) throw new UnusableMailIdentityError("replyTo");
-  return { from, replyTo };
+  const from = { name: displayName, address: senderAddress };
+  if (replyTo === undefined) return { from };
+  const replyToMailbox = asciiMailboxOf(replyTo);
+  if (replyToMailbox === undefined) {
+    throw new UnusableMailIdentityError("replyTo");
+  }
+  return { from, replyTo: replyToMailbox };
 }
 
 function requirePlainMailbox(

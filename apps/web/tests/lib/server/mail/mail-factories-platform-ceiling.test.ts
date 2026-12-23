@@ -8,6 +8,10 @@ import type { MailMessage, MailOutcome } from "@/lib/server/mail/mail-sender";
 import { MAIL_REFUSED_BY_PLATFORM_CEILING } from "@/lib/server/mail/platform-mail-ceiling";
 import { MAIL_SENT_CEILING } from "@/lib/server/rate-limit/limit-policy";
 import { utcWindowOf } from "@/lib/server/rate-limit/utc-window";
+import {
+  DEPLOYMENT_SHOP_ADDRESSING,
+  DEPLOYMENT_MAIL_IDENTITY,
+} from "@/lib/server/mail/mail-identity";
 
 import { currentPlatformCeilingStore } from "../../../support/platform-ceiling-store";
 import {
@@ -86,7 +90,7 @@ interface Built {
 }
 
 function shopSender(environment: MailEnvironment): Built {
-  const creation = createMailSender(environment);
+  const creation = createMailSender(environment, DEPLOYMENT_SHOP_ADDRESSING);
   if (creation.kind !== "sender") throw new Error("expected a sender");
   return {
     send: creation.sender.send as Send,
@@ -97,7 +101,10 @@ function shopSender(environment: MailEnvironment): Built {
 }
 
 function customerSender(environment: MailEnvironment): Built {
-  const creation = createCustomerMailSender(environment);
+  const creation = createCustomerMailSender(
+    environment,
+    DEPLOYMENT_MAIL_IDENTITY,
+  );
   if (creation.kind !== "sender") throw new Error("expected a sender");
   return {
     send: creation.sender.send as Send,

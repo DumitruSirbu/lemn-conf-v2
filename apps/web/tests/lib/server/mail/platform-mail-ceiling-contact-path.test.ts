@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMailSender } from "@/lib/server/mail/create-mail-sender";
 import type { MailOutcome } from "@/lib/server/mail/mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import { aHarness, bodyOf } from "../contact/submit-contact-harness";
 
@@ -43,7 +44,10 @@ const SPENT_QUOTA: MailOutcome = { ok: false, kind: "quota-spent" };
 
 /** Fills the platform's mail bucket for the day: 400 mails through the shop's sender. */
 async function spendTheDaysMail(): Promise<void> {
-  const creation = createMailSender(SENDER_ENVIRONMENT);
+  const creation = createMailSender(
+    SENDER_ENVIRONMENT,
+    DEPLOYMENT_SHOP_ADDRESSING,
+  );
   if (creation.kind !== "sender") throw new Error("expected a sender");
   for (let sent = 0; sent < 400; sent += 1) {
     await creation.sender.send({
@@ -80,7 +84,8 @@ describe("the contact notice past the ceiling (W3-4)", () => {
       outcomes,
       ...(senderOf === "factory"
         ? {
-            createSender: () => createMailSender(SENDER_ENVIRONMENT),
+            createSender: () =>
+              createMailSender(SENDER_ENVIRONMENT, DEPLOYMENT_SHOP_ADDRESSING),
           }
         : {}),
     });

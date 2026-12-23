@@ -515,7 +515,11 @@ ceiling.*
   name and a Reply-To, which W2b-4 forbids for Lemnaria.
 - **`\p{Cf}` is refused in a display name** (D7), beyond ADR 0164 d4's line rule.
 - **A blank display name is refused as well** (S3a as built, 2026-12-23): nodemailer writes a blank name as the bare
-  address, so the mail would read as the deployment's. Amendment B records it with D7's rule.
+  address, so the mail would read as the deployment's. "Blank" means nothing to see: only spaces, default-ignorable
+  characters (U+3164, variation selectors, U+034F), combining marks, or U+2800. A name with visible text keeps passing
+  with a no-break space or a combining mark in it. **A name holding the shape of an RFC 2047 encoded word
+  (`=?charset?B|Q?text?=`) is refused too**, by its shape and without decoding it: a reader that decodes one inside
+  quotes would show characters the rule refuses. Amendment B records both with D7's rule.
 - **The adapters' addressing argument is optional after S3a** and falls back to the deployment's. D6 rejects such a
   default, so **S3b also owns `gmail-mail-sender.ts`**: it makes the argument required there and updates every test call,
   `qa-m23-w3-s3-equality` included, by the new argument only.

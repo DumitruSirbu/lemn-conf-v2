@@ -16,6 +16,7 @@ import {
 } from "@/lib/server/mail/lead-notification";
 import { isSendableMailMessage } from "@/lib/server/mail/mail-sender";
 import { createGmailMailSender } from "@/lib/server/mail/gmail-mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 import ruMessages from "@/messages/ru.json";
 
 import { ro } from "../../../support/romanian-content";
@@ -555,6 +556,7 @@ describe("the subject and the key", () => {
 
       const outcome = await createGmailMailSender(
         QA_CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
         transports.make,
       ).send(message);
 

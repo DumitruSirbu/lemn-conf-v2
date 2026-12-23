@@ -6,6 +6,10 @@ import type { CustomerMailMessage } from "@/lib/server/mail/customer-mail";
 import { GMAIL_SMTP_HOST } from "@/lib/server/mail/gmail-mail-sender";
 import type { MailEnvironment } from "@/lib/server/mail/mail-configuration";
 import type { MailMessage } from "@/lib/server/mail/mail-sender";
+import {
+  DEPLOYMENT_SHOP_ADDRESSING,
+  DEPLOYMENT_MAIL_IDENTITY,
+} from "@/lib/server/mail/mail-identity";
 
 import {
   forbidFetch,
@@ -91,7 +95,7 @@ afterEach(() => {
 });
 
 async function sentShopOptions(message: MailMessage): Promise<object> {
-  const creation = createMailSender(ENVIRONMENT);
+  const creation = createMailSender(ENVIRONMENT, DEPLOYMENT_SHOP_ADDRESSING);
   if (creation.kind !== "sender") throw new Error("expected a sender");
   await creation.sender.send(message);
   return onlyOptionsGivenToTheTransport();
@@ -100,7 +104,10 @@ async function sentShopOptions(message: MailMessage): Promise<object> {
 async function sentCustomerOptions(
   message: CustomerMailMessage,
 ): Promise<object> {
-  const creation = createCustomerMailSender(ENVIRONMENT);
+  const creation = createCustomerMailSender(
+    ENVIRONMENT,
+    DEPLOYMENT_MAIL_IDENTITY,
+  );
   if (creation.kind !== "sender") throw new Error("expected a sender");
   await creation.sender.send(message);
   return onlyOptionsGivenToTheTransport();

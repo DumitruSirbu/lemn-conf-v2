@@ -9,6 +9,7 @@ import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization
 import { serveRequestsFrom } from "../../../support/request-world";
 import { ACME, ACME_HOST } from "../organization/directory-for-tests";
 import { NO_PRICE_BOOK } from "@/price/price-book-root";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 import {
   SAMPLE_PRICE_ROOT,
   SAMPLE_PRICE_VERSION_ID,
@@ -152,7 +153,10 @@ describe("the contact's production ports, made for one request", () => {
     expect(spies.createMailSender).not.toHaveBeenCalled();
 
     expect(ports.createSender()).toBe("a sender");
-    expect(spies.createMailSender).toHaveBeenCalledWith(process.env);
+    expect(spies.createMailSender).toHaveBeenCalledWith(
+      process.env,
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
   });
 
   it("reads the digester from the process's environment when the ports are made, as unusable without a secret", async () => {

@@ -743,6 +743,7 @@ describe("QA part B: an allowlist entry whose reason can stop holding is pinned 
       "next/server",
       "@/lib/server/cron-auth",
       "@/lib/server/mail/create-mail-sender",
+      "@/lib/server/mail/mail-identity",
       "@/lib/server/mail/staff-change-digest",
       "@/lib/server/organization/directory-failure-fields",
       "@/lib/server/organization/log-organization",

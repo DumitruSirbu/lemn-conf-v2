@@ -34,6 +34,7 @@ import { readDigester } from "@/lib/server/digest/digest-secret";
 import { loadOwnedDesign } from "@/lib/server/load-owned-design";
 import { createMailSender } from "@/lib/server/mail/create-mail-sender";
 import { NOTICE_LOCALE } from "@/lib/server/mail/lead-notification";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 import { presentationOfOrganization } from "@/lib/server/organization/organization-presentation-of-request";
 import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { readPublicOrigin } from "@/lib/server/public-origin";
@@ -92,7 +93,8 @@ function makeContactPortsWithoutBook(
     store: getContactSubmissionStore(organization),
     sentMarks: sentMarksOnFirstUse(organization),
     profiles: profilesOnFirstUse(organization),
-    createSender: () => createMailSender(process.env),
+    createSender: () =>
+      createMailSender(process.env, DEPLOYMENT_SHOP_ADDRESSING),
     book: undefined,
     bookVersionId: undefined,
     availability: undefined,

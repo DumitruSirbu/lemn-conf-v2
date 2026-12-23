@@ -6,17 +6,18 @@ import {
   buildGmailMessage,
   createGmailCustomerMailSender,
   createGmailMailSender,
-  DEPLOYMENT_SHOP_ADDRESSING,
   UnusableMailIdentityError,
   UnusableRecipientError,
-  type ShopMailAddressing,
 } from "@/lib/server/mail/gmail-mail-sender";
 import type { CustomerMailMessage } from "@/lib/server/mail/customer-mail";
 import type { MailConfiguration } from "@/lib/server/mail/mail-configuration";
 import {
   DEPLOYMENT_MAIL_IDENTITY,
+  DEPLOYMENT_SHOP_ADDRESSING,
   isUsableMailDisplayName,
+  type DeliverableMailRecipient,
   type MailSenderIdentity,
+  type ShopMailAddressing,
 } from "@/lib/server/mail/mail-identity";
 import {
   MAIL_REFUSED_UNSENT,
@@ -84,7 +85,9 @@ function organization(
     : { kind: "organization", displayName, replyTo };
 }
 
-function ownInbox(identity: MailSenderIdentity): ShopMailAddressing {
+function ownInbox(
+  identity: MailSenderIdentity,
+): ShopMailAddressing<DeliverableMailRecipient> {
   return {
     recipient: { kind: "address", address: ORGANIZATION_ADDRESS },
     identity,
@@ -100,12 +103,14 @@ interface Attempt {
 }
 
 /** Through the adapter's own `send`, with a transport that records what it was given and opens nothing. */
-async function sentByShop(addressing: ShopMailAddressing): Promise<Attempt> {
+async function sentByShop(
+  addressing: ShopMailAddressing<DeliverableMailRecipient>,
+): Promise<Attempt> {
   const transports = transportsAnswering(() => ACCEPTED);
   const sender = createGmailMailSender(
     CONFIGURATION,
-    transports.make,
     addressing,
+    transports.make,
   );
   const outcome = await sender.send(SHOP_MESSAGE);
   return {
@@ -119,8 +124,8 @@ async function sentToCustomer(identity: MailSenderIdentity): Promise<Attempt> {
   const transports = transportsAnswering(() => ACCEPTED);
   const sender = createGmailCustomerMailSender(
     CONFIGURATION,
-    transports.make,
     identity,
+    transports.make,
   );
   const outcome = await sender.send(CUSTOMER_MESSAGE);
   return {
@@ -257,7 +262,7 @@ describe("an organization's address as the shop's recipient", () => {
   );
 
   it("cannot be `none`: a recipient with no mailbox has no adapter", () => {
-    const addressing: ShopMailAddressing = {
+    const addressing: ShopMailAddressing<DeliverableMailRecipient> = {
       // @ts-expect-error -- the adapter's recipient type leaves `none` out, so a mis-wired caller does not compile
       recipient: { kind: "none" },
       identity: DEPLOYMENT_MAIL_IDENTITY,

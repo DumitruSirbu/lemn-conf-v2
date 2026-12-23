@@ -20,6 +20,20 @@ export type MailSenderIdentity =
       readonly replyTo?: string;
     };
 
+/** A recipient that has a mailbox: the only kind an adapter or a fake is built for. */
+export type DeliverableMailRecipient = Exclude<
+  MailRecipient,
+  { readonly kind: "none" }
+>;
+
+/** What a shop mail needs besides its message: whom it goes to, and who it says it is from. */
+export interface ShopMailAddressing<
+  Recipient extends MailRecipient = MailRecipient,
+> {
+  readonly recipient: Recipient;
+  readonly identity: MailSenderIdentity;
+}
+
 /** The recipient and the identity every mail has carried so far. */
 export const DEPLOYMENT_MAIL_RECIPIENT = Object.freeze({
   kind: "deployment",
@@ -27,19 +41,31 @@ export const DEPLOYMENT_MAIL_RECIPIENT = Object.freeze({
 export const DEPLOYMENT_MAIL_IDENTITY = Object.freeze({
   kind: "deployment",
 } as const);
+export const DEPLOYMENT_SHOP_ADDRESSING = Object.freeze({
+  recipient: DEPLOYMENT_MAIL_RECIPIENT,
+  identity: DEPLOYMENT_MAIL_IDENTITY,
+});
 
 const FORMAT_CHARACTER = /\p{Cf}/u;
+// An RFC 2047 encoded word's shape: a reader that decodes one inside quotes shows text the other rules never saw.
+const ENCODED_WORD = /=\?[^?\s]+\?[BQ]\?[^?\s]*\?=/i;
+// Characters that draw nothing. U+2800 (braille blank) is not default-ignorable but is as empty.
+const VISIBLE_CHARACTER =
+  /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{M}\u2800]/u;
 
 /**
- * Whether a name may stand as a From display name and as `{brand}` in a subject: not blank (the library writes a blank
- * name as the bare address, which reads as the deployment's), and no control, format, line-separator or
- * paragraph-separator character. The format class holds the bidi marks and the zero-width characters, which reorder or
- * hide the text around them. A name that fails is refused, never rewritten.
+ * Whether a name may stand as a From display name and as `{brand}` in a subject. Refused, never rewritten: a control,
+ * format, line-separator or paragraph-separator character (the format class holds the bidi marks and the zero-width
+ * characters, which reorder or hide the text around them); the shape of an encoded word, which a reader may decode into
+ * any of those; and a name with nothing to see, which the library writes as the bare address and so reads as the
+ * deployment's. A value that is not a string is refused.
  */
-export function isUsableMailDisplayName(name: string): boolean {
+export function isUsableMailDisplayName(name: unknown): name is string {
   return (
-    name.trim() !== "" &&
+    typeof name === "string" &&
+    VISIBLE_CHARACTER.test(name) &&
     !LINE_BREAKING_CHARACTER.test(name) &&
-    !FORMAT_CHARACTER.test(name)
+    !FORMAT_CHARACTER.test(name) &&
+    !ENCODED_WORD.test(name)
   );
 }

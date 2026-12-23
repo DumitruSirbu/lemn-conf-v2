@@ -11,6 +11,7 @@ import {
   runStaffChangeDigest,
   type StaffChangeDigestPorts,
 } from "@/lib/server/staff/run-staff-change-digest";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import { freshAccountWorld } from "../../../support/account-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
@@ -94,7 +95,10 @@ const ORIGIN = "https://lemnaria.example" as PublicOrigin;
 /** Fills the platform's mail bucket for the day of the instant: 400 mails through the shop's sender, which another
  *  organization's notices and digests share with everyone's. */
 async function spendTheDaysMail(): Promise<void> {
-  const creation = createMailSender(SENDER_ENVIRONMENT);
+  const creation = createMailSender(
+    SENDER_ENVIRONMENT,
+    DEPLOYMENT_SHOP_ADDRESSING,
+  );
   if (creation.kind !== "sender") throw new Error("expected a sender");
   for (let sent = 0; sent < 400; sent += 1) {
     await creation.sender.send({
@@ -143,7 +147,8 @@ describe("the staff change digest past the ceiling (W3-4)", () => {
       organizationId: LEMNARIA_ORGANIZATION_ID,
       openStore: () => currentSeenWorld().port,
       now: () => runAt,
-      createSender: () => createMailSender(SENDER_ENVIRONMENT),
+      createSender: () =>
+        createMailSender(SENDER_ENVIRONMENT, DEPLOYMENT_SHOP_ADDRESSING),
       readPublicOrigin: () => ({ status: "configured", origin: ORIGIN }),
       copy: () => staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID),
     };

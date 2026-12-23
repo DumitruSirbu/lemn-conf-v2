@@ -8,6 +8,7 @@ import {
 } from "@/lib/server/mail/create-mail-sender";
 import type { MailEnvironment } from "@/lib/server/mail/mail-configuration";
 import type { MailMessage } from "@/lib/server/mail/mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import {
   forbidFetch,
@@ -91,7 +92,10 @@ function scriptTransport(sendMail: () => Promise<unknown>): ScriptedTransport {
 describe("createMailSender: the fake", () => {
   it("answers a sender that records and accepts, and reaches no network", async () => {
     spyOnConsole();
-    const creation = createMailSender(FAKE_ENVIRONMENT);
+    const creation = createMailSender(
+      FAKE_ENVIRONMENT,
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
 
     if (creation.kind !== "sender") throw new Error("expected a sender");
     await expect(creation.sender.send(MESSAGE)).resolves.toEqual({ ok: true });
@@ -99,7 +103,10 @@ describe("createMailSender: the fake", () => {
 
   it("hands back `send` alone, so what the fake holds is out of reach of whatever holds the sender", () => {
     spyOnConsole();
-    const creation = createMailSender(FAKE_ENVIRONMENT);
+    const creation = createMailSender(
+      FAKE_ENVIRONMENT,
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
     if (creation.kind !== "sender") throw new Error("expected a sender");
 
     expect(Reflect.ownKeys(creation.sender)).toEqual(["send"]);
@@ -109,7 +116,7 @@ describe("createMailSender: the fake", () => {
   it("warns once with the one fixed line, and writes nothing else", () => {
     const console_ = spyOnConsole();
 
-    createMailSender(FAKE_ENVIRONMENT);
+    createMailSender(FAKE_ENVIRONMENT, DEPLOYMENT_SHOP_ADDRESSING);
 
     expect(console_.warn).toHaveBeenCalledTimes(1);
     expect(console_.warn).toHaveBeenCalledWith(FAKE_SENDER_WARNING);
@@ -128,7 +135,10 @@ describe("createMailSender: the provider", () => {
     const transport = scriptTransport(() =>
       Promise.resolve({ accepted: [FAKE_INBOX], rejected: [] }),
     );
-    const creation = createMailSender(PROVIDER_ENVIRONMENT);
+    const creation = createMailSender(
+      PROVIDER_ENVIRONMENT,
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
     if (creation.kind !== "sender") throw new Error("expected a sender");
 
     const outcome = await creation.sender.send(MESSAGE);
@@ -152,7 +162,7 @@ describe("createMailSender: the provider", () => {
   it("builds no transport until a message is sent, so building the sender holds no connection", () => {
     spyOnConsole();
 
-    createMailSender(PROVIDER_ENVIRONMENT);
+    createMailSender(PROVIDER_ENVIRONMENT, DEPLOYMENT_SHOP_ADDRESSING);
 
     expect(createTransportMock).not.toHaveBeenCalled();
   });
@@ -160,7 +170,10 @@ describe("createMailSender: the provider", () => {
   it("logs nothing when a send fails", async () => {
     const console_ = spyOnConsole();
     scriptTransport(() => Promise.reject(new Error(FAKE_PASSWORD)));
-    const creation = createMailSender(PROVIDER_ENVIRONMENT);
+    const creation = createMailSender(
+      PROVIDER_ENVIRONMENT,
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
     if (creation.kind !== "sender") throw new Error("expected a sender");
 
     await creation.sender.send(MESSAGE);
@@ -175,7 +188,10 @@ describe("createMailSender: the provider", () => {
     scriptTransport(() =>
       Promise.reject(new TypeError(`failed with ${FAKE_PASSWORD}`)),
     );
-    const creation = createMailSender(PROVIDER_ENVIRONMENT);
+    const creation = createMailSender(
+      PROVIDER_ENVIRONMENT,
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
     if (creation.kind !== "sender") throw new Error("expected a sender");
 
     const outcome = await creation.sender.send(MESSAGE);
@@ -193,7 +209,10 @@ describe("createMailSender: unavailable", () => {
   it("names what is missing, writes no line, and builds no sender", () => {
     const console_ = spyOnConsole();
 
-    const creation = createMailSender({ GOOGLE_EMAIL: FAKE_SENDER });
+    const creation = createMailSender(
+      { GOOGLE_EMAIL: FAKE_SENDER },
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
 
     expect(creation).toEqual({
       kind: "unavailable",
@@ -208,10 +227,13 @@ describe("createMailSender: unavailable", () => {
   it("reads a sender address the adapter would refuse unsent as unavailable, and builds no sender", () => {
     spyOnConsole();
 
-    const creation = createMailSender({
-      ...PROVIDER_ENVIRONMENT,
-      GOOGLE_EMAIL: "orders@mail.123",
-    });
+    const creation = createMailSender(
+      {
+        ...PROVIDER_ENVIRONMENT,
+        GOOGLE_EMAIL: "orders@mail.123",
+      },
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
 
     expect(creation).toEqual({
       kind: "unavailable",
@@ -223,10 +245,13 @@ describe("createMailSender: unavailable", () => {
   it("names the flag, and builds neither the fake nor the provider, when both are asked for", () => {
     const console_ = spyOnConsole();
 
-    const creation = createMailSender({
-      ...PROVIDER_ENVIRONMENT,
-      ...FAKE_ENVIRONMENT,
-    });
+    const creation = createMailSender(
+      {
+        ...PROVIDER_ENVIRONMENT,
+        ...FAKE_ENVIRONMENT,
+      },
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
 
     expect(creation).toEqual({
       kind: "unavailable",
@@ -310,8 +335,8 @@ const NAMING_RULES: readonly NamingRule[] = [
     mustBeFoundIn: FACTORY,
     mentions: [
       'import { x } from "@/lib/server/mail/gmail-mail-sender";',
-      "const sender = createGmailMailSender(configuration);",
-      "const sender = createGmailCustomerMailSender(configuration);",
+      "const sender = createGmailMailSender(configuration, DEPLOYMENT_SHOP_ADDRESSING);",
+      "const sender = createGmailCustomerMailSender(configuration, DEPLOYMENT_MAIL_IDENTITY);",
     ],
   },
   {
