@@ -28,10 +28,13 @@ export function parseOrganizationId(value: unknown): OrganizationId {
  * `OrganizationId`, so the door every tenant store goes through checks the id itself.
  */
 export function assertOrganizationId(value: unknown): OrganizationId {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
-    throw new InvalidOrganizationIdError();
-  }
-  return value as OrganizationId;
+  if (!isOrganizationId(value)) throw new InvalidOrganizationIdError();
+  return value;
+}
+
+/** The rule itself, for a reader that must answer rather than throw. */
+export function isOrganizationId(value: unknown): value is OrganizationId {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
 function numberOf(value: unknown): number | undefined {

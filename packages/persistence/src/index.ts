@@ -668,6 +668,7 @@ export {
   ORGANIZATION_KINDS,
   OrganizationDirectoryError,
   UNMAPPED_HOST,
+  isOrganizationId,
   isOrganizationKind,
   isStoredHostShape,
   isUnmappedHost,

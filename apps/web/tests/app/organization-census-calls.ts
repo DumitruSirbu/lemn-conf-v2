@@ -6,9 +6,11 @@ import ts from "typescript";
  * The scanner of the organization census (M23 W1 S5): which readers a page, a layout or a route CAN call for a request.
  *
  * A call counts only when it can run for the request and means what its name says:
- * - it sits in code reached from what Next runs for the request: the default export of a page, layout or not-found, its
- *   `generateMetadata` and `generateViewport`, or an exported HTTP method of a route; and from there only through local
- *   functions that are called or referenced by code that is itself reached, never a function nobody mentions;
+ * - it sits in code reached from what Next renders or runs for the request: the default export of a page, layout or
+ *   not-found, or an exported HTTP method of a route; and from there only through local functions that are called or
+ *   referenced by code that is itself reached, never a function nobody mentions. `generateMetadata` and
+ *   `generateViewport` are NOT such code: Next sends the UI without waiting for them (installed docs, generate-metadata,
+ *   "Streaming metadata"), so a refusal there does not stop the body;
  * - it is not after an unconditional `return` or `throw`, and not under a literal that is never true (`if (false)`,
  *   `false && ...`, `cond ? a : b` with a literal condition);
  * - its callee is the import itself: the compiler's own symbol for the name, so a parameter, a local or a function of
@@ -16,8 +18,14 @@ import ts from "typescript";
  * - the answer is used: awaited, returned, handed on as an argument or chained with `then`. `void reader()` and a bare
  *   `reader();` ask for an organization and wait for nothing, so a refusal never reaches the request.
  * A reader handed on as the method or default export (`export { reader as GET } from ...`) counts as handed on.
+ * A `NextIntlClientProvider` of `next-intl` rendered in that code, in a file that is not a client component, with no
+ * `messages` prop and no spread, counts as a render of the provider: its server form awaits `getMessages()`, which runs
+ * `i18n/request.ts`, which resolves the organization (next-intl 4.14.2, `react-server/NextIntlClientProviderServer`).
  *
- * The scan is syntactic with the compiler's binder: no module is resolved, no file is read besides the sources given.
+ * What this scan does NOT prove, and does not try to: it reads syntax and the binder's symbols, so it cannot tell whether
+ * an element is ever rendered, a callback ever run, a refusal swallowed by a `catch`, a `Promise.race` or `allSettled`,
+ * or a returned refusal ignored. Where the code reads as asking and waiting, it credits the call; the runtime census
+ * (`organization-census-routes.test.ts`) is what holds routes to account for those, and nothing does for a page.
  */
 
 export interface EntrySource {
@@ -31,6 +39,8 @@ export interface Resolutions {
   readonly calls: ReadonlySet<string>;
   /** `module#name` of every reader handed on as the file's method (route) or default export (the rest). */
   readonly handedOn: ReadonlySet<string>;
+  /** `module#name` of every provider element rendered in live code that takes its messages from the request config. */
+  readonly renders: ReadonlySet<string>;
 }
 
 export const keyOf = (module: string, name: string): string =>
@@ -45,11 +55,16 @@ const HTTP_METHODS: ReadonlySet<string> = new Set([
   "HEAD",
   "OPTIONS",
 ]);
-const REQUEST_TIME_EXPORTS: ReadonlySet<string> = new Set([
-  "default",
-  "generateMetadata",
-  "generateViewport",
-]);
+const REQUEST_TIME_EXPORTS: ReadonlySet<string> = new Set(["default"]);
+const MESSAGE_PROVIDER = {
+  module: "next-intl",
+  name: "NextIntlClientProvider",
+};
+const MESSAGES_PROP = "messages";
+const USE_CLIENT = "use client";
+
+/** The key `Resolutions.renders` holds for a server `NextIntlClientProvider` rendered without its own messages. */
+export const MESSAGE_PROVIDER_KEY = `${MESSAGE_PROVIDER.module}#${MESSAGE_PROVIDER.name}`;
 const DEFAULT_EXPORT = "default";
 const NAMESPACE = "*";
 const PROMISE_CHAIN_METHODS: ReadonlySet<string> = new Set([
@@ -63,14 +78,28 @@ export function moduleOf(
   specifier: string,
   importerPathUnderApp: string,
 ): string {
-  if (specifier.startsWith("@/")) return specifier.slice(2);
+  if (specifier.startsWith("@/")) return applicationModule(specifier.slice(2));
   if (!specifier.startsWith(".")) return specifier;
-  return posix.normalize(
-    posix.join("app", posix.dirname(importerPathUnderApp), specifier),
+  return applicationModule(
+    posix.normalize(
+      posix.join("app", posix.dirname(importerPathUnderApp), specifier),
+    ),
   );
 }
 
-const NOTHING: Resolutions = { calls: new Set(), handedOn: new Set() };
+/** A directory of `src` that bears the package's name must not be read as the package, whose calls are credited. */
+function applicationModule(pathUnderSource: string): string {
+  const [topDirectory] = pathUnderSource.split("/");
+  return topDirectory === MESSAGE_PROVIDER.module
+    ? `@/${pathUnderSource}`
+    : pathUnderSource;
+}
+
+const NOTHING: Resolutions = {
+  calls: new Set(),
+  handedOn: new Set(),
+  renders: new Set(),
+};
 const CODE_FILE = /\.(tsx?|jsx?)$/;
 
 /** A file that is not code (an icon, a sitemap.xml) calls nothing: it is in the census and no class takes it but the allowlist. */
@@ -152,6 +181,7 @@ type FunctionLike = ts.ArrowFunction | ts.FunctionExpression;
 class FileScan {
   private readonly calls = new Set<string>();
   private readonly handedOn = new Set<string>();
+  private readonly renders = new Set<string>();
   private readonly walkedFunctions = new Set<ts.Node>();
   private readonly isRoute: boolean;
 
@@ -167,7 +197,11 @@ class FileScan {
     for (const statement of this.tree.statements) {
       this.scanExport(statement);
     }
-    return { calls: this.calls, handedOn: this.handedOn };
+    return {
+      calls: this.calls,
+      handedOn: this.handedOn,
+      renders: this.renders,
+    };
   }
 
   private isRequestTimeExport(name: string): boolean {
@@ -292,6 +326,9 @@ class FileScan {
   private walk(node: ts.Node): void {
     if (this.walkSpecialNode(node)) return;
     if (ts.isCallExpression(node)) this.recordCall(node);
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      this.recordProvider(node);
+    }
     ts.forEachChild(node, (child) => {
       this.walk(child);
     });
@@ -357,6 +394,31 @@ class FileScan {
     this.calls.add(keyOf(binding.module, binding.name));
   }
 
+  /** A server provider with no messages of its own awaits the request config, which resolves the organization. */
+  private recordProvider(
+    element: ts.JsxOpeningElement | ts.JsxSelfClosingElement,
+  ): void {
+    if (this.isClientComponent || !ts.isIdentifier(element.tagName)) return;
+    const binding = this.bindingOfIdentifier(element.tagName);
+    const isProvider =
+      binding?.module === MESSAGE_PROVIDER.module &&
+      binding.name === MESSAGE_PROVIDER.name;
+    if (isProvider && !suppliesItsOwnMessages(element)) {
+      this.renders.add(MESSAGE_PROVIDER_KEY);
+    }
+  }
+
+  private get isClientComponent(): boolean {
+    for (const statement of this.tree.statements) {
+      const isDirective =
+        ts.isExpressionStatement(statement) &&
+        ts.isStringLiteral(statement.expression);
+      if (!isDirective) return false;
+      if (statement.expression.text === USE_CLIENT) return true;
+    }
+    return false;
+  }
+
   private calleeBindingOf(callee: ts.Expression): ImportedBinding | undefined {
     const inner = withoutWrappers(callee);
     if (ts.isIdentifier(inner)) {
@@ -416,6 +478,18 @@ class FileScan {
       this.path,
     );
   }
+}
+
+/** A `messages` attribute, or a spread that may carry one: the provider then need not ask the request config. */
+function suppliesItsOwnMessages(
+  element: ts.JsxOpeningElement | ts.JsxSelfClosingElement,
+): boolean {
+  return element.attributes.properties.some(
+    (attribute) =>
+      ts.isJsxSpreadAttribute(attribute) ||
+      (ts.isIdentifier(attribute.name) &&
+        attribute.name.text === MESSAGES_PROP),
+  );
 }
 
 function isTypeOnlyClause(clause: ts.ImportClause | undefined): boolean {

@@ -3,6 +3,8 @@ import "server-only";
 import {
   OrganizationDirectoryError,
   UNMAPPED_HOST,
+  isOrganizationId,
+  isOrganizationKind,
   isStoredHostShape,
 } from "@lemnaria/persistence";
 import type {
@@ -123,13 +125,33 @@ function isHostDirectoryEntry(value: unknown): boolean {
     value !== null &&
     "organization" in value &&
     (value.organization === "unreadable" ||
-      (typeof value.organization === "object" &&
-        value.organization !== null)) &&
+      isOrganizationShape(value.organization)) &&
     "hosts" in value &&
     Array.isArray(value.hosts) &&
     value.hosts.every((host) => typeof host === "string") &&
     "isFallbackForUnmappedHosts" in value &&
     typeof value.isFallbackForUnmappedHosts === "boolean"
+  );
+}
+
+/**
+ * What a resolution hands a caller: an id and a kind by the directory's own rules, and the three texts. Fields beyond
+ * these are not refused.
+ */
+function isOrganizationShape(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    isOrganizationId(value.id) &&
+    "slug" in value &&
+    typeof value.slug === "string" &&
+    "displayName" in value &&
+    typeof value.displayName === "string" &&
+    "status" in value &&
+    typeof value.status === "string" &&
+    "kind" in value &&
+    isOrganizationKind(value.kind)
   );
 }
 

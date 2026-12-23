@@ -55,6 +55,30 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
   },
 ];
 
+/**
+ * Pages that stand on the `[locale]` layout and on nothing of their own. Their own `getTranslations` sits in
+ * `generateMetadata`, which Next does not wait for, and their body asks nothing. The layout's body renders
+ * `NextIntlClientProvider` without a messages prop, whose server form awaits `i18n/request.ts`, which resolves the
+ * organization (next-intl 4.14.2). The census holds an entry here to that link: it fails when `[locale]/layout.tsx`
+ * stops resolving in its body, and when the file is not a page under `[locale]/`.
+ */
+export const LOCALE_LAYOUT_PATH = "[locale]/layout.tsx";
+const LAYOUT_REASON =
+  "Its own message load is in generateMetadata, which Next does not wait for; the body asks nothing. Protected by the [locale] layout's body.";
+
+export const LAYOUT_PROTECTED: readonly AllowlistEntry[] = [
+  "confirm-email",
+  "forgot-password",
+  "login",
+  "register",
+  "reset-password",
+  "revert-email",
+  "verify-email",
+].map((page) => ({
+  path: `[locale]/account/${page}/page.tsx`,
+  reason: LAYOUT_REASON,
+}));
+
 const FIXED_405_REASON =
   "Answers HEAD with a fixed 405 (`staffHeadRefusedResponse`) and runs nothing, so it has no organization to ask for.";
 

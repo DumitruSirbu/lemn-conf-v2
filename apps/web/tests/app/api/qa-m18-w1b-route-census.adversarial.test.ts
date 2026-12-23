@@ -112,7 +112,15 @@ vi.mock("@/lib/server/staff/staff-audit-store-instance", () =>
 const ROUTES_ROOT = join(import.meta.dirname, "..", "..", "..", "src", "app");
 const ORIGIN = "https://lemnaria.test";
 const NOT_FOUND_DIGEST = "NEXT_HTTP_ERROR_FALLBACK;404";
-const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] as const;
+const HTTP_METHODS = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS",
+] as const;
 const BODY_METHODS: readonly string[] = ["POST", "PUT", "PATCH", "DELETE"];
 
 const RESOLVER_TEXT_CANARY = "RESOLVER-FAILURE-TEXT-CANARY-7d1e";
@@ -564,6 +572,7 @@ async function runWithRecorders(
 }
 
 function expectNothingWritten(label: string, run: RunOfRequest): void {
+  expect(run.outcome.consoleText, `${label}: the console is silent`).toBe("[]");
   expect(run.outcome.hitsCounted, `${label}: no limiter hit`).toBe(0);
   expect(run.databasesOpened, `${label}: no database opened`).toBe(0);
   expect(run.contactStoresOpened, `${label}: no contact store opened`).toBe(0);
