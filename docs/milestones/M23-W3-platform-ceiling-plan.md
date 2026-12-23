@@ -84,9 +84,9 @@ judge; the mail ceiling at the two sender factories; the nightly prune of the pl
 | D5 | **Figures: §4.1.** The mail ceiling has an e2e twin, chosen by `LEMNARIA_E2E_RATE_LIMIT_POLICY` as the mint's is, refused beside `CLIENT_NETWORK_SOURCE` as `choosePolicy` refuses it | Q7's figures, recommended, built on, the owner has not ruled |
 | D6 | **`enforcePlatformCeiling(request)` answers a `RateLimitDecision`**: it counts, then judges, with `enforceRateLimit`'s guards (a made subject, an own ceiling, a usable deadline) | The decision shape the `429` builders already read, so W5 adds no new response |
 | D7 | **The mail ceiling is a decorator applied inside both factories, to whatever sender they build (the fake included), at every `send`.** It counts one hit in the platform mail bucket. If refused, it answers `quota-spent` and does not call the inner sender. If allowed, it passes the same message to the inner sender and returns its outcome | It reaches all three paths with no edit to them (§3), and no outcome kind is added, so ADR 0154 d1 is untouched. Rejected: wiring at the three paths (parent), which collides with W2 and W2b |
-| D8 | **When the counter cannot answer** (rejects, or passes `PLATFORM_MAIL_CEILING_DEADLINE_MS`, 1,000 ms, the bound `submit-contact.ts:269` already gives the sent mark), **the mail is sent** and one line, `platform-ceiling-unavailable`, names the ceiling and the cause | M-1: if `0058` or its grant is late, Lemnaria's mail must not stop. The sender's own limit remains the backstop. Rejected: failing closed, which is ADR 0155's rule for the mint, where a write is at stake |
+| D8 | **When the counter cannot answer** (rejects, or passes `PLATFORM_MAIL_CEILING_DEADLINE_MS`, 1,000 ms, the bound `submit-contact.ts:269` already gives the sent mark), **the mail is sent** and one line, `platform-ceiling-unavailable`, names the ceiling and the cause. As built, the same holds for every other way the judge can fail: the test flag set beside `CLIENT_NETWORK_SOURCE`, a missing digest secret, and anything thrown. The first two last until someone acts, with a line for each mail | M-1: if `0058` or its grant is late, Lemnaria's mail must not stop. The sender's own limit remains the backstop. Rejected: failing closed, which is ADR 0155's rule for the mint, where a write is at stake |
 | D9 | **A refusal writes one line, `platform-ceiling-refused`, naming the ceiling.** Neither line names an organization or a recipient | Platform-wide by nature, so the log census allowlists it |
-| D10 | **The prune gains one platform step** after the organizations, with the same cutoffs. A failed platform step answers `503` with the existing code and one line. The organizations are pruned whatever the platform step does, and the reverse | No organization to iterate (parent §5.5) |
+| D10 | **The prune gains one platform step** after the organizations, with the same cutoffs. A failed platform step answers `503` with the existing code and one line. The organizations are pruned whatever the platform step does, and the reverse. The answer's body always holds the platform's result (QA, 2026-12-23) | No organization to iterate (parent §5.5) |
 | D11 | **One platform store per process**, made on first use, never at import | As `rate-limit-store-instance.ts`. The state census classes it as holding no tenant data |
 
 ### 4.1 The ceilings
@@ -270,6 +270,15 @@ shared resource, and a broken counter never stops Lemnaria's mail.*
 - **Verify, page and miss get proposed figures** (§4.1). Q7 gave none.
 - **W3-3 is proved at the judge.** Its `429` half moves to W5, the first wave with a sign-up route.
 - **A failed counter lets mail through** (D8). The parent did not say.
+
+- **Each slice needed one or two production files beyond its list**, which §13 names as a stop condition; it was not
+  recorded when it happened (logic review, 2026-12-23). None is a file of W2's. S1: `rate-limit-replies.ts` (new, taken
+  out of `neon-rate-limit-store.ts`, which it edits). S2: exports in `enforce-rate-limit.ts`. S3:
+  `platform-prune-log.ts` (new), because the prune route's own writer must require an organization.
+
+**For the owner, with Q7:** the ceiling counts attempts, not deliveries. Account mail, which anyone can trigger, spends
+the same day's figure as the shop's own notices, so a flood of it could stop those until midnight UTC. Two UTC days meet
+at midnight, so up to twice the figure can leave within minutes.
 
 **Open questions (recommended, built on, owner has not ruled):** Q7's figures, including the four this plan proposes;
 D8's fail-open; a Chișinău day for sign-up beside a UTC day for mail. Parent Q1 (`lemn_conf_m23_test`) is unanswered and
