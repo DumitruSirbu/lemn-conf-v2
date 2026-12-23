@@ -1,6 +1,6 @@
 import { isMintedId } from "./dashboard-store-shapes.js";
 import {
-  CONSUMED_SIGN_UP_KEPT_DAYS,
+  CONSUMED_SIGN_UP_KEPT_HOURS,
   SIGN_UP_LIFETIME_HOURS,
 } from "./provisioning-sign-up-store.js";
 import type { NewSignUp } from "./provisioning-sign-up-store.js";
@@ -107,7 +107,7 @@ export function pruneExpiredSignUpsStatement<Statement>(
     with removed as (
       delete from organization_signups
       where (consumed_at is null and expires_at <= now())
-        or (consumed_at is not null and consumed_at <= now() - (${CONSUMED_SIGN_UP_KEPT_DAYS}::int * interval '1 day'))
+        or (consumed_at is not null and consumed_at <= now() - (${CONSUMED_SIGN_UP_KEPT_HOURS}::int * interval '1 hour'))
       returning slug
     )
     select count(*)::int as removed from removed

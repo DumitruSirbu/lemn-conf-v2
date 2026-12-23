@@ -10,7 +10,7 @@ import {
   pruneExpiredSignUpsStatement,
 } from "../src/provisioning-sign-up-store-statements.js";
 import {
-  CONSUMED_SIGN_UP_KEPT_DAYS,
+  CONSUMED_SIGN_UP_KEPT_HOURS,
   SIGN_UP_LIFETIME_HOURS,
 } from "../src/provisioning-sign-up-store.js";
 import type { NewSignUp } from "../src/provisioning-sign-up-store.js";
@@ -205,12 +205,26 @@ describe("the public side's statements on the sign-up table", () => {
     );
   });
 
-  it("the lifetime and the days a consumed row is kept are bound figures, never written into the text", () => {
+  it("the lifetime and the hours a consumed row is kept are bound figures, never written into the text", () => {
     const [, insertStatement] = holdNameStatements(recordedStatement, SIGN_UP);
     const prune = pruneExpiredSignUpsStatement(recordedStatement);
 
     expect(insertStatement.values).toContain(SIGN_UP_LIFETIME_HOURS);
-    expect(prune.values).toEqual([CONSUMED_SIGN_UP_KEPT_DAYS]);
+    expect(prune.values).toEqual([CONSUMED_SIGN_UP_KEPT_HOURS]);
+  });
+
+  it("counts every lifetime in hours: no statement says `interval '1 day'`, which is a calendar day in the session's time zone", () => {
+    const [deleteExpired, insertStatement] = holdNameStatements(
+      recordedStatement,
+      SIGN_UP,
+    );
+    const prune = pruneExpiredSignUpsStatement(recordedStatement);
+
+    expect(CONSUMED_SIGN_UP_KEPT_HOURS).toBe(7 * 24);
+    for (const statement of [deleteExpired, insertStatement, prune]) {
+      expect(statement.text).not.toContain("1 day");
+    }
+    expect(prune.text).toContain("interval '1 hour'");
   });
 
   it("the prune deletes unconsumed rows past their time and consumed rows past their days, and nothing else", () => {
@@ -218,7 +232,7 @@ describe("the public side's statements on the sign-up table", () => {
       "delete from organization_signups where (consumed_at is null and expires_at <= now())",
     );
     expect(others[1]).toContain(
-      "or (consumed_at is not null and consumed_at <= now() - (?::int * interval '1 day'))",
+      "or (consumed_at is not null and consumed_at <= now() - (?::int * interval '1 hour'))",
     );
   });
 

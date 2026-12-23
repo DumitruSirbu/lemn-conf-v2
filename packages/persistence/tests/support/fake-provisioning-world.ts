@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { FakeProvisioningDatabase } from "../../src/fake-provisioning-database.js";
 import { FakeProvisioningSignUpStore } from "../../src/fake-provisioning-sign-up-store.js";
 import {
@@ -14,23 +16,40 @@ import type {
 const TENANT_APEX = "tenants.example.test";
 const START_OF_THE_TEST_DAY_MS = Date.UTC(2026, 11, 23);
 
-export type MakeProvisioningStore = (
-  database: FakeProvisioningDatabase,
-  options: FakeProvisioningStoreOptions,
-) => FakeProvisioningStore;
+/** The tag every name of this run carries, and a count over all worlds of the run, so that no two names meet. */
+const RUN_TAG = randomBytes(3).toString("hex");
+let namesMade = 0;
+
+/** The three parts of a world that a test may put a planted defect in the honest one's place of. */
+export interface FakeWorldParts {
+  readonly makeDatabase?: (
+    readClockMs: () => number,
+  ) => FakeProvisioningDatabase;
+  readonly makeSignUps?: (
+    database: FakeProvisioningDatabase,
+  ) => FakeProvisioningSignUpStore;
+  readonly makeStore?: (
+    database: FakeProvisioningDatabase,
+    options: FakeProvisioningStoreOptions,
+  ) => FakeProvisioningStore;
+}
+
+export interface FakeWorld extends ProvisioningContractWorld {
+  readonly database: FakeProvisioningDatabase;
+}
 
 /**
- * The two fakes over one database, as the contract suite wants them. `makeStore` lets a test put a store with a planted
- * defect in the honest one's place.
+ * The two fakes over one database, as the contract suite wants them. A part of `parts` takes the honest one's place, so
+ * a test can plant a defect in the database, the sign-up store or the provisioning store.
  */
 export function fakeProvisioningWorld(
-  makeStore: MakeProvisioningStore = (database, options) =>
-    new FakeProvisioningStore(database, options),
-): Promise<ProvisioningContractWorld> {
+  parts: FakeWorldParts = {},
+): Promise<FakeWorld> {
   let nowMs = START_OF_THE_TEST_DAY_MS;
   let mintedCount = 0;
-  let namedCount = 0;
-  const database = new FakeProvisioningDatabase(() => nowMs);
+  const database = (
+    parts.makeDatabase ?? ((clock) => new FakeProvisioningDatabase(clock))
+  )(() => nowMs);
   const mintId = (): string => {
     mintedCount += 1;
     return `mintedId${String(mintedCount).padStart(13, "0")}`;
@@ -47,23 +66,36 @@ export function fakeProvisioningWorld(
       holdsPasswordHash: row.passwordHash !== null,
     };
   };
+  const options: FakeProvisioningStoreOptions = {
+    tenantApex: TENANT_APEX,
+    mintId,
+  };
 
   return Promise.resolve({
-    signUps: new FakeProvisioningSignUpStore(database),
-    provisioning: makeStore(database, { tenantApex: TENANT_APEX, mintId }),
+    database,
+    signUps: (
+      parts.makeSignUps ?? ((db) => new FakeProvisioningSignUpStore(db))
+    )(database),
+    provisioning: (
+      parts.makeStore ?? ((db, opts) => new FakeProvisioningStore(db, opts))
+    )(database, options),
     tenantApex: TENANT_APEX,
     statementsPerBatch: FAKE_BATCH_STATEMENTS.length,
     freshName: (base) => {
-      namedCount += 1;
-      return `${base}${String(namedCount)}`;
+      namesMade += 1;
+      return `${base}${RUN_TAG}${String(namesMade)}`;
     },
     advanceTimeMs: (milliseconds) => {
       nowMs += milliseconds;
       return Promise.resolve();
     },
-    plantOrganization: (slug, options) =>
+    cleanUp: () => {
+      database.commit({ signUps: new Map(), organizations: new Map() });
+      return Promise.resolve();
+    },
+    plantOrganization: (slug, planted) =>
       Promise.resolve(
-        database.plantOrganization(slug, TENANT_APEX, options?.hostLabel),
+        database.plantOrganization(slug, TENANT_APEX, planted?.hostLabel),
       ),
     organizationIds: () =>
       Promise.resolve([...database.committed().organizations.keys()]),

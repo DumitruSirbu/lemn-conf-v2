@@ -12,6 +12,10 @@ export const SIGN_UP_LIFETIME_HOURS = 24;
  *  rule requires the figure. */
 export const CONSUMED_SIGN_UP_KEPT_DAYS = 7;
 
+/** The same figure in hours, which is what the prune binds: `interval '1 day'` is a calendar day in the session's time
+ *  zone, and `interval '1 hour'` is an hour (the lifetime above is counted the same way). */
+export const CONSUMED_SIGN_UP_KEPT_HOURS = CONSUMED_SIGN_UP_KEPT_DAYS * 24;
+
 /** What a visitor typed and the process derived, as the insert takes it. Nothing here is read back. */
 export interface NewSignUp {
   /** The 21 URL-safe characters a row is given, made by the process. */

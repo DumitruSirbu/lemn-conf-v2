@@ -1,16 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { FakeProvisioningStore } from "../src/fake-provisioning-store.js";
 import { fakeProvisioningWorld } from "./support/fake-provisioning-world.js";
-import type { MakeProvisioningStore } from "./support/fake-provisioning-world.js";
+import type { FakeWorldParts } from "./support/fake-provisioning-world.js";
+import { PLANTED_FAULTS } from "./support/planted-provisioning-faults.js";
 import {
-  ConsumedRowKeepsItsHashStore,
-  PartlyMadeOrganizationStore,
-  SecondOrganizationFromOneLinkStore,
-  TakenAfterLostReplyStore,
-  TouchesAnotherOrganizationStore,
-} from "./support/planted-provisioning-faults.js";
-import { PROVISIONING_CONTRACT } from "./support/provisioning-contract.js";
+  ContractCheckSkipped,
+  PROVISIONING_CONTRACT,
+} from "./support/provisioning-contract.js";
 
 /**
  * The sign-up store and provisioning store contract, run on the in-memory fakes, and then on fakes with one planted
@@ -27,50 +23,11 @@ describe("the fakes meet the contract", () => {
   );
 });
 
-const PLANTED_FAULTS: readonly {
-  readonly fault: string;
-  readonly store: MakeProvisioningStore;
-  readonly caughtBy: RegExp;
-}[] = [
-  {
-    fault: "a partly made organization",
-    store: (database, options) =>
-      new PartlyMadeOrganizationStore(database, options),
-    caughtBy: /a failure at any statement/,
-  },
-  {
-    fault: "a consumed row that keeps its hash",
-    store: (database, options) =>
-      new ConsumedRowKeepsItsHashStore(database, options),
-    caughtBy: /consumes the row and erases/,
-  },
-  {
-    fault: "'taken' after a lost reply",
-    store: (database, options) =>
-      new TakenAfterLostReplyStore(database, options),
-    caughtBy: /reply is lost is told success/,
-  },
-  {
-    fault: "a second organization from one link",
-    store: (database, options) =>
-      new SecondOrganizationFromOneLinkStore(database, options),
-    caughtBy: /the same link twice/,
-  },
-  {
-    fault: "a write into another organization",
-    store: (database, options) =>
-      new TouchesAnotherOrganizationStore(database, options),
-    caughtBy: /leaves every other organization's rows/,
-  },
-];
-
-async function checksThatFailWith(
-  store: MakeProvisioningStore,
-): Promise<string[]> {
+async function checksThatFailWith(parts: FakeWorldParts): Promise<string[]> {
   const failed: string[] = [];
   for (const { name, run } of PROVISIONING_CONTRACT) {
     try {
-      await run(() => fakeProvisioningWorld(store));
+      await run(() => fakeProvisioningWorld(parts));
     } catch {
       failed.push(name);
     }
@@ -79,29 +36,77 @@ async function checksThatFailWith(
 }
 
 describe("the contract fails on a planted fault", () => {
-  it.each(PLANTED_FAULTS)("$fault", async ({ store, caughtBy }) => {
-    const failed = await checksThatFailWith(store);
+  it.each(PLANTED_FAULTS)("$fault", async ({ parts, caughtBy }) => {
+    const failed = await checksThatFailWith(parts);
 
     expect(
       failed.some((name) => caughtBy.test(name)),
       failed.join(" | "),
     ).toBe(true);
+    expect(failed.length).toBeLessThan(PROVISIONING_CONTRACT.length);
   });
 
-  it("and each fault is caught by its own check, not by every check at once", async () => {
-    for (const { store, caughtBy } of PLANTED_FAULTS) {
-      const failed = await checksThatFailWith(store);
+  it("the honest fake fails none of the checks", async () => {
+    expect(await checksThatFailWith({})).toEqual([]);
+  });
 
-      expect(failed.length).toBeLessThan(PROVISIONING_CONTRACT.length);
-      expect(failed.some((name) => caughtBy.test(name))).toBe(true);
+  it("the faults are named once each", () => {
+    const names = PLANTED_FAULTS.map(({ fault }) => fault);
+
+    expect(new Set(names).size).toBe(names.length);
+  });
+});
+
+describe("a world that cannot be exact about time", () => {
+  it("is not passed on the checks that need an exact instant: they are skipped, by name", async () => {
+    const skipped: string[] = [];
+    const drifting = async () => ({
+      ...(await fakeProvisioningWorld()),
+      clockDrifts: true as const,
+    });
+
+    for (const { name, run } of PROVISIONING_CONTRACT) {
+      try {
+        await run(drifting);
+      } catch (failure) {
+        expect(failure).toBeInstanceOf(ContractCheckSkipped);
+        skipped.push(name);
+      }
     }
-  });
 
-  it("the honest fake fails none of them", async () => {
-    const failed = await checksThatFailWith(
-      (database, options) => new FakeProvisioningStore(database, options),
+    expect(skipped).toHaveLength(2);
+    expect(skipped.every((name) => name.includes("(an exact clock)"))).toBe(
+      true,
     );
+  });
+});
 
-    expect(failed).toEqual([]);
+describe("a world cleans up its own rows after every check, the failing ones too", () => {
+  it("empties its database after a check that passes and after one that fails", async () => {
+    const worlds: Awaited<ReturnType<typeof fakeProvisioningWorld>>[] = [];
+    const tracked = async () => {
+      const world = await fakeProvisioningWorld();
+      worlds.push(world);
+      return world;
+    };
+    const [passing] = PROVISIONING_CONTRACT;
+
+    await passing?.run(tracked);
+    const afterPassing = worlds.map(({ database }) => database.committed());
+    expect(afterPassing.every(({ signUps }) => signUps.size === 0)).toBe(true);
+
+    const failing = PROVISIONING_CONTRACT.find(({ name }) =>
+      name.includes("a token hash is one row's"),
+    );
+    await expect(
+      failing?.run(async () => {
+        const world = await tracked();
+        // A world that always counts a row of the name, so the check fails after the world has made its rows.
+        return { ...world, signUpRowsOfSlug: () => Promise.resolve(1) };
+      }),
+    ).rejects.toThrow();
+    expect(
+      worlds.every(({ database }) => database.committed().signUps.size === 0),
+    ).toBe(true);
   });
 });

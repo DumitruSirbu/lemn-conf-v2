@@ -4,6 +4,7 @@ import fc from "fast-check";
 import { expect } from "vitest";
 
 import { PROVISIONING_STEPS } from "../../src/provisioning-batch.js";
+import { SignUpStoreError } from "../../src/provisioning-sign-up-store.js";
 import type {
   NewSignUp,
   PublicSignUpStore,
@@ -19,6 +20,20 @@ import type { ProvisioningStore } from "../../src/provisioning-store.js";
  * Every control and view is asynchronous, because a database can answer only with promises. A world may share its
  * database with other worlds and with rows it did not make: it speaks only of the organizations and sign-ups that it
  * planted or that its stores made, and it hands out the names a check uses (`freshName`), so two runs never collide.
+ *
+ * What a world on a SHARED real database must do, and what the checks therefore never rest on:
+ * - Every name, id and token hash a check uses carries a tag of the run (`freshName` from the world; the contract's own
+ *   ids and token hashes carry one), so two runs, and a run that was cut short, do not meet.
+ * - A world speaks only of its own rows: `organizationIds`, `signUpRowsOfSlug`, `batchesSent` and `advanceTimeMs` are
+ *   counted and moved over what the world made, never over the table. No check asserts a count that another run's rows
+ *   could change; `pruneExpired` is global by design, so its answer is only required to be a count, and what it did is
+ *   read from the world's own rows.
+ * - No check rests on an exact instant: a real `now()` moves between a hold and the next read, by tens of milliseconds.
+ *   The checks that need one (a row at the very moment its day ends) say so and are skipped, not passed, for a world
+ *   that declares `clockDrifts` (`ContractCheckSkipped`); the rest keep a margin of a minute or more.
+ * - A world has a clean-up of its own rows (`cleanUp`), run after every check even when the check fails.
+ *
+ * What only a real database can show is said where it arises (the submits "together"), and is not pretended here.
  */
 
 export type FailureKind = "guard-abort" | "unique-violation" | "network";
@@ -41,10 +56,17 @@ export interface ProvisioningContractWorld {
   readonly tenantApex: string;
   /** How many statements one provisioning batch sends, the guard and the consume included. */
   readonly statementsPerBatch: number;
-  /** A name no other check or run of this world has used, made from `base`: a valid slug. */
+  /** A name no other check or run has used, made from `base` and a tag of the run: a valid slug. */
   freshName(base: string): string;
-  /** Makes every sign-up row older by this long: the statements read the database's own clock, so a time is moved, not set. */
+  /**
+   * Makes every sign-up row this world made older by this long: the statements read the database's own clock, so a
+   * time is moved, not set.
+   */
   advanceTimeMs(milliseconds: number): Promise<void>;
+  /** Declared by a world whose database clock keeps running between calls: checks that rest on an exact instant are skipped. */
+  readonly clockDrifts?: true;
+  /** Removes the rows this world made or planted, in this table and every other. Run after each check. */
+  cleanUp?(): Promise<void>;
   /** Another organization with every table filled, and its id. `hostLabel` maps its canonical host under another label. */
   plantOrganization(
     slug: string,
@@ -69,6 +91,7 @@ export interface ContractCheck {
 }
 
 const MS_PER_HOUR = 3_600_000;
+const MS_PER_MINUTE = 60_000;
 const HOURS_A_ROW_LIVES = 24;
 const DAYS_A_CONSUMED_ROW_IS_KEPT = 7;
 const EMAIL = "owner@acme.example.test";
@@ -98,8 +121,9 @@ function signUpOf(slug: string, overrides: Partial<NewSignUp> = {}): NewSignUp {
 async function held(
   world: ProvisioningContractWorld,
   slug: string,
+  overrides: Partial<NewSignUp> = {},
 ): Promise<NewSignUp> {
-  const signUp = signUpOf(slug);
+  const signUp = signUpOf(slug, overrides);
   expect(await world.signUps.holdName(signUp)).toBe("held");
   return signUp;
 }
@@ -131,6 +155,27 @@ function only<Item>(items: readonly Item[]): Item {
   return items[0] as Item;
 }
 
+/** What `pruneExpired` answers on a shared database is a count and no more: other runs' rows are in it. */
+function expectACount(removed: number): void {
+  expect(Number.isInteger(removed) && removed >= 0).toBe(true);
+}
+
+/** A check that cannot be made on this world, reported as skipped and never as passed. */
+export class ContractCheckSkipped extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+    this.name = "ContractCheckSkipped";
+  }
+}
+
+function requireAnExactClock(world: ProvisioningContractWorld): void {
+  if (world.clockDrifts === true) {
+    throw new ContractCheckSkipped(
+      "the database's clock runs on between calls, so no check can rest on an exact instant",
+    );
+  }
+}
+
 /** The values the migrations seeded for the first shop, and the batch writes again for each organization. */
 const SEEDED_LITERALS: readonly (readonly [string, Record<string, unknown>])[] =
   [
@@ -151,6 +196,49 @@ const SEEDED_LITERALS: readonly (readonly [string, Record<string, unknown>])[] =
     ["translation_draft", { singleton: true, revision: 0, changes: {} }],
     ["price_book_draft", { singleton: true, revision: 0, changes: [] }],
   ];
+
+/**
+ * Rows each of which breaks a check of the table the batch copies it into (`sign-up-row-rules.ts` states them, and a
+ * test reads them from the migrations). A store must refuse them at the hold: held, they could never become an
+ * organization. The slug is overridden only where the slug is the fault.
+ */
+const ROWS_THE_TABLE_REFUSES: readonly (readonly [
+  string,
+  Partial<NewSignUp>,
+])[] = [
+  ["a slug in capitals", { slug: `Acme${RUN_TAG}` }],
+  ["a slug of 64 characters", { slug: "a".repeat(64) }],
+  ["an empty display name", { displayName: "" }],
+  ["a display name of 121 characters", { displayName: "x".repeat(121) }],
+  ["an address of two characters", { email: "a@", emailNormalForm: "a@" }],
+  [
+    "an address of 255 characters",
+    { email: "a".repeat(255), emailNormalForm: "a".repeat(255) },
+  ],
+  ["a default language in capitals", { defaultLocale: "RO", locales: ["RO"] }],
+  ["a consent version with a space", { consentVersion: "version 1" }],
+  ["a default language not offered", { locales: ["ru"], defaultLocale: "ro" }],
+  ["no language at all", { locales: [] }],
+  [
+    "nine languages",
+    {
+      locales: ["aa", "ab", "ac", "ad", "ae", "af", "ag", "ah", "ai"],
+      defaultLocale: "aa",
+    },
+  ],
+];
+
+async function holdFailureOf(
+  world: ProvisioningContractWorld,
+  row: NewSignUp,
+): Promise<unknown> {
+  try {
+    await world.signUps.holdName(row);
+  } catch (failure) {
+    return failure;
+  }
+  return undefined;
+}
 
 const publicSide: readonly ContractCheck[] = [
   {
@@ -177,7 +265,9 @@ const publicSide: readonly ContractCheck[] = [
       const world = await makeWorld();
       const slug = world.freshName("acme");
       await held(world, slug);
-      await world.advanceTimeMs(HOURS_A_ROW_LIVES * MS_PER_HOUR + 1);
+      await world.advanceTimeMs(
+        HOURS_A_ROW_LIVES * MS_PER_HOUR + MS_PER_MINUTE,
+      );
 
       expect(await world.signUps.isNameHeld(slug)).toBe(false);
       expect(await world.signUpRowsOfSlug(slug)).toBe(1);
@@ -186,9 +276,26 @@ const publicSide: readonly ContractCheck[] = [
     },
   },
   {
-    name: "a row is live until the last moment of its day and no longer",
+    name: "a row is live a minute before its day ends and holds no name a minute after",
     run: async (makeWorld) => {
       const world = await makeWorld();
+      const slug = world.freshName("acme");
+      await held(world, slug);
+      await world.advanceTimeMs(
+        HOURS_A_ROW_LIVES * MS_PER_HOUR - MS_PER_MINUTE,
+      );
+
+      expect(await world.signUps.isNameHeld(slug)).toBe(true);
+      expect(await world.signUps.holdName(signUpOf(slug))).toBe("already-held");
+      await world.advanceTimeMs(2 * MS_PER_MINUTE);
+      expect(await world.signUps.isNameHeld(slug)).toBe(false);
+    },
+  },
+  {
+    name: "a row is live until the last moment of its day and no longer (an exact clock)",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      requireAnExactClock(world);
       const slug = world.freshName("acme");
       await held(world, slug);
       await world.advanceTimeMs(HOURS_A_ROW_LIVES * MS_PER_HOUR - 1);
@@ -209,22 +316,31 @@ const publicSide: readonly ContractCheck[] = [
       ].map((base) => world.freshName(base)) as [string, string, string];
       const consumed = await held(world, consumedSlug);
       await world.provisioning.provisionOrganization(consumed.tokenHash);
-      await world.advanceTimeMs(1);
+      await world.advanceTimeMs(MS_PER_HOUR);
       await held(world, youngSlug);
-      await world.signUps.pruneExpired();
+      expectACount(await world.signUps.pruneExpired());
       expect(await world.signUpRowsOfSlug(youngSlug)).toBe(1);
       expect(await world.signUpRowsOfSlug(consumedSlug)).toBe(1);
 
-      await world.advanceTimeMs(HOURS_A_ROW_LIVES * MS_PER_HOUR);
+      await world.advanceTimeMs(
+        HOURS_A_ROW_LIVES * MS_PER_HOUR + MS_PER_MINUTE,
+      );
       await held(world, freshSlug);
 
-      expect(await world.signUps.pruneExpired()).toBeGreaterThanOrEqual(1);
+      expectACount(await world.signUps.pruneExpired());
       expect(await world.signUpRowsOfSlug(youngSlug)).toBe(0);
       expect(await world.signUpRowsOfSlug(freshSlug)).toBe(1);
       expect(await world.signUpRowsOfSlug(consumedSlug)).toBe(1);
 
-      await world.advanceTimeMs(DAYS_A_CONSUMED_ROW_IS_KEPT * 24 * MS_PER_HOUR);
-      expect(await world.signUps.pruneExpired()).toBeGreaterThanOrEqual(1);
+      const hoursOld = 1 + HOURS_A_ROW_LIVES;
+      await world.advanceTimeMs(
+        (DAYS_A_CONSUMED_ROW_IS_KEPT * 24 - 1 - hoursOld) * MS_PER_HOUR,
+      );
+      expectACount(await world.signUps.pruneExpired());
+      expect(await world.signUpRowsOfSlug(consumedSlug)).toBe(1);
+
+      await world.advanceTimeMs(2 * MS_PER_HOUR);
+      expectACount(await world.signUps.pruneExpired());
       expect(await world.signUpRowsOfSlug(consumedSlug)).toBe(0);
     },
   },
@@ -257,6 +373,67 @@ const publicSide: readonly ContractCheck[] = [
       for (const secret of [EMAIL, PASSWORD_HASH, signUp.tokenHash]) {
         expect(text).not.toContain(secret);
       }
+    },
+  },
+  {
+    name: "a row the table's checks refuse is refused by the hold with an error that names the operation and no value, and nothing is stored",
+    run: async (makeWorld) => {
+      for (const [label, overrides] of ROWS_THE_TABLE_REFUSES) {
+        const world = await makeWorld();
+        const row = signUpOf(world.freshName("refused"), overrides);
+
+        const failure = await holdFailureOf(world, row);
+
+        expect(failure, label).toBeInstanceOf(SignUpStoreError);
+        const message = failure instanceof Error ? failure.message : "";
+        for (const value of [
+          row.slug,
+          row.displayName,
+          row.email,
+          row.passwordHash,
+          row.tokenHash,
+          row.consentVersion,
+        ]) {
+          if (value.length >= 4) expect(message, label).not.toContain(value);
+        }
+        expect(await world.signUpRowsOfSlug(row.slug), label).toBe(0);
+        expect(await world.signUps.isNameHeld(row.slug), label).toBe(false);
+      }
+    },
+  },
+  {
+    name: "a token hash is one row's: a second row with it is refused, whatever its name",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const first = await held(world, world.freshName("hash"));
+      const second = signUpOf(world.freshName("hashed"), {
+        tokenHash: first.tokenHash,
+      });
+
+      expect(await holdFailureOf(world, second)).toBeInstanceOf(
+        SignUpStoreError,
+      );
+      expect(await world.signUpRowsOfSlug(second.slug)).toBe(0);
+    },
+  },
+  {
+    name: "a hold that is refused leaves the expired row its delete would have removed, as the one batch rolls back",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const slug = world.freshName("atomic");
+      const old = await held(world, slug);
+      const other = await held(world, world.freshName("elsewhere"));
+      await world.advanceTimeMs(
+        HOURS_A_ROW_LIVES * MS_PER_HOUR + MS_PER_MINUTE,
+      );
+      const clash = signUpOf(slug, { id: other.id });
+
+      expect(await holdFailureOf(world, clash)).toBeInstanceOf(
+        SignUpStoreError,
+      );
+
+      expect(await world.signUpRowsOfSlug(slug)).toBe(1);
+      expect(await world.signUpOf(old.tokenHash)).toBeDefined();
     },
   },
 ];
@@ -363,6 +540,9 @@ const provisioningSide: readonly ContractCheck[] = [
       const signUp = await held(world, world.freshName("acme"));
       const second = await held(world, world.freshName("beta"));
 
+      // Only a real database shows the two calls meeting: the second waits on the guard's lock for the first (probe P6).
+      // On the fakes the first call runs to its end before the second begins, so this pair is a plain repeat there and
+      // proves no more than the replay below it; the contract does not pretend otherwise.
       const [first, again] = await Promise.all([
         world.provisioning.provisionOrganization(signUp.tokenHash),
         world.provisioning.provisionOrganization(signUp.tokenHash),
@@ -432,7 +612,9 @@ const provisioningSide: readonly ContractCheck[] = [
     run: async (makeWorld) => {
       const world = await makeWorld();
       const signUp = await held(world, world.freshName("acme"));
-      await world.advanceTimeMs(HOURS_A_ROW_LIVES * MS_PER_HOUR);
+      await world.advanceTimeMs(
+        HOURS_A_ROW_LIVES * MS_PER_HOUR + MS_PER_MINUTE,
+      );
 
       expect(
         await world.provisioning.provisionOrganization(signUp.tokenHash),
@@ -446,6 +628,20 @@ const provisioningSide: readonly ContractCheck[] = [
       ).toEqual({
         kind: "link-expired",
       });
+      expect(await world.organizationIds()).toEqual([]);
+    },
+  },
+  {
+    name: "a link is expired at the very instant its day ends (an exact clock)",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      requireAnExactClock(world);
+      const signUp = await held(world, world.freshName("acme"));
+      await world.advanceTimeMs(HOURS_A_ROW_LIVES * MS_PER_HOUR);
+
+      expect(
+        await world.provisioning.provisionOrganization(signUp.tokenHash),
+      ).toEqual({ kind: "link-expired" });
       expect(await world.organizationIds()).toEqual([]);
     },
   },
@@ -593,10 +789,103 @@ const provisioningSide: readonly ContractCheck[] = [
       );
     },
   },
+  {
+    name: "the organization's rows and the redirect carry the sign-up's own language, not the platform's first",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const slug = world.freshName("lang");
+      const signUp = await held(world, slug, {
+        locales: ["ru", "ro"],
+        defaultLocale: "ru",
+      });
+
+      const outcome = await world.provisioning.provisionOrganization(
+        signUp.tokenHash,
+      );
+
+      expect(outcome).toEqual({
+        kind: "go-to-login",
+        host: `${slug}.${world.tenantApex}`,
+        locale: "ru",
+      });
+      const rows = await world.rowsOf(only(await world.organizationIds()));
+      expect(only(rows["accounts"] ?? [])).toMatchObject({ locale: "ru" });
+      expect(only(rows["organization_settings"] ?? [])).toMatchObject({
+        default_locale: "ru",
+        locales: ["ru", "ro"],
+      });
+    },
+  },
+  {
+    name: "a link is judged by its own row: another visitor's hold of a name whose organization exists is told 'taken' and consumes nothing",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const slug = world.freshName("twice");
+      const first = await held(world, slug);
+      expect(
+        await world.provisioning.provisionOrganization(first.tokenHash),
+      ).toMatchObject({ kind: "go-to-login" });
+
+      const second = await held(world, slug);
+      const outcome = await world.provisioning.provisionOrganization(
+        second.tokenHash,
+      );
+
+      expect(outcome).toEqual({ kind: "address-taken" });
+      expect(await world.organizationIds()).toHaveLength(1);
+      expect(await world.signUpOf(second.tokenHash)).toMatchObject({
+        isConsumed: false,
+        holdsEmail: true,
+      });
+    },
+  },
+  {
+    name: "a number drawn for a failed batch is never drawn again",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const planted = await world.plantOrganization(world.freshName("first"));
+      const signUp = await held(world, world.freshName("later"));
+      await world.failAtStatement(2, "network");
+      expect(
+        await world.provisioning.provisionOrganization(signUp.tokenHash),
+      ).toEqual({ kind: "try-again" });
+
+      await world.provisioning.provisionOrganization(signUp.tokenHash);
+
+      const made = (await world.organizationIds()).filter(
+        (id) => id !== planted,
+      );
+      // On a shared database other runs draw numbers too, so the gap is at least the one the failed batch took.
+      expect(made).toHaveLength(1);
+      expect((made[0] ?? 0) - planted).toBeGreaterThanOrEqual(2);
+    },
+  },
 ];
+
+/**
+ * A check, run with every world it made cleaned up afterwards, whether it passed or not. The clean-up belongs to the
+ * world, because only the world knows which rows are its own.
+ */
+function cleaningUp(check: ContractCheck): ContractCheck {
+  return {
+    name: check.name,
+    run: async (makeWorld) => {
+      const made: ProvisioningContractWorld[] = [];
+      try {
+        await check.run(async () => {
+          const world = await makeWorld();
+          made.push(world);
+          return world;
+        });
+      } finally {
+        for (const world of made) await world.cleanUp?.();
+      }
+    },
+  };
+}
 
 /** Every check of the contract, public side first. */
 export const PROVISIONING_CONTRACT: readonly ContractCheck[] = [
   ...publicSide,
   ...provisioningSide,
-];
+].map(cleaningUp);
