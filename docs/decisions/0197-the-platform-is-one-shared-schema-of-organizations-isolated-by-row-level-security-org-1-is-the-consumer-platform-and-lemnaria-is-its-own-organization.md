@@ -654,3 +654,28 @@ Recorded from [`M23-W1-host-gate-plan.md`](../milestones/M23-W1-host-gate-plan.m
   organizations if a refresh lands between its resolutions (backlog 412).
 - Not decided here: owner question Q14 (what other organizations' hosts show in a full directory outage), and the neutral
   `503` page (M23 Q12).
+
+## Dated note — 2026-12-23, M23 wave W3, on decision 13 (the scribe; the earlier text is not edited)
+
+**Built on M23's branch, not merged; database checks pending (migration `0058` is not written yet, it is slice I's; no
+live test run).** Recorded from [`M23-W3-platform-ceiling-plan.md`](../milestones/M23-W3-platform-ceiling-plan.md)
+*As built*; figures are the plan's and the owner has not ruled on them (M18 Q7's yes covers the ceiling, not these
+numbers).
+
+- **The ceiling Q7 asked for now exists in code, for mail only.** One counter for the platform, with no organization in
+  its key, beside each organization's own bucket and never instead of it. A closed set `PLATFORM_CEILINGS` in
+  `limit-policy.ts`, apart from the policies; a key cannot carry an organization, because its digest purpose allows no
+  such field. The counter's table (`platform_rate_limit_counters`, no `organization_id`, no policy) is a platform
+  table in the sense of decision 9 and is **specified, not created**.
+- **Where it applies.** A decorator inside both mail-sender factories, so contact notices, the staff digest and account
+  mail are counted with no edit to their paths. A refusal answers the existing `quota-spent` outcome; no outcome kind is
+  added. The nightly prune gains a platform step.
+- **Figures [plan; proposed, not ruled].** `platform-mail-sent`: 400 a UTC day, 10,000 for the e2e twin
+  [source-verified: `limit-policy.ts:1158-1159`]. Six sign-up and directory-miss ceilings are defined with no production
+  caller until W4 and W5; four of their figures are proposed by the plan because Q7 gave none.
+- **A counter that cannot answer lets the mail through**, after at most 1,000 ms [source-verified for the constant:
+  `platform-mail-ceiling.ts:14`; the rule is the plan's D8]. Not owner-ruled.
+- **What this does not discharge.** Decision 13 requires the ceiling **before a second organization is reachable (gate
+  G2)**. It is not met until `0058` and its grant are applied and checked, and the six sign-up and miss ceilings are
+  wired (W4, W5). The ceiling counts attempts, not deliveries, so a flood of account mail spends the figure the shop's
+  own notices use.

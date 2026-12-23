@@ -1,5 +1,16 @@
 # M23 W2 — Settings and languages (dispatch plan)
 
+> **STATE 2026-12-23: BUILT, DATABASE CHECKS PENDING. Not closed, not done; do not archive.** Every slice (S1 to S8) is
+> written, passed adversarial QA and review (logic, clean-code; a second review round after S5 and S7). Commits run from
+> `b91709aa` to `d8b9b34d` on M23's local branch, among commits of other waves; nothing pushed [git: the branch's
+> reflog]. The rest of this file is the dispatch plan as written; *As built* is §15.
+> **Owed:** `0057` and its grant (slice I, not written); every live test (`migration-0057`, the store on Neon, the
+> backup); the owner's override listing (§12 item 1); `pnpm check`, `pnpm ci:local`, a production build, e2e (the
+> WhatsApp spec is "edited, not run"), the visual pass, the mutation sweeps QA listed. **Deploy order:** `0057`, its
+> grant and Lemnaria's settings row first, then the code. Gate numbers: [`STATUS.md`](../STATUS.md), M23 row.
+> **Reasons now recorded in [ADR 0202](../decisions/0202-an-organizations-languages-name-and-phone-come-from-its-own-settings-and-a-settings-row-that-cannot-be-read-enforces-no-language-and-hides-the-phone.md) (Proposed; the owner has not ruled).**
+> **Open owner questions Qa, Qb, Qc (§15): recommended, built on, owner has not ruled.**
+
 > **PLANNED 2026-12-23. Runs in parallel with [W3](M23-W3-platform-ceiling-plan.md)**, at the coordinating session's
 > request. Parent: [M23](M23-organization-sign-up.md) §5.2, §5.6, §6 row W2, §7 W2-1 to W2-7. **This file also holds
 > the joint part of both waves (§6): who owns which file, the seam slice P0, the integration slice I and the run

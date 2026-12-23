@@ -3,8 +3,15 @@
 > **STATUS: PLANNED — 2026-12-12, refined 2026-12-23.** Entry gates in §4: M18 merged and its §5.4 applied. The pure
 > subdomain rules of W5 item 1 are in code (`4cb7473e` to `2f3d585e`). **W1 is built, database checks pending (not
 > closed, not done; commits `a8ff24b5` to `3c602423`, local branch only, nothing pushed, P0 `e2951853` on top)**; its
-> record is [`M23-W1-host-gate-plan.md`](M23-W1-host-gate-plan.md) *As built*. **W2 and W3 are in progress.** Nothing
-> else is built.
+> record is [`M23-W1-host-gate-plan.md`](M23-W1-host-gate-plan.md) *As built*. **W2 (commits `b91709aa` to `d8b9b34d`) and
+> W3 (from `233d4d90`) are built the same way: all slices written, through adversarial QA and review (logic, clean-code),
+> database checks pending, not closed, not done** ([W2](M23-W2-settings-and-languages-plan.md),
+> [W3](M23-W3-platform-ceiling-plan.md)). **W2b is in progress** (S1 and S3a committed and through QA; S3b and S7a under
+> way). Not written: `0057`, `0058` (slice I). Not run: any migration from `0056`, any live test, the probes, e2e, `pnpm
+> check`, `pnpm ci:local`. Commit `3f06f390` (S0) must be reverted before M23 merges. W4 onward not started. W2's reasons:
+> [ADR 0202](../decisions/0202-an-organizations-languages-name-and-phone-come-from-its-own-settings-and-a-settings-row-that-cannot-be-read-enforces-no-language-and-hides-the-phone.md)
+> (Proposed). Owner questions stay open: W2's Qa to Qc and W3's Q7 figures are recommended, built on, owner has not
+> ruled. Gate numbers: [`../STATUS.md`](../STATUS.md).
 > Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0, row L2. Governing records:
 > [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 > (Accepted) and [ADR 0172](../decisions/0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md);
@@ -402,10 +409,11 @@ the diff. **Security reviewer (W1, W2b, W4, W5):** ADR 0197 d2, d5–d9, d13; AD
 03 §6.2; research 07 §3.6; for W4 and W5 ADR 0201.
 
 **ADR amendments owed at each wave's close (scribe):**
-- W1 → 0197 note (snapshot, suspension status).
-- W2 → 0095, 0188 notes (locales per organization).
+- W1 → 0197 note (snapshot, suspension status). *Written 2026-12-23, with notes on 0156 and 0188.*
+- W2 → 0095, 0188 notes (locales per organization). *Written 2026-12-23, "built, database checks pending"; the reasons are
+  in ADR 0202, Proposed.*
 - W2b → 0164 note (notification address per organization), 0165 note (origin and mail identity per organization).
-- W3 → 0197 d13 note (the ceiling built), 0187 d6 note.
+- W3 → 0197 d13 note (the ceiling built), 0187 d6 note. *Written 2026-12-23, "built, database checks pending".*
 - W4 → ADR 0201 accepted, and its amendments of 0197 d5, d9, 0172 d7 and M18 W3 ruling (h); 0178, 0162, 0188 notes (seeded per
   organization).
 - W5 → 0172 note (Turnstile hostname per organization).

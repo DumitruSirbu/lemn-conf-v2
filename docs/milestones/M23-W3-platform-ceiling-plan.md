@@ -1,5 +1,15 @@
 # M23 W3 — The platform ceiling (dispatch plan)
 
+> **STATE 2026-12-23: BUILT, DATABASE CHECKS PENDING. Not closed, not done; do not archive.** S1 to S3 are written,
+> passed adversarial QA and review (logic, clean-code), with the review fixes in `6d11ccca`. Commits start at `233d4d90`
+> on M23's local branch; nothing pushed [git: the branch's reflog]. The rest of this file is the dispatch plan as written.
+> **Owed:** `0058` and its grant (slice I, not written); every live test (`migration-0058`, the Neon store, the prune);
+> `pnpm check`, `pnpm ci:local`, a production build, e2e. **Deploy order:** `0058` and its grant first, then the code:
+> before that every mail is sent uncounted with an error line each, and the nightly prune answers `503`. No W2 or W3 code
+> is deployed before `0057`, `0058` and both grants are applied and checked. Gate numbers: [`STATUS.md`](../STATUS.md).
+> **Open owner questions (§15): Q7's figures, D8's fail-open, the Chișinău day beside the UTC day: recommended, built
+> on, owner has not ruled.** Dated notes written on ADR 0197 d13 and ADR 0187 d6.
+
 > **PLANNED 2026-12-23. Runs in parallel with [W2](M23-W2-settings-and-languages-plan.md)**, at the coordinating
 > session's request. Parent: [M23](M23-organization-sign-up.md) §5.5, §6 row W3, §7 W3-1 to W3-5; M18 Q7.
 > **File ownership, the seam slice P0, the integration slice I and the run order for both waves are in

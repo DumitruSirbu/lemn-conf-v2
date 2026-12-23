@@ -306,3 +306,13 @@ the body; the body's d5 is the staff preset-route limits. The earlier text is le
   before. The four kept caps (decision 6) still apply to everyone, per organization.
 - **Pinned by** W4b-13, `apps/web/tests/lib/server/rate-limit/limit-exemption-organization.test.ts` [source-verified:
   the file exists at that path; the scribe ran nothing and did not read its assertions].
+
+## Dated note — 2026-12-23: the shared mail sender gets its platform-wide ceiling (M23 W3; the scribe; this record's text is not edited)
+
+The 2026-12-12 amendment says the platform-wide ceiling was **not built as far as the record could tell**. For the one
+mail sender (the `GOOGLE_EMAIL` sender d6 names for the contact form) it is now built on M23's branch, **not merged,
+database checks pending**: a decorator in both mail-sender factories counts every send in one platform bucket,
+`platform-mail-sent`, 400 a UTC day, beside the per-organization caps and not instead of them. A refusal answers
+`quota-spent` [plan: [`M23-W3`](../milestones/M23-W3-platform-ceiling-plan.md) D5, D7; the figure source-verified at
+`limit-policy.ts:1158`]. The other shared resources d6 names (the database, the Blob quota behind the preset and mint
+caps) have **no** platform ceiling yet; M20 W7 owns them [plan W3 §2]. d6's four per-organization caps are unchanged.

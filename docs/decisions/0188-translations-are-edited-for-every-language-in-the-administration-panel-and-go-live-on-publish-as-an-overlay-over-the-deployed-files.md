@@ -765,3 +765,20 @@ and a misconfigured host source end the request instead of showing another organ
 `requireOrganizationOrOutage()` in their body, because a refusal in the layout does not hold back the page below it. Consequence, **not ruled by the
 owner (M23 Q14):** in a full directory outage every address shows Lemnaria's texts. Evidence: `effective-messages.ts`,
 `i18n/request.ts`, `require-organization-or-outage.ts` [source-verified].
+
+## Dated note — 2026-12-23: `brand` names the organization, and no stale override is rebased (M23 W2; the scribe; this record's text is not edited)
+
+**Built on M23's branch, not merged; database checks pending.** Reasons are in the **Proposed** [ADR 0202](0202-an-organizations-languages-name-and-phone-come-from-its-own-settings-and-a-settings-row-that-cannot-be-read-enforces-no-language-and-hides-the-phone.md)
+decision 5, which the owner has not ruled on.
+
+- **`brand` on the request path.** After the overlay is merged, one function replaces `brand` with the resolved
+  organization's display name, escaped so it is never read as ICU, and only where `brand` is still the file's text. A
+  published override of `brand` therefore still wins [source-verified: `effective-messages.ts:634-648`, `withOrganizationBrand`].
+  Mail and jobs keep the files' `brand` until W2b [source-verified: `effective-messages.ts:607-608`].
+- **Three keys now take `{brand}`** (`submissionResult.whatsappMessageToShop`, `accountKitchens.hideBody`,
+  `accountRegister.legal`). Under the stale rule above, a published override of one of them, written against the old
+  file text, is stale and renders the new file text. W2 does not rebase it (plan D10). **The owner's listing of
+  Lemnaria's overrides of those three keys and of `brand` is owed before the slice merges; no document read records it
+  as run.**
+- **Fallback.** In a directory outage `i18n/request.ts` serves the files, so `brand` reads "Lemnaria" on any host, as
+  before (see the note above).
