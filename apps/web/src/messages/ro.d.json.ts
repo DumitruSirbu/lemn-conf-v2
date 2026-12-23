@@ -2122,6 +2122,7 @@ declare const messages: {
   },
   "sentKitchenNote": {
     "body": "Ai trimis deja această bucătărie. Modificările se văd și la noi, dar spune-ne la telefon dacă e ceva important.",
+    "bodyWithoutPhone": "Ai trimis deja această bucătărie. Modificările se văd și la noi, dar spune-ne când te contactăm dacă e ceva important.",
     "close": "Închide nota"
   },
   "staffTranslations": {

@@ -318,6 +318,14 @@ overlap**; QA gates the next slice of its lane.
 - ru, **drafted, not approved (ADR 0095 d2; `engineering-conventions.md` §4):** "Нужно что-то исправить в заявке?
   Скажи нам, когда мы свяжемся с тобой."
 
+**New: a second key, the same phrase.** `sentKitchenNote.bodyWithoutPhone`, the note above the price of a kitchen already
+sent, shown where the phone is not (`price/sent-kitchen-note.tsx`). Only the telephone clause of `sentKitchenNote.body`
+is replaced, by the phrase above, so the owner rules on one phrase.
+- ro, **proposed for the owner's correction:** "Ai trimis deja această bucătărie. Modificările se văd și la noi, dar
+  spune-ne când te contactăm dacă e ceva important."
+- ru, **drafted, not approved (ADR 0095 d2; `engineering-conventions.md` §4):** "Эта кухня уже отправлена нам. Изменения
+  мы тоже видим, но если что-то важно, скажи нам, когда мы свяжемся с тобой."
+
 **Not changed:** `brand` (its file text stays "Lemnaria"; D8 substitutes it at load); the privacy page (§3, Q8); the 18
 mail keys (W2b). Whether an arbitrary company name reads correctly inside these sentences in Romanian and Russian is
 [inf] and is the translator's to confirm (re-check B6). **Every Russian line above is a draft awaiting the owner's

@@ -2379,6 +2379,7 @@ export type PresetUpdateCopy = ReturnType<typeof resolvePresetUpdateCopy>;
 export function resolveSentKitchenNoteCopy(translate: ContentTranslator) {
   return {
     body: translate("sentKitchenNote.body"),
+    bodyWithoutPhone: translate("sentKitchenNote.bodyWithoutPhone"),
     close: translate("sentKitchenNote.close"),
   };
 }
