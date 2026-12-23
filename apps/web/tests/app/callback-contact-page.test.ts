@@ -15,6 +15,13 @@ vi.mock("next/server", async (importOriginal) => ({
 
 import { CallbackContactScreen } from "@/contact/contact-screen";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
+import { settingsWithOwnAddress } from "../support/organization-own-settings";
+import {
+  probeSettingsStore,
+  SETTINGS_SLOT,
+} from "../support/organization-settings-world";
+
 import CallbackContactPage from "../../src/app/[locale]/configurator/contact/page";
 
 const DIGEST_SECRET_VALUE =
@@ -69,6 +76,21 @@ describe("the callback form's page", () => {
       expect(props).toEqual({ isSendable: expected });
     },
   );
+
+  it("hands isSendable false for an organization with no address of its own and true while its settings cannot be read (D10)", async () => {
+    stubTheServersEnvironment(SENDABLE_ENVIRONMENT);
+    probeSettingsStore(LEMNARIA_ORGANIZATION_ID, () =>
+      Promise.resolve(settingsWithOwnAddress(null)),
+    );
+    expect(await propsOfThePage()).toEqual({ isSendable: false });
+
+    Reflect.deleteProperty(globalThis, SETTINGS_SLOT);
+    probeSettingsStore(LEMNARIA_ORGANIZATION_ID, () =>
+      Promise.reject(new Error("the settings store is down")),
+    );
+
+    expect(await propsOfThePage()).toEqual({ isSendable: true });
+  });
 
   it("asks for the request before it reads the server's environment, so it is rendered per request", async () => {
     stubTheServersEnvironment(SENDABLE_ENVIRONMENT);

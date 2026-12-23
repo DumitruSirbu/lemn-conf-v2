@@ -188,17 +188,22 @@ describe("settings that cannot be read", () => {
           Promise.reject(new OrganizationSettingsStoreError("unreadable")),
         ),
     ],
-  ])("refuse no body language: %s", async (_name, plant) => {
-    plant();
+  ])(
+    "refuse no body language, and the mail's identity is unreadable, so the request is unavailable and stores nothing (D10): %s",
+    async (_name, plant) => {
+      plant();
 
-    const answer = await post(
-      callbackBodyOf({ clientRequestId: ACME_REQUEST_ID, locale: "ro" }),
-      ACME_HOST,
-    );
+      const answer = await post(
+        callbackBodyOf({ clientRequestId: ACME_REQUEST_ID, locale: "ro" }),
+        ACME_HOST,
+      );
 
-    expect(await jsonOf(answer)).toEqual({
-      status: "sent",
-      reference: ACME_REFERENCE,
-    });
-  });
+      expect(answer.status).toBe(503);
+      expect(await jsonOf(answer)).toMatchObject({
+        code: "CONTACT_UNAVAILABLE",
+      });
+      expect(acme.heldSubmissions()).toHaveLength(0);
+      expect(sender.sent).toEqual([]);
+    },
+  );
 });

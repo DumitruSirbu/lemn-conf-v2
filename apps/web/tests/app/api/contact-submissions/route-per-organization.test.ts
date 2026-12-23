@@ -19,6 +19,8 @@ import {
   ACME_HOST,
 } from "../../../lib/server/organization/directory-for-tests";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { settingsWithOwnAddress } from "../../../support/organization-own-settings";
+import { seedSettings } from "../../../support/organization-settings-world";
 import { serveRequestsFrom } from "../../../support/request-world";
 
 /**
@@ -86,6 +88,8 @@ beforeEach(() => {
     tables,
   );
   sender = createFakeMailSender();
+  // Acme's mail identity is its own row (D10): without it its settings cannot be read and the request is unavailable.
+  seedSettings(ACME.id, settingsWithOwnAddress());
   world.storeOf = (organization) =>
     organization === ACME.id ? acme : lemnaria;
   world.sender = sender;

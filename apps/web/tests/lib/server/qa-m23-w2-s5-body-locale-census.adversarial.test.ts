@@ -97,7 +97,8 @@ describe("the contact request's one parse in the admission", () => {
       "judge.everyRequest()",
       "parseContactRequest(text, routing.locales)",
       "servedLocalesOf(id, shape)",
-      "withNoticeContent(id, ports)",
+      "identityOfAdmittedRequest(id, shape)",
+      "withMailAndNotice(id, ports, mail)",
       "readTheRequestsBook()",
     ].map((marker) => admit.indexOf(marker));
 

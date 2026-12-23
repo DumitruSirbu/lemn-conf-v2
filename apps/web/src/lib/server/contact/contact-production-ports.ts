@@ -18,6 +18,10 @@ import { routing } from "@/i18n/routing";
 import { readActivePriceBook } from "@/lib/server/active-price-book";
 import { getAccountStore } from "@/lib/server/account/account-store-instance";
 import { ContactFailure } from "@/lib/server/contact/contact-failure";
+import {
+  contactMailPortsOf,
+  type ContactMailPorts,
+} from "@/lib/server/contact/contact-mail-ports";
 import { getContactSubmissionStore } from "@/lib/server/contact/contact-submission-store-instance";
 import type { ProfileFillStore } from "@/lib/server/contact/fill-profile-from-request";
 import {
@@ -32,15 +36,20 @@ import { getSentMarkStore } from "@/lib/server/contact/sent-mark-store-instance"
 import type { SubmitContactPorts } from "@/lib/server/contact/submit-contact";
 import { readDigester } from "@/lib/server/digest/digest-secret";
 import { loadOwnedDesign } from "@/lib/server/load-owned-design";
-import { createMailSender } from "@/lib/server/mail/create-mail-sender";
 import { NOTICE_LOCALE } from "@/lib/server/mail/lead-notification";
-import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
+import type { UsableMailDisplayName } from "@/lib/server/mail/mail-identity";
+import {
+  readMailIdentity,
+  type MailIdentityOutcome,
+} from "@/lib/server/organization/organization-mail-identity";
 import { presentationOfOrganization } from "@/lib/server/organization/organization-presentation-of-request";
 import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
-import { readPublicOrigin } from "@/lib/server/public-origin";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { getSentKitchenViewRepository } from "@/lib/server/repository";
-import { loadEffectiveMessages } from "@/lib/server/translations/effective-messages";
+import {
+  loadEffectiveMessages,
+  loadMailMessages,
+} from "@/lib/server/translations/effective-messages";
 
 /**
  * The contact request's production ports, made for one request and held nowhere: nothing here is kept at module level, so
@@ -53,9 +62,11 @@ export async function makeContactProductionPorts(
   headers: HeaderReader,
 ): Promise<PricedContactPorts> {
   const { id } = await resolveRequestOrganization();
-  const ports = await withNoticeContent(
+  const mail = contactMailPortsOf(id, await readMailIdentity(id), process.env);
+  const ports = await withMailAndNotice(
     id,
     makeContactPortsWithoutBook(id, headers),
+    mail,
   );
   return { ...ports, ...(await readTheRequestsBook()) };
 }
@@ -81,20 +92,19 @@ export type PricedContactPorts = SubmitContactPorts & {
 };
 
 /**
- * Everything but the book and the notice's words: for a request that prices nothing, and for the judgement that comes
- * before any price is read. The words are the published texts, which take a read of the translation store, so they are
- * added only to a request the limiter has admitted (`withNoticeContent`).
+ * Everything but the book, the notice's words and what the organization's mail identity decides (the sender and the
+ * link's origin): for a request that prices nothing, and for the judgement that comes before any price is read. The
+ * words are the published texts, which take a read of the translation store, and the identity takes a read of the
+ * directory and the settings, so both are added only to a request the limiter has admitted (`withMailAndNotice`).
  */
 function makeContactPortsWithoutBook(
   organization: OrganizationId,
   headers: HeaderReader,
-): Omit<SubmitContactPorts, "noticeContent"> {
+): PortsBeforeTheIdentity {
   return {
     store: getContactSubmissionStore(organization),
     sentMarks: sentMarksOnFirstUse(organization),
     profiles: profilesOnFirstUse(organization),
-    createSender: () =>
-      createMailSender(process.env, DEPLOYMENT_SHOP_ADDRESSING),
     book: undefined,
     bookVersionId: undefined,
     availability: undefined,
@@ -109,10 +119,15 @@ function makeContactPortsWithoutBook(
         instant,
       }),
     now: () => new Date(),
-    readPublicOrigin: () => readPublicOrigin(process.env),
     sentKitchenViews: sentKitchenViewsOnFirstUse(organization),
   };
 }
+
+/** The ports that need no read of the organization's identity or of the words: all a judgement needs. */
+type PortsBeforeTheIdentity = Omit<
+  SubmitContactPorts,
+  "noticeContent" | "createSender" | "readPublicOrigin"
+>;
 
 /** A request judged before anything of the price store is read: refused by the every-request bucket, or given its ports. */
 export type AdmittedContactRequest =
@@ -142,9 +157,13 @@ export async function admitContactRequest(
     everyRequest: () => Promise.resolve(undefined),
   };
   const shape = parseContactRequest(text, routing.locales);
-  const servedLocales = await servedLocalesOf(id, shape);
+  const [servedLocales, identity] = await Promise.all([
+    servedLocalesOf(id, shape),
+    identityOfAdmittedRequest(id, shape),
+  ]);
+  const mail = contactMailPortsOf(id, identity, process.env);
   const admittedPorts = {
-    ...(await withNoticeContent(id, ports)),
+    ...(await withMailAndNotice(id, ports, mail)),
     servedLocales,
     makeJudge: () => admitted,
   };
@@ -157,6 +176,25 @@ export async function admitContactRequest(
     ports: { ...admittedPorts, ...(await readTheRequestsBook()) },
   };
 }
+
+/**
+ * The organization's mail identity, read once, for a request the limiter has admitted and never before. A body that is
+ * not well formed is refused by the orchestration before it makes a sender, so no identity is read for it and the one
+ * stood in here is never used: a malformed text must not wait on the directory or the settings.
+ */
+function identityOfAdmittedRequest(
+  organization: OrganizationId,
+  shape: ParsedRequest,
+): Promise<MailIdentityOutcome> {
+  return shape.kind === "refused"
+    ? Promise.resolve(NOT_ASKED)
+    : readMailIdentity(organization);
+}
+
+const NOT_ASKED: MailIdentityOutcome = Object.freeze({
+  kind: "unreadable",
+  reason: "settings-unreadable",
+});
 
 /**
  * The languages the request's own judgement accepts. A body that is not well formed is refused by that judgement
@@ -228,28 +266,50 @@ function profilesOnFirstUse(organization: OrganizationId): ProfileFillStore {
   };
 }
 
-async function withNoticeContent(
+async function withMailAndNotice(
   organization: OrganizationId,
-  ports: Omit<SubmitContactPorts, "noticeContent">,
+  ports: PortsBeforeTheIdentity,
+  mail: ContactMailPorts,
 ): Promise<SubmitContactPorts> {
-  return { ...ports, noticeContent: await noticeContent(organization) };
+  return {
+    ...ports,
+    ...mail.ports,
+    noticeContent: await noticeContent(organization, mail.displayName),
+  };
 }
 
 /**
- * The shop's notice is written in its own language, whatever the customer's, never through the request's locale; its
- * words are the effective Romanian of the route's organization, the published texts over the files, and the files alone
+ * The shop's notice is written in its own language, whatever the customer's, never through the request's locale (the
+ * organization's own default language is S6's, D8); its words are the effective Romanian of the route's organization, the published texts over the files, and the files alone
  * when the translation store cannot answer. The translator's own handler writes a failed leaf to the console, outside the closed lists of lines, and
  * answers the leaf's path as text; this one throws instead, so a leaf that fails is the notice that cannot be built and
  * the one unavailable answer, and nothing is written of it.
  */
-async function noticeContent(organization: OrganizationId): Promise<Content> {
+async function noticeContent(
+  organization: OrganizationId,
+  displayName: UsableMailDisplayName | undefined,
+): Promise<Content> {
   return resolveContent(
     createTranslator({
       locale: NOTICE_LOCALE,
-      messages: await loadEffectiveMessages(organization, NOTICE_LOCALE),
+      messages: await noticeMessages(organization, displayName),
       onError: throwTheFailedLeaf,
     }),
   );
+}
+
+/**
+ * The words with `{brand}` naming the organization, so no notice of another shop says "Lemnaria". With no name (the
+ * identity could not be read, or its name was refused) no notice is sent, so the words are the unbranded ones: they are
+ * built for the proof before the row is stored, and a refusing sender is given the message it drops.
+ */
+function noticeMessages(
+  organization: OrganizationId,
+  displayName: UsableMailDisplayName | undefined,
+) {
+  return displayName === undefined
+    ? loadEffectiveMessages(organization, NOTICE_LOCALE)
+    : loadMailMessages(organization, NOTICE_LOCALE, displayName);
 }
 
 function throwTheFailedLeaf(failure: IntlError): never {

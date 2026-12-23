@@ -24,6 +24,8 @@ import {
   serveRequestsFrom,
   useOrganizationDirectory,
 } from "../../../support/request-world";
+import { settingsWithOwnAddress } from "../../../support/organization-own-settings";
+import { seedSettings } from "../../../support/organization-settings-world";
 import { worldState } from "../../../support/request-world-state";
 
 /**
@@ -88,6 +90,8 @@ beforeEach(() => {
     tables,
   );
   sender = createFakeMailSender();
+  // Acme's mail identity is its own row (D10): without it its settings cannot be read and the request is unavailable.
+  seedSettings(ACME.id, settingsWithOwnAddress());
   world.storeOf = (organization) =>
     organization === ACME.id ? acmeStore : suspendedStore;
   world.sender = sender;

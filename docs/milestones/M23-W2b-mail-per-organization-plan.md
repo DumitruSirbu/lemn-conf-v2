@@ -276,7 +276,7 @@ order.
 | S3b | `SRV/mail/create-mail-sender.ts`, `create-customer-mail-sender.ts` (both after S3a), `fake-mail-sender.ts` + one line each in the three callers (declared) | W3's factory tests: the new argument only |
 | S2 | `SRV/public-origin.ts`, `SRV/organization/organization-mail-identity.ts` (new), `organization-settings-reader.ts`, `SRV/translations/effective-messages.ts` | `WT/lib/server/organization-mail-log-entries.ts` (new) + one spread line in `log-organization-census-entries.ts` |
 | S4 | `app/api/cron/staff-change-digest/route.ts`, `SRV/staff/run-staff-change-digest.ts`, `run-staff-change-digest-for-manufacturers.ts`, `SRV/mail/staff-change-digest.ts` | `WT/support/job-wire-database.ts` (the settings read on the job wire) |
-| S5 | `SRV/contact/contact-production-ports.ts`, `contact-availability.ts`, `app/[locale]/configurator/contact/page.tsx`, `app/[locale]/d/[id]/contact/page.tsx` | — |
+| S5 | `SRV/contact/contact-production-ports.ts`, `contact-availability.ts`, `app/[locale]/configurator/contact/page.tsx`, `app/[locale]/d/[id]/contact/page.tsx`; built: `SRV/contact/contact-mail-ports.ts` (new: the identity as ports, the one factory call of the contact) and `contact-log.ts` (one function, `reportContactNoticeRecipientMissing`) | the two census files of the three callers (the contact's line only) |
 | S6 | `SRV/mail/lead-notification.ts`, `SRV/contact/sent-kitchen-link.ts`, `deliver-notice.ts`, `contact-production-ports.ts` (after S5) | — |
 | S7b | `SRV/account/queue-account-mail.ts`, `SRV/mail/account-mail-messages.ts` (a comment only, §5) + `await` at the seven callers of §3 (declared) | — |
 | S8 | `SRV/translations/translation-handlers.ts`, `translation-mail-preview.ts` | the census test (new) |

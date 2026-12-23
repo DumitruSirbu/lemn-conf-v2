@@ -68,12 +68,14 @@ describe("what a translator does about a leaf that fails", () => {
 });
 
 describe("the notice's translator in the contact's production ports", () => {
+  // `brand` is not the leaf here: the notice's words are given the organization's own name for it (D9), so a missing
+  // `brand` leaf no longer fails the notice, and a leaf the content reads at once stands in for it.
   it("fails a leaf that cannot be read when the ports are made, and writes nothing of its own", async () => {
     const error = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    Reflect.deleteProperty(catalogue, "brand");
+    takeOut("configure", "title");
 
     await expect(makeContactProductionPorts(new Headers())).rejects.toThrow();
 

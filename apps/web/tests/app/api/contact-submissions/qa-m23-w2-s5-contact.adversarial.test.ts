@@ -486,22 +486,25 @@ describe("a settings store that fails, under the contact request", () => {
     ],
   ];
 
+  // M23 W2b D10 reverses what these stood for: the body's language is still judged against the platform's when the
+  // settings cannot be read, but the mail's identity cannot be read either, so the request is unavailable before it
+  // stores anything and a retry may follow. The page stays open (the contact page's own tests).
   it.each(FAILURES)(
-    "refuses nothing when it %s: a callback request in either platform language is stored",
+    "answers unavailable and stores nothing when it %s: the mail's identity cannot be read (D10)",
     async (_name, fail) => {
       fail();
 
       const romanian = await post(withId(callbackBodyOf, { locale: "ro" }));
       const russian = await post(withId(callbackBodyOf, { locale: "ru" }));
 
-      expect([romanian.status, russian.status]).toEqual([200, 200]);
+      expect([romanian.status, russian.status]).toEqual([503, 503]);
       expect(
-        stores.get(LEMNARIA_ORGANIZATION_ID)?.heldSubmissions(),
-      ).toHaveLength(2);
+        stores.get(LEMNARIA_ORGANIZATION_ID)?.heldSubmissions() ?? [],
+      ).toHaveLength(0);
     },
   );
 
-  it("adds at most the reader's second to a request when the store never answers, and the request is then served", async () => {
+  it("waits the mail's five seconds, not the page's one, when the store never answers, and the request is then unavailable and stores nothing (D5, D10)", async () => {
     resetSettingsWorld();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     probeSettingsStore(
@@ -516,13 +519,16 @@ describe("a settings store that fails, under the contact request", () => {
       },
     );
 
-    await vi.advanceTimersByTimeAsync(999);
+    await vi.advanceTimersByTimeAsync(4_999);
     expect(answer).toBeUndefined();
     await vi.advanceTimersByTimeAsync(2);
     await pending;
 
-    expect(answer?.status).toBe(200);
-    expect(Date.now() - startedAt).toBeLessThanOrEqual(1_001);
+    expect(answer?.status).toBe(503);
+    expect(Date.now() - startedAt).toBeLessThanOrEqual(5_001);
+    expect(
+      stores.get(LEMNARIA_ORGANIZATION_ID)?.heldSubmissions() ?? [],
+    ).toHaveLength(0);
   });
 });
 

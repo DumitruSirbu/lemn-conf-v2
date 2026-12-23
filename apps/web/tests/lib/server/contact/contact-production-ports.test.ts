@@ -6,8 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contentFor } from "../../../support/catalogues";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
-import { serveRequestsFrom } from "../../../support/request-world";
-import { ACME, ACME_HOST } from "../organization/directory-for-tests";
+import {
+  serveRequestsFrom,
+  useOrganizationDirectory,
+} from "../../../support/request-world";
+import { FakeOrganizationDirectory } from "@lemnaria/persistence";
+
+import { ACME, ACME_HOST, LEMNARIA } from "../organization/directory-for-tests";
 import { NO_PRICE_BOOK } from "@/price/price-book-root";
 import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 import {
@@ -171,7 +176,13 @@ describe("the contact's production ports, made for one request", () => {
     ).toBe("unavailable");
   });
 
-  it("writes the shop's notice in Romanian", async () => {
+  it("writes the shop's notice in Romanian, with the name the files give Lemnaria for its brand", async () => {
+    useOrganizationDirectory(
+      new FakeOrganizationDirectory({
+        organizations: [{ ...LEMNARIA, displayName: "Lemnaria" }],
+        domains: [],
+      }),
+    );
     const ports = await makeContactProductionPorts(new Headers());
 
     expect(JSON.stringify(ports.noticeContent)).toBe(
@@ -232,20 +243,24 @@ describe("the contact's production ports, made for one request", () => {
     );
   });
 
-  it("reads the public origin from the process's environment each time it is asked, never once for the ports", async () => {
+  it("hands the origin of the organization's identity, which for Lemnaria is the deployment's, read with the identity once for the ports", async () => {
     vi.stubEnv("LEMNARIA_PUBLIC_ORIGIN", "https://first.lemnaria.example");
     const ports = await makeContactProductionPorts(new Headers());
+
+    vi.stubEnv("LEMNARIA_PUBLIC_ORIGIN", "https://second.lemnaria.example");
+
     expect(ports.readPublicOrigin()).toEqual({
       status: "configured",
       origin: "https://first.lemnaria.example",
     });
+  });
 
+  it("hands no origin to Lemnaria when the deployment's is unset, as it did before", async () => {
     vi.stubEnv("LEMNARIA_PUBLIC_ORIGIN", undefined);
 
-    expect(ports.readPublicOrigin()).toEqual({
-      status: "unavailable",
-      variable: "LEMNARIA_PUBLIC_ORIGIN",
-    });
+    const ports = await makeContactProductionPorts(new Headers());
+
+    expect(ports.readPublicOrigin().status).toBe("unavailable");
   });
 
   it("throws when a port cannot be made and keeps nothing of the failure for the next call", async () => {

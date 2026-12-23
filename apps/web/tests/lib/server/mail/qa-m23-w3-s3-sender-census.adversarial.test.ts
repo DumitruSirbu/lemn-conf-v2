@@ -239,7 +239,7 @@ describe("every way a mail leaves the app, read from the source tree", () => {
     expect(callers).toEqual([
       "app/api/cron/staff-change-digest/route.ts",
       "lib/server/account/queue-account-mail.ts",
-      "lib/server/contact/contact-production-ports.ts",
+      "lib/server/contact/contact-mail-ports.ts",
     ]);
   });
 

@@ -33,6 +33,36 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("a notice with no recipient to be addressed to (M23 W2b S5)", () => {
+  it("writes the organization and the event, and nothing else, once for a process and an organization", async () => {
+    const { reportContactNoticeRecipientMissing, warn } = await freshLog();
+
+    for (let request = 0; request < 50; request += 1) {
+      reportContactNoticeRecipientMissing({
+        organizationId: ACME_ORGANIZATION,
+      });
+    }
+    reportContactNoticeRecipientMissing({ organizationId: BETA_ORGANIZATION });
+
+    expect(warn.mock.calls).toEqual([
+      [
+        "[contact]",
+        {
+          event: "contact-notice-recipient-missing",
+          organizationId: ACME_ORGANIZATION,
+        },
+      ],
+      [
+        "[contact]",
+        {
+          event: "contact-notice-recipient-missing",
+          organizationId: BETA_ORGANIZATION,
+        },
+      ],
+    ]);
+  });
+});
+
 describe("a limit refused: once for a process and a policy", () => {
   it("writes the code, the status and the policy's name, and nothing else", async () => {
     const { reportContactLimitRefused, warn } = await freshLog();
