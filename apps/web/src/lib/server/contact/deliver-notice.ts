@@ -63,6 +63,12 @@ const NO_KITCHEN_LINK: NoticeKitchenLink = Object.freeze({
 export interface KitchenLinkSources {
   readonly readPublicOrigin: () => PublicOriginOutcome;
   readonly sentKitchenViews: SentKitchenViewRepository;
+  /**
+   * `false` when nobody can receive the notice (the organization has no recipient): no link is minted and no copy of
+   * the customer's kitchen is stored for a message that is refused unsent, at every retry. Absent means a link is
+   * minted, as it always was.
+   */
+  readonly mintsKitchenLink?: boolean | undefined;
 }
 
 /** What a stored request needs to be passed on: its reference, what was stored, the sender, the notice's language. */
@@ -165,6 +171,9 @@ function kitchenLinkFor(
   origin: PublicOriginOutcome,
 ): Promise<NoticeKitchenLink> {
   const { clientRequestId, target, snapshot } = submission;
+  if (kitchenLinks.mintsKitchenLink === false) {
+    return Promise.resolve(NO_KITCHEN_LINK);
+  }
   if (target.kind === "intent" || snapshot === undefined) {
     return Promise.resolve(NO_KITCHEN_LINK);
   }

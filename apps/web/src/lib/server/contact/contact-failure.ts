@@ -18,11 +18,19 @@ export class ContactFailure extends Error {
   }
 }
 
-/** Which cause on the closed list a thrown value became; its message, name and cause are never read. */
+/**
+ * Which cause on the closed list a thrown value became; its message, name and cause are never read. It never throws:
+ * `instanceof` asks the value for its prototype, and a value that refuses (a proxy whose trap throws) must still become
+ * the cause that says nothing is known of it, so the answer the caller is writing is not replaced by its own failure.
+ */
 export function causeOf(thrown: unknown): ContactUnavailableCause {
-  if (thrown instanceof ContactFailure) return thrown.unavailableCause;
-  if (thrown instanceof ContactSubmissionStoreError) {
-    return "submission-store-failed";
+  try {
+    if (thrown instanceof ContactFailure) return thrown.unavailableCause;
+    if (thrown instanceof ContactSubmissionStoreError) {
+      return "submission-store-failed";
+    }
+  } catch {
+    return "unexpected";
   }
   return "unexpected";
 }

@@ -22,7 +22,10 @@ import {
 /** What the identity of the request's organization decides in the contact's ports: the sender, the link's origin, and
  *  the name the notice's words call the shop by. */
 export interface ContactMailPorts {
-  readonly ports: Pick<SubmitContactPorts, "createSender" | "readPublicOrigin">;
+  readonly ports: Pick<
+    SubmitContactPorts,
+    "createSender" | "readPublicOrigin" | "mintsKitchenLink"
+  >;
   /** The notice's `{brand}`; absent when no notice of the organization can be sent, so its words are never branded. */
   readonly displayName: UsableMailDisplayName | undefined;
 }
@@ -74,6 +77,7 @@ function unreadableMailPorts(): ContactMailPorts {
     ports: {
       createSender: () => SENDER_UNAVAILABLE,
       readPublicOrigin: () => NO_ORIGIN,
+      mintsKitchenLink: false,
     },
     displayName: undefined,
   };
@@ -87,6 +91,7 @@ function refusedMailPorts(
     ports: {
       createSender: () => senderFor(addressing, environment),
       readPublicOrigin: () => NO_ORIGIN,
+      mintsKitchenLink: false,
     },
     displayName: undefined,
   };
@@ -111,6 +116,7 @@ function resolvedMailPorts(
         return senderFor(addressing, environment);
       },
       readPublicOrigin: () => publicOrigin,
+      mintsKitchenLink: addressing.recipient.kind !== "none",
     },
     displayName,
   };

@@ -344,6 +344,7 @@ function passOn(
       kitchenLinks: {
         readPublicOrigin: ports.readPublicOrigin,
         sentKitchenViews: ports.sentKitchenViews,
+        mintsKitchenLink: ports.mintsKitchenLink,
       },
     });
   });

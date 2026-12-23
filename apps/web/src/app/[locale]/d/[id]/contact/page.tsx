@@ -29,12 +29,15 @@ export default async function ContactPage({
     designId: id,
     organization,
   });
-  const sentReference = await readSentReference(
-    organization,
-    { designId: id, revision: load.revision },
-    { deadlineMs: CONTACT_PAGE_READ_DEADLINE_MS },
-  );
-  const isSendable = await isContactSendableFor(process.env, organization);
+  // Asked together: each has its own deadline, so the page waits for the longer of the two and not for their sum.
+  const [sentReference, isSendable] = await Promise.all([
+    readSentReference(
+      organization,
+      { designId: id, revision: load.revision },
+      { deadlineMs: CONTACT_PAGE_READ_DEADLINE_MS },
+    ),
+    isContactSendableFor(process.env, organization),
+  ]);
   return withActivePriceBook(
     <HydrateAndContact
       design={load.design}

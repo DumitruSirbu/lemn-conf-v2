@@ -105,9 +105,16 @@ export function isDeadlineExceeded(failure: unknown): boolean {
   return failure instanceof RecordDeadlineExceeded;
 }
 
+/** Never throws: a value that cannot be asked what it is (a proxy whose prototype trap throws) is an unexpected cause. */
 function causeOf(failure: unknown): KitchenLinkCause {
-  if (failure instanceof RecordDeadlineExceeded) return "deadline";
-  if (failure instanceof SentKitchenViewRepositoryError) return "record-failed";
+  try {
+    if (failure instanceof RecordDeadlineExceeded) return "deadline";
+    if (failure instanceof SentKitchenViewRepositoryError) {
+      return "record-failed";
+    }
+  } catch {
+    return "unexpected";
+  }
   return "unexpected";
 }
 

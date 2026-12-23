@@ -321,6 +321,15 @@ describe("an organization with no address of its own and the deployment's flag f
     expect(answer.status).toBe(502);
     expect(acmeStore.heldSubmissions()).toHaveLength(1);
   });
+
+  it("mints no view-only link for a notice nobody can receive, and writes no line that blames the origin for it", async () => {
+    await post(bodyOf(), ACME_CANONICAL_HOST);
+    await post(bodyOf(), ACME_CANONICAL_HOST);
+
+    const views = world.views.get(ACME.id) as FakeSentKitchenViewRepository;
+    expect(views.heldViews()).toHaveLength(0);
+    expect(linesOfEvent("sent-kitchen-link-unavailable")).toEqual([]);
+  });
 });
 
 describe("an organization whose name cannot stand as a sender's", () => {

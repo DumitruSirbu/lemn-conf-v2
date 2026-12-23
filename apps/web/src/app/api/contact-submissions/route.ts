@@ -120,10 +120,32 @@ async function madeProductionPorts(
       ? { kind: "answer", answer: admitted.answer }
       : { ...admitted, organization };
   } catch (thrown) {
-    unstable_rethrow(thrown);
-    if (!(thrown instanceof OrganizationSuspendedError)) {
+    rethrowTheFrameworksOwn(thrown);
+    if (!isSuspension(thrown)) {
       reportContactUnavailable({ organizationId, cause: causeOf(thrown) });
     }
     return { kind: "answer", answer: contactUnavailableResponse() };
+  }
+}
+
+/**
+ * The framework's own signals (a redirect, a not-found) are let through. The framework asks the value what it is to
+ * tell, and a value that refuses to be asked (a proxy whose traps throw) is not one of its signals: that failure is
+ * dropped, and the value is answered as any other failure is.
+ */
+function rethrowTheFrameworksOwn(thrown: unknown): void {
+  try {
+    unstable_rethrow(thrown);
+  } catch (rethrown) {
+    if (rethrown === thrown) throw rethrown;
+  }
+}
+
+/** A suspended organization is no failure; a value that cannot be asked what it is, is not one. */
+function isSuspension(thrown: unknown): boolean {
+  try {
+    return thrown instanceof OrganizationSuspendedError;
+  } catch {
+    return false;
   }
 }
