@@ -107,7 +107,9 @@ function modelOf(delays: Delays): Modelled {
   return { outcome: done > BUDGET ? "timed-out" : "sent", startsTheSend };
 }
 
+/** No delay sets no timer: a fake timer of 0 ms set while the clock ticks fires 1 ms later, which the model does not count. */
 function after<Value>(ms: number, value: () => Value): Promise<Value> {
+  if (ms === 0) return Promise.resolve().then(value);
   return new Promise((resolve) => {
     setTimeout(() => {
       resolve(value());
