@@ -48,7 +48,13 @@ function stepText(fromMarker: string, toMarker: string): string {
 
 const STEP_0 = stepText("**0. Preflight.", "**1. Apply");
 const STEP_2 = stepText("**2. Both grants", "**3. Read back");
-const STEP_3 = stepText("**3. Read back", "**4. Only then merge**");
+const STEP_3 = stepText("**3. Read back", "### The merge: once");
+const THE_MERGE = stepText(
+  "### The merge: once",
+  "### What an older checkout says",
+);
+const STEP_1 = stepText("**1. Apply", "**1b. Before the grants");
+const STEP_1B = stepText("**1b. Before the grants", "**2. Both grants");
 
 function textAfter(text: string, from: string, to: string): string {
   const start = text.indexOf(from);
@@ -272,5 +278,129 @@ describe("the owed-checks list names real files and every live file slice I wrot
 
     expect(readers.length).toBeGreaterThanOrEqual(6);
     for (const file of readers) expect(named, file).toContain(file);
+  });
+});
+
+describe("the merge is made once, after both environments, and is not a step of the per-environment order", () => {
+  it("has no numbered step 4 and sits after step 3's read-back", () => {
+    expect(SECTION).not.toContain("**4.");
+    expect(SECTION.indexOf("### The merge: once")).toBeGreaterThan(
+      SECTION.indexOf("**3. Read back"),
+    );
+    expect(SECTION).not.toContain("Only then merge");
+  });
+
+  it("says once, after steps 0 to 3 quoted on preview and on production, and a merge to main deploys production", () => {
+    const merge = collapseWhitespace(THE_MERGE);
+
+    expect(merge).toContain("Make it **once**");
+    expect(merge).toContain("on preview **and** on production");
+    expect(merge).toContain("A merge to `main` deploys production");
+  });
+
+  it("asks for an empty diff of the migrations between the applied commit and the merge commit, before the merge", () => {
+    const [command = ""] = fencedBlocksOf(THE_MERGE);
+    const merge = collapseWhitespace(THE_MERGE);
+
+    expect(collapseWhitespace(command)).toBe(
+      "git diff <applied commit> <merge commit> -- packages/persistence/src/migrations",
+    );
+    expect(merge).toContain("**The answer must be empty.**");
+    expect(merge.indexOf("The answer must be empty")).toBeLessThan(
+      merge.indexOf("Then merge through the Git integration"),
+    );
+    expect(merge).toContain("`migrate:status` then reads `diverged`");
+  });
+
+  it("introduces the section by saying that steps 0 to 3 are per environment and the merge is not", () => {
+    expect(collapseWhitespace(SECTION)).toContain(
+      "steps 0 to 3 below are run on each. **The merge is not one of those steps**",
+    );
+  });
+});
+
+describe("step 0 and step 1 on locks: open transactions, the documented lock levels, and the missing timeout", () => {
+  it("lists open transactions from pg_stat_activity, without the query text, and stops on a stale or idle one", () => {
+    const text = collapseWhitespace(STEP_0);
+    const block = (
+      /select pid, usename[\s\S]*?;/.exec(STEP_0)?.[0] ?? ""
+    ).replaceAll(/--.*$/gm, "");
+
+    expect(block).toContain("from pg_stat_activity");
+    expect(block).toContain("xact_start is not null");
+    expect(block).not.toMatch(/\bquery\b/);
+    expect(text).toContain("idle in transaction");
+    expect(text).toContain("**End your own SQL editor session's transaction**");
+  });
+
+  it("quotes the manual for each lock level and says that 0056 blocks reads, and the runner sets no lock_timeout", () => {
+    const text = collapseWhitespace(STEP_1);
+
+    expect(text).toContain(
+      "An ACCESS EXCLUSIVE lock is acquired unless explicitly noted.",
+    );
+    expect(text).toContain(
+      "ADD FOREIGN KEY requires only a SHARE ROW EXCLUSIVE lock",
+    );
+    expect(text).toContain("locks out writes (but not reads)");
+    expect(text).toContain(
+      "`0056` blocks reads of `organizations` and `organization_domains`",
+    );
+    expect(text).toContain(
+      "**The runner sets no `lock_timeout` and no `statement_timeout`**",
+    );
+    expect(text).not.toContain("**blocks writes to it and not reads**");
+  });
+
+  it("is true that the runner sets neither timeout: no source file but the CSP report statements names one", () => {
+    const sources = readdirSync(new URL("../src/", import.meta.url)).filter(
+      (name) => name.endsWith(".ts"),
+    );
+    const naming = sources.filter((name) =>
+      /lock_timeout|statement_timeout/.test(
+        readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8"),
+      ),
+    );
+
+    expect(naming).toEqual(["csp-report-statements.ts"]);
+  });
+
+  it("names, for each statement of 0056 that is an ALTER TABLE ADD CONSTRAINT, the lock the manual says", () => {
+    const sql = readFileSync(
+      new URL(
+        "../src/migrations/0056_organization_host_and_id_checks.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ).toLowerCase();
+    const text = collapseWhitespace(STEP_1);
+
+    expect((sql.match(/alter table \w+ add constraint/g) ?? []).length).toBe(2);
+    expect(sql).toContain(
+      "create unique index if not exists organization_domains_one_canonical",
+    );
+    expect(text).toContain(
+      "`alter table organization_domains add constraint organization_domains_host_alphabet check` | `organization_domains` | ACCESS EXCLUSIVE",
+    );
+    expect(text).toContain(
+      "`alter table organizations add constraint organizations_id_is_positive check` | `organizations` | ACCESS EXCLUSIVE",
+    );
+  });
+});
+
+describe("step 1b reads pg_default_acl before the grants, and the grants block still holds only the two grants", () => {
+  it("has the 0009 section's query, and stops on a row naming app_designs or PUBLIC for tables", () => {
+    const [query = ""] = fencedBlocksOf(STEP_1B);
+
+    expect(collapseWhitespace(query)).toBe(
+      "select defaclrole::regrole as creator, defaclnamespace::regnamespace as schema, defaclobjtype, defaclacl from pg_default_acl;",
+    );
+    expect(collapseWhitespace(STEP_1B)).toContain(
+      "names `app_designs` or `PUBLIC` for tables",
+    );
+    expect(SECTION.indexOf("**1b.")).toBeLessThan(
+      SECTION.indexOf("**2. Both grants"),
+    );
+    expect(STEP_2).not.toContain("pg_default_acl");
   });
 });

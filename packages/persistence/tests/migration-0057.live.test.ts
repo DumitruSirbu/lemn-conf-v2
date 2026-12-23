@@ -27,7 +27,7 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 /**
  * Migration `0057` against a real Postgres (M23 W2, the plan's sections 5, 9 and 10, W2-6): what the text test cannot
  * show, that the table refuses what its checks name and accepts what the store can read, that the two seeds land, and
- * that a second run changes nothing. `0036` then `0057` are applied to private tables in a scratch schema inside one
+ * that a second run changes no row (the policy gets a new oid). `0036` then `0057` are applied to private tables in a scratch schema inside one
  * transaction that is always rolled back, so `public` is never written and nothing is left behind. A refusal is asserted
  * by its SQLSTATE **and its constraint name**.
  *
@@ -586,6 +586,59 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
              where oid = '${SCRATCH_SCHEMA}.organization_settings'::regclass`,
           );
           expect(rows).toEqual([{ is_enabled: true, is_forced: true }]);
+        });
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "gives the policy a new oid, and seeds a deleted Lemnaria row again with its three flags true",
+      async () => {
+        await withSettingsApplied(async (client) => {
+          const policyOid = () =>
+            numberOf(
+              client,
+              `select oid::bigint as n from pg_policy where polrelid = '${SCRATCH_SCHEMA}.organization_settings'::regclass`,
+            );
+          const oidBefore = await policyOid();
+          await client.query(
+            `select set_config('app.org_id', '${String(LEMNARIA_ORGANIZATION_ID)}', true)`,
+          );
+          await client.query(
+            "delete from organization_settings where organization_id = 2",
+          );
+
+          await client.query(SETTINGS_SQL);
+
+          expect(await policyOid()).not.toBe(oidBefore);
+          const [lemnaria] = await settingsOf(client, LEMNARIA_ORGANIZATION_ID);
+          expect(lemnaria).toMatchObject({
+            uses_deployment_notification_address: true,
+            uses_deployment_shop_phone: true,
+            uses_deployment_origin: true,
+          });
+        });
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "stops, and changes nothing, over a policy of another name on the table",
+      async () => {
+        await withSettingsApplied(async (client) => {
+          await client.query(
+            "create policy open_read on organization_settings as permissive for select to public using (true)",
+          );
+
+          const refusal = await refusalOf(client, SETTINGS_SQL);
+
+          expect(refusal).toMatchObject({ code: "P0001" });
+          expect(
+            await numberOf(
+              client,
+              `select count(*)::int as n from pg_policy where polrelid = '${SCRATCH_SCHEMA}.organization_settings'::regclass`,
+            ),
+          ).toBe(2);
         });
       },
       TEST_TIMEOUT_MS,

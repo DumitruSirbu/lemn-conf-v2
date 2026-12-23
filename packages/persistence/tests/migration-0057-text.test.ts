@@ -40,6 +40,7 @@ function withSql(sql: string): MigrationFile {
 const KINDS: readonly [string, RegExp][] = [
   ["create table", /^create table if not exists organization_settings /],
   ["set context", /^select set_config\('app\.org_id', /],
+  ["policy guard", /^do \$\$ begin if exists \(select 1 from pg_policy /],
   ["insert", /^insert into organization_settings /],
   ["enable row security", /^alter table \w+ enable row level security$/],
   ["force row security", /^alter table \w+ force row level security$/],
@@ -98,8 +99,8 @@ describe("the unattended screen's verdict and the attended list", () => {
   });
 });
 
-describe("the statements, in the order the plan fixes: create, seed, enable, force, policy", () => {
-  it("are ten, by kind", () => {
+describe("the statements, in the order the plan fixes: create, seed, guard, enable, force, policy", () => {
+  it("are eleven, by kind", () => {
     expect(statements.map(kindOf)).toEqual([
       "create table",
       "set context",
@@ -107,6 +108,7 @@ describe("the statements, in the order the plan fixes: create, seed, enable, for
       "set context",
       "insert",
       "set context",
+      "policy guard",
       "enable row security",
       "force row security",
       "drop policy",
@@ -115,15 +117,32 @@ describe("the statements, in the order the plan fixes: create, seed, enable, for
   });
 
   it("enables, then forces, row security on the table, then replaces the policy with the canonical one", () => {
-    expect(statements.slice(6, 9)).toEqual([
+    expect(statements.slice(7, 10)).toEqual([
       `alter table ${TABLE} enable row level security`,
       `alter table ${TABLE} force row level security`,
       `drop policy if exists organization_isolation on ${TABLE}`,
     ]);
-    expect(statements[9]).toBe(
+    expect(statements[10]).toBe(
       `create policy organization_isolation on ${TABLE} as permissive for all to public ` +
         "using (organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint)) " +
         "with check (organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint))",
+    );
+  });
+
+  it("refuses, before it touches row security, a policy of any other name on the table, as 0054 does for each of its tables", () => {
+    const guard = statements[6] ?? "";
+
+    expect(guard).toContain(
+      "if exists (select 1 from pg_policy where polrelid = 'organization_settings'::regclass and polname <> 'organization_isolation') then raise exception",
+    );
+    expect(guard).toContain(
+      "0057: organization_settings holds a policy other than organization_isolation",
+    );
+    expect(statements.indexOf(guard)).toBeLessThan(
+      statements.indexOf(`alter table ${TABLE} enable row level security`),
+    );
+    expect(statements.indexOf(guard)).toBeGreaterThan(
+      statements.indexOf("select set_config('app.org_id', '', true)"),
     );
   });
 
@@ -368,7 +387,39 @@ describe("the header", () => {
     );
   });
 
-  it("says why each seed sets its own context", () => {
+  it("says why each seed sets its own context, and that the refusal holds for a role that row security binds", () => {
     expect(header).toContain("forgets and re-applies every file from 0036");
+    expect(header).toContain(
+      "That holds for a role that row security binds; a role that bypasses it (the owner may) is",
+    );
+  });
+
+  it("says that setting the three deployment flags is the owner's alone and no write grant to another role may include them", () => {
+    expect(header.replaceAll(/\n-- ?/g, " ")).toContain(
+      "Setting them is the owner's alone: no grant of insert or update to any other role may include them",
+    );
+  });
+
+  it("says what a missing table, grant or row does today: the phone hidden, all mail stopped once W2b is in, the export failing", () => {
+    const flat = header.replaceAll(/\n-- ?/g, " ");
+
+    expect(flat).toContain("hides the shop's phone");
+    expect(flat).toContain("all mail stops, Lemnaria's included");
+    expect(flat).toContain(
+      "the nightly price-dashboard export fails for every organization",
+    );
+    expect(flat).toContain("for any organization that has no row");
+  });
+
+  it("says which statements act on a re-run: the policy gets a new oid, a deleted Lemnaria row is seeded again, a policy of another name stops it", () => {
+    const flat = header.replaceAll(/\n-- ?/g, " ");
+
+    expect(flat).toContain("a re-run gives it a new oid");
+    expect(flat).toContain(
+      "a deleted Lemnaria row is seeded again with its three flags true",
+    );
+    expect(flat).toContain(
+      "A policy of another name on the table stops the file, as in 0054.",
+    );
   });
 });

@@ -334,7 +334,7 @@ describe("the break-glass re-enable of organization_settings, when the ledger ho
     );
   });
 
-  it("says that of the file's statements only the last four act: enable, force, the dropped policy and the created one", () => {
+  it("says that of the file's statements only the last four write: enable, force, the dropped policy and the created one", () => {
     const statements = executableStatementsOf(
       readRepositoryFile(MIGRATION_0057),
     );
@@ -348,7 +348,33 @@ describe("the break-glass re-enable of organization_settings, when the ledger ho
       ),
     ]);
     expect(collapseWhitespace(section)).toContain(
-      "Of the file's statements only the last four act",
+      "Of the file's statements only the last four write what this step is for",
+    );
+  });
+
+  it("says what running the whole file also does: the guard refuses a policy of another name, the policy gets a new oid, a deleted row is seeded again with Lemnaria's flags true", () => {
+    const text = collapseWhitespace(section);
+
+    expect(text).toContain(
+      "raises, rolling the whole transaction back, when a policy of another name is on the table",
+    );
+    expect(text).toContain("**the policy gets a new oid**");
+    expect(text).toContain(
+      "**a settings row that was deleted in the meantime is seeded again**",
+    );
+    expect(text).toContain(
+      "Lemnaria's with its three `uses_deployment_*` flags true",
+    );
+  });
+
+  it("says that, while the second transaction has not run, a bound session reads every organization's settings and the application role changes nothing", () => {
+    const text = collapseWhitespace(BREAK_GLASS);
+
+    expect(text).not.toContain(
+      "Any organization can read and change that table's rows",
+    );
+    expect(text).toContain(
+      "reads **every** organization's settings rows, notification addresses included. The application role holds `select` only on that table, so it changes nothing.",
     );
   });
 

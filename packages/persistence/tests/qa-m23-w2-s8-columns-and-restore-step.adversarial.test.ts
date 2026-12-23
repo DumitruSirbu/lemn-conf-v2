@@ -254,15 +254,47 @@ describe("the restore step's text, read against the specification", () => {
     expect(STEP.match(/<[^<>]+>/g)).toEqual([
       ORGANIZATION_PLACEHOLDER,
       LINE_PLACEHOLDER,
-      ORGANIZATION_PLACEHOLDER,
-      ORGANIZATION_PLACEHOLDER,
     ]);
   });
 
-  it("compares the record's own table and organization, as text, beside the key, in the one where", () => {
+  it("compares the record's own table and organization, as text, with the row being updated and not a typed value, in the one where", () => {
     expect(STEP.match(/\bwhere\b/g)).toHaveLength(1);
     expect(STEP).toMatch(
-      / where organization_id = <organization id> and file\.source_table = 'organization_settings' and jsonb_typeof\(file\.saved -> 'notification_address'\) is not null and file\.saved ->> 'organization_id' = '<organization id>';$/,
+      / where organization_settings\.organization_id = current_setting\('app\.org_id'\)::bigint and file\.source_table = 'organization_settings' and jsonb_typeof\(file\.saved -> 'notification_address'\) is not null and file\.saved ->> 'organization_id' = organization_settings\.organization_id::text;$/,
+    );
+  });
+
+  it("types the organization id once, in the context line, and compares the record with the row's own column, never with a second typed value", () => {
+    expect(STEP.match(new RegExp(ORGANIZATION_PLACEHOLDER, "g"))).toHaveLength(
+      1,
+    );
+    expect(STEP).toContain(
+      "where organization_settings.organization_id = current_setting('app.org_id')::bigint",
+    );
+    expect(STEP).toContain(
+      "file.saved ->> 'organization_id' = organization_settings.organization_id::text",
+    );
+    expect(STEP).not.toMatch(/'organization_id' = '/);
+    expect(
+      filledRestoreStep(JSON.stringify({ table: SETTINGS_TABLE }), 3).match(
+        /\b3\b/g,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("says in prose that the id is typed once, that a record of another organization updates nothing, and that the filled file is deleted after the transaction ends", () => {
+    expect(SECTION).toContain("the organization id, **once**");
+    expect(SECTION).toContain(
+      "the context line, the one place the organization id is typed",
+    );
+    expect(SECTION).toContain(
+      "a record of another organization updates nothing, so no other organization's row can be written",
+    );
+    expect(SECTION).toContain(
+      "**delete it as soon as the transaction has ended, whether it was committed or rolled back**",
+    );
+    expect(SECTION).toContain(
+      "block with the context line left out stops with an error",
     );
   });
 
@@ -876,7 +908,10 @@ describe("the restore step's query, read against the documented behaviour of Pos
     );
     expect(STEP.match(/\bdecode\(/g)).toHaveLength(1);
     expect(STEP.match(/\bconvert_from\(/g)).toHaveLength(1);
-    expect(STEP).not.toMatch(/::bytea|::text|encode\(/);
+    // the one `::text` is the row's own organization, compared with the record's text; none touches the decoded bytes
+    expect(
+      STEP.replace("organization_settings.organization_id::text", ""),
+    ).not.toMatch(/::bytea|::text|encode\(/);
   });
 
   it("takes -> 'row' and ->> 'table' of the jsonb line, so an array, a scalar or a missing key answers SQL NULL and no row matches", () => {
@@ -886,13 +921,11 @@ describe("the restore step's query, read against the documented behaviour of Pos
     expect(STEP).toContain("file.source_table = 'organization_settings'");
   });
 
-  it("holds the same placeholders and the same statement count as before: begin, the context, one update", () => {
+  it("holds the organization id once and the record line once, and the same statement count as before: begin, the context, one update", () => {
     expect(statementsOf(STEP)).toHaveLength(3);
     expect(STEP.match(/<[^<>]+>/g)).toEqual([
       ORGANIZATION_PLACEHOLDER,
       LINE_PLACEHOLDER,
-      ORGANIZATION_PLACEHOLDER,
-      ORGANIZATION_PLACEHOLDER,
     ]);
   });
 });

@@ -161,7 +161,7 @@ describe("0057's act in a break-glass second transaction is the four statements 
       migrationNamed(SETTINGS_FILE).sql,
     );
 
-    expect(statements).toHaveLength(10);
+    expect(statements).toHaveLength(11);
     expect(
       statements
         .slice(-4)
@@ -172,8 +172,11 @@ describe("0057's act in a break-glass second transaction is the four statements 
       "drop policy if",
       "create policy organization_isolation",
     ]);
-    expect(statements[6]).toMatch(/enable row level security$/);
-    expect(statements[7]).toMatch(/force row level security$/);
+    expect(statements[6]).toMatch(
+      /^do \$\$ begin if exists \(select 1 from pg_policy /,
+    );
+    expect(statements[7]).toMatch(/enable row level security$/);
+    expect(statements[8]).toMatch(/force row level security$/);
   });
 
   it("runs under no transaction of its own, so the runbook's begin and commit wrapper is the only one", () => {

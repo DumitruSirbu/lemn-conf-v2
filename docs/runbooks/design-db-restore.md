@@ -631,7 +631,7 @@ than one fails the export, naming the table.
   this runbook, treat the step as unproven and do not rely on it for a real restore. Run as the owner role. Refuse the **whole file** first
   when the record's `organization_id` differs from the organization you are restoring, as the paragraph above requires;
   the statement checks it again. The row exists already (`0057` seeds Lemnaria's, the provisioning transaction inserts
-  the others), so the step updates it. Paste two things only: the organization id, three times, and the record's whole
+  the others), so the step updates it. Paste two things only: the organization id, **once**, and the record's whole
   line **as base64**, once. A stranger can type the name and the address in that line, and this runs as the owner, so
   never paste the line itself: base64 holds no quote, so nothing in it can be read as SQL. Postgres decodes the base64
   and the JSON. This prints it; the count must be exactly 1:
@@ -656,24 +656,29 @@ set locales = array(select jsonb_array_elements_text(file.saved -> 'locales')),
     uses_deployment_origin = (file.saved ->> 'uses_deployment_origin')::boolean
 from (select line ->> 'table' as source_table, line -> 'row' as saved
       from (select convert_from(decode('<record line as base64>', 'base64'), 'UTF8')::jsonb as line) as decoded) as file
-where organization_id = <organization id>
+where organization_settings.organization_id = current_setting('app.org_id')::bigint
   and file.source_table = 'organization_settings'
   and jsonb_typeof(file.saved -> 'notification_address') is not null
-  and file.saved ->> 'organization_id' = '<organization id>';
+  and file.saved ->> 'organization_id' = organization_settings.organization_id::text;
 -- UPDATE 1: commit. Anything else: rollback.
 ```
 <!-- end settings-restore -->
 
-  Save the filled block as a file and run the file: a terminal can cut a long pasted line. Leave the last `tr` in the
+  Save the filled block as a file and run the file: a terminal can cut a long pasted line. **The filled file holds a person's
+  address** (base64 is an encoding, not protection): **delete it as soon as the transaction has ended, whether it was
+  committed or rolled back**, and keep it out of the session record. Leave the last `tr` in the
   command above, because GNU `base64` breaks its output into lines. **An error is not a zero count:** it means a damaged
   or empty paste, or two lines, and the transaction is already aborted, so end it with `rollback;`.
 
-  End with `commit;` only when the update reports exactly one row, and with `rollback;` otherwise. The key is the
-  organization, so no other organization's row can be written. Zero rows has four readings: the record is another
-  organization's; the line is another table's, or not a whole settings record (a line without `notification_address` is refused, so that
-  it cannot clear the address, while a recorded `null` does); the target has no settings row for this one
-  (provisioning creates it together with the `organizations` row, which is in no export); or the context line was left
-  out and the role does not hold `BYPASSRLS`, so row security, which is forced on this table, hid the row.
+  End with `commit;` only when the update reports exactly one row, and with `rollback;` otherwise. The row is chosen by
+  the context line, the one place the organization id is typed, and the record's own organization must equal **that
+  row's**, not a second typed value: a record of another organization updates nothing, so no other organization's row can
+  be written, by a role bound by row security or by one that holds `BYPASSRLS`. The `where` clause reads the context, so a
+  block with the context line left out stops with an error and never updates a row [inf: an unset setting is an error, and
+  so is an empty one cast to a number; not run]. Zero rows has three readings: the record is another organization's (its
+  `organization_id` is not the context's); the line is another table's, or not a whole settings record (a line without
+  `notification_address` is refused, so that it cannot clear the address, while a recorded `null` does); or the target has no
+  settings row for this one (provisioning creates it together with the `organizations` row, which is in no export).
 
 **Files written before M18 sit flat in `backups/price-dashboard/`** (and the presets' in `backups/presets/`). The M18 jobs
 write, list and delete only under `backups/organizations/`, so no M18 run touches them (decision D5 of the W7 plan).

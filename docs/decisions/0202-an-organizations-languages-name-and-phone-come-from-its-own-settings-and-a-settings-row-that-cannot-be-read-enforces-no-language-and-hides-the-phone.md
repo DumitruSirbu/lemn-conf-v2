@@ -161,7 +161,8 @@ published texts), and S6 is already committed on the branch.
   database.
 - That an arbitrary company name reads correctly inside the three sentences in Romanian and Russian: the translator's to
   confirm (re-check B6).
-- That `0057`'s re-apply is a no-op under the forgotten-ledger test: owed on a live database.
+- That `0057`'s re-apply changes no existing row and no grant under the forgotten-ledger test (the policy is created again,
+  with a new oid): owed on a live database.
 
 ## Open (recommended, built on, owner has not ruled)
 

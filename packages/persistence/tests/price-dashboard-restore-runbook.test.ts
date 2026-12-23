@@ -49,7 +49,7 @@ describe("the settings restore step of the price-dashboard runbook", () => {
 
   it("names the organization in its where clause and compares the record's own table and organization beside it, the last things it says", () => {
     expect(STEP).toMatch(
-      / where organization_id = <organization id> and file\.source_table = 'organization_settings' and jsonb_typeof\(file\.saved -> 'notification_address'\) is not null and file\.saved ->> 'organization_id' = '<organization id>';$/,
+      / where organization_settings\.organization_id = current_setting\('app\.org_id'\)::bigint and file\.source_table = 'organization_settings' and jsonb_typeof\(file\.saved -> 'notification_address'\) is not null and file\.saved ->> 'organization_id' = organization_settings\.organization_id::text;$/,
     );
     expect(STEP.match(/\bwhere\b/g)).toHaveLength(1);
   });

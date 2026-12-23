@@ -41,7 +41,7 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  *
  * Two organizations hold a row of their own and each backup holds only its own; a third has none and its backup fails
  * naming the table, which is what makes a database without `0057`'s seed fail the night's export instead of skipping a
- * table. The restore arm fills the runbook's block exactly as an operator does (the organization id three times, the
+ * table. The restore arm fills the runbook's block exactly as an operator does (the organization id once, the
  * record's line as base64, once) and sends it as one script. A script that leaves a transaction open is rolled back by
  * this file, as the runbook's last line says to do for anything but `UPDATE 1`.
  *
@@ -341,6 +341,33 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           ).toBe(CHANGED_ROW.notificationAddress);
         });
       }
+    });
+
+    it("stops with an error, and writes nothing, when the context line is left out: the where clause reads the context", async () => {
+      const recorded = await backupOf(organizations.a);
+      await plantRow(organizations.a, CHANGED_ROW);
+      const withoutContext = filledRestoreStep(
+        recordLineOf(recorded),
+        organizations.a,
+      ).replace(/select set_config\([^;]*;/, "");
+      const client = openDatabaseSession(
+        liveTestDatabaseUrl,
+        "TEST_DATABASE_URL",
+      );
+      client.on("error", () => undefined);
+      await client.connect();
+
+      try {
+        expect(withoutContext).not.toContain("set_config");
+        await expect(client.query(withoutContext)).rejects.toThrow();
+      } finally {
+        await client.query("rollback").catch(() => undefined);
+        await client.end().catch(() => undefined);
+      }
+
+      expect((await backupOf(organizations.a)).display_name).toBe(
+        CHANGED_ROW.displayName,
+      );
     });
 
     it("writes nothing to an organization that has no row: the step updates and never inserts", async () => {

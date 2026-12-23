@@ -111,7 +111,7 @@ price-dashboard backup; the frozen M18 table lists.
 ## 5. Migration `0057` (a specification; slice I writes the file)
 
 Name: `0057_create_organization_settings.sql`. **Attended** (it changes row security, which the screen refuses);
-appended to `ATTENDED_MIGRATIONS` in the same commit. Order in the file: create, seed, enable, force, policy.
+appended to `ATTENDED_MIGRATIONS` in the same commit. Order in the file: create, seed, guard, enable, force, policy.
 
 ```sql
 create table if not exists organization_settings (
@@ -143,6 +143,11 @@ insert into organization_settings (organization_id, locales, default_locale, dis
 select id, array['ro', 'ru'], 'ro', display_name from organizations where slug = 'platform'
 on conflict (organization_id) do nothing;
 select set_config('app.org_id', '', true);
+do $$ begin
+  if exists (select 1 from pg_policy where polrelid = 'organization_settings'::regclass and polname <> 'organization_isolation') then
+    raise exception '0057: organization_settings holds a policy other than organization_isolation';
+  end if;
+end $$;
 alter table organization_settings enable row level security;
 alter table organization_settings force row level security;
 drop policy if exists organization_isolation on organization_settings;
@@ -153,7 +158,17 @@ create policy organization_isolation on organization_settings as permissive for 
 
 - **Why the context is set before each seed:** `migrate.test.ts` forgets every version from `0036` and re-applies them.
   On that re-run the table is already forced, and the policy's check comes before `on conflict`, so a seed without its
-  own context fails `42501` [inf; an owed check, §12]. Setting it locally makes the re-run a no-op.
+  own context fails `42501` for a role that row security binds; a role that bypasses it is not refused either way [inf; an
+  owed check, §12]. Setting it locally makes the seeds a no-op on a re-run.
+- **The guard before the policy** is the first half of `0054`'s own: a policy of another name on the table stops the file
+  (a second permissive policy would widen what the canonical one allows). Unlike `0054`, the canonical policy is dropped and
+  created again on every run, so it stays a top-level statement that W9-4's lexical check sees; the price is that **a re-run
+  gives the policy a new oid** and that a Lemnaria row deleted in the meantime is **seeded again with its three flags
+  true**. Of a re-run's statements only the policy's drop and create, and a seed whose row is gone, change anything.
+- **Setting the three `uses_deployment_*` flags is the owner's alone:** no grant of `insert` or `update` to another role may
+  include them, whether a table grant or a column list (`select` reads them, and must). The header of the file says so, and says what a missing table, grant or row does today: the shop's
+  phone hidden, all mail stopped once W2b is in the build, and the nightly price-dashboard export failing (for every
+  organization when the table or the grant is missing, for one when its row is).
 - **Why `cardinality` and no null element:** `array_length('{}', 1)` is null, and a check that yields null passes. With
   no null element, `default_locale = any (locales)` is never null.
 - Duplicate elements are not refused by the table (a check cannot hold a subquery). The store and the reader refuse them.

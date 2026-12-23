@@ -2707,8 +2707,9 @@ missing data. Its rows belong to organization 2, and once the M18 code deploys, 
 
 **Written, and not run on any database.** Nothing below has been executed: the migrations have not been applied anywhere,
 and the live files that check them (the list at the end) are written and type-checked and have not been run. Every
-statement here is for the owner, in one attended session per environment, **preview first, then production**. The
-environment is named `preview` or `production` in every command and is never a URL; `MIGRATION_DATABASE_URL` is set in
+statement here is for the owner, in one attended session per environment, **preview first, then production**: steps 0
+to 3 below are run on each. **The merge is not one of those steps**: it is made once, after steps 0 to 3 have been run and
+quoted on preview **and** on production (*The merge*, below). The environment is named `preview` or `production` in every command and is never a URL; `MIGRATION_DATABASE_URL` is set in
 your shell for that environment and is never printed, pasted or written into the session record. The decisions are
 ADR 0197 decisions 2, 7, 9 and 13 and ADR 0096 decision 5. The plans are `docs/milestones/M23-W2-settings-and-languages-plan.md`
 (sections 5, 6.3 item 12 and 12) and `docs/milestones/M23-W3-platform-ceiling-plan.md` (sections 5 and 12).
@@ -2758,6 +2759,15 @@ select organization_id, host from public.organization_domains where host !~ '^[a
 select organization_id, count(*) as canonical_hosts from public.organization_domains where is_canonical group by organization_id having count(*) > 1;
 ```
 
+```sql
+-- Open transactions on this database, the oldest first. Expect no row with xact_start older than a minute, and none whose state
+-- is 'idle in transaction'. The query text is left out on purpose: it may hold a person's data, and the record is kept.
+select pid, usename, application_name, state, xact_start, now() - xact_start as open_for
+from pg_stat_activity
+where datname = current_database() and pid <> pg_backend_pid() and xact_start is not null
+order by xact_start;
+```
+
 **Stop** if the highest version is not 55, if either table already exists (`create table if not exists` passes over a table of
 the same name, so a stray one would be accepted silently), if the organizations are not exactly those two, or if organization 2's
 display name is anything but `Lemnaria`: `0057`'s seed copies it with `on conflict do nothing`, so a wrong name has to be caught
@@ -2765,7 +2775,10 @@ display name is anything but `Lemnaria`: `0057`'s seed copies it with `on confli
 `rolbypassrls` false: the seeds set each organization's context themselves, so the apply does not depend on bypass, but the
 read-back below does not run honestly from a bound role. **Stop** if either of the last two queries returns a row: `0056` would
 fail and roll back over it, and the runner would stop before `0057` and `0058`. Its third rule, an id of at least 1, is covered by
-the first query. The row is the owner's to correct.
+the first query. The row is the owner's to correct. **Stop** if the last query returns a transaction open for more than a minute, or any session
+`idle in transaction`: step 1 asks for locks that wait for it (see *What each statement locks*), and everything that asks for
+those tables queues behind the waiting statement. **End your own SQL editor session's transaction** (`rollback;`) before step 1
+and leave none open while it runs: a `begin;` left standing after a read holds a lock on the table it read.
 
 **1. Apply, from a named commit of this branch, through the attended path.** Name the commit or tag in the session record
 (the tag the coordinator creates for the merge candidate), check it out, and run:
@@ -2778,10 +2791,52 @@ pnpm --filter @lemnaria/persistence run migrate:status <environment>
 The runner has no "up to" flag, so one run applies `0056`, `0057` and `0058` in that order, each in its own transaction with
 its ledger row: each is either applied and recorded or neither. (`0057` is attended and `0056`, `0058` are not; the runner
 applies all of them, the attended list only gates the pipeline.) `migrate:status` must then show the ledger **level** at this
-checkout (version 58) and exit 0. Quote both outputs. The foreign key in `0057` takes a short lock on `organizations` that
-**blocks writes to it and not reads**; nothing writes `organizations` in normal running, so nothing waits. `0056`'s two
-`alter table` statements likewise take short locks on `organizations` and `organization_domains` [inf: from the statement kind;
-not measured]. `0058` locks nothing that exists.
+checkout (version 58) and exit 0. Quote both outputs.
+
+**What each statement locks.** Read from PostgreSQL's documentation (`sql-altertable`, `sql-createindex`, `explicit-locking`,
+the current manual, fetched 2026-12-23), not measured on a database. Quoted:
+
+- *"An ACCESS EXCLUSIVE lock is acquired unless explicitly noted."* (ALTER TABLE)
+- *"Although most forms of ADD table_constraint require an ACCESS EXCLUSIVE lock, ADD FOREIGN KEY requires only a SHARE ROW
+  EXCLUSIVE lock. Note that ADD FOREIGN KEY also acquires a SHARE ROW EXCLUSIVE lock on the referenced table, in addition to the
+  lock on the table on which the constraint is declared."* (ALTER TABLE)
+- *"a standard index build locks out writes (but not reads) on the table until it's done."* (CREATE INDEX)
+- *"ACCESS SHARE ... Conflicts with the ACCESS EXCLUSIVE lock mode only."* and *"SHARE ROW EXCLUSIVE ... Conflicts with the ROW
+  EXCLUSIVE, SHARE UPDATE EXCLUSIVE, SHARE, SHARE ROW EXCLUSIVE, EXCLUSIVE, and ACCESS EXCLUSIVE lock modes."* (explicit locking)
+
+| File and statement | Table it locks | Lock | What it blocks while held |
+| --- | --- | --- | --- |
+| `0056`: `alter table organization_domains add constraint organization_domains_host_alphabet check` | `organization_domains` | ACCESS EXCLUSIVE | **reads and writes** (and it scans the table to check the rows) |
+| `0056`: `alter table organizations add constraint organizations_id_is_positive check` | `organizations` | ACCESS EXCLUSIVE | **reads and writes** |
+| `0056`: `create unique index ... organization_domains_one_canonical` | `organization_domains` | SHARE | writes, not reads |
+| `0057`: `create table ... references organizations (id)` | `organizations` (referenced) | SHARE ROW EXCLUSIVE [inf: the manual states this level for ADD FOREIGN KEY; it states none for a REFERENCES inside CREATE TABLE] | writes, not reads |
+| `0057`: the two seeds | `organizations` read; the new table written | ACCESS SHARE; ROW EXCLUSIVE | nothing that can run |
+| `0057`: `alter table ... enable` and `force row level security`, `drop policy`, `create policy` | the new `organization_settings` | ACCESS EXCLUSIVE for `alter table`; the manual states none for the two policy statements [inf: treat as the same] | nothing at the first apply: the table is created in the same transaction and no other session can see it. On a **re-run** (break-glass) the table exists, and these block its readers for the transaction |
+| `0058`: `create table`, `create index` | the new counter only | none another session can see | nothing |
+
+So **`0056` blocks reads of `organizations` and `organization_domains`**, and the host directory reads both tables on every
+ask [src: both of `neon-organization-directory.ts`'s statements join `organization_domains` to `organizations`]: while `0056`'s transaction holds them, every host lookup waits. The tables hold a handful of rows, so the transaction
+itself is short [inf]. The danger is the wait for the lock: an `ACCESS EXCLUSIVE` request conflicts with every lock mode, so it
+waits for every open transaction that has touched the table, a read included, and a request that arrives while it waits queues
+behind it [inf: the manual's lock-conflict table, and the way a lock queue works; not measured here]. That is why step 0 lists
+the open transactions and asks you to end your own. **The runner sets no `lock_timeout` and no `statement_timeout`**
+[src: `grep` of `packages/persistence/src` for both finds only the CSP report statements], so a blocked apply waits as long as
+the blocker lives, and the host lookups behind it wait too. If the apply seems stuck, run step 0's `pg_stat_activity` query again
+from another session; ending the runner (Ctrl-C) ends its session, and the open transaction is rolled back with nothing
+recorded [inf]. Then find and end the blocker, and run `migrate` again.
+`0057`'s foreign key blocks writes to `organizations`, and nothing writes it in normal running.
+
+**1b. Before the grants, read `pg_default_acl`**, with the query of the `0009` section above. A default privilege grants without
+anyone issuing it:
+
+```sql
+select defaclrole::regrole as creator, defaclnamespace::regnamespace as schema, defaclobjtype, defaclacl
+from pg_default_acl;
+```
+
+No row is the expected answer. A row whose `defaclacl` names `app_designs` or `PUBLIC` for tables (`defaclobjtype = 'r'`) would
+reach both new tables without a grant: **stop**, and report it. (On Neon the rows of `cloud_admin` to `neon_superuser`, for tables
+and sequences, are known and reach neither [src: the `0030` section of this runbook].)
 
 **2. Both grants, as the owner role, exactly these two statements** (idempotent: a `GRANT` of a privilege already held changes
 nothing and raises nothing):
@@ -2856,9 +2911,25 @@ column privilege to PUBLIC or grant option, once it exists*; *can have the platf
 once the table exists*; and *reads the whole host directory with is_canonical, as the application role*. A skip means the table is
 not on the database reached. Confirm `designs` is unchanged by `has_table_privilege`, not by attempting a delete.
 
-**4. Only then merge**, and merge through the Git integration as `m18-deploy-order.md` step 2 does. Read back the deployed commit
-(Pre-check B there) and compare it with the merge commit. After the deploy, load a Lemnaria page and check that it still shows the shop's phone: an unreadable settings
-row hides it, so a missing phone is the sign that the grant or the seed is wrong [inf: from the migration header; not observed].
+### The merge: once, after steps 0 to 3 are quoted on preview and on production
+
+**This is not a step of a per-environment order.** A merge to `main` deploys production, whatever was done on preview alone. Make
+it **once**, and only after steps 0 to 3 have been run **and quoted** on preview **and** on production. Then, before it:
+
+```bash
+git diff <applied commit> <merge commit> -- packages/persistence/src/migrations
+```
+
+where `<applied commit>` is the named commit step 1 applied from (the same on both environments, written in both session
+records) and `<merge commit>` is the one you are about to merge. **The answer must be empty.** A changed byte in an applied file,
+a comment included, changes its checksum, and `migrate:status` then reads `diverged` on both databases [src:
+`src/migration-plan.ts` refuses a changed checksum]. A new migration in that range is also not empty: it is not applied anywhere
+yet, so stop and ask the owner. **Stop** on any output.
+
+Then merge through the Git integration as `m18-deploy-order.md` step 2 does. Read back the deployed commit (Pre-check B there) and
+compare it with the merge commit. After the deploy, load a Lemnaria page and check that it still shows the shop's phone: an
+unreadable settings row hides it, so a missing phone is the sign that the grant or the seed is wrong [inf: from the migration
+header; not observed].
 
 ### What an older checkout says once the ledger holds the two files
 
@@ -2912,7 +2983,7 @@ Nothing is rolled back and nothing is dropped: **add-only**. Write down what you
 - **A read-back disagrees** (a flag false, a display name other than `Lemnaria`, a count other than 2): **do not merge.** The row
   is the owner's to correct, in an owner transaction that sets `app.org_id` first; record the before and after.
 - **The merge was made first by mistake**: the symptoms are the ones in *Nothing blocks a deploy*. Decide with the owner between
-  applying steps 1 to 3 at once and returning the deployment to the previous build. No row is written wrongly meanwhile, but
+  applying steps 0 to 3 at once on the environment that was merged and returning the deployment to the previous build. No row is written wrongly meanwhile, but
   **mail not sent in that window is not sent later by itself** (account mails, lead notices, that day's digest): list the
   contact requests and registrations of the window and handle them by hand.
 - **Restoring**: the settings row has a restore step in `docs/runbooks/design-db-restore.md`, **never run** until its drill is.

@@ -104,7 +104,7 @@ export function statementsOf(sql: string): string[] {
 export const base64Of = (value: string): string =>
   Buffer.from(value, "utf8").toString("base64");
 
-/** The block as an operator fills it: the organization id three times and the record's line, encoded, once. */
+/** The block as an operator fills it: the organization id once and the record's line, encoded, once. */
 export function filledRestoreStep(
   recordLine: string,
   organization: number,

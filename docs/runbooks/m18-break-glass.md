@@ -103,8 +103,10 @@ table does not exist, nothing is expected of it; where it exists, it must have r
 **Stop** if the generator emits any line beginning `STOP:`. A table with row security that `0054` does not list, or a
 listed table without it, means this runbook is out of date or the catalogue was changed by hand. Run nothing it emitted,
 and tell the owner. One line has a known cause: `STOP: organization_settings exists, is in the later list and has no row
-security` means an earlier re-enable stopped after its first transaction. Any organization can read and change that table's
-rows until the second transaction (*The settings table*, below) has run. Run it, check it, and only then the generator again.
+security` means an earlier re-enable stopped after its first transaction. Until the second transaction (*The settings
+table*, below) has run, row security is off on that table, so a session that row security would bind, the application role
+among them, reads **every** organization's settings rows, notification addresses included. The application role holds
+`select` only on that table, so it changes nothing. Run the second transaction, check it, and only then the generator again.
 
 #### After `0055`: the current form, for a database whose ledger holds `0055`
 
@@ -370,8 +372,14 @@ commit;
 ```
 
 Run as the owner, in one session with the default `search_path`, as above. Of the file's statements only the last four
-act: the table exists (`create table if not exists`), each seed runs under its own organization's context and does
-nothing on `on conflict`, and `enable`, `force` and the replaced policy then restore row security. **Never run this
+write what this step is for: `enable`, `force`, and the policy dropped and created again, which restore row security. The
+statement before them reads the catalogue and raises, rolling the whole transaction back, when a policy of another name is
+on the table (**row security is then still off on it**: tell the owner, who decides about that policy, and run this
+transaction again as soon as it is gone); the table statement and the two seeds are no-ops here (the table exists, and each seed runs under its own
+organization's context and does nothing on `on conflict`). Two consequences of running the whole file: **the policy gets a
+new oid** (it is dropped and created again; nothing in this repository refers to the oid), and **a settings row that was
+deleted in the meantime is seeded again**, Lemnaria's with its three `uses_deployment_*` flags true and the platform's with
+none. A row the owner edited is left as edited. **Never run this
 when the ledger does not hold `0057`**: the file would then create and seed the table, and that first apply is the
 migration runner's (attended), never this. Never insert into `schema_migrations`.
 
