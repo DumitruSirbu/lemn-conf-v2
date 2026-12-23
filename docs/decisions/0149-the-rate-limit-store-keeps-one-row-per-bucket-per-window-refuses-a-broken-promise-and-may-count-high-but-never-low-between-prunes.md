@@ -210,3 +210,8 @@ The limit *"The digest is unkeyed"* (and *"unkeyed for 8E and 8F"*) is overtaken
 under the thirty-two bytes of `DIGEST_SECRET`, with length-marked parts and a closed set of purposes. The evaluator judges one bucket (two are
 8G's). A test-only delete of counters by key sits beside the fake in the persistence package (`delete-rate-limit-counters-for-tests.ts`).
 [ADR 0155](0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md) decisions 1, 5 and 10.
+
+## Note — 2026-12-23: a hit is also repeated when its connection never opened
+
+[ADR 0145](0145-a-persistence-retry-covers-an-empty-reply-and-a-retried-write-leaves-no-trace.md), amendment of the same date, adds that failure to
+the ones retried. Decision 3's over-count does not apply to it: no connection opened, so the first attempt counted nothing.
