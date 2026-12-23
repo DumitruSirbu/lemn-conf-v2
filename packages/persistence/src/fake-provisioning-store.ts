@@ -1,0 +1,242 @@
+import { FakeDatabaseError } from "./fake-provisioning-database.js";
+import type {
+  FakeDatabaseState,
+  FakeProvisioningDatabase,
+  FakeSignUpRow,
+} from "./fake-provisioning-database.js";
+import { rowOfStep, tableOfStep } from "./fake-provisioning-rows.js";
+import type { InsertStepName } from "./fake-provisioning-rows.js";
+import { PROVISIONING_STEP_ORDER } from "./provisioning-batch.js";
+import { settledOutcomeOf } from "./provisioning-store.js";
+import type {
+  ProvisioningOutcome,
+  ProvisioningStore,
+  SignUpState,
+} from "./provisioning-store.js";
+
+/** The batch's statements in the order they are sent: the steps, then the one that consumes the sign-up row. */
+export const FAKE_BATCH_STATEMENTS = [
+  ...PROVISIONING_STEP_ORDER,
+  "consume-and-erase",
+] as const;
+
+const GUARD_ABORT_MESSAGE = "zero raised to a negative power is undefined";
+
+export interface FakeProvisioningStoreOptions {
+  readonly tenantApex: string;
+  /** Draws the 21-character ids of the administrator and of the first price book version. */
+  readonly mintId: () => string;
+}
+
+/**
+ * In-memory `ProvisioningStore`. It applies the batch's statements, in the batch's order, to a copy of the database, and
+ * the copy replaces the database only if every statement ran: a failure at any statement leaves nothing. A failure of
+ * any kind, and a lost reply, is settled by reading the sign-up row again, so no answer depends on what went wrong.
+ *
+ * The `protected` methods are the places a real defect would sit; a test subclass plants one in each to show the
+ * contract suite fails on it.
+ */
+export class FakeProvisioningStore implements ProvisioningStore {
+  constructor(
+    protected readonly database: FakeProvisioningDatabase,
+    protected readonly options: FakeProvisioningStoreOptions,
+  ) {}
+
+  // eslint-disable-next-line @typescript-eslint/require-await -- a rejected promise for a refusal, as the Neon store gives.
+  async provisionOrganization(tokenHash: string): Promise<ProvisioningOutcome> {
+    const row = this.findByTokenHash(tokenHash);
+    if (row === undefined) return this.settle(tokenHash);
+    try {
+      this.sendBatch(row);
+    } catch {
+      return this.settleAfterFailure(tokenHash);
+    }
+    return this.settle(tokenHash);
+  }
+
+  /** What the visitor is told when the batch failed or its reply was lost. */
+  protected settleAfterFailure(tokenHash: string): ProvisioningOutcome {
+    return this.settle(tokenHash);
+  }
+
+  /** Whether the guard lets the batch go on: exactly one live row. */
+  protected isLive(row: FakeSignUpRow | undefined): boolean {
+    return (
+      row !== undefined &&
+      row.consumedAtMs === null &&
+      row.expiresAtMs > this.database.nowMs()
+    );
+  }
+
+  /* eslint-disable @typescript-eslint/no-unused-vars -- the honest store ignores what a planted defect uses. */
+  /** The slug of the organization the row makes. */
+  protected slugOf(row: FakeSignUpRow, _organizationId: number): string {
+    return row.slug;
+  }
+
+  /** The last statement: consumed, linked, and the personal data erased. */
+  protected consume(row: FakeSignUpRow, organizationId: number): void {
+    row.consumedAtMs = this.database.nowMs();
+    row.organizationId = organizationId;
+    row.email = null;
+    row.emailNormalForm = null;
+    row.passwordHash = null;
+  }
+
+  /** What becomes of the copy when a statement fails: dropped, so nothing of the batch remains. */
+  protected finishFailed(_transaction: FakeDatabaseState): void {
+    // The transaction rolls back.
+  }
+
+  /** Called with the committed state; a defect that reaches beyond the new organization would act here. */
+  protected afterCommit(
+    _committed: FakeDatabaseState,
+    _organizationId: number,
+  ): void {
+    // A correct batch touches nothing else.
+  }
+
+  /* eslint-enable @typescript-eslint/no-unused-vars */
+
+  private sendBatch(row: FakeSignUpRow): void {
+    this.database.recordBatchSent();
+    const organizationId = this.database.allocateOrganizationId();
+    const transaction = this.database.begin();
+    try {
+      this.runStatements(transaction, row, organizationId);
+    } catch (failure) {
+      this.finishFailed(transaction);
+      throw failure;
+    }
+    this.database.commit(transaction);
+    this.afterCommit(transaction, organizationId);
+    if (this.database.takeDroppedReply()) {
+      throw new FakeDatabaseError("the reply never arrived");
+    }
+  }
+
+  private runStatements(
+    transaction: FakeDatabaseState,
+    row: FakeSignUpRow,
+    organizationId: number,
+  ): void {
+    const inTransaction = transaction.signUps.get(row.id);
+    const accountId = this.options.mintId();
+    const versionId = this.options.mintId();
+    const tables: Record<string, Record<string, unknown>[]> = {};
+    FAKE_BATCH_STATEMENTS.forEach((statement, index) => {
+      this.database.raiseIfFailureIsPlannedAt(index);
+      if (statement === "guard") {
+        if (!this.isLive(inTransaction))
+          throw new FakeDatabaseError(GUARD_ABORT_MESSAGE, "2201F");
+        return;
+      }
+      if (inTransaction === undefined)
+        throw new FakeDatabaseError("no sign-up row");
+      if (statement === "consume-and-erase") {
+        this.consume(inTransaction, organizationId);
+        return;
+      }
+      this.insert(transaction, tables, statement, {
+        organizationId,
+        signUp: {
+          ...inTransaction,
+          slug: this.slugOf(inTransaction, organizationId),
+        },
+        accountId,
+        versionId,
+      });
+    });
+  }
+
+  private insert(
+    transaction: FakeDatabaseState,
+    tables: Record<string, Record<string, unknown>[]>,
+    step: InsertStepName,
+    parts: {
+      readonly organizationId: number;
+      readonly signUp: FakeSignUpRow;
+      readonly accountId: string;
+      readonly versionId: string;
+    },
+  ): void {
+    const table = tableOfStep(step);
+    transaction.organizations.set(parts.organizationId, tables);
+    const written = rowOfStep(step, {
+      ...parts,
+      tenantApex: this.options.tenantApex,
+      nowMs: this.database.nowMs(),
+    });
+    requireUnique(transaction, table, written);
+    tables[table] = [...(tables[table] ?? []), { ...written }];
+  }
+
+  private findByTokenHash(tokenHash: string): FakeSignUpRow | undefined {
+    return [...this.database.committed().signUps.values()].find(
+      (row) => row.tokenHash === tokenHash,
+    );
+  }
+
+  private settle(tokenHash: string): ProvisioningOutcome {
+    return settledOutcomeOf(this.stateOf(tokenHash), this.options.tenantApex);
+  }
+
+  /** Reads the link's sign-up row and the directory, as the settlement reads them. */
+  protected stateOf(tokenHash: string): SignUpState {
+    const row = this.findByTokenHash(tokenHash);
+    if (row === undefined) return { kind: "absent" };
+    if (row.consumedAtMs !== null) {
+      return {
+        kind: "consumed",
+        slug: row.slug,
+        defaultLocale: row.defaultLocale,
+      };
+    }
+    if (row.expiresAtMs <= this.database.nowMs()) return { kind: "expired" };
+    return {
+      kind: "live",
+      slug: row.slug,
+      nameExistsInDirectory: this.directoryHolds(row.slug),
+    };
+  }
+
+  protected directoryHolds(slug: string): boolean {
+    const host = `${slug}.${this.options.tenantApex}`;
+    return [...this.database.committed().organizations.values()].some(
+      (tables) =>
+        (tables["organizations"] ?? []).some(
+          (organization) => organization["slug"] === slug,
+        ) ||
+        (tables["organization_domains"] ?? []).some(
+          (domain) => domain["host"] === host,
+        ),
+    );
+  }
+}
+
+/** A name is one organization's: a second organization row or host with the same value is a unique violation. */
+function requireUnique(
+  transaction: FakeDatabaseState,
+  table: string,
+  row: Record<string, unknown>,
+): void {
+  const uniqueColumn =
+    table === "organizations"
+      ? "slug"
+      : table === "organization_domains"
+        ? "host"
+        : undefined;
+  if (uniqueColumn === undefined) return;
+  const isTaken = [...transaction.organizations.values()].some((tables) =>
+    (tables[table] ?? []).some(
+      (held) => held[uniqueColumn] === row[uniqueColumn],
+    ),
+  );
+  if (isTaken) {
+    throw new FakeDatabaseError(
+      "duplicate key value",
+      "23505",
+      `${table}_${uniqueColumn}_key`,
+    );
+  }
+}
