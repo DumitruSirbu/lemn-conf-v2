@@ -92,6 +92,7 @@ function messageFor(
   sharePath: string,
 ): string {
   return MESSAGES[locale].submissionResult.whatsappMessageToShop
+    .replace("{brand}", MESSAGES[locale].brand)
     .replace("{reference}", reference)
     .replace("{link}", `${origin}${sharePath}`);
 }
