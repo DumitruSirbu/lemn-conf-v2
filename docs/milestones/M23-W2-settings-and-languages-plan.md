@@ -243,6 +243,9 @@ Runs on M23's branch after both lanes are merged (W3 first, then W2). The edits 
    grant first, then the code: before that the nightly price-dashboard backup fails for every organization, with a `503`
    and no new file. The runbook's settings restore step has never been run; drill it on the test database.
    `qa-m18-w8a-price-dashboard-job-counts.live.test.ts` lists six tables and must gain the settings.
+10. **From W3-S3. Deploy order:** `0058` and its grant first, then the code. Before that every mail is sent uncounted, with
+    an error line each, and the nightly prune answers `503`. Together with item 9: no W2 or W3 code is deployed before
+    both migrations and both grants are applied and checked.
 
 I's criteria: both suites green offline. W9-4 meets `0058` only in I, in the commit that lists the table. After I a
 planted unlisted table still fails W9-4, and a planted settings statement without a predicate still fails the statement
