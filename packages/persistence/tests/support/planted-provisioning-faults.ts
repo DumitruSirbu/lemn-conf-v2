@@ -286,6 +286,60 @@ export class DeletesBeforeItIsRefusedSignUps extends FakeProvisioningSignUpStore
   }
 }
 
+/** The name is checked, then the row is stored a moment later, so two holds sent together are both stored. */
+export class ChecksThenStoresSignUps extends FakeProvisioningSignUpStore {
+  override async holdName(signUp: NewSignUp): Promise<HoldNameOutcome> {
+    if (await this.isNameHeld(signUp.slug)) return "already-held";
+    await Promise.resolve();
+    this.database.committed().signUps.set(signUp.id, {
+      ...signUp,
+      locales: [...signUp.locales],
+      expiresAtMs: this.database.nowMs() + HALF_AN_HOUR_MS * 48,
+      consumedAtMs: null,
+      organizationId: null,
+    });
+    return "held";
+  }
+}
+
+const HALF_AN_HOUR_MS = 1_800_000;
+
+/** The prune leaves an expired, unconsumed row for half an hour after its time. */
+export class PrunesExpiredRowsLateSignUps extends FakeProvisioningSignUpStore {
+  override async pruneExpired(): Promise<number> {
+    const { signUps } = this.database.committed();
+    const nowMs = this.database.nowMs();
+    const justExpired = [...signUps].filter(
+      ([, row]) =>
+        row.consumedAtMs === null &&
+        row.expiresAtMs <= nowMs &&
+        row.expiresAtMs > nowMs - HALF_AN_HOUR_MS,
+    );
+    const removed = await super.pruneExpired();
+    for (const [id, row] of justExpired) signUps.set(id, row);
+    return removed - justExpired.length;
+  }
+}
+
+/** The prune deletes a consumed row half an hour before its seven days are over. */
+export class PrunesConsumedRowsEarlySignUps extends FakeProvisioningSignUpStore {
+  override async pruneExpired(): Promise<number> {
+    const { signUps } = this.database.committed();
+    const nowMs = this.database.nowMs();
+    const sevenDaysMs = 7 * 24 * 3_600_000;
+    let removed = 0;
+    for (const [id, row] of signUps) {
+      const isAlmostSevenDaysOld =
+        row.consumedAtMs !== null &&
+        row.consumedAtMs <= nowMs - sevenDaysMs + HALF_AN_HOUR_MS;
+      if (!isAlmostSevenDaysOld) continue;
+      signUps.delete(id);
+      removed += 1;
+    }
+    return removed + (await super.pruneExpired());
+  }
+}
+
 /** A defect planted into the fakes, and the check of the contract that must fail on it. */
 export interface PlantedFault {
   readonly fault: string;
@@ -445,6 +499,22 @@ export const PLANTED_FAULTS: readonly PlantedFault[] = [
     fault: "a hold deletes another visitor's live hold",
     parts: { makeSignUps: (db) => new DeletesALiveHoldSignUps(db) },
     caughtBy: /a live name is held once/,
+  },
+  {
+    fault: "a hold that checks the name and stores the row a moment later",
+    parts: { makeSignUps: (db) => new ChecksThenStoresSignUps(db) },
+    caughtBy:
+      /two holds of one name sent together|two holds sent together of a name whose row has expired/,
+  },
+  {
+    fault: "a prune that leaves an expired row for half an hour",
+    parts: { makeSignUps: (db) => new PrunesExpiredRowsLateSignUps(db) },
+    caughtBy: /keeps an unconsumed row a minute before its day ends/,
+  },
+  {
+    fault: "a prune that deletes a consumed row half an hour early",
+    parts: { makeSignUps: (db) => new PrunesConsumedRowsEarlySignUps(db) },
+    caughtBy: /keeps a consumed row a minute before its seven days end/,
   },
   {
     fault: "the prune deletes live rows",

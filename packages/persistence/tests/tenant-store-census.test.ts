@@ -37,7 +37,8 @@ function owedTo(wave: string, ...files: string[]): Opener[] {
 
 const ALLOWLIST: readonly Opener[] = [
   // Not tenant stores: the openers themselves, the executor, the host directory, the platform's rate-limit counter
-  // (a table with no organization), the migration runner's status reader and the test-database guard.
+  // and the public sign-up store (tables with no organization), the migration runner's status reader and the
+  // test-database guard.
   ...owedTo(
     PLATFORM,
     "open-database.ts",
@@ -46,6 +47,7 @@ const ALLOWLIST: readonly Opener[] = [
     "job-scoped-executor.ts",
     "neon-organization-directory.ts",
     "neon-platform-rate-limit-store.ts",
+    "neon-public-sign-up-store.ts",
     "migrate.ts",
     "migrate-status.ts",
     "test-database-url.ts",

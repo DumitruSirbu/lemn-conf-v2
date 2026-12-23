@@ -45,14 +45,16 @@ export interface PublicSignUpStore {
    *
    * A hold whose reply is lost may have been stored. The public role cannot read the id or the token hash back, so a
    * second send of the same row answers `already-held` for the visitor's own name, and nothing here can tell the two
-   * apart. The call must not be sent again once it may have landed; what the visitor is then told is an open question.
+   * apart. The call must not be sent again once it may have landed (a lost or empty reply); what the visitor is then told is an open
+   * question. A refusal that says nothing ran, such as a cold-start refusal, may be sent again.
    */
   holdName(signUp: NewSignUp): Promise<HoldNameOutcome>;
 
   /** Whether a live, unconsumed row holds the slug. A consumed row's name is the organization's, and the directory says so. */
   isNameHeld(slug: string): Promise<boolean>;
 
-  /** Deletes unconsumed rows past their time and consumed rows kept longer than `CONSUMED_SIGN_UP_KEPT_DAYS`. Returns how many. */
+  /** Deletes unconsumed rows past their time and consumed rows kept longer than `CONSUMED_SIGN_UP_KEPT_DAYS`. Returns how many;
+   *  a repeat after a lost reply can answer fewer than were deleted, as the first send's rows are already gone. */
   pruneExpired(): Promise<number>;
 }
 

@@ -810,6 +810,24 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M23 W3 I (W3-2): runs the single-counter contract on platform_rate_limit_counters, whose prunes reach every row of an era; shows the window check through do update, a refused request counting nothing, concurrent counts, opposite lock orders beside a prune, and the platform bucket beside two organizations' own; writes under random digests and sweeps its two eras and its keys, so no other file of that table runs beside it",
   },
+  "neon-public-sign-up-store.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W4 early: runs the public side of the sign-up contract on organization_signups over the owner credential, with a stand-in for the provisioning batch's consume (an organization of its own marker, ids from 3), shifts only its own rows' times by id, and reads what a hold stores; its prune deletes every expired row of a table no other file may write beside it, so it runs alone, and it removes its rows by id and its organizations by their marker",
+  },
+  "qa-m23-w4-signup-store.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "adversarial QA of M23 W4 early: builds the races of the sign-up store on organization_signups on purpose (an owner transaction that changes a row and sleeps in pg_sleep while the store holds, takes over and prunes), stores only rows of random ids and token hashes of its own and removes them by id, makes stand-in organizations of its own marker (ids from 3) and removes them by it, creates no role; its prunes delete every expired row of a table no other file may write beside it, so it runs alone",
+  },
+  "neon-public-sign-up-store.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M23 W4 early: as the application role, the sign-up store's hold, name check, takeover of an expired name and prune on organization_signups with the grants of ADR 0201 decision 6; the owner (MIGRATION_DATABASE_URL) ages and removes only this file's own rows by id; calls no runner, and the prune deletes every expired row of the table, so it is run alone",
+  },
   "platform-rate-limit-prune.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",

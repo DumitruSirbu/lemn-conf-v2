@@ -566,11 +566,12 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 #### W4: what the reviews of the early parts require of the wiring (2026-12-23)
 
 Recommended, built on, owner has not ruled. The early parts (`a9af0924` to `61b54249`: the statements, the sign-up and
-provisioning stores with fakes, and one contract both stores must meet) are built, QA'd, reviewed and **unwired**; no
-migration from `0056` is applied. *Update, 2026-12-23:* the reviews' code findings are fixed in `ded48663` [git: commit
+provisioning stores with fakes, and one contract both stores must meet) are built, QA'd, reviewed and **unwired**;
+migrations `0056` to `0059` are applied on the test database only. *Update, 2026-12-23:* the reviews' code findings are fixed in `ded48663` [git: commit
 subject; the list is the coordinator's]: the settlement order in `settleLink`, one builder that ends in the consume, the
-live predicate in each copy, the process and table row rules, reduced causes, and the stores' host checks. **Still not
-done:** migration `0059` itself, the role, the guard by transaction id, the Neon stores and the prune's alert. QA's lists
+live predicate in each copy, the process and table row rules, reduced causes, and the stores' host checks. *Update, 2026-12-24:* `0059` is written and
+applied on the test database (`37942d45`), and the sign-up store on Neon is built and unwired. **Still not done:** the
+role, the guard by transaction id, the provisioning store on Neon and the prune's alert. QA's lists
 are copied here from reports that sit in a folder that can be cleared. Their mutation sweep ran: 409 faults, 362 killed, 11
 equivalent, 36 holes closed (`911d152e`).
 - **Migration `0059`, `organization_signups`.** It must hold, as table checks and keys (the fakes enforce them from

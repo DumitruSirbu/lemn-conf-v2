@@ -18,6 +18,10 @@ checks and 16 constraints, `SELECT` on three columns, `INSERT` on nine, `UPDATE`
 **37 of 37 passed**. No role was left behind [run]. The section *What `0059`'s live file is owed* is
 met by this run, except where it names a file that did not run.
 
+[run] **The sign-up store** (`NeonPublicSignUpStore`, unwired), 2026-12-24: `neon-public-sign-up-store.live` 16 passed, 1
+skipped (it needs an exact clock, which a real database does not give); `qa-m23-w4-signup-store.live` 6 passed (competing
+holds, a takeover during a confirmation, prunes at once); `neon-public-sign-up-store.application-role` 4 passed.
+
 ## Results of 2026-12-23, at version 58
 
 [run] `migrate:status test`: *"test (lemn_conf_m23_test) — level"*, ledger 1 to 58. `pg_default_acl` was empty, 78 grant
