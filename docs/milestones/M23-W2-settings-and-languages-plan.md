@@ -242,6 +242,7 @@ Runs on M23's branch after both lanes are merged (W3 first, then W2). The edits 
 9. **From S8.** `OrganizationSettingsBackupRow` in `index.ts`'s price-dashboard types. **Deploy order:** `0057` and its
    grant first, then the code: before that the nightly price-dashboard backup fails for every organization, with a `503`
    and no new file. The runbook's settings restore step has never been run; drill it on the test database.
+   `qa-m18-w8a-price-dashboard-job-counts.live.test.ts` lists six tables and must gain the settings.
 
 I's criteria: both suites green offline. W9-4 meets `0058` only in I, in the commit that lists the table. After I a
 planted unlisted table still fails W9-4, and a planted settings statement without a predicate still fails the statement

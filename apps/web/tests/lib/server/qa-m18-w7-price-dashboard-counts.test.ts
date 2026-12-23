@@ -23,7 +23,7 @@ import { ACME, BETA } from "./organization/directory-for-tests";
 
 /**
  * M18 W7 C1.4 on the fakes (slice A2): each manufacturer's `rowCountByTable` equals the number of rows planted in each of
- * its six tables, for every shape of table around the two page sizes, and a per-table count is what catches a source
+ * its seven tables, for every shape of table around the two page sizes, and a per-table count is what catches a source
  * that drops one table and doubles another while the total stays right (D2). The oracle is the planted world and,
  * apart from it, the file's own lines counted by their `table` key. The rows hold a table's key and the owner's marker
  * and no other column of the export, so the test pins no field list. The neon half (D2's six owner counts) is deferred
