@@ -1,6 +1,7 @@
 import {
   OrganizationDirectoryError,
   UNMAPPED_HOST,
+  hostDirectoryEntryOf,
   isAdmittedBy,
   isStoredHostShape,
   readableOrganizationOf,
@@ -90,11 +91,11 @@ export class FakeOrganizationDirectory
   }
 
   private entryOf(organization: FakeOrganization): HostDirectoryEntry {
-    return {
-      organization: readableOrganizationOf(organization),
-      hosts: [...(this.hostsByOrganizationId.get(organization.id) ?? [])],
+    return hostDirectoryEntryOf({
+      organization,
+      hosts: this.hostsByOrganizationId.get(organization.id) ?? [],
       isFallbackForUnmappedHosts: organization.isFallbackForUnmappedHosts,
-    };
+    });
   }
 
   private organizationMappedTo(host: string): Organization | undefined {
@@ -120,7 +121,7 @@ function readableOrThrow(organization: FakeOrganization): Organization {
   return readable;
 }
 
-/** The hosts of each organization in code-unit order, the order the Neon directory answers them in. */
+/** The hosts of each organization as they were listed; the order and the judging are `hostDirectoryEntryOf`'s. */
 function hostsByOrganizationOf(
   domains: readonly FakeDomain[],
 ): ReadonlyMap<Organization["id"], readonly string[]> {
@@ -131,7 +132,6 @@ function hostsByOrganizationOf(
       host,
     ]);
   }
-  for (const hosts of hostsById.values()) hosts.sort();
   return hostsById;
 }
 

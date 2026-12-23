@@ -46,6 +46,8 @@ const SHARED_TEST_DATABASE_NAMES: readonly string[] = [
   "lemn-conf-v2-staging",
   "lemn_conf_m18_test",
   "lemn_conf_m18_dev",
+  "lemn_conf_m18_w8a",
+  "lemn_conf_m18_drill",
 ];
 
 const LISTED_DATABASE_NAMES: readonly string[] = [

@@ -8,6 +8,7 @@ import {
   InvalidOrganizationIdError,
   OrganizationDirectoryError,
   UNMAPPED_HOST,
+  hostDirectoryEntryOf,
   isStoredHostShape,
   isUnmappedHost,
   parseOrganizationId,
@@ -564,5 +565,108 @@ describe("FakeOrganizationDirectory.readHostDirectory", () => {
     const [second] = await directory.readHostDirectory();
     expect(second?.hosts).toEqual(["north.example"]);
     expect(second).not.toBe(first);
+  });
+});
+
+describe("hostDirectoryEntryOf, the one rule both directories build an entry by", () => {
+  const FIELDS = {
+    id: 3,
+    slug: "north",
+    kind: "manufacturer",
+    displayName: "North",
+    status: "active",
+  };
+
+  it("keeps the text hosts in code-unit order and leaves the caller's list as it was", () => {
+    const hosts = ["b.example", "a_b.example", "a-b.example", "a.example"];
+
+    const entry = hostDirectoryEntryOf({
+      organization: FIELDS,
+      hosts,
+      isFallbackForUnmappedHosts: true,
+    });
+
+    expect(entry).toEqual({
+      organization: { ...FIELDS, id: 3 },
+      hosts: ["a-b.example", "a.example", "a_b.example", "b.example"],
+      isFallbackForUnmappedHosts: true,
+    });
+    expect(hosts[0]).toBe("b.example");
+  });
+
+  it.each([
+    ["a text", "t"],
+    ["a number", 1],
+    ["null", null],
+    ["undefined", undefined],
+  ])(
+    "makes the organization unreadable and not the fallback for a fallback flag that is %s, keeping its hosts",
+    (_name, flag) => {
+      expect(
+        hostDirectoryEntryOf({
+          organization: FIELDS,
+          hosts: ["n.example"],
+          isFallbackForUnmappedHosts: flag,
+        }),
+      ).toEqual({
+        organization: "unreadable",
+        hosts: ["n.example"],
+        isFallbackForUnmappedHosts: false,
+      });
+    },
+  );
+
+  it("makes the organization unreadable for a host that is not text, and keeps the hosts that are", () => {
+    expect(
+      hostDirectoryEntryOf({
+        organization: FIELDS,
+        hosts: ["n.example", 7, null],
+        isFallbackForUnmappedHosts: false,
+      }),
+    ).toEqual({
+      organization: "unreadable",
+      hosts: ["n.example"],
+      isFallbackForUnmappedHosts: false,
+    });
+  });
+});
+
+describe("FakeOrganizationDirectory.readHostDirectory, judged as the Neon directory judges", () => {
+  it("answers a fallback flag that is not a boolean as unreadable and not the fallback", async () => {
+    const planted = {
+      ...NORTH,
+      isFallbackForUnmappedHosts: "t" as unknown as boolean,
+    };
+
+    expect(
+      await directoryOf(
+        [planted],
+        [["n.example", planted]],
+      ).readHostDirectory(),
+    ).toEqual([
+      {
+        organization: "unreadable",
+        hosts: ["n.example"],
+        isFallbackForUnmappedHosts: false,
+      },
+    ]);
+  });
+
+  it("answers an organization with a host that is not text as unreadable, keeping its other hosts", async () => {
+    const directory = new FakeOrganizationDirectory({
+      organizations: [NORTH],
+      domains: [
+        { host: "n.example", organizationId: NORTH.id },
+        { host: 7 as unknown as string, organizationId: NORTH.id },
+      ],
+    });
+
+    expect(await directory.readHostDirectory()).toEqual([
+      {
+        organization: "unreadable",
+        hosts: ["n.example"],
+        isFallbackForUnmappedHosts: false,
+      },
+    ]);
   });
 });

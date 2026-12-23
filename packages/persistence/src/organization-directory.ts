@@ -157,6 +157,41 @@ export interface HostDirectoryEntry {
 
 export type HostDirectory = readonly HostDirectoryEntry[];
 
+/** What a directory read of one organization found, before any of it is judged. */
+export interface UncheckedHostDirectoryEntry {
+  readonly organization: UncheckedOrganizationFields;
+  readonly hosts: readonly unknown[];
+  readonly isFallbackForUnmappedHosts: unknown;
+}
+
+/**
+ * The one rule both directories build an entry by. The organization is `"unreadable"` when its own fields break the
+ * rules, when a host is not text, or when the fallback flag is not a boolean; a flag that is not a boolean is read as
+ * `false`, so a row nobody can read is never the fallback. The hosts that are text are kept, in code-unit order, and the
+ * database's collation orders `-`, `.` and `_` as it pleases, so that order is made here, once.
+ */
+export function hostDirectoryEntryOf(
+  found: UncheckedHostDirectoryEntry,
+): HostDirectoryEntry {
+  const { organization, hosts, isFallbackForUnmappedHosts } = found;
+  const textHosts = hosts.filter((host) => typeof host === "string");
+  const isReadable =
+    textHosts.length === hosts.length &&
+    typeof isFallbackForUnmappedHosts === "boolean";
+  return {
+    organization: isReadable
+      ? readableOrganizationOf(organization)
+      : "unreadable",
+    hosts: textHosts.sort(compareByCodeUnit),
+    isFallbackForUnmappedHosts: isFallbackForUnmappedHosts === true,
+  };
+}
+
+function compareByCodeUnit(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
 /** Every organization, of any status, with the hosts mapped to it, in one read. Plain data only. */
 export interface HostDirectorySource {
   readHostDirectory(): Promise<HostDirectory>;

@@ -174,6 +174,22 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       );
     });
 
+    it("answers the consumer platform as an organization of its own that is not the fallback, and the fallback organization as the one with the flag", async () => {
+      expect(
+        (await entryOf(CONSUMER_ORGANIZATION_ID))?.organization,
+      ).toMatchObject({ kind: "consumer" });
+      expect(
+        (await entryOf(CONSUMER_ORGANIZATION_ID))?.isFallbackForUnmappedHosts,
+      ).toBe(false);
+      expect(
+        (await entryOf(FALLBACK_ORGANIZATION_ID))?.organization,
+      ).toMatchObject({ slug: "lemnaria" });
+    });
+
+    // Plan section 9, S1: "no fallback" and "a suspended fallback" are not arms of this file. Only organization 2 can hold
+    // the flag (a unique index), and ADR 0151 keeps every test away from organization 2, so a live arm would have to
+    // edit it. Both are answered offline, by `host-directory-agreement.test.ts` for the Neon and fake directories.
+
     it("answers the fields of the organizations it names as listOrganizations does (the pair, 1 and 2 alone: other suites add organizations beside this one)", async () => {
       const named = [
         CONSUMER_ORGANIZATION_ID,

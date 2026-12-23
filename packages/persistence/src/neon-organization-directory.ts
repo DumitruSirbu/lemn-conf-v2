@@ -8,6 +8,7 @@ import { openApplicationDatabase } from "./open-application-database.js";
 import {
   OrganizationDirectoryError,
   UNMAPPED_HOST,
+  hostDirectoryEntryOf,
   isStoredHostShape,
   readableOrganizationOf,
 } from "./organization-directory.js";
@@ -183,52 +184,27 @@ function organizationFieldsOf(row: Row) {
 /** What the rows of one organization say, before they are judged: grouped on the id as the database sent it. */
 interface OrganizationRows {
   readonly firstRow: Row;
-  readonly hosts: string[];
-  isHostReadable: boolean;
+  readonly hosts: unknown[];
 }
 
 /** Groups by the raw id text, so a bad id keeps its own hosts; the order is that of the statement, by id. */
 function hostDirectoryFrom(rows: readonly Row[]): HostDirectory {
   const groups = new Map<unknown, OrganizationRows>();
   for (const row of rows) {
-    const { id } = row;
-    const group = groups.get(id) ?? {
-      firstRow: row,
-      hosts: [],
-      isHostReadable: true,
-    };
+    const { id, host } = row;
+    const group = groups.get(id) ?? { firstRow: row, hosts: [] };
     groups.set(id, group);
-    addHostOf(row, group);
+    if (host !== null && host !== undefined) group.hosts.push(host);
   }
   return Array.from(groups.values(), entryOf);
 }
 
-function addHostOf(row: Row, group: OrganizationRows): void {
-  const { host } = row;
-  if (host === null || host === undefined) return;
-  if (typeof host === "string") group.hosts.push(host);
-  else group.isHostReadable = false;
-}
-
-function entryOf({
-  firstRow,
-  hosts,
-  isHostReadable,
-}: OrganizationRows): HostDirectoryEntry {
-  const { is_fallback_for_unmapped_hosts: fallbackFlag } = firstRow;
-  const isFlagReadable = typeof fallbackFlag === "boolean";
-  return {
-    organization:
-      isHostReadable && isFlagReadable
-        ? readableOrganizationOf(organizationFieldsOf(firstRow))
-        : "unreadable",
-    hosts: hosts.sort(compareByCodeUnit),
-    isFallbackForUnmappedHosts: fallbackFlag === true,
-  };
-}
-
-/** The database's collation orders `-`, `.` and `_` as it pleases, so the order of hosts is made here, once. */
-function compareByCodeUnit(left: string, right: string): number {
-  if (left === right) return 0;
-  return left < right ? -1 : 1;
+function entryOf({ firstRow, hosts }: OrganizationRows): HostDirectoryEntry {
+  const { is_fallback_for_unmapped_hosts: isFallbackForUnmappedHosts } =
+    firstRow;
+  return hostDirectoryEntryOf({
+    organization: organizationFieldsOf(firstRow),
+    hosts,
+    isFallbackForUnmappedHosts,
+  });
 }
