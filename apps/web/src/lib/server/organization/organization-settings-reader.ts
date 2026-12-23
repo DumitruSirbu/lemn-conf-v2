@@ -248,9 +248,14 @@ function offeredSettingsOf(
   });
 }
 
+/** Never throws: a thrown value may refuse to be read, and the caller that waits for this must still be answered. */
 function causeOf(failure: unknown): UnreadableCause {
-  if (failure instanceof UnreadableSettings) return failure.reason;
-  return storeFailureOf(failure) ?? "store-unavailable";
+  try {
+    if (failure instanceof UnreadableSettings) return failure.reason;
+    return storeFailureOf(failure) ?? "store-unavailable";
+  } catch {
+    return "store-unavailable";
+  }
 }
 
 /** Read by name, so the store's error is known whichever copy of the persistence package raised it. */
