@@ -14,13 +14,14 @@ import {
   useSignOutHere,
 } from "@/account/session/use-logout";
 import { endonymOf } from "@/i18n/locale-endonyms";
-import { routing, type AppLocale } from "@/i18n/routing";
+import type { AppLocale } from "@/i18n/routing";
 import {
   useAccountControlCopy,
   useAccountForbiddenCopy,
   useAccountShellCopy,
   useStaffShellCopy,
 } from "@/i18n/use-content";
+import { useOrganizationPresentation } from "@/organization/organization-presentation";
 
 import styles from "./staff.module.css";
 import { NavGroup } from "./staff-nav-group";
@@ -96,6 +97,7 @@ export function StaffShell({
   const navNote = useTranslations()("priceDashboard.nav.note");
   const accountShell = useAccountShellCopy();
   const accountControl = useAccountControlCopy();
+  const { offeredLocales } = useOrganizationPresentation();
   const [open, setOpen] = useState<OpenSurface>("none");
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const signOutHere = useSignOutHere();
@@ -147,7 +149,7 @@ export function StaffShell({
           staffAreaEntry="omitted"
         />
         <nav className={styles.localeNav} aria-label={accountShell.localeMenu}>
-          {otherLocalesThan(locale).map((other) => (
+          {otherLocalesThan(locale, offeredLocales).map((other) => (
             <LocaleLink
               key={other}
               locale={other}
@@ -230,8 +232,12 @@ export function StaffShell({
   );
 }
 
-function otherLocalesThan(locale: AppLocale): readonly AppLocale[] {
-  return routing.locales.filter((candidate) => candidate !== locale);
+/** The organization's other languages: those it offers, and no language it does not. */
+function otherLocalesThan(
+  locale: AppLocale,
+  offeredLocales: readonly AppLocale[],
+): readonly AppLocale[] {
+  return offeredLocales.filter((candidate) => candidate !== locale);
 }
 
 /** This page in another language: a full load, so nothing typed travels. */

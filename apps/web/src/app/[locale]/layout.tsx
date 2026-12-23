@@ -5,6 +5,11 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { routing, type AppLocale } from "@/i18n/routing";
+import {
+  isLocaleRefused,
+  presentationOfRequest,
+} from "@/lib/server/organization/organization-presentation-of-request";
+import { OrganizationPresentationProvider } from "@/organization/organization-presentation";
 
 import "../globals.css";
 
@@ -44,11 +49,20 @@ export default async function LocaleLayout({
 }) {
   const { locale } = await params;
   assertSupportedLocale(locale);
+  const reading = await presentationOfRequest();
+  // The backstop, never a second redirect (D6): the proxy answers `307` for a language the organization dropped, so a
+  // visitor reaches this only when the proxy failed open, and two processes holding different readings must never send
+  // one back and forth. It guards this layout's own answer and not the page's own reads, which Next renders in parallel.
+  if (isLocaleRefused(reading, locale)) notFound();
 
   return (
     <html lang={locale}>
       <body>
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        <NextIntlClientProvider>
+          <OrganizationPresentationProvider value={reading.presentation}>
+            {children}
+          </OrganizationPresentationProvider>
+        </NextIntlClientProvider>
       </body>
     </html>
   );

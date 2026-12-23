@@ -6,6 +6,7 @@ import type {
   VisitorResumeLookup,
 } from "@lemnaria/persistence";
 import { hasLocale } from "next-intl";
+import { notFound } from "next/navigation";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
@@ -17,6 +18,10 @@ import {
   readDesignRouteOrganization,
   TEMPORARY_REDIRECT_STATUS,
 } from "./design-route-organization";
+import {
+  isLocaleRefused,
+  presentationOfOrganization,
+} from "./organization/organization-presentation-of-request";
 import { getRepository } from "./repository";
 import {
   clearVisitorCookie,
@@ -34,7 +39,9 @@ interface LocaleRouteParams {
  * rather than repeating the locale guard. An unsupported locale 404s before the organization is resolved, and the
  * organization before `resumeVisitor` reads any cookie. The framework's own answer for a host that resolves to nothing
  * passes through; any other failure of the resolver is a lookup failure, so it goes to Step 1 and leaves the cookie as
- * it was (every branch of this route is a redirect, never the `503` the other design routes send).
+ * it was (every branch of this route is a redirect, never the `503` the other design routes send). A route handler skips
+ * the layout, so this is where the layout's backstop is repeated: a locale the organization does not offer, with its
+ * settings read, is a `404`, never a redirect (D6); settings that cannot be read enforce nothing (D4).
  */
 export async function resumeVisitorRoute(
   request: NextRequest,
@@ -46,6 +53,8 @@ export async function resumeVisitorRoute(
   }
   const requested = await readDesignRouteOrganization("resume");
   if (requested.kind === "refused") return toRoom(locale);
+  const reading = await presentationOfOrganization(requested.organization);
+  if (isLocaleRefused(reading, locale)) notFound();
   return resumeVisitor(requested.organization, request, locale);
 }
 
