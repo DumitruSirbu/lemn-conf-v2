@@ -1,4 +1,5 @@
 import { FakeTranslationStore } from "@lemnaria/persistence";
+import { usableNameForTest } from "../support/mail-display-name";
 import { TRANSLATION_AUDIT_LOCALES } from "@lemnaria/configurator-domain";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -148,6 +149,7 @@ describe("the e-mail preview covers every account e-mail the catalogue holds", (
           locale: language,
           fields: {},
           origin: origin.origin,
+          displayName: usableNameForTest("Lemnaria"),
         });
 
         expect(previewed.kind).toBe("previewed");

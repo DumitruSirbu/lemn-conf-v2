@@ -80,7 +80,7 @@ describe("the production source never makes one by a cast", () => {
     expect(castsAtIt).toEqual([]);
   });
 
-  it("names the type in the guard's signature and in the places that ask for it (account mail, the contact's two ports modules and the organization's identity), and in no other module", () => {
+  it("names the type in the guard's signature and in the places that ask for it (account mail, the contact's two ports modules, the organization's identity and the e-mail preview, S8), and in no other module", () => {
     expect(sourceFilesMatching(/\bUsableMailDisplayName\b/).sort()).toEqual([
       "lib/server/account/queue-account-mail.ts",
       "lib/server/contact/contact-mail-ports.ts",
@@ -88,6 +88,7 @@ describe("the production source never makes one by a cast", () => {
       "lib/server/mail/mail-identity.ts",
       "lib/server/organization/organization-mail-identity.ts",
       "lib/server/translations/effective-messages.ts",
+      "lib/server/translations/translation-mail-preview.ts",
     ]);
   });
 

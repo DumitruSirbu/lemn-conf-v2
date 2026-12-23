@@ -1,3 +1,4 @@
+import { FakeOrganizationDirectory } from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -32,6 +33,8 @@ import {
   jsonOf,
   limiterLedger,
 } from "../../../support/account-world";
+import { LEMNARIA } from "../../../lib/server/organization/directory-for-tests";
+import { useOrganizationDirectory } from "../../../support/request-world";
 import { signedInAs } from "../../../support/staff-world";
 import {
   currentTranslationWorld,
@@ -565,6 +568,16 @@ describe("the versions list", () => {
 });
 
 describe("A4-13 the e-mail preview", () => {
+  // The preview names the organization by its directory name (D13); Lemnaria's is the files' own `brand`.
+  beforeEach(() => {
+    useOrganizationDirectory(
+      new FakeOrganizationDirectory({
+        organizations: [{ ...LEMNARIA, displayName: "Lemnaria" }],
+        domains: [],
+      }),
+    );
+  });
+
   function previewOf(cookie: string, body: Record<string, unknown>) {
     return preview(cookie, {
       mail: "confirmEmail",

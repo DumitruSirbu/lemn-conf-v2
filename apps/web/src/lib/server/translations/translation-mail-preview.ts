@@ -5,6 +5,7 @@ import {
   type AccountMailKind,
   type AccountMailRequest,
 } from "@/lib/server/mail/account-mail-messages";
+import type { UsableMailDisplayName } from "@/lib/server/mail/mail-identity";
 import type { PublicOrigin } from "@/lib/server/public-origin";
 import { ACCOUNT_MAIL_FAMILIES } from "@/translations/catalogue-groups";
 import {
@@ -13,7 +14,10 @@ import {
 } from "@/translations/text-admission";
 import { mergeTexts } from "@/translations/text-overlay";
 
-import type { DeployedMessages } from "./effective-messages";
+import {
+  withOrganizationBrand,
+  type DeployedMessages,
+} from "./effective-messages";
 import {
   deployedCatalogueOf,
   deployedTextOf,
@@ -78,6 +82,8 @@ export interface MailPreviewRequest {
   /** The values typed and not yet saved, by field; a field absent here shows the text after the draft. */
   readonly fields: Readonly<Partial<Record<MailPreviewField, string>>>;
   readonly origin: PublicOrigin;
+  /** The name the mail calls the shop by: `{brand}` of the words, as the mail a customer is sent has it (D13). */
+  readonly displayName: UsableMailDisplayName;
 }
 
 export type MailPreviewResult =
@@ -111,7 +117,11 @@ export async function previewAccountMail(
     kind: "previewed",
     content: buildAccountMail(
       mailRequestOf(request),
-      messages as DeployedMessages,
+      withOrganizationBrand({
+        messages: messages as DeployedMessages,
+        fileBrand: deployedCatalogueOf(request.locale).brand,
+        displayName: request.displayName,
+      }),
     ),
   };
 }

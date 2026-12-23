@@ -1090,7 +1090,7 @@ describe("readMailIdentity: the request's reader", () => {
 });
 
 describe("who takes the identity", () => {
-  it("is imported by the three mail paths' own modules and by nothing else in src", () => {
+  it("is imported by the three mail paths' own modules and by the e-mail preview (S8, D13), and by nothing else in src", () => {
     const importers = sourceFilesMatching(
       /from "@\/lib\/server\/organization\/organization-mail-identity"/,
     );
@@ -1102,6 +1102,7 @@ describe("who takes the identity", () => {
       "lib/server/contact/contact-production-ports.ts",
       "lib/server/staff/run-staff-change-digest.ts",
       "lib/server/staff/staff-change-digest-identity.ts",
+      "lib/server/translations/translation-handlers.ts",
     ]);
   });
 });

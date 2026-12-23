@@ -53,6 +53,7 @@ import {
   publishedStateOf,
 } from "@/lib/server/translations/translation-state";
 import roMessages from "@/messages/ro.json";
+import { usableNameForTest } from "../support/mail-display-name";
 import ruMessages from "@/messages/ru.json";
 import { mergeTexts } from "@/translations/text-overlay";
 import { checkFields } from "@/staff/translations/field-check";
@@ -853,6 +854,7 @@ describe("the preview and a published override of `brand`", () => {
         locale,
         fields: {},
         origin: ORIGIN,
+        displayName: usableNameForTest("Lemnaria"),
       });
 
       expect(preview.kind).toBe("previewed");
@@ -877,12 +879,14 @@ describe("the preview and a published override of `brand`", () => {
         locale,
         fields: { subject: `${file} ZZZ` },
         origin: ORIGIN,
+        displayName: usableNameForTest("Lemnaria"),
       });
       const dropped = await previewAccountMail(storeOf({}), {
         mail: "confirmEmail",
         locale,
         fields: { subject: file.replace("{brand}", LEMNARIA) },
         origin: ORIGIN,
+        displayName: usableNameForTest("Lemnaria"),
       });
 
       expect(kept).toMatchObject({
