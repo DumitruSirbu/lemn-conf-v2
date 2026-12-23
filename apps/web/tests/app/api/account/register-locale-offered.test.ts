@@ -53,7 +53,7 @@ vi.mock("@/lib/server/account/breached-password", () =>
 const { POST } = await import("@/app/api/account/register/route");
 
 /**
- * `POST /api/account/register` and the language its body names (M23 W2 D11): refused as an unsupported language is when
+ * `POST /api/account/register` and the language its body names: refused as an unsupported language is when
  * the organization does not offer it, after the body's shape and the limiter, and never when its settings cannot be read.
  */
 

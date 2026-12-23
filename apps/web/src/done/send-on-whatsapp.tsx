@@ -37,11 +37,10 @@ interface SendOnWhatsappProps {
   readonly reference: string;
 }
 
-/** Drawn for the design this page is about, once it has been saved, unless this browser is known to hold no write
- *  access or the organization does not show the deployment's shop phone: the message goes to that number, so without
- *  it there is no control, no live region and nothing for the focus to land on. Write access is not known after a reload (`"checking"`, and nothing on `/done` probes it), so only `false`
- *  hides the action; the share route checks the write credential on every press. The store is never written here
- *  (ADR 0163 d4). */
+/** Drawn for the design this page is about, once it has been saved, unless the organization does not show the shop's
+ *  phone (the message goes to that number) or this browser is known to hold no write access. That is not known after a
+ *  reload, so only `false` hides it; the share route checks the credential on every press. The store is never written
+ *  here (ADR 0163 d4). */
 export function SendOnWhatsapp({ designId, reference }: SendOnWhatsappProps) {
   const { isShopPhoneShown } = useOrganizationPresentation();
   const canWrite = useConfiguratorStore((state) => state.canWrite);
@@ -277,12 +276,8 @@ function StepControl({
   }
 }
 
-/** The one address a message is handed to: the shop's WhatsApp, with the message as the only parameter. */
-function whatsappMessageAddress(): string {
-  return `https://wa.me/${shopWhatsAppDigits()}?text=`;
-}
-
-/** The whole message, encoded as one value: nothing else is in the address. */
+/** The one address a message is handed to: the shop's WhatsApp, with the message, encoded as one value, as the only
+ *  parameter. */
 function whatsappAddress(message: string): string {
-  return `${whatsappMessageAddress()}${encodeURIComponent(message)}`;
+  return `https://wa.me/${shopWhatsAppDigits()}?text=${encodeURIComponent(message)}`;
 }

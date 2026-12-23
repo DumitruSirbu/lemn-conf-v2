@@ -46,8 +46,24 @@ describe("readOrganizationOrRefuse", () => {
 
     const read = await readOrganizationOrRefuse(refusal());
 
-    expect(read).toEqual({ kind: "organization", organization: ACME.id });
+    expect(read).toEqual({
+      kind: "organization",
+      organization: ACME.id,
+      slug: ACME.slug,
+    });
     expect(reported).toEqual([]);
+  });
+
+  it("answers the slug of the one resolution, asking the directory once", async () => {
+    serveRequestsFrom(ACME_HOST);
+    const directory = directoryWithFallback();
+    const resolveHost = vi.spyOn(directory, "resolveHost");
+    useOrganizationDirectory(directory);
+
+    const read = await readOrganizationOrRefuse(refusal());
+
+    expect(read).toMatchObject({ kind: "organization", slug: "acme" });
+    expect(resolveHost).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a suspended organization with the route's own 503 and reports no failure", async () => {

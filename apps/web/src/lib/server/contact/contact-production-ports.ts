@@ -139,14 +139,16 @@ export async function admitContactRequest(
     ...judge,
     everyRequest: () => Promise.resolve(undefined),
   };
-  const servedLocales = await servedLocalesOf(id, text);
-  const parsed = parseContactRequest(text, servedLocales);
+  const shape = parseContactRequest(text, routing.locales);
+  const servedLocales = await servedLocalesOf(id, shape);
   const admittedPorts = {
     ...(await withNoticeContent(id, ports)),
     servedLocales,
     makeJudge: () => admitted,
   };
-  if (!namesADesign(parsed)) return { kind: "ports", ports: admittedPorts };
+  if (!namesADesignInAServedLocale(shape, servedLocales)) {
+    return { kind: "ports", ports: admittedPorts };
+  }
   // The book alone: the ports are already made, with the notice's words loaded once (A3-3).
   return {
     kind: "ports",
@@ -158,22 +160,27 @@ export async function admitContactRequest(
  * The languages the request's own judgement accepts. A body that is not well formed is refused by that judgement
  * whatever the settings are, so the organization's settings are not read for it; a well-formed one is judged against the
  * organization's offered languages, and one whose settings cannot be read is judged against the platform's. The refusal
- * is the judgement's own for an unsupported language. A request that is refused for its language names no design the
- * book is read for.
+ * is the judgement's own for an unsupported language.
  */
 async function servedLocalesOf(
   organization: OrganizationId,
-  text: string,
+  shape: ParsedRequest,
 ): Promise<readonly string[]> {
-  if (parseContactRequest(text, routing.locales).kind === "refused") {
-    return routing.locales;
-  }
+  if (shape.kind === "refused") return routing.locales;
   const { presentation } = await presentationOfOrganization(organization);
   return presentation.offeredLocales;
 }
 
-function namesADesign(parsed: ParsedRequest): boolean {
-  return parsed.kind === "request" && parsed.request.target.kind === "design";
+/** A request refused for its language names no design the book is read for. */
+function namesADesignInAServedLocale(
+  shape: ParsedRequest,
+  servedLocales: readonly string[],
+): boolean {
+  return (
+    shape.kind === "request" &&
+    shape.request.target.kind === "design" &&
+    servedLocales.includes(shape.request.locale)
+  );
 }
 
 /**

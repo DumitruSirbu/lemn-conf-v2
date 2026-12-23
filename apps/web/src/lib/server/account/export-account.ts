@@ -17,7 +17,6 @@ import {
 import { getAccountKitchenStore } from "@/lib/server/account/account-kitchen-store-instance";
 import { getAccountStore } from "@/lib/server/account/account-store-instance";
 import type { SignedInSession } from "@/lib/server/account/current-session";
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { refusalOfAccountBucketUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 
 // E10 of the Lot 2 plan: a signed-in account downloads its own data. From step 5 of the common order on; the route has
@@ -27,7 +26,8 @@ import { refusalOfAccountBucketUnlessExempt } from "@/lib/server/rate-limit/limi
 // Order: the size is measured first, with no document read, so an account that can never be exported is refused for
 // good without spending its daily bucket; then the bucket is counted, then the whole export is read. The read repeats
 // the bound in its own statement, and an account that grew past it in between is refused the same way, having spent
-// the bucket.
+// the bucket. The file's name comes from the slug of the organization the route resolved, so the directory is asked
+// once for a download and no answer waits on a second look at it.
 //
 // Scope (plan C15, O4, and O-L3-6 of Lot 3, ADR 0174 decision 4): the profile and every kitchen the person has not
 // deleted, hidden ones included, each with the shop's staff notes on it as text and date. The shop's requests are not in
@@ -52,16 +52,18 @@ const NO_NOTES: ExportedKitchenNotes = { notes: [], isTruncated: false };
 
 export interface AccountExportRequest {
   readonly organization: OrganizationId;
+  /** The slug of that organization, which the route resolved with it: the file is named by it. */
+  readonly organizationSlug: string;
   readonly session: SignedInSession;
   readonly request: NextRequest;
 }
 
 export async function exportOwnAccount({
   organization,
+  organizationSlug,
   session,
   request,
 }: AccountExportRequest): Promise<NextResponse> {
-  const { slug } = await resolveRequestOrganization();
   const accounts = getAccountStore(organization);
   const kitchenStore = getAccountKitchenStore(organization);
   const size = await kitchenStore.measureExport(session.accountId);
@@ -97,7 +99,7 @@ export async function exportOwnAccount({
       exportedKitchenOf(kitchen, notes.get(kitchen.id) ?? NO_NOTES),
     ),
   });
-  const response = accountExportResponse(body, slug);
+  const response = accountExportResponse(body, organizationSlug);
   reportAccountEvent({
     organizationId: organization,
     event: "export",

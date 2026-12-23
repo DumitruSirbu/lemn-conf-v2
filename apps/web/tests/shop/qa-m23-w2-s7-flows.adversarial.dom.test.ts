@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M23 W2 S7, adversarial QA (part B): the shop's phone where the author's tests stop. Words that tell a customer to phone
-// where no number is shown, the write conditions against the flag in every combination, and a presentation that changes
+// The shop's phone across flows: the write conditions against the flag in every combination, and a presentation that changes
 // between two navigations while the screen keeps its state: shown then hidden then shown again, with focus, the
 // WhatsApp action's request in flight, and a late answer. Fakes only.
 
@@ -23,7 +22,6 @@ import {
   OrganizationPresentationProvider,
   type OrganizationPresentation,
 } from "@/organization/organization-presentation";
-import { SentKitchenNote } from "@/price/sent-kitchen-note";
 import { CallShopLink } from "@/shop/call-shop-link";
 import { useConfiguratorStore } from "@/store/configurator-store";
 import type { WriteAccess } from "@/store/configurator-store";
@@ -130,38 +128,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   useConfiguratorStore.setState(useConfiguratorStore.getInitialState());
-});
-
-describe("a sentence that tells the customer to phone, where no number is shown", () => {
-  it.each(LOCALES)(
-    "says nothing of a telephone in the note above the price of a kitchen already sent, in %s, where the shop's phone is hidden",
-    (locale) => {
-      const container = mountSwitchable(
-        SHOP_PHONE_HIDDEN,
-        createElement(SentKitchenNote, { isSent: true }),
-        locale,
-      );
-
-      expect(
-        requireIn(container, '[data-testid="sent-kitchen-note"]').textContent,
-      ).not.toMatch(TELEPHONY);
-    },
-  );
-
-  it.each(LOCALES)(
-    "keeps its words where the shop's phone is shown, in %s: Lemnaria's note as it was",
-    (locale) => {
-      const container = mountSwitchable(
-        SHOP_PHONE_SHOWN,
-        createElement(SentKitchenNote, { isSent: true }),
-        locale,
-      );
-
-      expect(
-        requireIn(container, '[data-testid="sent-kitchen-note"]').textContent,
-      ).toMatch(TELEPHONY);
-    },
-  );
 });
 
 describe("the write conditions against the flag, every combination", () => {

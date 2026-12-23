@@ -164,7 +164,7 @@ describe("presentationOfOrganization: what the settings say, and nothing else", 
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       "[organization]",
-      expect.objectContaining({ cause: "store-unavailable" }),
+      expect.objectContaining({ cause: "slot-unreadable" }),
     );
   });
 

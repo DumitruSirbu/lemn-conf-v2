@@ -55,8 +55,8 @@ vi.mock("@/lib/server/account/account-kitchen-store-instance", () =>
 const { POST } = await import("@/app/api/account/export/route");
 
 /**
- * M23 W2 S5, adversarial: the account-data download's name (D12). Lemnaria's response is what it was, to the member; no
- * slug can reach a header or leave the browser's rule; and the second look at the directory the name needs fails as any
+ * The account-data download's name: Lemnaria's response is what it was, to the member; no
+ * slug can reach a header or leave the browser's rule; and the one look at the directory a download makes fails as any
  * other failure of the download does, before anything is counted or read.
  */
 const LEMNARIA_NAME = "lemnaria-account-data.json";
@@ -223,7 +223,7 @@ describe("a slug of any kind, from the resolver", () => {
   });
 });
 
-describe("the directory, asked a second time for the name", () => {
+describe("the directory, asked once for a download", () => {
   /** A directory that answers `answers` asks and refuses every one after, as a snapshot past its interval might. */
   function directoryThatFailsAfter(answers: number): {
     directory: OrganizationDirectory;
@@ -260,31 +260,30 @@ describe("the directory, asked a second time for the name", () => {
     return world;
   }
 
-  async function asksOfADownload(): Promise<number> {
+  it("is asked once, by the route, and its answer names the file", async () => {
     const counting = directoryThatFailsAfter(Number.MAX_SAFE_INTEGER);
     await newWorld(counting.directory);
-    expect((await download()).status).toBe(200);
-    return counting.asked();
-  }
 
-  it("is asked once for the route and once for the name, and the name's is the second", async () => {
-    const asks = await asksOfADownload();
+    const answer = await download();
 
-    expect(asks).toBe(2);
+    expect(answer.status).toBe(200);
+    expect(counting.asked()).toBe(1);
+    expect(answer.headers.get("content-disposition")).toBe(
+      'attachment; filename="acme-account-data.json"',
+    );
     expect(world.calls.slice(0, 2)).toEqual([
       "sessions.findLive",
       "kitchens.measureExport",
     ]);
   });
 
-  it("fails the download as any failure of it fails: 503, the usual body, no name, nothing counted and nothing read", async () => {
-    const asks = await asksOfADownload();
+  it("fails the download as any failure of it fails when that one look fails: 503, the usual body, no name, nothing counted and nothing read", async () => {
     const stored = await newWorld(directoryWithFallback());
     stored.failOn("kitchens.measureExport");
     const storeFailure = await download();
     const storeFailureWire = await wireOf(storeFailure);
 
-    const failing = await newWorld(directoryThatFailsAfter(asks - 1).directory);
+    const failing = await newWorld(directoryThatFailsAfter(0).directory);
     limiterLedger.counted.length = 0;
     const answer = await download();
 
@@ -303,25 +302,25 @@ describe("the directory, asked a second time for the name", () => {
     expect(await jsonOf(answer)).toEqual(await jsonOf(storeFailure));
   });
 
-  it("changes the answer to a download that is too large from 409 to 503 when the second look fails (documented: the order moved)", async () => {
-    const asks = await asksOfADownload();
+  it("keeps the answer to a download that is too large at 409, whatever the directory would answer to a second look", async () => {
     const sound = await newWorld(directoryWithFallback());
     sound.intercept("kitchens.measureExport", () =>
       Promise.resolve({ kind: "too-many" as const }),
     );
     const tooLarge = await download();
 
-    const failing = await newWorld(directoryThatFailsAfter(asks - 1).directory);
-    failing.intercept("kitchens.measureExport", () =>
+    const oneLookOnly = await newWorld(directoryThatFailsAfter(1).directory);
+    oneLookOnly.intercept("kitchens.measureExport", () =>
       Promise.resolve({ kind: "too-many" as const }),
     );
-    const failed = await download();
+    const refused = await download();
 
     expect(tooLarge.status).toBe(409);
-    expect(failed.status).toBe(503);
+    expect(refused.status).toBe(409);
+    expect(await wireOf(refused)).toBe(await wireOf(tooLarge));
   });
 
-  it("names the file by the second look at the directory, so a remap between the two looks gives a file of one organization's data a name of another's (documented residual)", async () => {
+  it("names the file by the organization the route resolved, so a remap after that look changes nothing", async () => {
     let looks = 0;
     const base = directoryWithFallback();
     useOrganizationDirectory(
@@ -341,9 +340,9 @@ describe("the directory, asked a second time for the name", () => {
     const answer = await download();
 
     expect(answer.status).toBe(200);
-    expect(looks).toBeGreaterThanOrEqual(2);
+    expect(looks).toBe(1);
     expect(answer.headers.get("content-disposition")).toBe(
-      'attachment; filename="beta-account-data.json"',
+      'attachment; filename="acme-account-data.json"',
     );
   });
 });

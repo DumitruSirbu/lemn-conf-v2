@@ -8,7 +8,7 @@ import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
 
 /**
- * M23 W2 S7, adversarial QA (part A): a census of every place the shop's telephone is shown, linked or spoken of, so that
+ * A census of every place the shop's telephone is shown, linked or spoken of, so that
  * a new one cannot arrive unguarded. It reads the two message files and the source; it renders nothing.
  */
 

@@ -5,8 +5,8 @@ import { accountMailLocaleOf } from "@/lib/server/mail/account-mail-messages";
 import { readSource, sourceFilesMatching } from "./server-source-support";
 
 /**
- * M23 W2 S5, adversarial: every place on the server that takes a language from a request, so that a new one is read
- * before it is trusted (D11 names two: registration and contact). The classification is the answer to "which store or
+ * Every place on the server that takes a language from a request, so that a new one is read
+ * before it is trusted (two do: registration and contact). The classification is the answer to "which store or
  * mail a language the organization dropped": the two checks refuse it, the staff's translation routes accept any
  * platform language for a draft, and an account keeps the language it registered with for every mail it is sent.
  */
@@ -78,24 +78,25 @@ describe("the registration's two judgements", () => {
   });
 });
 
-describe("the contact request's two parses", () => {
+describe("the contact request's one parse in the admission", () => {
   const source = readSource("lib/server/contact/contact-production-ports.ts");
 
-  it("are the platform's list for the first and the one the ports carry for the second", () => {
+  it("is made once, against the platform's list; the judgement that follows is the orchestration's own", () => {
     const lists = [
       ...source.matchAll(/parseContactRequest\(\s*[a-z]+,\s*([^)]+?)\s*\)/g),
     ].map((match) => match[1]);
 
-    expect([...lists].sort()).toEqual(["routing.locales", "servedLocales"]);
+    expect(lists).toEqual(["routing.locales"]);
   });
 
-  it("read the settings only after the every-request bucket, only for a body the first parse accepts, and before any price", () => {
+  it("reads the settings only after the every-request bucket, only for a body that parse accepts, and before any price", () => {
     const admit = source.slice(
       source.indexOf("export async function admitContactRequest"),
     );
     const order = [
       "judge.everyRequest()",
-      "servedLocalesOf(id, text)",
+      "parseContactRequest(text, routing.locales)",
+      "servedLocalesOf(id, shape)",
       "withNoticeContent(id, ports)",
       "readTheRequestsBook()",
     ].map((marker) => admit.indexOf(marker));
@@ -106,7 +107,7 @@ describe("the contact request's two parses", () => {
     const servedLocalesOf = source.slice(
       source.indexOf("async function servedLocalesOf"),
     );
-    expect(servedLocalesOf.indexOf('kind === "refused"')).toBeLessThan(
+    expect(servedLocalesOf.indexOf('shape.kind === "refused"')).toBeLessThan(
       servedLocalesOf.indexOf("presentationOfOrganization("),
     );
   });

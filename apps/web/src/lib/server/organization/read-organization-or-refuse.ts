@@ -11,7 +11,12 @@ import {
 
 /** The organization of the request a route serves, or the answer for a request whose organization cannot be told. */
 export type OrganizationOrRefusal =
-  | { readonly kind: "organization"; readonly organization: OrganizationId }
+  | {
+      readonly kind: "organization";
+      readonly organization: OrganizationId;
+      /** The slug of the same resolution, for the one route that names a file by it, so that nothing resolves twice. */
+      readonly slug: string;
+    }
   | { readonly kind: "refused"; readonly response: NextResponse };
 
 /** What a route says of a request whose organization cannot be told: how it writes the failure down, and what it
@@ -33,8 +38,8 @@ export async function readOrganizationOrRefuse({
   unavailable,
 }: OrganizationRefusal): Promise<OrganizationOrRefusal> {
   try {
-    const { id } = await resolveRequestOrganization();
-    return { kind: "organization", organization: id };
+    const { id, slug } = await resolveRequestOrganization();
+    return { kind: "organization", organization: id, slug };
   } catch (failure) {
     unstable_rethrow(failure);
     if (!(failure instanceof OrganizationSuspendedError)) report(failure);

@@ -90,6 +90,9 @@ describe("the sent-kitchen note's sentence", () => {
   );
 });
 
+/** The two sentences begin with the same words, enough of them to be the note and not a stub that happens to agree. */
+const LEAST_WORDS_BEFORE_THE_CLAUSE = 40;
+
 describe("the two sentences in the catalogues", () => {
   it.each(LOCALES)(
     "differ only where the telephone clause was, and the one without it names no telephone, in %s",
@@ -103,7 +106,7 @@ describe("the two sentences in the catalogues", () => {
 
       expect(bodyWithoutPhone).not.toBe(body);
       expect(bodyWithoutPhone).not.toMatch(TELEPHONY);
-      expect(sharedStart.length).toBeGreaterThan(40);
+      expect(sharedStart.length).toBeGreaterThan(LEAST_WORDS_BEFORE_THE_CLAUSE);
       expect(bodyWithoutPhone.startsWith(sharedStart)).toBe(true);
       expect(bodyWithoutPhone).not.toMatch(/[{}<>]/);
     },

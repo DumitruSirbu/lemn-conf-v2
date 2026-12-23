@@ -45,7 +45,7 @@ vi.mock("@/lib/server/account/account-kitchen-store-instance", () =>
 const { POST } = await import("@/app/api/account/export/route");
 
 /**
- * The account-data download's name (M23 W2 D12): Lemnaria's is the one it always had, another organization's begins with
+ * The account-data download's name: Lemnaria's is the one it always had, another organization's begins with
  * its slug, no slug the table does not hold reaches a header, and the browser takes exactly the name the server gives.
  */
 

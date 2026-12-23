@@ -345,7 +345,7 @@ describe("readOrganizationSettings: kept for 30 seconds, one entry per organizat
 });
 
 describe("readOrganizationSettings: a slot it did not write", () => {
-  it("answers unreadable and writes one line with the cause store-unavailable, when the slot makes its first lines throw", async () => {
+  it("answers unreadable and writes one line with the cause slot-unreadable, when the slot makes its first lines throw", async () => {
     const { readOrganizationSettings } = await freshReader();
     (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = new Proxy(
       {},
@@ -363,9 +363,32 @@ describe("readOrganizationSettings: a slot it did not write", () => {
       {
         event: UNREADABLE_EVENT,
         organizationId: ACME.id,
-        cause: "store-unavailable",
+        cause: "slot-unreadable",
       },
     ]);
+  });
+
+  it("leaves the once-a-process line of a store that cannot be asked to the store: a slot's line is another cause", async () => {
+    const { readOrganizationSettings } = await freshReader();
+    (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor: () => {
+          throw new Error("a slot that is not plain data");
+        },
+      },
+    );
+    await readOrganizationSettings(ACME.id);
+    Reflect.deleteProperty(globalThis, SETTINGS_SLOT);
+    probeSettingsStore(ACME.id, () => {
+      throw new Error("no connection");
+    });
+
+    await readOrganizationSettings(ACME.id);
+
+    expect(
+      linesWritten().map((line) => (line as { cause: string }).cause),
+    ).toEqual(["slot-unreadable", "store-unavailable"]);
   });
 });
 

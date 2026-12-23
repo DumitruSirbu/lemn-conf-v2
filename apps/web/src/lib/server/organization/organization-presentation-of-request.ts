@@ -4,6 +4,7 @@ import type {
   OrganizationId,
   OrganizationSettings,
 } from "@lemnaria/persistence";
+
 import { localeOfferOf } from "@/i18n/locale-offer";
 import { routing, type AppLocale } from "@/i18n/routing";
 import { readOrganizationSettings } from "@/lib/server/organization/organization-settings-reader";

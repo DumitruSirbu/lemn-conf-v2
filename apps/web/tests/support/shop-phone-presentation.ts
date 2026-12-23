@@ -1,10 +1,10 @@
 import { createElement, type ReactElement } from "react";
 
+import { routing } from "@/i18n/routing";
 import {
   OrganizationPresentationProvider,
   type OrganizationPresentation,
 } from "@/organization/organization-presentation";
-import { routing } from "@/i18n/routing";
 
 /** What the layout provides for an organization whose settings were read and say the deployment's shop phone is its own:
  *  the one that sees today's pages with the number, the link and the WhatsApp action. */

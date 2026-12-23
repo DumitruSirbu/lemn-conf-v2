@@ -22,7 +22,7 @@ export const LEMNARIA_SETTINGS: OrganizationSettings = {
 };
 
 /** The key the reader holds its readings under, spelled here so that clearing the slot imports none of the reader. A test
- *  holds it equal to the reader's own (`organization-settings-world.test.ts`). */
+ *  holds it equal to the reader's own (`organization-settings-slot-key.test.ts`). */
 export const SETTINGS_SLOT = Symbol.for(
   "lemnaria.organizationSettingsSnapshot",
 );

@@ -77,9 +77,9 @@ const { POST } = await import(
 );
 
 /**
- * M23 W2 S5, adversarial: the contact request's body language (D11) at the production route. The request is parsed
- * twice, once to learn whether to read the settings and again, with the offered languages, to judge it; these tests
- * hold what a refusal costs and tells, that the two parses cannot disagree, and that a settings fault refuses nothing.
+ * The contact request's body language at the production route. The request is parsed once to learn whether to read the
+ * settings and again, with the offered languages, to judge it; these tests hold what a refusal costs and tells, that
+ * the two parses cannot disagree, and that a settings fault refuses nothing.
  */
 const ONLY_RUSSIAN: OrganizationSettings = {
   ...LEMNARIA_SETTINGS,

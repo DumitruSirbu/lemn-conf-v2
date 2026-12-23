@@ -366,8 +366,8 @@ function CallbackSentView({
   );
 }
 
-/** Where the server cannot take a request: the sentence, the one link that rings the shop instead, and the bar that
- *  leads back. No form, no input and no button, and the browser sends nothing. */
+/** Where the server cannot take a request: the sentence, the link that rings the shop instead when the organization
+ *  shows the shop's phone, and the bar that leads back. No form, no input and no button, and the browser sends nothing. */
 function UnavailablePage({ backLink }: { readonly backLink: ReactNode }) {
   const content = useContent();
   return (

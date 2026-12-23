@@ -16,7 +16,7 @@ import { SAMPLE_PRICE_ROOT } from "../../../support/sample-price-root";
 import { bodyOf, callbackBodyOf } from "./submit-contact-harness";
 
 /**
- * The languages a contact request is judged against (M23 W2 D11): the organization's offered ones for a body that is well
+ * The languages a contact request is judged against: the organization's offered ones for a body that is well
  * formed and has been admitted by the every-request bucket, the platform's when its settings cannot be read, and no
  * settings read at all for a body that is refused whatever they say.
  */

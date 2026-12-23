@@ -60,7 +60,9 @@ describe("the WhatsApp action's source", () => {
   it("holds wa.me's address once, with the recipient taken from the shop's phone module and no digit typed", () => {
     const addresses = actionSource.match(/https?:\/\/[^"'`\s]+/g);
 
-    expect(addresses).toEqual(["https://wa.me/${shopWhatsAppDigits()}?text="]);
+    expect(addresses).toEqual([
+      "https://wa.me/${shopWhatsAppDigits()}?text=${encodeURIComponent(message)}",
+    ]);
     expect(actionSource).toMatch(
       /import \{ shopWhatsAppDigits \} from "@\/shop\/shop-phone"/,
     );
@@ -69,15 +71,10 @@ describe("the WhatsApp action's source", () => {
 
   it("computes the address when a link is made and holds it in no module-level constant", () => {
     expect(actionSource).not.toMatch(/^const \w+ = .*wa\.me/m);
-    expect(actionSource).toMatch(
-      /function whatsappMessageAddress\(\): string \{\s*return `https:\/\/wa\.me\/\$\{shopWhatsAppDigits\(\)\}\?text=`;/,
-    );
   });
 
   it("encodes the whole message as the one value after it", () => {
-    expect(actionSource).toMatch(
-      /`\$\{whatsappMessageAddress\(\)\}\$\{encodeURIComponent\(message\)\}`/,
-    );
+    expect(actionSource).toMatch(/\?text=\$\{encodeURIComponent\(message\)\}`/);
   });
 
   it("draws the external anchor with a new tab and no opener and no referrer, and no other anchor", () => {

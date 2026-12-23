@@ -67,7 +67,7 @@ vi.mock("@/lib/server/account/password-hash", async (original) => {
 const { POST } = await import("@/app/api/account/register/route");
 
 /**
- * M23 W2 S5, adversarial: the registration body's language (D11) against everything a refusal can differ in: its
+ * The registration body's language against everything a refusal can differ in: its
  * cost (the bucket, the settings read, the breach check, the hash), what it tells about an address, the shapes a
  * language can take, a settings store that fails in every way, and organizations that interleave.
  */

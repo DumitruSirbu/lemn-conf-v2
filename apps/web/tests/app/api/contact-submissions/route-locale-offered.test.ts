@@ -27,7 +27,7 @@ import {
 import { serveRequestsFrom } from "../../../support/request-world";
 
 /**
- * A contact request's body language (M23 W2 D11): refused, exactly as an unsupported language is, when the organization
+ * A contact request's body language: refused, exactly as an unsupported language is, when the organization
  * does not offer it, and never refused for it when the organization's settings cannot be read.
  */
 const ACME_REQUEST_ID = "req_acme00000000001";

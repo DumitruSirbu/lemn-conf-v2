@@ -46,7 +46,8 @@ type UnreadableCause =
   | OrganizationSettingsFailure
   | LocaleOfferRefusal
   | "deadline"
-  | "store-unavailable";
+  | "store-unavailable"
+  | "slot-unreadable";
 
 const UNREADABLE_EVENT = "organization-settings-unreadable";
 
@@ -89,7 +90,7 @@ export function readOrganizationSettings(
   try {
     return heldOrAskedFor(organization);
   } catch {
-    announceUnreadable(organization, "store-unavailable");
+    announceUnreadable(organization, "slot-unreadable");
     return Promise.resolve(UNREADABLE);
   }
 }
