@@ -8,13 +8,11 @@
 > database checks pending, not closed, not done** ([W2](M23-W2-settings-and-languages-plan.md),
 > [W3](M23-W3-platform-ceiling-plan.md)). **W2b (mail per organization) is built the same way, database checks pending, not
 > closed, not done** (all ten slices, a mini-review, the wave review and its fixes, each through QA; commits `eaf1b044` to
-> `1ba7bc8d`; [plan §18](M23-W2b-mail-per-organization-plan.md)). **Early, unwired parts of W4 and W5 exist, and neither
-> wave is dispatched:** in `packages/persistence`, the statements that create an organization, the sign-up and
-> provisioning stores with fakes and one contract both must meet (`a9af0924` to `bbfa7e7c`); in `apps/web`, today's Turnstile
-> hostname rule under test and readers of the tenant apex and the sign-up host (`81db25c4`), and, **uncommitted in the
-> worktree at the last look, still being fixed**, the sign-up form's rules and the availability and name check
-> (`apps/web/src/signup/`, `signup-availability.ts`, the domain's `display-name.ts`). `0057`, `0058` and their live tests are
-> written (slice I). Not run: any migration from `0056`, any live test, the probes, e2e, `pnpm
+> `1ba7bc8d`; [plan §18](M23-W2b-mail-per-organization-plan.md)). **Early, unwired parts of W4 and W5 exist, built, QA'd
+> and reviewed, with the reviews' code fixes in (`ded48663`, `f08cd72d`); neither wave is dispatched:** statements, stores
+> with fakes and a contract in `packages/persistence`; the form rules, the availability check and the verification mail
+> in `apps/web` (to `b03a5b34`). Mutation sweeps ran for W2, W2b, W3 and the early W4 parts. `0057`, `0058` and their live tests are written.
+> **What M23 waits for, in the owner's order: [`M23-blocked-and-owner-questions.md`](M23-blocked-and-owner-questions.md).** Not run: any migration from `0056`, any live test, the probes, e2e, `pnpm
 > check`, `pnpm ci:local`. Before M23 merges, commit `3f06f390` (S0) must be reverted **and** the shared-database refusal in
 > `migration-target.ts` removed ([owed checks](M23-owed-database-checks.md)). W4 onward not started. W2's reasons:
 > [ADR 0202](../decisions/0202-an-organizations-languages-name-and-phone-come-from-its-own-settings-and-a-settings-row-that-cannot-be-read-enforces-no-language-and-hides-the-phone.md)
@@ -276,7 +274,8 @@ which keeps its current values byte for byte.
      read only `slug`, `expires_at` and `consumed_at` (ADR 0201 d6);
    - a mail in the chosen default locale, linking to `https://<PLATFORM_SIGNUP_HOST>/<locale>/signup/verify?token=…`.
      *Dated note, 2026-12-23 (recommended, owner has not ruled):* the `?token=` link is replaced by the repository's own
-     pattern, the token in the URL **fragment**, posted by the page, with no provisioning on a GET and `no-referrer`
+     pattern, the token in the URL **fragment** (built, unwired, as `#t=<token>`, the form the account pages read;
+     `signup-verification-mail.ts`, `51afaadb`), posted by the page, with no provisioning on a GET and `no-referrer`
      (see *W5: what the reviews of the early parts require*). The reason: mail scanners open links, and a GET that
      provisions would confirm an address nobody confirmed. The mail is sent as the platform's own identity, with no typed
      company name in it.
@@ -567,8 +566,12 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 
 Recommended, built on, owner has not ruled. The early parts (`a9af0924` to `61b54249`: the statements, the sign-up and
 provisioning stores with fakes, and one contract both stores must meet) are built, QA'd, reviewed and **unwired**; no
-migration from `0056` is applied. The reviews' findings are being fixed in code; nothing below is done. QA's lists are
-copied here from reports that sit in a folder that can be cleared.
+migration from `0056` is applied. *Update, 2026-12-23:* the reviews' code findings are fixed in `ded48663` [git: commit
+subject; the list is the coordinator's]: the settlement order in `settleLink`, one builder that ends in the consume, the
+live predicate in each copy, the process and table row rules, reduced causes, and the stores' host checks. **Still not
+done:** migration `0059` itself, the role, the guard by transaction id, the Neon stores and the prune's alert. QA's lists
+are copied here from reports that sit in a folder that can be cleared. Their mutation sweep ran: 409 faults, 362 killed, 11
+equivalent, 36 holes closed (`911d152e`).
 - **Migration `0059`, `organization_signups`.** It must hold, as table checks and keys (the fakes enforce them from
   `sign-up-row-rules.ts`, which a test compares with the migrations' own checks; the table must say the same):
   - `id` the primary key; `token_hash` unique and `^[0-9a-f]{64}$`; `expires_at not null`, so that an unconsumed row can
@@ -590,7 +593,10 @@ copied here from reports that sit in a folder that can be cleared.
     nullable. If row security is enabled on it, policies must allow the role's `SELECT` and its `FOR UPDATE`.
   - If Q15 is ruled yes, the row holds no password hash before confirmation, and these checks change with it.
 - **The role `app_provisioning`:** `NOBYPASSRLS`, `NOINHERIT`, no memberships, owns nothing. A test connects **as the
-  role itself** and reads these facts. Exactly one module reads its variable (a census).
+  role itself** and reads these facts. Exactly one module reads its variable (a census). `PROVISIONING_DATABASE_URL`
+  connects as exactly `app_provisioning` (ADR 0201 d1), and **every host Lemnaria serves under the apex is in
+  `organization_domains` before the variable is set** (d5). The Neon store settles through `settleLink` and never builds
+  a `SignUpState` itself.
 - **The guard trigger** compares by transaction id, not `created_at = now()`: see the dated note on ADR 0201's
   *Alternatives considered* (ADR still Proposed).
 - **Settlement of a link ("taken" or "try again"):** the directory is read **live**, not from the snapshot, and **before**
@@ -635,8 +641,12 @@ copied here from reports that sit in a folder that can be cleared.
 #### W5: what the reviews of the early parts require of the wiring (2026-12-23)
 
 Recommended, built on, owner has not ruled. The early parts (`81db25c4`, `61b54249`: the form's rules `judgeSignUp` and the
-availability rules `judgeSignUpAvailability`) are built, QA'd, reviewed and **unwired**. The reviews' findings are being
-fixed in code at the time of writing; nothing below is done.
+availability rules `judgeSignUpAvailability`) are built, QA'd, reviewed and **unwired**. *Update, 2026-12-23:* the
+reviews' code findings are fixed in `f08cd72d` [git: commit subject; the list is the coordinator's]: the form loads
+nothing from `lib/server`, `readTenantApex` takes at least two labels and at most 189 characters
+(`platform-host-variables.ts:27-28,42-45`, [src]), and the hold is asked before the directory. The verification mail
+builder is built and unwired (`51afaadb`, `signup-verification-mail.ts`). **Still not done:** the routes, the verify
+page, the ceilings' wiring and the Turnstile hostname.
 - **Submit, in this order.** The check for a person (Turnstile), the ceilings and a body size cap first. Only then the
   breached-password check and the hash. `judgeSignUp` and the availability rules run again on the server, whatever the
   form said.
@@ -651,6 +661,26 @@ fixed in code at the time of writing; nothing below is done.
   would confirm an address nobody confirmed. Rate limit per network. The pattern exists for the account tokens
   (`apps/web/src/account/fragment-token.ts`, the `verify-email` and `reset-password` pages) [src].
 - **Password.** Q15 (§9) moves the password to the confirmation step. If the owner agrees, the form takes none.
+- **What the caller of the verification mail must do** (`buildSignUpVerificationMail`, `51afaadb`; recommended, owner has
+  not ruled):
+  - The link is `https://<signUpHost>/<locale>/signup/verify#t=<token>`, the form the account pages read [src,
+    `signup-verification-mail.ts:78`]. An earlier note of this plan said `#token=`; it is `#t=`.
+  - Pass the catalogue of the **words' own language**. The builder maps the locale itself, but the words are the
+    caller's. Until Russian words exist [coord, relayed], a Russian sign-up gets the Romanian mail, because Romanian words
+    under `ru` would say the wrong hours.
+  - Make the **idempotency key** (the builder returns the message and the addressing, no key).
+  - A sign-up host that is loopback (`localhost`, `*.localhost`) or has one label **gives no mail**: the builder throws
+    `SignUpVerificationMailError("signUpHost")` (`:129-137`). The variable reader still accepts a one-label sign-up host
+    (`platform-host-variables.ts:38-41`), so the caller must expect the throw.
+  - Decision (coordinator, after the security re-check, 2026-12-23; recommended, owner has not ruled): the mail shows
+    **nothing the visitor typed except the recipient**, the chosen address included. The confirmation page shows the
+    address instead (a W5 requirement). Done in `b03a5b34`: the builder takes no
+    organization host.
+- **Verify, further guarantees** (security re-check): the sign-up is found **only by the token's hash**, and no request
+  parameter names a row; the go-to-login host is checked as a plain stored host before the redirect.
+- **Submit, a further guarantee:** the hold is sent once and never retried when its reply is lost.
+- **Security re-check:** it closed all its code findings (1 to 5, 10 and 11); nothing of medium or higher is open
+  [coord, relayed; the report was not read by the scribe]. Findings 6 to 9 stay as the W5 and guard requirements here.
 
 ### W6 Platform command and close
 
@@ -701,7 +731,7 @@ default.
 | Q11 | Refuse any subdomain that contains `lemnaria` (brand lookalikes such as `lemnaria-shop`)? Low priority | Yes, in W5, once the production brand is settled. Exact matching is in code now | Nothing before W5 |
 | Q12 | What does a visitor see on a suspended organization's address? W1 answers an empty `503` | A short neutral page in the organization's language, with no reason given. Asked with a picture before W6, when the owner first gets a way to suspend | W6 |
 | Q13 | May W1 put a 5 s limit on the organization lookup in production too? Without a host source, a request whose lookup takes longer fails where today it waits (W1 plan D7; the one exception to M-1, during a database outage only) | Yes. Otherwise a silent database holds requests with no limit | W1 |
-| Q14 (added 2026-12-23, from W1's build) | During a full directory outage, text-only pages show Lemnaria's own texts on every address (the request config falls back to the deploy's files, ADR 0188 D3 step 4). Must other organizations' hosts show an error instead? | No recommendation recorded. Not ruled | Serving a second organization |
+| Q14 (added 2026-12-23, from W1's build) | During a full directory outage, text-only pages show Lemnaria's own texts on every address (the request config falls back to the deploy's files, ADR 0188 D3 step 4). Must other organizations' hosts show an error instead? | Yes (coordinator's recommendation, 2026-12-23): in an outage only Lemnaria's own configured address keeps the texts; every other address shows a neutral error. Not built. Not ruled | Serving a second organization |
 | Q15 (added 2026-12-23, from the reviews of W4's and W5's early parts) | Is the password chosen at the confirmation step and not at sign-up? As §5.3 is written, the form takes the password with the e-mail. Someone can then sign up with another person's address and their own password. If that person clicks the link, the stranger holds an administrator account under an address that is now confirmed | **Yes** (recommended, owner has not ruled). The sign-up row then holds no password hash, the mail link leads to a page where the confirmed address's owner chooses the password, and the provisioning transaction takes the hash from that step. It changes §5.3 steps 1, 3 and 4, ADR 0201 d6's column list, and 0059's checks | W4 (the table's columns) and W5 (the form and the verify page) |
 
 ## 10. Risks

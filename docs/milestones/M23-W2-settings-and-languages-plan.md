@@ -6,7 +6,7 @@
 > reflog]. The rest of this file is the dispatch plan as written; *As built* is §15.
 > **Owed:** `0057` and its grant (slice I, not written); every live test (`migration-0057`, the store on Neon, the
 > backup); the owner's override listing (§12 item 1); `pnpm check`, `pnpm ci:local`, a production build, e2e (the
-> WhatsApp spec is "edited, not run"), the visual pass, the mutation sweeps QA listed. **Deploy order:** `0057`, its
+> WhatsApp spec is "edited, not run"), the visual pass. *(Mutation sweep, 2026-12-23: run, 184 planted faults with W3 and the restore step, 6 holes closed, `cbb730c7` [git: commit subject]; only two census-planting mutants that need a live edit are still owed.)* **Deploy order:** `0057`, its
 > grant and Lemnaria's settings row first, then the code. Gate numbers: [`STATUS.md`](../STATUS.md), M23 row.
 > **Reasons now recorded in [ADR 0202](../decisions/0202-an-organizations-languages-name-and-phone-come-from-its-own-settings-and-a-settings-row-that-cannot-be-read-enforces-no-language-and-hides-the-phone.md) (Proposed; the owner has not ruled).**
 > **Open owner questions Qa, Qb, Qc (§15): recommended, built on, owner has not ruled.**

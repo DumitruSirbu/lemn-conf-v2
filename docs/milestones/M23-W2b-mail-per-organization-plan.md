@@ -617,8 +617,9 @@ tests. **That is not permission to dispatch it.**
 
 **State: built, database checks pending. Not closed, not done.** Local branch `claude/m23-organization-sign-up-1e51ff`,
 nothing pushed. **Not run:** any migration from `0056` on, any live test, e2e, a production build, `pnpm check`,
-`pnpm ci:local`, and the mutation lists QA wrote down (owed, not run; the scribe did not read them). The scribe re-ran
-nothing. Tiers: **[src]** read in this tree; **[git]** the branch's reflog, read by the scribe (`git log` was not
+`pnpm ci:local`. *Update, 2026-12-23:* the mutation sweep has run: W2b, 120 planted faults, 109 caught as the suite stood,
+4 equivalent, 7 holes closed (`13a410f3`) [git: commit subject; the split of the other 7 relayed]. Still owed: two
+census-planting mutants that need a live edit. The scribe re-ran nothing. Tiers: **[src]** read in this tree; **[git]** the branch's reflog, read by the scribe (`git log` was not
 available to it); **[coord]** relayed by the coordinator.
 
 **Commits** [git]: S1 `eaf1b044`; S3a `0f64d791`; S7a `da5dc216`; S3b `dd3219c1`; S2 `abe6898f`; mini-review fixes
