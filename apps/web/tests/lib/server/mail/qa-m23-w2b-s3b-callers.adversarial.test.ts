@@ -9,8 +9,8 @@ import type { MailMessage, MailOutcome } from "@/lib/server/mail/mail-sender";
 import { MAIL_REFUSED_BY_PLATFORM_CEILING } from "@/lib/server/mail/platform-mail-ceiling";
 import { MAIL_SENT_CEILING } from "@/lib/server/rate-limit/limit-policy";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { freshPlatformCeilingStore } from "../../../support/platform-ceiling-store";
-import { ACME } from "../organization/directory-for-tests";
 import {
   forbidFetch,
   forbidNetwork,
@@ -160,8 +160,9 @@ function normalised(raw: string): string {
   return boundary === undefined ? raw : raw.replaceAll(boundary, "BOUNDARY");
 }
 
-function accountSender() {
-  const preparation = prepareAccountMail(ACME.id);
+/** Lemnaria's account mail: its flags make the identity the deployment's, which is what the frozen adapter wrote. */
+async function accountSender() {
+  const preparation = await prepareAccountMail(LEMNARIA_ORGANIZATION_ID);
   if (preparation.kind !== "ready")
     throw new Error("expected a ready account mail");
   return preparation.readiness.sender;
@@ -175,7 +176,7 @@ describe("the account path, through its own caller", () => {
     async (_label, message) => {
       stub(PROVIDER_VARIABLES);
 
-      await accountSender().send(message);
+      await (await accountSender()).send(message);
       const now = captured.splice(0);
       await parentCustomerSender(CONFIGURATION, parentTransport).send(message);
       const parent = captured.splice(0);
@@ -193,9 +194,9 @@ describe("the account path, through its own caller", () => {
   it("sends nothing through a transport under the fake flag, and answers as the fake does", async () => {
     stub(FAKE_VARIABLES);
 
-    const outcome = await accountSender().send(
-      CUSTOMER_MESSAGES[0]?.[1] as never,
-    );
+    const outcome = await (
+      await accountSender()
+    ).send(CUSTOMER_MESSAGES[0]?.[1] as never);
 
     expect(outcome).toEqual({ ok: true });
     expect(captured).toEqual([]);
@@ -208,7 +209,7 @@ describe("the account path, through its own caller", () => {
     "refuses the 401st mail of the day as a spent quota over %s, and the 400 before it were sent",
     async (_label, variables, transportWrites) => {
       stub(variables);
-      const sender = accountSender();
+      const sender = await accountSender();
       const message = present(CUSTOMER_MESSAGES[0])[1];
       const outcomes: MailOutcome[] = [];
 
@@ -224,10 +225,10 @@ describe("the account path, through its own caller", () => {
     },
   );
 
-  it("is unavailable, as it was, when the mail variables are missing, and no ceiling hit is spent", () => {
+  it("is unavailable, as it was, when the mail variables are missing, and no ceiling hit is spent", async () => {
     stub({ LEMNARIA_PUBLIC_ORIGIN: "https://lemnaria.example" });
 
-    expect(prepareAccountMail(ACME.id)).toEqual({
+    expect(await prepareAccountMail(LEMNARIA_ORGANIZATION_ID)).toEqual({
       kind: "unavailable",
     });
   });

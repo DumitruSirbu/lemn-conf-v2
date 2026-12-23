@@ -832,6 +832,18 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
       "The promise of the resolver's two module imports, made once per process and forgotten on failure; it holds code, not an answer.",
     ),
   },
+  // Account mail's own line for an organization with no origin (M23 W2b S7b): once per organization and reason.
+  binding(
+    "account/queue-account-mail.ts",
+    "announcedMissingOrigins",
+    "new",
+    "Set",
+    keyedBy({
+      file: "lib/server/account/prepare-account-mail.test.ts",
+      title:
+        "writes its missing-origin line once for an organization and a reason, however many mails ask, and again for another organization or reason",
+    }),
+  ),
   ...ORGANIZATION_SETTINGS_STATE_ENTRIES,
   ...PLATFORM_CEILING_STATE_ENTRIES,
 ];

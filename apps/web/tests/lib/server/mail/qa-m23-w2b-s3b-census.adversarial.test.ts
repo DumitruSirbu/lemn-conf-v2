@@ -5,8 +5,8 @@ import { readSource, sourceFilesMatching } from "../server-source-support";
 /**
  * M23 W2b S3b, adversarial, read from the source tree: no production code is left that supplies the deployment's
  * recipient or identity where a caller did not, and the one place a default remains (the fakes', for tests) cannot be
- * reached from production. The three callers pass the deployment's constants by name until S4, S5 and S7b replace them;
- * when each does, its line below changes with it.
+ * reached from production. The three callers once passed the deployment's constants by name; S4, S5 and S7b replaced
+ * them, and each caller's line below names what it passes now.
  */
 const FAKE_MODULE = "lib/server/mail/fake-mail-sender.ts";
 const FACTORIES = [
@@ -171,30 +171,34 @@ describe("the factories' own parameters", () => {
   });
 });
 
-describe("the three callers of the factories (the interim S4, S5 and S7b close)", () => {
-  it("pass the deployment's constant by name, and nothing computed, so a caller that stopped doing so is read", () => {
+describe("the three callers of the factories (the interim S4, S5 and S7b closed)", () => {
+  it("pass what their organization's identity resolved, by name, and nothing computed, so a caller that stopped doing so is read", () => {
     const calls = [
+      // S4 closed the digest's interim: it hands the factory the addressing its organization's own identity resolved.
       [
         "app/api/cron/staff-change-digest/route.ts",
         "createMailSender",
-        "DEPLOYMENT_SHOP_ADDRESSING",
+        "addressing",
       ],
+      // S5 closed the contact's: the addressing its organization's identity resolved, built in the ports' own module.
       [
-        "lib/server/contact/contact-production-ports.ts",
+        "lib/server/contact/contact-mail-ports.ts",
         "createMailSender",
-        "DEPLOYMENT_SHOP_ADDRESSING",
+        "addressing",
+        "environment",
       ],
+      // S7b closed account mail's: the identity its organization's own resolution made, never a constant.
       [
         "lib/server/account/queue-account-mail.ts",
         "createCustomerMailSender",
-        "DEPLOYMENT_MAIL_IDENTITY",
+        "identity.addressing.identity",
       ],
     ] as const;
 
-    for (const [path, callee, constant] of calls) {
+    for (const [path, callee, constant, environment = "process.env"] of calls) {
       const found = callsOf(sourceOf(path), callee);
 
-      expect(found, path).toEqual([["process.env", constant]]);
+      expect(found, path).toEqual([[environment, constant]]);
     }
   });
 
@@ -206,7 +210,7 @@ describe("the three callers of the factories (the interim S4, S5 and S7b close)"
     expect(callers).toEqual([
       "app/api/cron/staff-change-digest/route.ts",
       "lib/server/account/queue-account-mail.ts",
-      "lib/server/contact/contact-production-ports.ts",
+      "lib/server/contact/contact-mail-ports.ts",
     ]);
   });
 });

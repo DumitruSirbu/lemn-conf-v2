@@ -20,10 +20,14 @@ import {
 import {
   LEMNARIA_SETTINGS,
   probeSettingsStore,
-  seedSettings,
 } from "../../../support/organization-settings-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { serveRequestsFrom } from "../../../support/request-world";
+import {
+  removeSettingsRow,
+  replaceSettingsRow,
+  useMailReadyOrganizations,
+} from "../../../support/mail-ready-organizations";
 
 vi.mock("@/lib/server/account/account-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -54,7 +58,8 @@ const { POST } = await import("@/app/api/account/register/route");
 
 /**
  * `POST /api/account/register` and the language its body names: refused as an unsupported language is when
- * the organization does not offer it, after the body's shape and the limiter, and never when its settings cannot be read.
+ * the organization does not offer it, after the body's shape and the limiter. Settings that cannot be read answer
+ * unavailable before that, as the mail cannot be written (M23 W2b D5, D11).
  */
 
 const ONLY_RUSSIAN = {
@@ -74,6 +79,7 @@ let world: AccountWorld;
 beforeEach(() => {
   world = freshAccountWorld();
   captureConsole();
+  useMailReadyOrganizations();
   vi.stubEnv("LEMNARIA_PUBLIC_ORIGIN", PUBLIC_ORIGIN);
   serveRequestsFrom(ACME_HOST);
 });
@@ -105,7 +111,7 @@ function post(json: unknown) {
 
 describe("a body language the organization offers", () => {
   it("is registered when it is the one language the organization offers", async () => {
-    seedSettings(ACME.id, ONLY_RUSSIAN);
+    replaceSettingsRow(ACME.id, ONLY_RUSSIAN);
 
     const answer = await register({ locale: "ru" });
     await drainAfterTasks();
@@ -119,7 +125,7 @@ describe("a body language the platform serves and the organization does not offe
   it("is refused with the body an unsupported language gets, and registers nothing", async () => {
     const platformAnswer = await register({ locale: "xx" });
     const platformBody = await jsonOf(platformAnswer);
-    seedSettings(ACME.id, ONLY_RUSSIAN);
+    replaceSettingsRow(ACME.id, ONLY_RUSSIAN);
 
     const answer = await register({ locale: "ro" });
     await drainAfterTasks();
@@ -133,9 +139,19 @@ describe("a body language the platform serves and the organization does not offe
   });
 });
 
+/**
+ * The mail is judged before the language (M23 W2b D11), and a mail the organization's settings cannot make is no mail
+ * (D5), so a registration whose settings cannot be read answers unavailable before any row. The language is never
+ * judged for it: it used to be let through here, and now nothing is registered at all.
+ */
 describe("settings that cannot be read", () => {
   it.each([
-    ["an organization with no settings row", () => undefined],
+    [
+      "an organization with no settings row",
+      () => {
+        removeSettingsRow(ACME.id);
+      },
+    ],
     [
       "a store that fails",
       () =>
@@ -146,7 +162,7 @@ describe("settings that cannot be read", () => {
     [
       "a row that names no language the platform serves",
       () => {
-        seedSettings(ACME.id, {
+        replaceSettingsRow(ACME.id, {
           ...ONLY_RUSSIAN,
           locales: ["en"],
           defaultLocale: "en",
@@ -154,15 +170,16 @@ describe("settings that cannot be read", () => {
       },
     ],
   ])(
-    "refuse nothing: %s registers a body in either platform language",
+    "answer unavailable before any row, and send nothing, for %s",
     async (_name, plant) => {
       plant();
 
       const answer = await register({ locale: "ro" });
       await drainAfterTasks();
 
-      expect(answer.status).toBe(202);
-      expect(world.accounts.heldAccounts()).toHaveLength(1);
+      expect(answer.status).toBe(503);
+      expect(world.accounts.heldAccounts()).toHaveLength(0);
+      expect(world.mail.sent).toEqual([]);
     },
   );
 });

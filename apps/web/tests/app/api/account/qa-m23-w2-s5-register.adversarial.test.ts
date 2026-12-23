@@ -26,9 +26,12 @@ import {
   probeSettingsStore,
   replaceSettingsStore,
   resetSettingsWorld,
-  seedSettings,
 } from "../../../support/organization-settings-world";
 import { serveRequestsFrom } from "../../../support/request-world";
+import {
+  replaceSettingsRow,
+  useMailReadyOrganizations,
+} from "../../../support/mail-ready-organizations";
 
 const checks = vi.hoisted(() => ({ breach: 0 }));
 
@@ -81,6 +84,8 @@ const ONLY_ROMANIAN = {
   locales: ["ro"],
   defaultLocale: "ro",
 };
+/** What a mail waits for the settings store's own answer (the reader's figure, spelled here as its tests do). */
+const MAIL_SETTINGS_DEADLINE_MS = 5_000;
 const UNMAPPED_HOST = "unmapped.example";
 const PASSWORD = "a registration passphrase 55";
 const ADDRESS = "ana@example.test";
@@ -92,6 +97,7 @@ beforeEach(() => {
   checks.breach = 0;
   hashingLedger.reset();
   captureConsole();
+  useMailReadyOrganizations();
   vi.stubEnv("LEMNARIA_PUBLIC_ORIGIN", PUBLIC_ORIGIN);
   serveRequestsFrom(UNMAPPED_HOST);
 });
@@ -452,8 +458,10 @@ describe("a settings store that fails in every way a store can", () => {
     ],
   ];
 
+  // The mail is judged before the language (M23 W2b D11) and settings that cannot be read make no mail (D5): the
+  // registration answers unavailable before any row, and throws nothing, whichever way the store fails.
   it.each(FAILURES)(
-    "refuses nothing and throws nothing when it %s: a body in either platform language is registered",
+    "answers unavailable, throws nothing and holds no account when it %s, in either platform language",
     async (_name, fail) => {
       fail();
 
@@ -464,12 +472,13 @@ describe("a settings store that fails in every way a store can", () => {
       );
       await drainAfterTasks();
 
-      expect([romanian.status, russian.status]).toEqual([202, 202]);
-      expect(world.accounts.heldAccounts()).toHaveLength(2);
+      expect([romanian.status, russian.status]).toEqual([503, 503]);
+      expect(world.accounts.heldAccounts()).toHaveLength(0);
+      expect(world.mail.sent).toEqual([]);
     },
   );
 
-  it("waits for a store that never answers no longer than the reader's one second, then registers", async () => {
+  it("waits for a store that never answers no longer than the mail path's deadline, then answers unavailable", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const store = probeSettingsStore(
       LEMNARIA_ORGANIZATION_ID,
@@ -481,18 +490,21 @@ describe("a settings store that fails in every way a store can", () => {
       answer = made;
     });
 
-    await vi.advanceTimersByTimeAsync(999);
+    await vi.advanceTimersByTimeAsync(MAIL_SETTINGS_DEADLINE_MS - 1);
     expect(answer).toBeUndefined();
     await vi.advanceTimersByTimeAsync(2);
     await pending;
     await drainAfterTasks();
 
-    expect(answer?.status).toBe(202);
-    expect(Date.now() - startedAt).toBeLessThanOrEqual(1_001);
+    expect(answer?.status).toBe(503);
+    expect(Date.now() - startedAt).toBeLessThanOrEqual(
+      MAIL_SETTINGS_DEADLINE_MS + 1,
+    );
     expect(store.reads()).toBe(1);
+    expect(world.accounts.heldAccounts()).toHaveLength(0);
   });
 
-  it("pays that second again on the next request, since an unreadable reading is not kept", async () => {
+  it("pays that wait again on the next request, since an unreadable reading is not kept", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const store = probeSettingsStore(
       LEMNARIA_ORGANIZATION_ID,
@@ -501,8 +513,8 @@ describe("a settings store that fails in every way a store can", () => {
 
     for (const email of ["a@example.test", "b@example.test"]) {
       const pending = post(bodyText({ email }));
-      await vi.advanceTimersByTimeAsync(1_001);
-      expect((await pending).status).toBe(202);
+      await vi.advanceTimersByTimeAsync(MAIL_SETTINGS_DEADLINE_MS + 1);
+      expect((await pending).status).toBe(503);
       await drainAfterTasks();
     }
 
@@ -558,8 +570,8 @@ describe("organizations that interleave", () => {
       [BETA_HOST, ACME_HOST],
     ] as const) {
       resetSettingsWorld();
-      seedSettings(ACME.id, ONLY_RUSSIAN);
-      seedSettings(BETA.id, ONLY_ROMANIAN);
+      replaceSettingsRow(ACME.id, ONLY_RUSSIAN);
+      replaceSettingsRow(BETA.id, ONLY_ROMANIAN);
       const statuses: Record<string, number> = {};
 
       for (const host of [first, second]) {

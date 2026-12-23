@@ -96,7 +96,7 @@ export async function registerAccount({
   if (challenged !== undefined) return challenged;
   const input = await judgeRegistrationInput(organization, body);
   if (!input.ok) return invalidInputResponse(input.issues);
-  const mail = prepareAccountMail(organization);
+  const mail = await prepareAccountMail(organization);
   if (mail.kind === "unavailable") return unavailableResponse();
   const limited = answerOfJudgement(
     await judgeAccountSubject({
@@ -116,7 +116,8 @@ export async function registerAccount({
 /**
  * After the limiter: the language the body names is one the organization offers. The fields were judged against every
  * language the platform serves, so only the language can fail here, and it fails as an unsupported one does there. The
- * settings are read for a request that is well formed and admitted, and a reading that cannot be read refuses nothing.
+ * settings were read once already, for the mail's identity and before the limiter, and a reading that cannot be read
+ * answered unavailable then; this asks the reader for the same reading.
  */
 async function refusalOfLocaleNotOffered(
   organization: OrganizationId,

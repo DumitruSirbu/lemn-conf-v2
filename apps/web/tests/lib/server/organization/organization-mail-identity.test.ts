@@ -1089,12 +1089,19 @@ describe("readMailIdentity: the request's reader", () => {
   });
 });
 
-describe("nothing calls the identity yet", () => {
-  it("is imported by no module of src, so no behaviour changes until the paths take it", () => {
+describe("who takes the identity", () => {
+  it("is imported by the three mail paths' own modules and by nothing else in src", () => {
     const importers = sourceFilesMatching(
       /from "@\/lib\/server\/organization\/organization-mail-identity"/,
     );
 
-    expect(importers).toEqual([]);
+    expect([...importers].sort()).toEqual([
+      "app/api/cron/staff-change-digest/route.ts",
+      "lib/server/account/queue-account-mail.ts",
+      "lib/server/contact/contact-mail-ports.ts",
+      "lib/server/contact/contact-production-ports.ts",
+      "lib/server/staff/run-staff-change-digest.ts",
+      "lib/server/staff/staff-change-digest-identity.ts",
+    ]);
   });
 });

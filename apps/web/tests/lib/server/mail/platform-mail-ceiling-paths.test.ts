@@ -5,21 +5,23 @@ import {
   queueAccountMail,
 } from "@/lib/server/account/queue-account-mail";
 import { createMailSender } from "@/lib/server/mail/create-mail-sender";
-import { staffChangeDigestCopy } from "@/lib/server/mail/staff-change-digest";
 import type { PublicOrigin } from "@/lib/server/public-origin";
 import {
   runStaffChangeDigest,
   type StaffChangeDigestPorts,
 } from "@/lib/server/staff/run-staff-change-digest";
 import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
+import { REFUSING_MAIL_SENDER } from "@/lib/server/mail/mail-sender";
 
 import { freshAccountWorld } from "../../../support/account-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { digestPortsOf } from "../../../support/staff-digest-ports";
 import {
   currentSeenWorld,
   freshSeenWorld,
   plantSeenKitchen,
 } from "../../../support/staff-seen-world";
+import { useMailReadyOrganizations } from "../../../support/mail-ready-organizations";
 import { ACME } from "../organization/directory-for-tests";
 
 import {
@@ -71,7 +73,10 @@ vi.mock("next/server", async (original) => ({
 }));
 vi.mock("@/lib/server/translations/effective-messages", async () => {
   const messages = (await import("@/messages/ro.json")).default;
-  return { loadEffectiveMessages: () => Promise.resolve(messages) };
+  return {
+    loadEffectiveMessages: () => Promise.resolve(messages),
+    loadMailMessages: () => Promise.resolve(messages),
+  };
 });
 vi.mock("@/lib/server/account/account-log", () => ({
   reportAccountEvent: (event: {
@@ -143,15 +148,18 @@ afterEach(() => {
 
 describe("the staff change digest past the ceiling (W3-4)", () => {
   function portsOver(runAt: Date): StaffChangeDigestPorts {
-    return {
-      organizationId: LEMNARIA_ORGANIZATION_ID,
-      openStore: () => currentSeenWorld().port,
-      now: () => runAt,
-      createSender: () =>
-        createMailSender(SENDER_ENVIRONMENT, DEPLOYMENT_SHOP_ADDRESSING),
-      readPublicOrigin: () => ({ status: "configured", origin: ORIGIN }),
-      copy: () => staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID),
-    };
+    return digestPortsOf(
+      {
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        openStore: () => currentSeenWorld().port,
+        now: () => runAt,
+        sender: REFUSING_MAIL_SENDER,
+      },
+      {
+        createSender: (addressing) =>
+          createMailSender(SENDER_ENVIRONMENT, addressing),
+      },
+    );
   }
 
   it("answers DIGEST_SEND_FAILED, records no entry, keeps the day claimed, and lists the same kitchens the next day", async () => {
@@ -194,7 +202,8 @@ describe("account mail past the ceiling, in another organization (W3-4)", () => 
     vi.stubEnv("LEMNARIA_E2E_FAKE_MAIL", "1");
     vi.stubEnv("DIGEST_SECRET", DIGEST_SECRET);
     vi.stubEnv("LEMNARIA_PUBLIC_ORIGIN", ORIGIN);
-    const prepared = prepareAccountMail(ACME.id);
+    useMailReadyOrganizations();
+    const prepared = await prepareAccountMail(ACME.id);
     if (prepared.kind !== "ready") throw new Error("expected a sender");
     queueAccountMail(prepared.readiness, accountMailOrder());
     expect(afterTasks).toHaveLength(1);

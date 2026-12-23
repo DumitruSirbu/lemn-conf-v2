@@ -37,9 +37,7 @@ export function scheduleEmailChangeRevertedNotice(
 ): void {
   try {
     if (isTheRestoredAddress(notice)) return;
-    after(() => {
-      sendEmailChangeRevertedNotice(notice);
-    });
+    after(() => sendEmailChangeRevertedNotice(notice));
   } catch {
     reportAccountEvent({
       organizationId: notice.organization,
@@ -62,11 +60,11 @@ function isTheRestoredAddress({
 
 /** A stored address that the policy no longer accepts, an unavailable mailer or a failed send drops the notice and
  *  changes no answer; each is written down, without the address. */
-function sendEmailChangeRevertedNotice({
+async function sendEmailChangeRevertedNotice({
   organization,
   leftEmail,
   locale,
-}: EmailChangeRevertedNotice): void {
+}: EmailChangeRevertedNotice): Promise<void> {
   try {
     if (!judgeAccountEmail(leftEmail).ok) {
       reportAccountEvent({
@@ -76,7 +74,7 @@ function sendEmailChangeRevertedNotice({
       });
       return;
     }
-    const mail = prepareAccountMail(organization);
+    const mail = await prepareAccountMail(organization);
     if (mail.kind === "unavailable") return;
     queueAccountMail(mail.readiness, {
       kind: "email-change-reverted",

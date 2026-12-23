@@ -6,7 +6,7 @@ import type {
   OrganizationSettings,
 } from "@lemnaria/persistence";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   buildGmailCustomerMessage,
@@ -27,6 +27,13 @@ import {
 import { UnusableRecipientError } from "@/lib/server/mail/smtp-transport";
 import { mailIdentityOf } from "@/lib/server/organization/organization-mail-identity";
 import type { MailIdentityOutcome } from "@/lib/server/organization/organization-mail-identity";
+
+import { forbidNetwork, releaseNetwork } from "./mail-test-support";
+
+beforeEach(() => {
+  forbidNetwork();
+});
+afterEach(releaseNetwork);
 
 /**
  * M23 W2b mini-review, re-check. One address rule (`asciiMailboxOf`) is asked by the identity and by both adapters, and

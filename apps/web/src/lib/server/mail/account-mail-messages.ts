@@ -23,7 +23,8 @@ export type AccountMailKind =
 
 /**
  * A link under the site's public origin, with the single-use token after `#`. The origin is a `PublicOrigin`, which
- * only `readPublicOrigin` makes: the link's origin never comes from the request.
+ * only `readPublicOrigin` and the organization identity's canonical-host reading make: the link's origin never
+ * comes from the request.
  */
 export interface AccountMailTokenLink {
   readonly origin: PublicOrigin;
@@ -107,7 +108,7 @@ const PAGE_BY_KIND = {
 
 /**
  * Pure: no I/O, so the caller loads the words. `messages` is the catalogue of `accountMailLocaleOf(request.locale)` (the
- * published texts over the files, as `loadEffectiveMessages` gives them): the port stays what ADR 0154 made it, and a
+ * published texts over the files, with `brand` naming the organization, as `loadMailMessages` gives them): the port stays what ADR 0154 made it, and a
  * store that cannot answer is the caller's fallback to the files, never this function's.
  *
  * The message is in the account's language (the default one when that is not served), as text and as an HTML

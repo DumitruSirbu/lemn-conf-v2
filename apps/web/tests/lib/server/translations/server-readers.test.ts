@@ -7,6 +7,7 @@ import ruMessages from "@/messages/ru.json";
 
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { SAMPLE_PRICE_ROOT } from "../../../support/sample-price-root";
+import { LEMNARIA_READINESS_WORDING } from "../../../support/mail-ready-organizations";
 import { bodyOf } from "../contact/submit-contact-harness";
 
 // Each server reader that used to import a catalogue now reads the effective one (M14 W3, A3-6): it shows an applying
@@ -107,6 +108,7 @@ describe("the account mail", () => {
         sender: { audience: "customer", send } as never,
         origin: ORIGIN,
         organization: LEMNARIA_ORGANIZATION_ID,
+        ...LEMNARIA_READINESS_WORDING,
       },
       { kind: "password-changed", recipient: "ana@example.test", locale },
     );
@@ -265,8 +267,16 @@ describe("the staff change digest", () => {
     const { staffChangeDigestCopy } = await import(
       "@/lib/server/mail/staff-change-digest"
     );
-    return (await staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID))
-      .unnamedKitchen;
+    const { loadEffectiveMessages } = await import(
+      "@/lib/server/translations/effective-messages"
+    );
+    return (
+      await staffChangeDigestCopy(
+        LEMNARIA_ORGANIZATION_ID,
+        "ro",
+        loadEffectiveMessages,
+      )
+    ).unnamedKitchen;
   }
 
   it("is written in the published Romanian", async () => {
