@@ -55,7 +55,10 @@ export interface EveryManufacturerDigestRequest {
   readonly portsOf: (organization: OrganizationId) => StaffChangeDigestPorts;
   /** Milliseconds left of the invocation, counted from the route's own start and not from the first organization's. */
   readonly msLeft: () => number;
-  /** Told of each organization's outcome as it lands, so a night cut short has already written what it had. */
+  /**
+   * Told of each organization's outcome as it lands, so a night cut short has already written what it had. It must not
+   * throw: a throw is not caught here, because it would mean an answer was lost, and it ends the night.
+   */
   readonly onOutcome: (outcome: OrganizationDigestOutcome) => void;
 }
 
