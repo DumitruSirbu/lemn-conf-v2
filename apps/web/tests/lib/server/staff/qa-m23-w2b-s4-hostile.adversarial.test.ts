@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/prefer-promise-reject-errors -- the point of these cases is a port that throws or rejects with something that is not an Error */
+import { UNBOUNDED_NIGHT } from "../../../support/unbounded-night";
 import {
   FakeOrganizationDirectory,
   type KitchenChangeStore,
@@ -240,6 +241,7 @@ describe("a port that throws, rejects or throws what cannot be read", () => {
     "%s %s %s: the organization fails by its step's code and nothing it threw, the others are sent",
     async (port, how, _valueName, thrown) => {
       const night = await runStaffChangeDigestForEveryManufacturer({
+        ...UNBOUNDED_NIGHT,
         directory: new FakeOrganizationDirectory({
           organizations: [LEMNARIA, ACME, BETA],
           domains: [],
@@ -275,6 +277,7 @@ describe("a port that throws, rejects or throws what cannot be read", () => {
     "an identity reader that answers %s: no day is claimed, nothing is sent for it, the others are sent",
     async (_name, answer) => {
       const night = await runStaffChangeDigestForEveryManufacturer({
+        ...UNBOUNDED_NIGHT,
         directory: new FakeOrganizationDirectory({
           organizations: [LEMNARIA, ACME, BETA],
           domains: [],
@@ -298,6 +301,7 @@ describe("a port that throws, rejects or throws what cannot be read", () => {
 
   it("fails the organization whose ports cannot even be made, and goes on", async () => {
     const night = await runStaffChangeDigestForEveryManufacturer({
+      ...UNBOUNDED_NIGHT,
       directory: new FakeOrganizationDirectory({
         organizations: [LEMNARIA, ACME, BETA],
         domains: [],

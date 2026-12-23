@@ -69,10 +69,9 @@ export interface KitchenLinkSources {
   readonly sentKitchenViews: SentKitchenViewRepository;
   /**
    * `false` when nobody can receive the notice (the organization has no recipient): no link is minted and no copy of
-   * the customer's kitchen is stored for a message that is refused unsent, at every retry. Absent means a link is
-   * minted, as it always was.
+   * the customer's kitchen is stored for a message that is refused unsent, at every retry.
    */
-  readonly mintsKitchenLink?: boolean | undefined;
+  readonly mintsKitchenLink: boolean;
 }
 
 /** What a stored request needs to be passed on: its reference, what was stored, the sender, the notice's language. */
@@ -194,10 +193,11 @@ function kitchenLinkFor(
   origin: PublicOriginOutcome,
 ): Promise<NoticeKitchenLink> {
   const { clientRequestId, target, snapshot } = submission;
-  if (kitchenLinks.mintsKitchenLink === false) {
-    return Promise.resolve(NO_KITCHEN_LINK);
-  }
-  if (target.kind === "intent" || snapshot === undefined) {
+  if (
+    !kitchenLinks.mintsKitchenLink ||
+    target.kind === "intent" ||
+    snapshot === undefined
+  ) {
     return Promise.resolve(NO_KITCHEN_LINK);
   }
   return mintSentKitchenLink(

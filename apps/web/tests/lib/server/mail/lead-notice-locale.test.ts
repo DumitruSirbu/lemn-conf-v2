@@ -16,7 +16,7 @@ import {
 import { readSource, sourceFilesMatching } from "../server-source-support";
 
 /**
- * M23 W2b S6, D8: the notice has one language, the input's. Its words, its `lang`, the path of its kitchen link and the
+ * The notice has one language, the input's. Its words, its `lang`, the path of its kitchen link and the
  * language its allow check accepts are that one value, so a link in another language is refused as a link on another
  * origin is.
  */

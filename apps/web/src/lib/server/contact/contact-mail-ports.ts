@@ -33,7 +33,8 @@ export interface ContactMailPorts {
 
 /**
  * Nothing the identity could not answer: no origin of this organization, so a notice built on it carries no link.
- * `variable` names the deployment's variable only because the type has no other shape for "unavailable"; nothing reads it.
+ * `variable` names the deployment's variable only because the type has no other shape for "unavailable"; nothing reads
+ * it.
  */
 const NO_ORIGIN: PublicOriginOutcome = Object.freeze({
   status: "unavailable",
@@ -43,8 +44,8 @@ const NO_ORIGIN: PublicOriginOutcome = Object.freeze({
 /**
  * The language the proof before the store is made in when the identity gives none: the platform's own default. No
  * notice is ever sent in it. An identity that could not be read refuses the request before anything is stored (the
- * sender is unavailable), and a refused name is given the refusing sender, which drops the message: the proof only has to
- * show that the notice can be built, and the platform's default language is one every organization's words exist in.
+ * sender is unavailable), and a refused name is given the refusing sender, which drops the message: the proof only has
+ * to show that the notice can be built, and the platform's default language is one every organization's words exist in.
  */
 const PROOF_LOCALE = routing.defaultLocale;
 
@@ -55,9 +56,10 @@ const SENDER_UNAVAILABLE: MailSenderCreation = Object.freeze({
 });
 
 /**
- * The contact's mail ports of one request, from the identity read for it (D10). Each of the three outcomes is one of the
+ * The contact's mail ports of one request, from the identity read for it. Each of the three outcomes is one of the
  * answers the orchestration already knows:
- * - unreadable is transient: the sender is unavailable, so the request is refused before it is stored and may be retried;
+ * - unreadable is transient: the sender is unavailable, so the request is refused before it is stored and may be
+ *   retried;
  * - a refused name is permanent: the outcome's own addressing has no recipient, so the factory builds the guarded
  *   refusing sender, the request is stored, and the notice is the one that was not sent (the identity wrote its line);
  * - resolved builds the sender for the organization's own recipient and identity, and the origin is the organization's.

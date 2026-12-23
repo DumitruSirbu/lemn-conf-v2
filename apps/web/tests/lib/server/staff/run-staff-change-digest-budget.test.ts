@@ -3,6 +3,7 @@ import {
   type KitchenChangeStore,
   type OrganizationId,
 } from "@lemnaria/persistence";
+import { UNBOUNDED_NIGHT } from "../../../support/unbounded-night";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -29,7 +30,7 @@ import {
 import { ACME, BETA, LEMNARIA } from "../organization/directory-for-tests";
 
 /**
- * One organization that never answers costs the night its budget and no more (W2b-5): the run moves on at the budget's
+ * One organization that never answers costs the night its budget and no more: the run moves on at the budget's
  * end, what the abandoned run still starts is held back by its own clock, and an answer that comes late is never
  * reported as a send.
  */
@@ -91,6 +92,7 @@ function portsOf(organization: OrganizationId): StaffChangeDigestPorts {
 
 function startTheNight(): Promise<EveryManufacturerDigestOutcome> {
   return runStaffChangeDigestForEveryManufacturer({
+    ...UNBOUNDED_NIGHT,
     directory: new FakeOrganizationDirectory({
       organizations: ORGANIZATIONS,
       domains: [],

@@ -18,7 +18,7 @@ import {
 } from "../../../support/translation-routes";
 
 /**
- * M23 W2b S8, D13: the e-mail preview shows the organization's own origin (the example one when it has none) and its own
+ * The e-mail preview shows the organization's own origin (the example one when it has none) and its own
  * name, never another organization's. The identity is the one the real mail is sent with, so it is read here as the
  * handler reads it and handed in by a spy.
  */

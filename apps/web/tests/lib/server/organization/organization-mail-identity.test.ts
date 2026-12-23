@@ -209,13 +209,25 @@ describe("mailIdentityOf: the rows of §4.1", () => {
   );
 
   it.each([
-    ["no canonical host", NO_CANONICAL],
-    ["a canonical host that is loopback", { kind: "host", host: "localhost" }],
-    ["a canonical host that is an address", { kind: "host", host: "10.0.0.1" }],
-    ["a canonical host in upper case", { kind: "host", host: "Shop.example" }],
+    ["no canonical host", NO_CANONICAL, "no-origin"],
+    [
+      "a canonical host that is loopback",
+      { kind: "host", host: "localhost" },
+      "origin-unusable",
+    ],
+    [
+      "a canonical host that is an address",
+      { kind: "host", host: "10.0.0.1" },
+      "origin-unusable",
+    ],
+    [
+      "a canonical host in upper case",
+      { kind: "host", host: "Shop.example" },
+      "origin-unusable",
+    ],
   ] as const)(
-    "gives an organization with %s no origin, as permanent, and never the deployment's, keeping its address",
-    (_name, canonical) => {
+    "gives an organization with %s no origin, for the reason %s, as permanent, and never the deployment's, keeping its address",
+    (_name, canonical, reason) => {
       const identity = resolvedOf(
         mailIdentityOf({
           entry: entryOf({ canonical }),
@@ -224,7 +236,7 @@ describe("mailIdentityOf: the rows of §4.1", () => {
         }),
       );
 
-      expect(identity.origin).toEqual({ status: "none", reason: "no-origin" });
+      expect(identity.origin).toEqual({ status: "none", reason });
       expect(identity.addressing.recipient).toEqual({
         kind: "address",
         address: OWN_ADDRESS,
@@ -543,6 +555,11 @@ describe("mailIdentityOf: over every combination (§4.1 as a property)", () => {
     readonly origin: string | undefined;
   }
 
+  /** No host at all is `no-origin`; a host the maker refuses is `origin-unusable`. */
+  function missingOriginReasonOf(canonical: Canonical) {
+    return canonical.value.kind === "host" ? "origin-unusable" : "no-origin";
+  }
+
   const NAMES: readonly Name[] = [
     { text: "Acme", isUsable: true },
     { text: "A, B <x@y.example>", isUsable: true },
@@ -695,7 +712,7 @@ describe("mailIdentityOf: over every combination (§4.1 as a property)", () => {
         } else {
           expect(origin).toEqual(
             it.canonical.origin === undefined
-              ? { status: "none", reason: "no-origin" }
+              ? { status: "none", reason: missingOriginReasonOf(it.canonical) }
               : { status: "origin", origin: it.canonical.origin },
           );
         }

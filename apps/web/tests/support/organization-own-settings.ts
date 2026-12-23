@@ -7,7 +7,8 @@ export const OWN_NOTIFICATION_ADDRESS = "shop@acme.md";
 
 /**
  * An organization that is not Lemnaria, as `0057` leaves one a signed-up shop has: both deployment flags false, its own
- * mailbox, both languages. The shop's mail is addressed to the mailbox and answered to it, and no deployment value is in it.
+ * mailbox, both languages. The shop's mail is addressed to the mailbox and answered to it, and no deployment value is
+ * in it.
  */
 export function settingsWithOwnAddress(
   notificationAddress: string | null = OWN_NOTIFICATION_ADDRESS,

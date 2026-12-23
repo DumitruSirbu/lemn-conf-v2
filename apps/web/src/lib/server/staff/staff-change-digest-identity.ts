@@ -1,28 +1,20 @@
 import "server-only";
 
 import type {
-  HostDirectoryEntry,
   OrganizationId,
   OrganizationSettingsStore,
 } from "@lemnaria/persistence";
 
-import { getOrganizationEntries } from "@/lib/server/organization/organization-directory-instance";
 import {
+  entryOfOrganization,
   mailIdentityOf,
   type MailIdentityOutcome,
 } from "@/lib/server/organization/organization-mail-identity";
-import type { SettingsReading } from "@/lib/server/organization/organization-settings-reader";
 import {
-  NOT_IN_DIRECTORY,
-  type NotInDirectory,
-} from "@/lib/server/organization/snapshot-organization-directory";
+  MAIL_SETTINGS_DEADLINE_MS,
+  type SettingsReading,
+} from "@/lib/server/organization/organization-settings-reader";
 import type { PublicOriginEnvironment } from "@/lib/server/public-origin";
-
-/**
- * What the digest waits for the organization's settings before they count as unreadable: the request path's wait for a
- * mail, and for the same reason, a cold database. It is the job's own figure: the run's budget is counted from this read.
- */
-export const DIGEST_SETTINGS_DEADLINE_MS = 5_000;
 
 export interface DigestIdentityRequest {
   readonly organization: OrganizationId;
@@ -56,17 +48,6 @@ export async function readDigestMailIdentity(
   }
 }
 
-/** An organization the snapshot cannot be asked about is one it does not hold: the same transient answer. */
-async function entryOfOrganization(
-  organization: OrganizationId,
-): Promise<HostDirectoryEntry | NotInDirectory> {
-  try {
-    return await getOrganizationEntries().entryOfOrganization(organization);
-  } catch {
-    return NOT_IN_DIRECTORY;
-  }
-}
-
 const UNREADABLE: SettingsReading = Object.freeze({ status: "unreadable" });
 
 async function settingsWithinDeadline(
@@ -78,7 +59,7 @@ async function settingsWithinDeadline(
   const deadlineIsOver = new Promise<SettingsReading>((resolve) => {
     timer = setTimeout(() => {
       resolve(UNREADABLE);
-    }, DIGEST_SETTINGS_DEADLINE_MS);
+    }, MAIL_SETTINGS_DEADLINE_MS);
   });
   try {
     return await Promise.race([answer, deadlineIsOver]);
@@ -87,7 +68,7 @@ async function settingsWithinDeadline(
   }
 }
 
-/** A row the store cannot read, a store that cannot be made and a refused context are all settings that are not read. */
+/** A row the store cannot read, a store that cannot be made and a refused context are settings not read. */
 async function settingsOf(
   openStore: () => OrganizationSettingsStore,
 ): Promise<SettingsReading> {

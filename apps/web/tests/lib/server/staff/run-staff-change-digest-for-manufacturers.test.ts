@@ -1,4 +1,5 @@
 import { fc } from "@fast-check/vitest";
+import { UNBOUNDED_NIGHT } from "../../../support/unbounded-night";
 import {
   DashboardStoreError,
   EVERY,
@@ -18,9 +19,12 @@ import {
   type FakeMailSender,
 } from "@/lib/server/mail/fake-mail-sender";
 import type { StaffChangeDigestPorts } from "@/lib/server/staff/run-staff-change-digest";
+import { DIGEST_ORGANIZATION_BUDGET_MS } from "@/lib/server/staff/run-staff-change-digest";
 import {
+  DIGEST_INVOCATION_MARGIN_MS,
   runStaffChangeDigestForEveryManufacturer,
   type EveryManufacturerDigestOutcome,
+  type OrganizationDigestOutcome,
 } from "@/lib/server/staff/run-staff-change-digest-for-manufacturers";
 
 import {
@@ -103,7 +107,11 @@ function portsOf(organization: OrganizationId): StaffChangeDigestPorts {
 }
 
 function runFor(directory: OrganizationDirectory) {
-  return runStaffChangeDigestForEveryManufacturer({ directory, portsOf });
+  return runStaffChangeDigestForEveryManufacturer({
+    ...UNBOUNDED_NIGHT,
+    directory,
+    portsOf,
+  });
 }
 
 /** A kitchen at revision 6 whose latest request carried revision 5: changed since sent, never seen. */
@@ -250,6 +258,7 @@ describe("one organization's failure", () => {
     };
 
     const outcome = await runStaffChangeDigestForEveryManufacturer({
+      ...UNBOUNDED_NIGHT,
       directory: directoryOf(A, B),
       portsOf: portsOfFailingFirst,
     });
@@ -347,6 +356,7 @@ describe("over any list of manufacturers (seeded property)", () => {
             manufacturerNumbered(index),
           );
           const outcome = await runStaffChangeDigestForEveryManufacturer({
+            ...UNBOUNDED_NIGHT,
             directory: directoryOf(...organizations),
             portsOf: (organization) =>
               portsInjecting(
@@ -414,3 +424,114 @@ function portsInjecting(
     sender,
   });
 }
+
+describe("a night with less of the invocation left than an organization needs", () => {
+  const NEEDED_MS = DIGEST_ORGANIZATION_BUDGET_MS + DIGEST_INVOCATION_MARGIN_MS;
+
+  function runWithTimeLeft(
+    msLeft: () => number,
+    directory: OrganizationDirectory,
+    landed: OrganizationDigestOutcome[] = [],
+  ) {
+    return runStaffChangeDigestForEveryManufacturer({
+      directory,
+      portsOf,
+      msLeft,
+      onOutcome: (outcome) => {
+        landed.push(outcome);
+      },
+    });
+  }
+
+  it("is exactly one budget and one margin: an organization starts with that much left", async () => {
+    plantChangedKitchenOf(A.id);
+
+    const outcome = await runWithTimeLeft(() => NEEDED_MS, directoryOf(A));
+
+    expect(outcomeOf(outcome, A.id)).toMatchObject({ status: "sent" });
+    expect(outcome.status).toBe("done");
+  });
+
+  it("does not start an organization with one millisecond less, makes no ports for it, claims and sends nothing, and fails the night", async () => {
+    plantChangedKitchenOf(A.id);
+
+    const outcome = await runWithTimeLeft(() => NEEDED_MS - 1, directoryOf(A));
+
+    expect(outcome.status).toBe("failed");
+    expect(outcome.organizations).toEqual([
+      {
+        organizationId: A.id,
+        status: "failed",
+        errorCode: "DIGEST_NOT_REACHED",
+      },
+    ]);
+    expect(portsMade).toEqual([]);
+    expect(sender.sent).toEqual([]);
+    expect(seenWorldOf(A.id).store.heldRounds()).toEqual([]);
+  });
+
+  it("asks for the time before each organization, runs the ones that fit and names every one after them", async () => {
+    const left = [NEEDED_MS + 5_000, NEEDED_MS, NEEDED_MS - 1, 0];
+
+    const outcome = await runWithTimeLeft(
+      () => left.shift() ?? 0,
+      directoryOf(A, B, LEMNARIA, SUSPENDED),
+    );
+
+    const [first, second, third, fourth] = outcome.organizations;
+    expect(first).not.toMatchObject({ errorCode: "DIGEST_NOT_REACHED" });
+    expect(second).not.toMatchObject({ errorCode: "DIGEST_NOT_REACHED" });
+    for (const unreached of [third, fourth]) {
+      expect(unreached).toMatchObject({
+        status: "failed",
+        errorCode: "DIGEST_NOT_REACHED",
+      });
+    }
+    expect(portsMade).toEqual(
+      [first, second].map((each) => each?.organizationId),
+    );
+    expect(outcome.status).toBe("failed");
+  });
+
+  it("tells of each outcome as it lands, before the next organization is started", async () => {
+    const events: string[] = [];
+    const directory = directoryOf(A, B);
+
+    await runStaffChangeDigestForEveryManufacturer({
+      directory,
+      portsOf: (organization) => {
+        events.push(`ports ${String(organization)}`);
+        return portsOf(organization);
+      },
+      msLeft: () => NEEDED_MS,
+      onOutcome: ({ organizationId }) => {
+        events.push(`outcome ${String(organizationId)}`);
+      },
+    });
+
+    expect(events).toEqual([
+      `ports ${String(A.id)}`,
+      `outcome ${String(A.id)}`,
+      `ports ${String(B.id)}`,
+      `outcome ${String(B.id)}`,
+    ]);
+  });
+
+  it("still runs every one of many organizations that each take no time, however long the list", async () => {
+    const manufacturers = Array.from({ length: 40 }, (_, index) =>
+      manufacturerNumbered(index),
+    );
+    for (const { id } of manufacturers) freshSeenWorldOfOrganization(id);
+    const landed: OrganizationDigestOutcome[] = [];
+
+    const outcome = await runWithTimeLeft(
+      () => NEEDED_MS,
+      directoryOf(...manufacturers),
+      landed,
+    );
+
+    expect(outcome.status).toBe("done");
+    expect(portsMade).toHaveLength(40);
+    expect(landed).toHaveLength(40);
+  });
+});

@@ -107,9 +107,10 @@ const PAGE_BY_KIND = {
 } as const;
 
 /**
- * Pure: no I/O, so the caller loads the words. `messages` is the catalogue of `accountMailLocaleOf(request.locale)` (the
- * published texts over the files, with `brand` naming the organization, as `loadMailMessages` gives them): the port stays what ADR 0154 made it, and a
- * store that cannot answer is the caller's fallback to the files, never this function's.
+ * Pure: no I/O, so the caller loads the words. `messages` is the catalogue of `accountMailLocaleOf(request.locale)`
+ * (the published texts over the files, with `brand` naming the organization, as `loadMailMessages` gives them): the
+ * port stays what ADR 0154 made it, and a store that cannot answer is the caller's fallback to the files, never this
+ * function's.
  *
  * The message is in the account's language (the default one when that is not served), as text and as an HTML
  * alternative made from the same parts. The only secret it can carry is the token, once, after `#` in the link: never

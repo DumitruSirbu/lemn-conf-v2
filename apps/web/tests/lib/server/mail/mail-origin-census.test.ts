@@ -1,33 +1,22 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { describe, expect, it } from "vitest";
 
-import { sourceFilesMatching } from "../server-source-support";
+import {
+  codeOf,
+  readersOf,
+  realTree,
+  SYMBOLS,
+  type Files,
+  type Symbol,
+} from "./mail-origin-census-scan";
 
 /**
- * M23 W2b S8, D14 (W2b's share of M-3): a census of every module of `apps/web/src` that names the deployment's mail
- * recipient, the deployment's public origin or the deployment's mail identity, with the reason each one may. The scan is
- * a pure function over a map of path to text, so the planted files below show it fails for a new reader. A reader that
- * is added later is added to `READERS` with its reason (W5's verification mail, which has no organization and uses the
- * sign-up host's origin, is the first one expected).
+ * A census of every module of `apps/web/src`, and of the configurations and scripts of `apps/web` that can import it,
+ * that names the deployment's mail recipient, the deployment's public origin or the deployment's mail identity, with
+ * the reason each one may. The scan (`mail-origin-census-scan.ts`) is a pure function over a map of path to text, so
+ * the planted files below show it fails for a new reader. A reader that is added later is added to `READERS` with its
+ * reason (the verification mail of sign-up, which has no organization and uses the sign-up host's origin, is the first
+ * one expected). Names assembled at run time and imports whose specifier is computed are not seen.
  */
-type Files = Readonly<Record<string, string>>;
-
-/** Each symbol the census follows, by the word that names it in the source. */
-const SYMBOLS = {
-  LEAD_NOTIFICATION_ADDRESS: /\bLEAD_NOTIFICATION_ADDRESS\w*/,
-  LEMNARIA_PUBLIC_ORIGIN: /\bLEMNARIA_PUBLIC_ORIGIN\b/,
-  PUBLIC_ORIGIN_VARIABLE: /\bPUBLIC_ORIGIN_VARIABLE\b/,
-  readPublicOrigin: /\breadPublicOrigin\b/,
-  isLoopbackPublicOrigin: /\bisLoopbackPublicOrigin\b/,
-  publicOriginOfCanonicalHost: /\bpublicOriginOfCanonicalHost\b/,
-  notificationAddress: /\bnotificationAddress\b/,
-  deploymentIdentity:
-    /\bDEPLOYMENT_(?:MAIL_IDENTITY|MAIL_RECIPIENT|SHOP_ADDRESSING)\b|\bkind:\s*"deployment"/,
-} as const;
-type Symbol = keyof typeof SYMBOLS;
-
 interface Reader {
   readonly symbols: readonly Symbol[];
   readonly reason: string;
@@ -38,7 +27,7 @@ const READERS: Readonly<Record<string, Reader>> = {
   "lib/server/mail/mail-configuration.ts": {
     symbols: ["LEAD_NOTIFICATION_ADDRESS", "notificationAddress"],
     reason:
-      "the name, the list, the usability rule and the read of the one inbox (D6); it is a recipient only through `deployment`",
+      "the name, the list, the usability rule and the read of the one inbox; it is required of the deployment and is a recipient only through `deployment`",
   },
   "lib/server/mail/gmail-mail-sender.ts": {
     symbols: ["notificationAddress"],
@@ -74,7 +63,7 @@ const READERS: Readonly<Record<string, Reader>> = {
       "notificationAddress",
     ],
     reason:
-      "the one module that resolves an organization's origin, recipient and identity, and the only one that passes the deployment's (D4)",
+      "the one module that resolves an organization's origin, recipient and identity, and the only one that passes the deployment's",
   },
   "lib/server/mail/fake-mail-sender.ts": {
     symbols: ["deploymentIdentity"],
@@ -84,7 +73,7 @@ const READERS: Readonly<Record<string, Reader>> = {
   "lib/server/contact/contact-availability.ts": {
     symbols: ["notificationAddress"],
     reason:
-      "reads the organization's own settings field: whether any address can receive its notice (S5)",
+      "reads the organization's own settings field: whether any address can receive its notice",
   },
   "lib/server/contact/contact-mail-ports.ts": {
     symbols: ["PUBLIC_ORIGIN_VARIABLE", "readPublicOrigin"],
@@ -106,7 +95,12 @@ const READERS: Readonly<Record<string, Reader>> = {
   "lib/server/translations/translation-handlers.ts": {
     symbols: ["PUBLIC_ORIGIN_VARIABLE", "readPublicOrigin"],
     reason:
-      "reads a one-entry environment holding the fixed example origin, for a preview of an organization that has no origin (D13); never `process.env`",
+      "reads a one-entry environment holding the fixed example origin, for a preview of an organization that has no origin; never `process.env`",
+  },
+  "../vitest.config.ts": {
+    symbols: ["LEMNARIA_PUBLIC_ORIGIN"],
+    reason:
+      "sets the deployment's variable for every test, to a value that says it is inherited from the shell; it reads nothing",
   },
   "lib/server/account/turnstile-verification.ts": {
     symbols: [
@@ -115,27 +109,11 @@ const READERS: Readonly<Record<string, Reader>> = {
       "isLoopbackPublicOrigin",
     ],
     reason:
-      "the expected hostname and the test-secret rule: unchanged until W5 (plan §5)",
+      "the expected hostname and the test-secret rule: unchanged until sign-up has its own host",
   },
 };
 
-function codeOf(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm, "");
-}
-
-function readersOf(files: Files): Record<string, Symbol[]> {
-  const found: Record<string, Symbol[]> = {};
-  for (const [file, text] of Object.entries(files)) {
-    const code = codeOf(text);
-    const named = (Object.keys(SYMBOLS) as Symbol[]).filter((symbol) =>
-      SYMBOLS[symbol].test(code),
-    );
-    if (named.length > 0) found[file] = named;
-  }
-  return found;
-}
-
-/** What is wrong with a tree: a module that names a symbol it has no reason for, or an entry that no longer names one. */
+/** What is wrong with a tree: a module that names a symbol it has no reason for. */
 function violationsOf(files: Files): string[] {
   const found: string[] = [];
   for (const [file, named] of Object.entries(readersOf(files))) {
@@ -154,7 +132,7 @@ function passedOutsideTheIdentityModule(files: Files): string[] {
     .filter(
       ([file, text]) =>
         !DEPLOYMENT_MAY_BE_NAMED_IN.includes(file) &&
-        SYMBOLS.deploymentIdentity.test(codeOf(text)),
+        SYMBOLS.deploymentIdentity.test(codeOf(file, text)),
     )
     .map(([file]) => `${file} passes the deployment's recipient or identity`);
 }
@@ -165,17 +143,6 @@ const DEPLOYMENT_MAY_BE_NAMED_IN = [
   "lib/server/mail/fake-mail-sender.ts",
 ];
 
-const SOURCE_ROOT = join(import.meta.dirname, "../../../../src");
-
-function realTree(): Record<string, string> {
-  return Object.fromEntries(
-    sourceFilesMatching(/./).map((path) => [
-      path,
-      readFileSync(join(SOURCE_ROOT, path), "utf8"),
-    ]),
-  );
-}
-
 const TREE = realTree();
 
 describe("every reader of the deployment's recipient, origin and identity, read from the source tree", () => {
@@ -184,8 +151,9 @@ describe("every reader of the deployment's recipient, origin and identity, read 
   });
 
   it("lists no module that has stopped naming its symbols, so a reason never outlives its reader", () => {
+    const readers = readersOf(TREE);
     const stale = Object.entries(READERS).flatMap(([file, reader]) => {
-      const named = readersOf(TREE)[file] ?? [];
+      const named = readers[file] ?? [];
       return reader.symbols
         .filter((symbol) => !named.includes(symbol))
         .map((symbol) => `${file} no longer names ${symbol}`);
@@ -212,9 +180,9 @@ describe("every reader of the deployment's recipient, origin and identity, read 
 
   it("reads the deployment's origin from an environment in the turnstile check, the identity module and the loopback rule alone", () => {
     const readers = Object.entries(TREE)
-      .filter(([, text]) =>
+      .filter(([file, text]) =>
         /\breadPublicOrigin\(\s*(?:process\.env|environment)\b/.test(
-          codeOf(text),
+          codeOf(file, text),
         ),
       )
       .map(([file]) => file);
@@ -250,6 +218,30 @@ describe("the census fails for a reader planted in a copy of the tree", () => {
       "the deployment recipient as a literal",
       'createSender({ recipient: { kind: "deployment" } });',
     ],
+    [
+      "the deployment recipient in single quotes",
+      "createSender({ recipient: { kind: 'deployment' } });",
+    ],
+    [
+      "the deployment recipient with a space before the colon",
+      'createSender({ recipient: { kind : "deployment" } });',
+    ],
+    [
+      "the deployment recipient under a quoted key",
+      'createSender({ recipient: { "kind": "deployment" } });',
+    ],
+    [
+      "the deployment recipient as a computed key",
+      'createSender({ recipient: { ["kind"]: "deployment" } });',
+    ],
+    [
+      "a reader after a mime wildcard in a string",
+      'const accept = "image/*";\nreadPublicOrigin(process.env);\n/** doc */',
+    ],
+    [
+      "a reader after a protocol-relative url on the same line",
+      'const cdn = "//cdn.example/x.js"; readPublicOrigin(process.env);',
+    ],
   ])("for %s", (_name, text) => {
     const violations = violationsOf(plantedWith(text));
 
@@ -268,9 +260,23 @@ describe("the census fails for a reader planted in a copy of the tree", () => {
     expect(violationsOf(planted)).toContain(`${file} names deploymentIdentity`);
   });
 
+  it.each([
+    ["a configuration of the app", "../planted.config.ts"],
+    ["a script", "../scripts/planted.mjs"],
+  ])("for a reader in %s, outside src", (_name, file) => {
+    const violations = violationsOf({
+      ...TREE,
+      [file]: 'const origin = process.env["LEMNARIA_PUBLIC_ORIGIN"];',
+    });
+
+    expect(violations).toContain(`${file} names LEMNARIA_PUBLIC_ORIGIN`);
+  });
+
   it("for a reader that is only in a comment, it does not: a comment reads nothing", () => {
     const violations = violationsOf(
-      plantedWith("// readPublicOrigin(process.env) is what W5 will do"),
+      plantedWith(
+        "// readPublicOrigin(process.env) is what a later module will do",
+      ),
     );
 
     expect(violations.filter((line) => line.startsWith(PLANTED))).toEqual([]);

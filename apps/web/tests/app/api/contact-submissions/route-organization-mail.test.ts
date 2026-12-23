@@ -40,7 +40,7 @@ import {
 } from "../../../support/request-world";
 
 /**
- * M23 W2b S5 (D10, plan section 9 rows S5): the contact request through the real route, with the factory's own fake as
+ * The contact request through the real route, with the factory's own fake as
  * the sender, so what is observed is what the factory was asked to build: the recipient and the identity of the
  * organization of the host, and never the deployment's for another. Only what reaches outside the process is a fake.
  */

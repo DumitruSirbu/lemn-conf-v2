@@ -3,8 +3,9 @@ import "server-only";
 import { LINE_BREAKING_CHARACTER } from "@/translations/text-characters";
 
 /**
- * One fixed message. It names no recipient and no sender: the configured shop inbox is the only recipient there is,
- * and the adapter fills it, so a customer's address cannot become one by type. `key` is the idempotency key; `text`
+ * One fixed message. It names no recipient and no sender: the sender it is handed carries the one recipient there is (the
+ * organization's own notification address, or the deployment's for an organization that uses it), and the adapter fills
+ * it, so a customer's address cannot become one by type. `key` is the idempotency key; `text`
  * is plain text, and `html`, when present, is the same message as markup, sent beside `text` as its alternative.
  * What may be sent is `isSendableMailMessage`: a key of 1 to 256 visible ASCII characters, a non-empty subject on
  * one line, a non-empty text, and an `html` that is absent or a non-empty text of at most `HTML_MAX_LENGTH`.

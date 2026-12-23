@@ -43,7 +43,7 @@ export const LEMNARIA_READINESS_WORDING = {
 } as const;
 
 /**
- * `directoryWithFallback`'s organizations and hosts as a mail path needs them (M23 W2b D4, D5): each of acme and beta
+ * `directoryWithFallback`'s organizations and hosts as a mail path needs them: each of acme and beta
  * has a settings row and its host as the canonical one, so account mail has an origin to link to, and Lemnaria carries
  * the name its real row does. A test of the account flows on acme's or beta's host, or on the fallback, calls this in
  * its `beforeEach`; one that is about a missing row, host or name builds its own world instead.
@@ -71,7 +71,8 @@ export function useMailReadyOrganizations(): void {
 
 /**
  * The row an organization has from now on, in place of any it had: `seedSettings` refuses a second row for an
- * organization, and a test that calls `useMailReadyOrganizations` again, or needs a row of its own, must not be refused.
+ * organization, and a test that calls `useMailReadyOrganizations` again, or needs a row of its own, must not be
+ * refused.
  */
 export function replaceSettingsRow(
   organization: OrganizationId,
@@ -98,7 +99,7 @@ export function removeSettingsRow(organization: OrganizationId): void {
 
 /**
  * Lemnaria, acme and beta with their rows seeded, and each of acme's and beta's hosts mapped but not canonical: neither
- * has an origin of its own to link to (D4), and neither is Lemnaria, so neither takes the deployment's.
+ * has an origin of its own to link to, and neither is Lemnaria, so neither takes the deployment's.
  */
 export function useOrganizationsWithoutCanonicalHost(): void {
   useOrganizationDirectory(

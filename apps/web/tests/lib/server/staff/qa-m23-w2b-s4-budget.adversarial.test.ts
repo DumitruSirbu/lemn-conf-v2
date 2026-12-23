@@ -1,4 +1,5 @@
 import { fc } from "@fast-check/vitest";
+import { UNBOUNDED_NIGHT } from "../../../support/unbounded-night";
 import {
   FakeOrganizationDirectory,
   type KitchenChangeStore,
@@ -240,6 +241,7 @@ describe("one organization's run against its own budget, every step answering at
 
         const outcome = await untilSettled(
           runStaffChangeDigestForEveryManufacturer({
+            ...UNBOUNDED_NIGHT,
             directory: new FakeOrganizationDirectory({
               organizations: [LEMNARIA],
               domains: [],
@@ -301,6 +303,7 @@ describe("a night in which the first organization is slow and the others are not
 
         const outcome = await untilSettled(
           runStaffChangeDigestForEveryManufacturer({
+            ...UNBOUNDED_NIGHT,
             directory: new FakeOrganizationDirectory({
               organizations: [LEMNARIA, ACME, BETA],
               domains: [],
@@ -439,6 +442,7 @@ describe("an accepted send whose record outlasts the budget", () => {
     const delays: Delays = { ...NO_DELAYS, record: recordMs };
     const outcome = await untilSettled(
       runStaffChangeDigestForEveryManufacturer({
+        ...UNBOUNDED_NIGHT,
         directory: new FakeOrganizationDirectory({
           organizations: [LEMNARIA],
           domains: [],
@@ -508,6 +512,7 @@ describe("an accepted send whose record outlasts the budget", () => {
     };
     const first = untilSettled(
       runStaffChangeDigestForEveryManufacturer({
+        ...UNBOUNDED_NIGHT,
         directory: new FakeOrganizationDirectory({
           organizations: [LEMNARIA],
           domains: [],
@@ -600,6 +605,7 @@ describe("steps that never answer, alone", () => {
 
       const outcome = await untilSettled(
         runStaffChangeDigestForEveryManufacturer({
+          ...UNBOUNDED_NIGHT,
           directory: new FakeOrganizationDirectory({
             organizations: [LEMNARIA, ACME, BETA],
             domains: [],

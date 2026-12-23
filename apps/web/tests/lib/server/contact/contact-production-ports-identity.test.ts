@@ -26,7 +26,7 @@ import { ACME, LEMNARIA } from "../organization/directory-for-tests";
 import { callbackBodyOf } from "./submit-contact-harness";
 
 /**
- * M23 W2b S5, D10: where the organization's mail identity is read for a contact request, and what the ports are made of
+ * Where the organization's mail identity is read for a contact request, and what the ports are made of
  * it. The identity is read once, for a request the every-request bucket admitted, and for a body the orchestration will
  * not refuse at once; then the sender, the origin and the notice's name are the organization's own.
  */

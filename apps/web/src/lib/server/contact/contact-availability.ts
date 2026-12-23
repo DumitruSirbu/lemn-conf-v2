@@ -27,7 +27,7 @@ export function isContactSendable(environment: ServerEnvironment): boolean {
 }
 
 /**
- * Whether the page of an organization offers the form (D10, W2b-10). The server must be able to take a request, as
+ * Whether the page of an organization offers the form The server must be able to take a request, as
  * `isContactSendable` says; and the page closes for one more state only, the permanent one: the organization's settings
  * are read, they do not use the deployment's address, and the address they hold is not one plain mailbox. Anything else
  * leaves the page open, a settings outage included: the page waits for the reader's own 1,000 ms and no longer, and a

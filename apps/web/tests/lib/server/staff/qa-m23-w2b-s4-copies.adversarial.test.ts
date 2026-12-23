@@ -9,10 +9,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readMailIdentity } from "@/lib/server/organization/organization-mail-identity";
-import {
-  DIGEST_SETTINGS_DEADLINE_MS,
-  readDigestMailIdentity,
-} from "@/lib/server/staff/staff-change-digest-identity";
+import { MAIL_SETTINGS_DEADLINE_MS } from "@/lib/server/organization/organization-settings-reader";
+import { readDigestMailIdentity } from "@/lib/server/staff/staff-change-digest-identity";
 
 import {
   probeSettingsStore,
@@ -248,9 +246,9 @@ describe("the wait for the settings, on both paths, at its edges", () => {
   const ANSWERS_AT_MS = [
     0,
     1_000,
-    DIGEST_SETTINGS_DEADLINE_MS - 1,
-    DIGEST_SETTINGS_DEADLINE_MS + 1,
-    DIGEST_SETTINGS_DEADLINE_MS * 2,
+    MAIL_SETTINGS_DEADLINE_MS - 1,
+    MAIL_SETTINGS_DEADLINE_MS + 1,
+    MAIL_SETTINGS_DEADLINE_MS * 2,
   ];
 
   async function identityWhenSettingsAnswerAfter(
@@ -286,7 +284,7 @@ describe("the wait for the settings, on both paths, at its edges", () => {
             environment: ENVIRONMENT,
           })
         : readMailIdentity(ORGANIZATION);
-    await vi.advanceTimersByTimeAsync(DIGEST_SETTINGS_DEADLINE_MS * 3);
+    await vi.advanceTimersByTimeAsync(MAIL_SETTINGS_DEADLINE_MS * 3);
     const outcome = await pending;
     vi.useRealTimers();
     return outcome;
@@ -309,7 +307,7 @@ describe("the wait for the settings, on both paths, at its edges", () => {
         (digest as { kind: string }).kind,
         `answering at ${String(answersAtMs)} ms`,
       ).toBe(
-        answersAtMs < DIGEST_SETTINGS_DEADLINE_MS ? "resolved" : "unreadable",
+        answersAtMs < MAIL_SETTINGS_DEADLINE_MS ? "resolved" : "unreadable",
       );
     },
   );
@@ -317,11 +315,11 @@ describe("the wait for the settings, on both paths, at its edges", () => {
   // Both ask before they set their timer, so an answer at the deadline itself counts on both.
   it("the deadline itself, 5,000 ms: both paths still take the answer that arrives then", async () => {
     const digest = await identityWhenSettingsAnswerAfter(
-      DIGEST_SETTINGS_DEADLINE_MS,
+      MAIL_SETTINGS_DEADLINE_MS,
       "digest",
     );
     const request = await identityWhenSettingsAnswerAfter(
-      DIGEST_SETTINGS_DEADLINE_MS,
+      MAIL_SETTINGS_DEADLINE_MS,
       "request",
     );
 
@@ -329,6 +327,6 @@ describe("the wait for the settings, on both paths, at its edges", () => {
   });
 
   it("holds the figure itself at 5,000 ms", () => {
-    expect(DIGEST_SETTINGS_DEADLINE_MS).toBe(5_000);
+    expect(MAIL_SETTINGS_DEADLINE_MS).toBe(5_000);
   });
 });

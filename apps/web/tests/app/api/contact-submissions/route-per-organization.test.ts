@@ -88,7 +88,7 @@ beforeEach(() => {
     tables,
   );
   sender = createFakeMailSender();
-  // Acme's mail identity is its own row (D10): without it its settings cannot be read and the request is unavailable.
+  // Acme's mail identity is its own row: without it its settings cannot be read and the request is unavailable.
   seedSettings(ACME.id, settingsWithOwnAddress());
   world.storeOf = (organization) =>
     organization === ACME.id ? acme : lemnaria;

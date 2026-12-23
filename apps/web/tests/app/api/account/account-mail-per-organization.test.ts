@@ -41,7 +41,7 @@ import {
   type PlantedClient,
 } from "./two-organization-account-fixtures";
 
-// M23 W2b S7b (D11, plan section 9 rows S7b): the seven callers of `prepareAccountMail`, each with an organization whose
+// The seven callers of `prepareAccountMail`, each with an organization whose
 // mail cannot be written, and the order and the wait of the three that take an address, whoever the address is.
 
 /** The store's asks about an address or its account: not the session's own (the change request's signed-in client). */
@@ -60,7 +60,8 @@ vi.mock("@/account/profile/email-change-enabled", () => ({
     return flag.on;
   },
 }));
-// The asks are recorded at the getter, bound to the store itself, so a store's calls to its own methods are not counted.
+// The asks are recorded at the getter, bound to the store itself, so a store's calls to its own methods are not
+// counted.
 vi.mock("@/lib/server/account/account-store-instance", async () => {
   const world = await import("../../../support/account-world");
   const inner = world.organizationAwareAccountStoreModule();

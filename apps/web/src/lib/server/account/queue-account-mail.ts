@@ -32,8 +32,8 @@ import { loadMailMessages } from "@/lib/server/translations/effective-messages";
 
 /**
  * What is needed to write and send an account mail, made before any row is changed. It holds the organization whose
- * words the mail is written in, taken from the request's own resolution **before** `after()`: the job that runs after the
- * response never resolves an organization by host (ADR 0197 decision 6).
+ * words the mail is written in, taken from the request's own resolution **before** `after()`: the job that runs after
+ * the response never resolves an organization by host (ADR 0197 decision 6).
  */
 export interface AccountMailReadiness {
   readonly sender: CustomerMailSender;
@@ -79,12 +79,12 @@ export type AccountMailOrder =
     };
 
 /**
- * Asks, from the organization's own rows and the environment, and so the same for every address, whether a mail could be
- * written and sent. The wait depends on the organization alone: it is made before any lookup of an account, and it
- * is the same answer, after the same asks, whatever address the request names. When a mail could not be written
- * (settings or directory unreadable, a name that cannot stand as a sender's, no origin, no sender) the flow answers
- * unavailable before any row changes, since a link that cannot be written is not worth a row. The event is written
- * down by kind and outcome only; a missing origin also says which kind of absence it is.
+ * Whether a mail can be written and sent for the organization, from its mail identity (its entry and its settings, read
+ * together) and the environment. It is asked before any lookup of an account and is the same answer whatever address
+ * the request names. A mail that cannot be written is unavailable, and the flow answers so before any row changes,
+ * since a link that cannot be written is not worth a row: the identity is unreadable or refused, the organization has
+ * no origin, or no sender can be made. The event is written down by kind and outcome only; a missing origin also says
+ * which kind of absence it is: no host, a host that cannot be an origin, or a deployment origin that is unset.
  */
 export async function prepareAccountMail(
   organization: OrganizationId,
@@ -134,8 +134,8 @@ interface MissingOriginLine extends LineOrganization {
 const announcedMissingOrigins = new Set<string>();
 
 /**
- * Whether an organization has no origin matters to account mail alone (a shop's notice can go without a link), so this
- * path writes its own line for it.
+ * Whether an organization has no origin matters to account mail and to the digest, each of which writes its own line
+ * for it; a shop's contact notice can go without a link, so that path writes none.
  */
 function announceMissingOrigin(
   organization: OrganizationId,

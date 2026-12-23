@@ -51,11 +51,14 @@ import {
 } from "@/lib/server/translations/effective-messages";
 
 /**
- * The contact request's production ports, made for one request and held nowhere: nothing here is kept at module level, so
- * a request that cannot be given its ports leaves nothing for the next to inherit. These ports price: the book is the one
- * book of the request, the active version read once (`readActivePriceBook`), whose id is what the digest covers and whose
- * prices are what the snapshot is priced under. With no active version there is nothing to price under, and the request
- * is the one unavailable answer (A-10), never a sample book.
+ * The contact request's production ports, made for one request and held nowhere: nothing here is kept at module level,
+ * so a request that cannot be given its ports leaves nothing for the next to inherit. These ports price: the book is
+ * the one book of the request, the active version read once (`readActivePriceBook`), whose id is what the digest covers
+ * and whose prices are what the snapshot is priced under. With no active version there is nothing to price under, and
+ * the request is the one unavailable answer, never a sample book.
+ *
+ * A seam for tests: no module of `src` calls it, and the route uses `admitContactRequest`, which judges the request
+ * before it reads anything of the organization. It judges the request against every language the platform serves.
  */
 export async function makeContactProductionPorts(
   headers: HeaderReader,
@@ -70,7 +73,7 @@ export async function makeContactProductionPorts(
   return { ...ports, ...(await readTheRequestsBook()) };
 }
 
-/** The one book of the request, read once: no active version is the one unavailable answer (A-10), never a sample. */
+/** The one book of the request, read once: no active version is the one unavailable answer, never a sample. */
 async function readTheRequestsBook(): Promise<
   Pick<PricedContactPorts, "book" | "bookVersionId" | "availability">
 > {
@@ -139,12 +142,12 @@ export type AdmittedContactRequest =
 
 /**
  * ADR 0157 decision 1: every request is judged first. The every-request bucket is asked before the price store is read,
- * so a request the limiter refuses costs the store nothing and is answered as the limiter's, whatever state the store is
- * in. The judge the orchestration is handed is the one already asked: its every-request judgement is not asked (and
+ * so a request the limiter refuses costs the store nothing and is answered as the limiter's, whatever state the store
+ * is in. The judge the orchestration is handed is the one already asked: its every-request judgement is not asked (and
  * counted) a second time, while its other two are.
  *
- * A book is read only for a request that names a design. The callback form prices nothing and works with no book; a text
- * that does not parse is refused by the orchestration, which needs none.
+ * A book is read only for a request that names a design. The callback form prices nothing and works with no book; a
+ * text that does not parse is refused by the orchestration, which needs none.
  */
 export async function admitContactRequest(
   headers: HeaderReader,
@@ -160,10 +163,11 @@ export async function admitContactRequest(
     everyRequest: () => Promise.resolve(undefined),
   };
   const shape = parseContactRequest(text, routing.locales);
-  const [servedLocales, identity] = await Promise.all([
+  const [presentedLocales, identity] = await Promise.all([
     servedLocalesOf(id, shape),
     identityOfAdmittedRequest(id, shape),
   ]);
+  const servedLocales = localesJudgedAgainst(identity, presentedLocales);
   const mail = contactMailPortsOf(id, identity, process.env);
   const admittedPorts = {
     ...(await withMailAndNotice(id, ports, mail)),
@@ -200,10 +204,26 @@ const NOT_ASKED: MailIdentityOutcome = Object.freeze({
 });
 
 /**
- * The languages the request's own judgement accepts. A body that is not well formed is refused by that judgement
- * whatever the settings are, so the organization's settings are not read for it; a well-formed one is judged against the
- * organization's offered languages, and one whose settings cannot be read is judged against the platform's. The refusal
- * is the judgement's own for an unsupported language.
+ * The languages the request's judgement accepts, from the one reading the notice is made from where there is one. The
+ * presentation's reader waits 1,000 ms and the identity's 5,000, so an answer between the two would have the judgement
+ * accept a language the notice's organization does not offer; a resolved identity therefore gives the languages itself.
+ * An identity that is not resolved keeps what the presentation's reader answers: the organization's offered languages
+ * when its settings were read in time (a refused name can have them), and the platform's when they were not.
+ */
+function localesJudgedAgainst(
+  identity: MailIdentityOutcome,
+  presentedLocales: readonly string[],
+): readonly string[] {
+  return identity.kind === "resolved"
+    ? identity.identity.locales.locales
+    : presentedLocales;
+}
+
+/**
+ * The languages the presentation's reader gives for the request's own judgement. A body that is not well formed is
+ * refused by that judgement whatever the settings are, so the organization's settings are not read for it; a
+ * well-formed one is judged against the organization's offered languages, and one whose settings cannot be read is
+ * judged against the platform's. The refusal is the judgement's own for an unsupported language.
  */
 async function servedLocalesOf(
   organization: OrganizationId,
@@ -256,9 +276,9 @@ function sentMarksOnFirstUse(organization: OrganizationId): SentMarkStore {
 }
 
 /**
- * The account store's instance, asked for only when a stored request's profile is to be filled and inside the promise: a
- * connection that cannot be opened is then the fill's rejection, which the caller writes as a line, and never a request
- * refused before it is stored.
+ * The account store's instance, asked for only when a stored request's profile is to be filled and inside the promise:
+ * a connection that cannot be opened is then the fill's rejection, which the caller writes as a line, and never a
+ * request refused before it is stored.
  */
 function profilesOnFirstUse(organization: OrganizationId): ProfileFillStore {
   return {
@@ -291,12 +311,12 @@ interface NoticeWordsSource {
 }
 
 /**
- * The shop's notice is written in the organization's own default language, whatever the customer's and never through the
- * request's locale; its words are the effective texts of the route's organization in that language, the published texts
- * over the files, and the files alone when the translation store cannot answer. The translator's own handler writes a
- * failed leaf to the console, outside the closed lists of lines, and answers the leaf's path as text; this one throws
- * instead, so a leaf that fails is the notice that cannot be built and the one unavailable answer, and nothing is
- * written of it.
+ * The shop's notice is written in the organization's own default language, whatever the customer's and never through
+ * the request's locale; its words are the effective texts of the route's organization in that language, the published
+ * texts over the files, and the files alone when the translation store cannot answer. The translator's own handler
+ * writes a failed leaf to the console, outside the closed lists of lines, and answers the leaf's path as text; this one
+ * throws instead, so a leaf that fails is the notice that cannot be built and the one unavailable answer, and nothing
+ * is written of it.
  */
 async function noticeContent(
   organization: OrganizationId,

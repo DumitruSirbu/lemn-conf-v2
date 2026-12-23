@@ -77,7 +77,7 @@ export async function mintSentKitchenLink(
       url: kitchenUrlOf(ports.origin.origin, ports.locale, token),
     };
   } catch (failure) {
-    return unavailable(ports.organization, causeOf(failure));
+    return unavailable(ports.organization, kitchenLinkCauseOf(failure));
   }
 }
 
@@ -115,7 +115,7 @@ export function isDeadlineExceeded(failure: unknown): boolean {
 }
 
 /** Never throws: a value that cannot be asked what it is (a proxy whose prototype trap throws) is an unexpected cause. */
-function causeOf(failure: unknown): KitchenLinkCause {
+function kitchenLinkCauseOf(failure: unknown): KitchenLinkCause {
   try {
     if (failure instanceof RecordDeadlineExceeded) return "deadline";
     if (failure instanceof SentKitchenViewRepositoryError) {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readSource } from "../server-source-support";
 
 /**
- * M23 W2b S5, what the contact's ports may name. The deployment's recipient and identity reach a sender only inside the
+ * What the contact's ports may name. The deployment's recipient and identity reach a sender only inside the
  * addressing an organization's own identity resolved: no module of the contact path names the deployment's constants or
  * its inbox, and the one factory call is made in the module that turns the identity into ports.
  */

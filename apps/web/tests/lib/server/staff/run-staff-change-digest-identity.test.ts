@@ -30,7 +30,7 @@ import {
 } from "../../../support/staff-seen-world";
 
 /**
- * What the digest does with the identity it reads before it claims the day (plan W2b §4.2): which organizations are not
+ * What the digest does with the identity it reads before it claims the day: which organizations are not
  * mailed and why, the order in which the reasons are reported, and that nothing of the day is used up for any of them.
  */
 const RUN_INSTANT = new Date("2026-10-20T05:00:00.000Z");
@@ -149,6 +149,16 @@ describe("the digest reads the organization's identity before it claims the day"
         lemnariaIdentity({ addressing: OWN_ADDRESS, origin: NO_ORIGIN }),
       ),
       { status: "unaddressed", reason: "no-origin" },
+    ],
+    [
+      "it has an address and a canonical host that cannot be made an origin",
+      resolvedOutcomeOf(
+        lemnariaIdentity({
+          addressing: OWN_ADDRESS,
+          origin: { status: "none", reason: "origin-unusable" },
+        }),
+      ),
+      { status: "unaddressed", reason: "origin-unusable" },
     ],
     [
       "it uses the deployment's origin and the deployment has none",

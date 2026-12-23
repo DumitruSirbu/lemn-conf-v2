@@ -84,7 +84,8 @@ beforeEach(() => {
   freshSeenWorld();
   for (const { id } of EVERY_LISTED.slice(1)) {
     freshSeenWorldOfOrganization(id);
-    // These nights are about each organization's own store and key, so each one uses the deployment's values as Lemnaria does.
+    // These nights are about each organization's own store and key, so each one uses the deployment's values as
+    // Lemnaria does.
     seedSettings(id, LEMNARIA_SETTINGS);
   }
   sender = createFakeMailSender();

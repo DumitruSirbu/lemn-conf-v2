@@ -10,7 +10,7 @@ import roMessages from "@/messages/ro.json";
 import { usableNameForTest } from "../../../support/mail-display-name";
 import { readSource } from "../server-source-support";
 
-// M23 W2b S8, D13: the preview is the real mail builder over the catalogue with the organization's name for `brand`; the
+// The preview is the real mail builder over the catalogue with the organization's name for `brand`; the
 // store is the preview's own and holds nothing.
 const EMPTY_STORE = {
   readNewestVersionId: () =>

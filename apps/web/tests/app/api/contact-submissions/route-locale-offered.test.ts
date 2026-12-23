@@ -189,7 +189,7 @@ describe("settings that cannot be read", () => {
         ),
     ],
   ])(
-    "refuse no body language, and the mail's identity is unreadable, so the request is unavailable and stores nothing (D10): %s",
+    "answer 503 CONTACT_UNAVAILABLE whatever the body's language, with nothing stored and nothing sent: %s",
     async (_name, plant) => {
       plant();
 
@@ -206,4 +206,68 @@ describe("settings that cannot be read", () => {
       expect(sender.sent).toEqual([]);
     },
   );
+});
+
+describe("settings that answer after the language reader gave up and before the identity did", () => {
+  const LANGUAGE_READER_WAITS_MS = 1_000;
+  const IDENTITY_READ_WAITS_MS = 5_000;
+  const ANSWERS_AT_MS = 2_000;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("refuse a language the organization does not offer, as a read in time would: the identity's own languages judge the body", async () => {
+    expect(LANGUAGE_READER_WAITS_MS).toBeLessThan(ANSWERS_AT_MS);
+    expect(ANSWERS_AT_MS).toBeLessThan(IDENTITY_READ_WAITS_MS);
+    probeSettingsStore(
+      ACME.id,
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve(ONLY_RUSSIAN);
+          }, ANSWERS_AT_MS);
+        }),
+    );
+
+    const pending = post(
+      callbackBodyOf({ clientRequestId: ACME_REQUEST_ID, locale: "ro" }),
+      ACME_HOST,
+    );
+    await vi.advanceTimersByTimeAsync(ANSWERS_AT_MS);
+    const answer = await pending;
+
+    expect(answer.status).toBe(400);
+    expect(await jsonOf(answer)).toMatchObject({
+      issues: [{ field: "locale", code: "UNKNOWN_LOCALE" }],
+    });
+    expect(acme.heldSubmissions()).toHaveLength(0);
+    expect(sender.sent).toEqual([]);
+  });
+
+  it("store and send a language the organization does offer, in the organization's own", async () => {
+    probeSettingsStore(
+      ACME.id,
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve(ONLY_RUSSIAN);
+          }, ANSWERS_AT_MS);
+        }),
+    );
+
+    const pending = post(
+      callbackBodyOf({ clientRequestId: ACME_REQUEST_ID, locale: "ru" }),
+      ACME_HOST,
+    );
+    await vi.advanceTimersByTimeAsync(ANSWERS_AT_MS);
+    const answer = await pending;
+
+    expect(answer.status).toBe(200);
+    expect(acme.heldSubmissions()).toHaveLength(1);
+  });
 });

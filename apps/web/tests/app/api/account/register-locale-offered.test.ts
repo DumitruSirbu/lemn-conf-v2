@@ -59,7 +59,7 @@ const { POST } = await import("@/app/api/account/register/route");
 /**
  * `POST /api/account/register` and the language its body names: refused as an unsupported language is when
  * the organization does not offer it, after the body's shape and the limiter. Settings that cannot be read answer
- * unavailable before that, as the mail cannot be written (M23 W2b D5, D11).
+ * unavailable before that, as the mail cannot be written.
  */
 
 const ONLY_RUSSIAN = {
@@ -140,9 +140,9 @@ describe("a body language the platform serves and the organization does not offe
 });
 
 /**
- * The mail is judged before the language (M23 W2b D11), and a mail the organization's settings cannot make is no mail
- * (D5), so a registration whose settings cannot be read answers unavailable before any row. The language is never
- * judged for it: it used to be let through here, and now nothing is registered at all.
+ * The mail is judged before the language, and a mail the organization's settings cannot make is no mail, so a
+ * registration whose settings cannot be read answers unavailable before any row. The language is never judged for it:
+ * it used to be let through here, and now nothing is registered at all.
  */
 describe("settings that cannot be read", () => {
   it.each([

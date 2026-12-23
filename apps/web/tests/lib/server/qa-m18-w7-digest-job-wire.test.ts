@@ -12,7 +12,7 @@ import {
   createFakeMailSender,
   type FakeMailSender,
 } from "../../../src/lib/server/mail/fake-mail-sender";
-import { DIGEST_SETTINGS_DEADLINE_MS } from "../../../src/lib/server/staff/staff-change-digest-identity";
+import { MAIL_SETTINGS_DEADLINE_MS } from "../../../src/lib/server/organization/organization-settings-reader";
 import { PUBLIC_ORIGIN_VARIABLE } from "../../../src/lib/server/public-origin-variable";
 import { TRANSLATIONS_FILES_ONLY_FLAG } from "../../../src/lib/server/translations/files-only-flag";
 import { installJobWire, rowsOf } from "../../support/job-wire-database";
@@ -681,7 +681,7 @@ describe("the digest's echo (C1.3)", () => {
     });
 
     const pending = staffChangeDigest(nightRequest());
-    await vi.advanceTimersByTimeAsync(DIGEST_SETTINGS_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(MAIL_SETTINGS_DEADLINE_MS);
     const response = await pending;
 
     expect(response.status).toBe(503);

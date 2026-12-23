@@ -6,6 +6,7 @@ import type {
   PriceDashboardRowSource,
   RateLimitStore,
 } from "@lemnaria/persistence";
+import { UNBOUNDED_NIGHT } from "../../support/unbounded-night";
 import { FakeOrganizationDirectory } from "@lemnaria/persistence";
 import fc from "fast-check";
 import { NextRequest } from "next/server";
@@ -542,6 +543,7 @@ const digestJob: JobUnderSweep = {
     const lines = sinkOfLines();
     const claimedFor = new Set<OrganizationId>();
     const outcome = await runStaffChangeDigestForEveryManufacturer({
+      ...UNBOUNDED_NIGHT,
       directory: directoryListing(ids),
       portsOf: (organization) =>
         digestPortsOf(
@@ -571,6 +573,7 @@ const digestJob: JobUnderSweep = {
   },
   runWithNone: (listing) =>
     runStaffChangeDigestForEveryManufacturer({
+      ...UNBOUNDED_NIGHT,
       directory: listing,
       portsOf: () => {
         throw new Error("no organization is listed");

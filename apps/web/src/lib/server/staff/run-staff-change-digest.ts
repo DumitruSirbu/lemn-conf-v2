@@ -46,6 +46,7 @@ export const DIGEST_FAILURE_CODES = [
   "DIGEST_SEND_FAILED",
   "DIGEST_RECORD_FAILED",
   "DIGEST_TIMED_OUT",
+  "DIGEST_NOT_REACHED",
 ] as const;
 export type DigestFailureCode = (typeof DIGEST_FAILURE_CODES)[number];
 
@@ -68,6 +69,7 @@ export const DIGEST_SEND_RESERVE_MS = 15_000;
 /** Why an organization is not sent a digest and that is no fault: its own state, which no retry changes. */
 export type DigestUnaddressedReason =
   | "no-origin"
+  | "origin-unusable"
   | "no-recipient"
   | "display-name-unusable";
 
@@ -94,7 +96,7 @@ export type StaffChangeDigestOutcome =
       readonly mailFailure?: MailFailureKind;
     };
 
-/** What the digest's words are written for: the organization's default language and the name its brand is written with. */
+/** What the digest's words are written for: the organization's default language and the name its brand uses. */
 export type DigestWordsRequest = Pick<ResolvedMailIdentity, "displayName"> & {
   readonly locale: AppLocale;
 };
@@ -105,7 +107,7 @@ export interface StaffChangeDigestPorts {
   readonly organizationId: OrganizationId;
   /** Opened inside the run, so a store that cannot be made is a failure with a code and not an unhandled throw. */
   readonly openStore: () => KitchenChangeStore;
-  /** The one instant of the whole night, shared by every organization: it names the day and never measures the budget. */
+  /** The one instant of the whole night, shared by every organization: it names the day, never the budget. */
   readonly now: () => Date;
   /** The clock the budget is measured on, in milliseconds. */
   readonly clockMs: () => number;
@@ -128,7 +130,7 @@ interface ReadyDigest {
 }
 
 /**
- * One day's digest (ADR 0178 A-13). The identity, the sender, the origin and the copy are resolved before the day is
+ * One day's digest (ADR 0178). The identity, the sender, the origin and the copy are resolved before the day is
  * claimed, so a missing configuration, or an organization that cannot be mailed, does not use the day up. The claim
  * comes before the send, and the entries are written only after a send the mail port accepted, so a refused send loses
  * the day and its kitchens stay eligible for the next one. A run with less than `DIGEST_SEND_RESERVE_MS` of its budget
@@ -188,7 +190,7 @@ async function readyToClaim(
   };
 }
 
-/** The organization's identity when it can be mailed; otherwise the reason it is not, in the order of the plan's §4.2. */
+/** The organization's identity when it can be mailed; otherwise the reason it is not, in the order reported. */
 async function addressedIdentityOf(
   ports: StaffChangeDigestPorts,
 ): Promise<Attempted<ResolvedMailIdentity>> {
@@ -216,11 +218,11 @@ function addressedOrStopped(
   if (identity.addressing.recipient.kind === "none") {
     return unaddressed("no-recipient");
   }
-  if (
-    identity.origin.status === "none" &&
-    identity.origin.reason === "no-origin"
-  ) {
-    return unaddressed("no-origin");
+  if (identity.origin.status === "none") {
+    const { reason } = identity.origin;
+    if (reason === "no-origin" || reason === "origin-unusable") {
+      return unaddressed(reason);
+    }
   }
   return { kind: "value", value: identity };
 }

@@ -83,7 +83,7 @@ export interface SubmitContactPorts
   readonly createSender: () => MailSenderCreation;
   readonly digester: DigesterOutcome;
   readonly noticeContent: Content;
-  /** The language of the notice, `noticeContent`, its `lang` and its link: the organization's default, never the customer's. */
+  /** The language of the notice, its words, `lang` and link: the organization's default, never the customer's. */
   readonly noticeLocale: AppLocale;
   readonly servedLocales: readonly string[];
   readonly makeJudge: (instant: Date) => ContactJudge;

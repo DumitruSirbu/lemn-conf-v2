@@ -27,7 +27,7 @@ const SETTINGS_READ_DEADLINE_MS = 1_000;
  * database as the host snapshot does (its ask has the same figure), where a page would only wait to show less. The wait
  * is the mail's alone: it joins a read a shorter caller started and does not shorten it.
  */
-const MAIL_SETTINGS_DEADLINE_MS = 5_000;
+export const MAIL_SETTINGS_DEADLINE_MS = 5_000;
 
 /**
  * The key the readings are held under, on `globalThis` and not in module scope: the proxy, the pages and the routes

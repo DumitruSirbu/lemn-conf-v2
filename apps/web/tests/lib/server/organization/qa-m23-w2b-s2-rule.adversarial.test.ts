@@ -244,7 +244,13 @@ function predicted(it: Situation): unknown {
       ? { status: "origin", origin: DEPLOYMENT_ORIGIN }
       : { status: "none", reason: "deployment-origin-unset" }
     : it.canonical.origin === undefined
-      ? { status: "none", reason: "no-origin" }
+      ? {
+          status: "none",
+          reason:
+            it.canonical.value.kind === "host"
+              ? "origin-unusable"
+              : "no-origin",
+        }
       : { status: "origin", origin: it.canonical.origin };
   const addressing = it.usesAddress
     ? {

@@ -20,7 +20,7 @@ import {
 import { ACME } from "../organization/directory-for-tests";
 
 /**
- * M23 W2b S5, D10 and W2b-10: the contact page offers the form for an organization unless the settings say, permanently,
+ * The contact page offers the form for an organization unless the settings say, permanently,
  * that no notice of it can be addressed; an outage of the settings never closes it and never holds it past the page
  * reader's own second.
  */

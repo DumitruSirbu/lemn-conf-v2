@@ -25,7 +25,7 @@ import { replaceSettingsStore } from "../../../support/organization-settings-wor
 import { useOrganizationDirectory } from "../../../support/request-world";
 import { ACME, BETA } from "../organization/directory-for-tests";
 
-// M23 W2b S7b (D8, D9, D11, §4.1): what `prepareAccountMail` resolves, from the organization's own rows, before any row
+// What `prepareAccountMail` resolves, from the organization's own rows, before any row
 // of an account changes; and what the mail it readies is written in and sent as.
 
 const sent = vi.hoisted(() => [] as CustomerMailMessage[]);

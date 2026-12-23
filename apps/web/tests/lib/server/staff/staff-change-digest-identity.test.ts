@@ -5,10 +5,8 @@ import {
 } from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  DIGEST_SETTINGS_DEADLINE_MS,
-  readDigestMailIdentity,
-} from "@/lib/server/staff/staff-change-digest-identity";
+import { MAIL_SETTINGS_DEADLINE_MS } from "@/lib/server/organization/organization-settings-reader";
+import { readDigestMailIdentity } from "@/lib/server/staff/staff-change-digest-identity";
 
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 
@@ -22,7 +20,8 @@ import { useOrganizationDirectory } from "../../../support/request-world";
 
 /**
  * The identity the digest reads for a job: the organization's entry from the host snapshot, its settings from the store
- * the job opened (never the request path's cached reader), each bounded, and the one rule of `mailIdentityOf` over both.
+ * the job opened (never the request path's cached reader), each bounded, and the one rule of `mailIdentityOf` over
+ * both.
  */
 const OWN_SETTINGS: OrganizationSettings = {
   locales: ["ro", "ru"],
@@ -101,7 +100,7 @@ describe("the digest's reading of an organization's identity", () => {
       answered = true;
     });
 
-    await vi.advanceTimersByTimeAsync(DIGEST_SETTINGS_DEADLINE_MS - 1);
+    await vi.advanceTimersByTimeAsync(MAIL_SETTINGS_DEADLINE_MS - 1);
     expect(answered).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
 
@@ -119,12 +118,12 @@ describe("the digest's reading of an organization's identity", () => {
           new Promise((resolve) =>
             setTimeout(() => {
               resolve(OWN_SETTINGS);
-            }, DIGEST_SETTINGS_DEADLINE_MS - 1),
+            }, MAIL_SETTINGS_DEADLINE_MS - 1),
           ),
       ),
     );
 
-    await vi.advanceTimersByTimeAsync(DIGEST_SETTINGS_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(MAIL_SETTINGS_DEADLINE_MS);
 
     expect(await reading).toMatchObject({ kind: "resolved" });
   });

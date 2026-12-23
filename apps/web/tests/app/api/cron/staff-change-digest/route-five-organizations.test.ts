@@ -9,7 +9,7 @@ import { fc } from "@fast-check/vitest";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DIGEST_SETTINGS_DEADLINE_MS } from "@/lib/server/staff/staff-change-digest-identity";
+import { MAIL_SETTINGS_DEADLINE_MS } from "@/lib/server/organization/organization-settings-reader";
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 
 import {
@@ -52,9 +52,9 @@ const { GET } = await import("@/app/api/cron/staff-change-digest/route");
 
 /**
  * One night over five organizations, listed in every order: Lemnaria (2, the deployment's values), an active
- * organization (3) and a suspended one (4) with their own host and address, one with no host (5) and one with no address
- * (6). Each is addressed from its own row only, through the real sender factory and the real adapter, with the mail
- * library scripted, so what is asserted is what would have gone on the wire.
+ * organization (3) and a suspended one (4) with their own host and address, one with no host (5) and one with no
+ * address (6). Each is addressed from its own row only, through the real sender factory and the real adapter, with the
+ * mail library scripted, so what is asserted is what would have gone on the wire.
  */
 const CRON_SECRET = "cron-secret-for-the-five-organization-night-3046";
 const RUN_INSTANT = new Date("2026-10-20T05:00:00.000Z");
@@ -364,7 +364,7 @@ describe("a night over five organizations in every order", () => {
     vi.setSystemTime(RUN_INSTANT);
 
     const night = runTheNight();
-    await vi.advanceTimersByTimeAsync(DIGEST_SETTINGS_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(MAIL_SETTINGS_DEADLINE_MS);
     const { status, body } = await night;
 
     expect(status).toBe(503);

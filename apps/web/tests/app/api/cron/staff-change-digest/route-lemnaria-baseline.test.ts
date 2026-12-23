@@ -23,9 +23,9 @@ import {
   releaseNetwork,
 } from "../../../../lib/server/mail/mail-test-support";
 
-// The baseline: what Lemnaria's own digest hands the mail library on fixed inputs, through the real factory and the real
-// adapter with the library scripted. A change to the digest does not edit this file; it is the evidence that Lemnaria's
-// mail did not change.
+// The baseline: what Lemnaria's own digest hands the mail library on fixed inputs, through the real factory and the
+// real adapter with the library scripted. A change to the digest does not edit this file; it is the evidence that
+// Lemnaria's mail did not change.
 const { createTransportMock } = vi.hoisted(() => ({
   createTransportMock: vi.fn(),
 }));

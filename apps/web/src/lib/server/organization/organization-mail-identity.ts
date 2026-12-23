@@ -52,8 +52,15 @@ export type MailIdentityUnreadable =
   | "settings-unreadable"
   | "directory-unavailable";
 
-/** Why an origin is missing. `deployment-origin-unset` is a deployment fault; `no-origin` is the organization's state. */
-export type MissingOriginReason = "no-origin" | "deployment-origin-unset";
+/**
+ * Why an origin is missing. `deployment-origin-unset` is a deployment fault. `no-origin` is the organization's state:
+ * it holds no canonical host. `origin-unusable` is its state too, and a different one: it holds a canonical host that
+ * the origin maker refuses, so nothing can be written under it until the host is corrected.
+ */
+export type MissingOriginReason =
+  | "no-origin"
+  | "origin-unusable"
+  | "deployment-origin-unset";
 
 export type MailOrigin =
   | { readonly status: "origin"; readonly origin: PublicOrigin }
@@ -81,9 +88,9 @@ type NoMailAddressing = ShopMailAddressing<
 export type MailIdentityOutcome =
   | { readonly kind: "unreadable"; readonly reason: MailIdentityUnreadable }
   /**
-   * Permanent: the organization's name cannot stand as a sender's, so none of its mail is sent. It carries the addressing
-   * of a recipient that does not exist, so a path that stores before it sends (the contact request) builds the refusing
-   * sender from it with no deployment value; an account mail with this outcome is not sent.
+   * Permanent: the organization's name cannot stand as a sender's, so none of its mail is sent. It carries the
+   * addressing of a recipient that does not exist, so a path that stores before it sends (the contact request) builds
+   * the refusing sender from it with no deployment value; an account mail with this outcome is not sent.
    */
   | {
       readonly kind: "refused";
@@ -155,12 +162,12 @@ function originOf(
       ? { status: "origin", origin: deployment.origin }
       : { status: "none", reason: "deployment-origin-unset" };
   }
-  const own =
-    entry.canonical.kind === "host"
-      ? publicOriginOfCanonicalHost(entry.canonical.host)
-      : undefined;
+  if (entry.canonical.kind !== "host") {
+    return { status: "none", reason: "no-origin" };
+  }
+  const own = publicOriginOfCanonicalHost(entry.canonical.host);
   return own === undefined
-    ? { status: "none", reason: "no-origin" }
+    ? { status: "none", reason: "origin-unusable" }
     : { status: "origin", origin: own };
 }
 
@@ -211,8 +218,11 @@ export async function readMailIdentity(
   return outcome;
 }
 
-/** An organization the snapshot cannot be asked about is one it does not hold: the same transient answer. */
-async function entryOfOrganization(
+/**
+ * The organization's entry in the host snapshot. An organization the snapshot cannot be asked about is one it does not
+ * hold: the same transient answer. The request paths and the digest read it through this one function.
+ */
+export async function entryOfOrganization(
   organization: OrganizationId,
 ): Promise<HostDirectoryEntry | NotInDirectory> {
   try {
