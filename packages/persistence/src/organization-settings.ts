@@ -115,36 +115,52 @@ const SETTINGS_CHECKS: readonly SettingsCheck[] = [
 ];
 
 /**
- * The settings the fields describe, or `"unreadable"` when any of them breaks a rule the table checks, or the one rule
- * it cannot: a locale named twice (a check cannot hold a subquery). One rule for the Neon store, the fake and the
- * fake's seeding, so a row one of them cannot hold the other cannot hold either.
+ * The settings the fields describe, as a copy, or `"unreadable"` when any of them breaks a rule the table checks, or the
+ * one rule it cannot: a locale named twice (a check cannot hold a subquery). One rule for the Neon store, the fake and
+ * the fake's seeding, so a row one of them cannot hold the other cannot hold either.
  */
 export function readableSettingsOf(
   fields: UncheckedOrganizationSettings,
 ): OrganizationSettings | "unreadable" {
-  if (firstBrokenCheckOf(fields) !== undefined) return "unreadable";
-  return {
-    locales: [...(fields.locales as readonly string[])],
-    defaultLocale: fields.defaultLocale as string,
-    displayName: fields.displayName as string,
-    notificationAddress: fields.notificationAddress as string | null,
-    usesDeploymentNotificationAddress:
-      fields.usesDeploymentNotificationAddress as boolean,
-    usesDeploymentShopPhone: fields.usesDeploymentShopPhone as boolean,
-    usesDeploymentOrigin: fields.usesDeploymentOrigin as boolean,
-  };
+  const read = readOnce(fields);
+  return firstBrokenCheckOf(read) === undefined
+    ? (read as OrganizationSettings)
+    : "unreadable";
 }
 
-/** Every check `0057` makes on a row, and the duplicate rule, refused in code first (ADR 0153). A message names the
- *  field, never its value. */
+/** The settings as a copy, once every check `0057` makes on a row, and the duplicate rule, has passed; refused in code
+ *  first (ADR 0153). A message names the field, never its value. */
 export function requireValidOrganizationSettings(
   settings: UncheckedOrganizationSettings,
-): void {
-  const broken = firstBrokenCheckOf(settings);
-  if (broken === undefined) return;
+): OrganizationSettings {
+  const read = readOnce(settings);
+  const broken = firstBrokenCheckOf(read);
+  if (broken === undefined) return read as OrganizationSettings;
   throw new Error(
     `Refusing to hold organization settings: their ${broken.field} must be ${broken.rule}. The table would refuse the row.`,
   );
+}
+
+/** Each field read one time, so that what is checked is what is kept. Copying the list also turns a hole into an
+ *  `undefined` element, which the checks refuse and an array method would skip. */
+function readOnce({
+  locales,
+  defaultLocale,
+  displayName,
+  notificationAddress,
+  usesDeploymentNotificationAddress,
+  usesDeploymentShopPhone,
+  usesDeploymentOrigin,
+}: UncheckedOrganizationSettings): UncheckedOrganizationSettings {
+  return {
+    locales: Array.isArray(locales) ? Array.from<unknown>(locales) : locales,
+    defaultLocale,
+    displayName,
+    notificationAddress,
+    usesDeploymentNotificationAddress,
+    usesDeploymentShopPhone,
+    usesDeploymentOrigin,
+  };
 }
 
 function firstBrokenCheckOf(

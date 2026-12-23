@@ -23,13 +23,13 @@ export class FakeOrganizationSettingsTables {
    * has one. Holds a copy, so a later change to `settings` changes nothing here.
    */
   seed(organizationId: OrganizationId, settings: OrganizationSettings): void {
-    requireValidOrganizationSettings(settings);
+    const row = requireValidOrganizationSettings(settings);
     if (this.rowsByOrganization.has(organizationId)) {
       throw new Error(
         "Refusing to hold organization settings: the organization already has a row. The table's primary key would refuse it.",
       );
     }
-    this.rowsByOrganization.set(organizationId, copyOf(settings));
+    this.rowsByOrganization.set(organizationId, row);
   }
 
   /** The organization's row as a copy, or `undefined` for an organization with none. */
