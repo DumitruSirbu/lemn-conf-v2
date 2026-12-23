@@ -1,3 +1,6 @@
+import { ORGANIZATION_SETTINGS_LOG_CLASSIFICATIONS } from "./organization-settings-log-entries";
+import { PLATFORM_CEILING_LOG_CLASSIFICATIONS } from "./platform-ceiling-log-entries";
+
 /**
  * What every server module that writes to `console` says about the organization on its lines. A module is one of two
  * things, and a module that is neither fails the census.
@@ -144,4 +147,6 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       reason:
         "One constant warning that the fake sender is in use: the process.",
     },
+    ...ORGANIZATION_SETTINGS_LOG_CLASSIFICATIONS,
+    ...PLATFORM_CEILING_LOG_CLASSIFICATIONS,
   };

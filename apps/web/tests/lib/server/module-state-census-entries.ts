@@ -4,6 +4,8 @@ import type {
   TestReference,
 } from "../../support/module-state-census";
 import type { ModuleStateForm } from "../../support/module-state-scanner";
+import { ORGANIZATION_SETTINGS_STATE_ENTRIES } from "./organization-settings-census-entries";
+import { PLATFORM_CEILING_STATE_ENTRIES } from "./platform-ceiling-census-entries";
 
 /**
  * M-6's classification of every module-level state under `apps/web/src/lib/server` and in `proxy.ts` (M18 W7 D7). A
@@ -839,4 +841,6 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
       "The promise of the resolver's two module imports, made once per process and forgotten on failure; it holds code, not an answer.",
     ),
   },
+  ...ORGANIZATION_SETTINGS_STATE_ENTRIES,
+  ...PLATFORM_CEILING_STATE_ENTRIES,
 ];
