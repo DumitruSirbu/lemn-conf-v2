@@ -81,5 +81,8 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
    `lemn_conf_m18_` refusal beside it in `packages/persistence/src/migration-target.ts`, and that part goes by hand:
    the file ends as M18 has it. `design-db-restore.md` keeps M18's imported version constant (checked on M18's branch,
    2026-12-23).
+   **From that merge on, the code no longer refuses `lemnaria_test` and `lemn-conf-v2-staging`.** Before any live run or
+   migration on this branch, check which database `TEST_DATABASE_URL` and `MIGRATION_DATABASE_URL` name: `0056` to `0058`
+   must not reach those two while other branches use them.
 3. M18's own gates stay open (restore drills with `0054` and `0055`, your S0.1 on preview and production, option (c));
    see STATUS.
