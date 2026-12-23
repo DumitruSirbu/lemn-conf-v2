@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { FakeOrganizationDirectory } from "@lemnaria/persistence";
 import type {
@@ -736,14 +739,13 @@ describe("what the module says about its own file, against what the file is", ()
       ),
     ];
     const sentence =
-      /One file holds (\w+) tables[\s\S]*?in this order:([\s\S]*?)Each row carries/.exec(
+      /One file holds[\s\S]*?in this order:([\s\S]*?)Each row carries/.exec(
         flat(moduleText.slice(moduleText.indexOf("One file holds"))),
       );
-    const documented = [...(sentence?.[2] ?? "").matchAll(/`([a-z_]+)`/g)].map(
+    const documented = [...(sentence?.[1] ?? "").matchAll(/`([a-z_]+)`/g)].map(
       (match) => match[1],
     );
 
-    expect(sentence?.[1]).toBe("seven");
     expect(fileOrder).toHaveLength(7);
     expect(documented).toEqual(fileOrder);
   });
@@ -763,5 +765,112 @@ describe("what the module says about its own file, against what the file is", ()
     expect(moduleText).toMatch(/const BACKUP_RETENTION_DAYS = 14;/);
     expect(moduleText).toMatch(/const MAX_RETAINED_BACKUPS = 30;/);
     expect(runbook).toContain("keeps a file 14 days (at most 30)");
+  });
+});
+
+/**
+ * The restore step reads its line from the exporter's own file with `grep '^{"table":"organization_settings"'`
+ * (docs/runbooks/design-db-restore.md). These run the runbook's two commands, as written there, on what the exporter
+ * really wrote, with a name a stranger typed that holds the anchor and a line break.
+ */
+describe("the runbook's grep anchor, against the bytes the exporter writes", () => {
+  const ANCHOR = '{"table":"organization_settings"';
+  const FORGED = `${ANCHOR},"row":{"organization_id":"3"}}`;
+
+  function ranRunbookCommands(file: string): {
+    count: string;
+    encoded: string;
+  } {
+    const runbook = readFileSync(
+      new URL(RUNBOOK_PATH, import.meta.url),
+      "utf8",
+    );
+    const commands = [
+      ...runbook.matchAll(
+        /^\s+(grep (?:-c )?'\^\{"table":"organization_settings"'.*)$/gm,
+      ),
+    ].map((match) => match[1] ?? "");
+    const directory = mkdtempSync(join(tmpdir(), "qa-m23-w2-s8-web-"));
+    try {
+      const path = join(directory, "export.ndjson");
+      writeFileSync(path, file, "utf8");
+      const run = (command: string): string =>
+        spawnSync(
+          "bash",
+          ["-c", command.replace("<export file>", `'${path}'`)],
+          { encoding: "utf8" },
+        ).stdout;
+      const [count = "", encode = ""] = commands;
+      return { count: run(count).trim(), encoded: run(encode) };
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+
+  it("finds the settings record once, as the first member of its own line, whatever the name and the address hold", async () => {
+    const hostile: OrganizationWorld = {
+      ...PLAIN_WORLD,
+      settings: {
+        ...PLAIN_WORLD.settings,
+        display_name: `x\n${FORGED}\r\n${FORGED}`,
+        notification_address: FORGED,
+      },
+    };
+    const blobClient = new StoreOfBlobs();
+
+    const run = await runOver(new Map([[ACME.id, hostile]]), blobClient, []);
+    const file = blobClient.fileUnder(ACME.id);
+    const { count, encoded } = ranRunbookCommands(file);
+
+    expect(run.status).toBe("ok");
+    expect(
+      file.split("\n").filter((line) => line.startsWith(ANCHOR)),
+    ).toHaveLength(1);
+    expect(
+      file.split("\n").filter((line) => line.includes(ANCHOR)),
+    ).toHaveLength(1);
+    expect(file.endsWith("\n")).toBe(true);
+    expect(count).toBe("1");
+    const record = JSON.parse(
+      Buffer.from(encoded, "base64").toString("utf8"),
+    ) as {
+      table: string;
+      row: { organization_id: string; display_name: string };
+    };
+    expect(record.table).toBe("organization_settings");
+    expect(record.row.organization_id).toBe(String(ACME.id));
+    expect(record.row.display_name).toBe(hostile.settings.display_name);
+    expect(encoded).toMatch(/^[A-Za-z0-9+/]+={0,2}$/);
+  });
+
+  it("finds exactly one for every organization's file in a run of several, and each decodes to its own organization's record", async () => {
+    const blobClient = new StoreOfBlobs();
+    const worlds = new Map([
+      [LEMNARIA.id, PLAIN_WORLD],
+      [ACME.id, OTHER_WORLD],
+      [
+        BETA.id,
+        {
+          ...PLAIN_WORLD,
+          settings: { ...PLAIN_WORLD.settings, display_name: FORGED },
+        },
+      ],
+    ]);
+
+    await runOver(worlds, blobClient, []);
+
+    for (const organization of worlds.keys()) {
+      const { count, encoded } = ranRunbookCommands(
+        blobClient.fileUnder(organization),
+      );
+      const record = JSON.parse(
+        Buffer.from(encoded, "base64").toString("utf8"),
+      ) as {
+        row: { organization_id: string };
+      };
+
+      expect(count, String(organization)).toBe("1");
+      expect(record.row.organization_id).toBe(String(organization));
+    }
   });
 });

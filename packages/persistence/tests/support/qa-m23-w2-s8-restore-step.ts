@@ -1,3 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import {
   collapseWhitespace,
   fencedBlocksOf,
@@ -36,7 +41,8 @@ export const STEP = collapseWhitespace(
 );
 
 export const ORGANIZATION_PLACEHOLDER = "<organization id>";
-export const LINE_PLACEHOLDER = "<record line, single quotes doubled>";
+export const LINE_PLACEHOLDER = "<record line as base64>";
+export const SETTINGS_TABLE = "organization_settings";
 
 export interface LexedSql {
   readonly literals: string[];
@@ -94,18 +100,132 @@ export function statementsOf(sql: string): string[] {
     .filter((statement) => statement !== "");
 }
 
-const doubledQuotes = (value: string): string => value.replaceAll("'", "''");
+/** What `base64` prints with no line breaks, which is what the runbook's pipeline hands the operator. */
+export const base64Of = (value: string): string =>
+  Buffer.from(value, "utf8").toString("base64");
 
-/** The block as an operator fills it: the organization id three times and the record's whole line once. */
+/** The block as an operator fills it: the organization id three times and the record's line, encoded, once. */
 export function filledRestoreStep(
   recordLine: string,
   organization: number,
-  quote: (value: string) => string = doubledQuotes,
+  encode: (value: string) => string = base64Of,
+): string {
+  return filledWithLiteral(encode(recordLine), organization);
+}
+
+/** The block with exactly this text between the quotes of the line's placeholder, whatever it is. */
+export function filledWithLiteral(
+  literal: string,
+  organization: number,
 ): string {
   return STEP.replaceAll(
     ORGANIZATION_PLACEHOLDER,
     String(organization),
-  ).replace(LINE_PLACEHOLDER, () => quote(recordLine));
+  ).replace(LINE_PLACEHOLDER, () => literal);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The runbook's two shell commands, run as written
+// ---------------------------------------------------------------------------------------------------------------------
+
+const EXPORT_FILE_PLACEHOLDER = "<export file>";
+
+/** The `bash` block of the section: the count of the record's lines, then the line itself, encoded. */
+function commandBlockLines(): { count: string; encode: string } {
+  const block = fencedBlocksOf(
+    textBetween(
+      RUNBOOK,
+      "**M23 wave W2 S8 (written",
+      "<!-- begin settings-restore -->",
+    ),
+  ).find((candidate) => candidate.includes(EXPORT_FILE_PLACEHOLDER));
+  const lines = (block ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const count = lines.find((line) => line.startsWith("grep -c "));
+  const encode = lines.find((line) => line.includes("| base64"));
+  if (count === undefined || encode === undefined) {
+    throw new Error("the runbook's export commands were not found");
+  }
+  return { count, encode };
+}
+
+export interface RanCommands {
+  /** The count the first command printed, as text with its line break removed. */
+  readonly count: string;
+  /** What the second printed, whole, so a line break in it is seen. */
+  readonly encoded: string;
+}
+
+/** Writes `fileText` to a temporary file and runs the runbook's two commands on it, as `bash` would for an operator. */
+export function ranRunbookCommandsOn(
+  fileText: string,
+  locale?: string,
+): RanCommands {
+  const directory = mkdtempSync(join(tmpdir(), "qa-m23-w2-s8-"));
+  try {
+    const path = join(directory, "export.ndjson");
+    writeFileSync(path, fileText, "utf8");
+    const { count, encode } = commandBlockLines();
+    const run = (command: string): string =>
+      spawnSync(
+        "bash",
+        ["-c", command.replace(EXPORT_FILE_PLACEHOLDER, `'${path}'`)],
+        {
+          encoding: "utf8",
+          env:
+            locale === undefined
+              ? process.env
+              : { ...process.env, LC_ALL: locale },
+        },
+      ).stdout;
+    return { count: run(count).replace(/\n$/, ""), encoded: run(encode) };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+/**
+ * How `decode(text, 'base64')` then `convert_from(..., 'UTF8')` read a literal, from the documented behaviour of both:
+ * carriage return, newline, space and tab are ignored; any other character outside the alphabet, a missing or
+ * misplaced `=`, and a length that is not whole groups are errors; the bytes must be well-formed UTF-8 and hold no NUL.
+ */
+export function textOfBase64Literal(
+  literal: string,
+):
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "error"; readonly why: string } {
+  const squeezed = literal.replace(/[\r\n \t]/g, "");
+  if (
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
+      squeezed,
+    )
+  ) {
+    return { kind: "error", why: "invalid base64" };
+  }
+  const bytes = Buffer.from(squeezed, "base64");
+  if (bytes.includes(0))
+    return { kind: "error", why: "invalid byte sequence 0x00" };
+  try {
+    const text = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(bytes);
+    return { kind: "text", text };
+  } catch {
+    return { kind: "error", why: "invalid byte sequence for encoding UTF8" };
+  }
+}
+
+/** What the filled step does for a literal pasted between the placeholder's quotes: decode, then read as the line. */
+export function restoreOutcomeOfLiteral(
+  literal: string,
+  organization: number,
+): RestoreOutcome {
+  const decoded = textOfBase64Literal(literal);
+  if (decoded.kind === "error") return decoded;
+  return restoreOutcome(decoded.text, organization);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -195,6 +315,11 @@ function restoreOutcomeOrThrow(
   if (holdsNul(record)) {
     throw new StatementError("\\u0000 cannot be converted to text");
   }
+  if (holdsLoneSurrogate(record)) {
+    throw new StatementError("Unicode surrogate escape without its pair");
+  }
+  if (textOfKey(record, "table") !== SETTINGS_TABLE)
+    return { kind: "zero-rows" };
   const saved = isRecord(record) ? record["row"] : undefined;
   if (!isRecord(saved) || !Object.hasOwn(saved, "notification_address")) {
     return { kind: "zero-rows" };
@@ -226,6 +351,21 @@ function holdsNul(value: unknown): boolean {
   if (isRecord(value)) {
     return Object.entries(value).some(
       ([key, member]) => key.includes("\u0000") || holdsNul(member),
+    );
+  }
+  return false;
+}
+
+const LONE_SURROGATE =
+  /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+
+/** jsonb refuses a `\ud800` escape with no low surrogate after it (and the reverse): no text can hold one. */
+function holdsLoneSurrogate(value: unknown): boolean {
+  if (typeof value === "string") return LONE_SURROGATE.test(value);
+  if (Array.isArray(value)) return value.some(holdsLoneSurrogate);
+  if (isRecord(value)) {
+    return Object.entries(value).some(
+      ([key, member]) => LONE_SURROGATE.test(key) || holdsLoneSurrogate(member),
     );
   }
   return false;

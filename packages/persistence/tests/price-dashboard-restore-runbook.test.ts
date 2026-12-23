@@ -47,9 +47,9 @@ describe("the settings restore step of the price-dashboard runbook", () => {
     );
   });
 
-  it("names the organization in its where clause and compares the record's own organization beside it, the last things it says", () => {
+  it("names the organization in its where clause and compares the record's own table and organization beside it, the last things it says", () => {
     expect(STEP).toMatch(
-      / where organization_id = <organization id> and jsonb_typeof\(file\.saved -> 'notification_address'\) is not null and file\.saved ->> 'organization_id' = '<organization id>';$/,
+      / where organization_id = <organization id> and file\.source_table = 'organization_settings' and jsonb_typeof\(file\.saved -> 'notification_address'\) is not null and file\.saved ->> 'organization_id' = '<organization id>';$/,
     );
     expect(STEP.match(/\bwhere\b/g)).toHaveLength(1);
   });
@@ -68,18 +68,21 @@ describe("the settings restore step of the price-dashboard runbook", () => {
     );
   });
 
-  it("takes the locales from the record's JSON array, and the whole record line once", () => {
+  it("takes the locales from the record's JSON array, and the whole record line once, as base64", () => {
     expect(STEP).toContain(
       "locales = array(select jsonb_array_elements_text(file.saved -> 'locales'))",
     );
     expect(STEP).toContain(
-      "from (select '<record line, single quotes doubled>'::jsonb -> 'row' as saved) as file",
+      "from (select line ->> 'table' as source_table, line -> 'row' as saved from (select convert_from(decode('<record line as base64>', 'base64'), 'UTF8')::jsonb as line) as decoded) as file",
     );
   });
 });
 
 describe("what the runbook says about the seventh table", () => {
-  it("says the step runs as the owner role and refuses a file whose organization differs", () => {
+  it("says the step runs as the owner role, takes the line as base64 and never pasted, and refuses a file whose organization differs", () => {
+    expect(SECTION).toContain("line **as base64**, once");
+    expect(SECTION).toContain("never paste the line itself");
+    expect(SECTION).not.toContain("quote doubled");
     expect(SECTION).toContain("Run as the owner role");
     expect(SECTION).toContain(
       "Refuse the **whole file** first when the record's `organization_id` differs",

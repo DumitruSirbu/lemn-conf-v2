@@ -20,11 +20,17 @@ import {
   LINE_PLACEHOLDER,
   ORGANIZATION_PLACEHOLDER,
   SECTION,
+  SETTINGS_TABLE,
   STEP,
+  base64Of,
   filledRestoreStep,
+  filledWithLiteral,
   lexedSql,
+  ranRunbookCommandsOn,
   restoreOutcome,
+  restoreOutcomeOfLiteral,
   statementsOf,
+  textOfBase64Literal,
 } from "./support/qa-m23-w2-s8-restore-step.js";
 import {
   asNeonExecutor,
@@ -241,9 +247,9 @@ describe("the restore step's text, read against the specification", () => {
     );
   });
 
-  it("takes the record's whole line once, as one literal cast to jsonb before its member is taken", () => {
+  it("takes the record's whole line once, as one base64 literal decoded to bytes, read as UTF-8 text, cast to jsonb, and only then its table and row members taken", () => {
     expect(STEP).toContain(
-      "from (select '<record line, single quotes doubled>'::jsonb -> 'row' as saved) as file",
+      "from (select line ->> 'table' as source_table, line -> 'row' as saved from (select convert_from(decode('<record line as base64>', 'base64'), 'UTF8')::jsonb as line) as decoded) as file",
     );
     expect(STEP.match(/<[^<>]+>/g)).toEqual([
       ORGANIZATION_PLACEHOLDER,
@@ -253,10 +259,10 @@ describe("the restore step's text, read against the specification", () => {
     ]);
   });
 
-  it("compares the record's own organization, as text, beside the key, in the one where", () => {
+  it("compares the record's own table and organization, as text, beside the key, in the one where", () => {
     expect(STEP.match(/\bwhere\b/g)).toHaveLength(1);
     expect(STEP).toMatch(
-      / where organization_id = <organization id> and jsonb_typeof\(file\.saved -> 'notification_address'\) is not null and file\.saved ->> 'organization_id' = '<organization id>';$/,
+      / where organization_id = <organization id> and file\.source_table = 'organization_settings' and jsonb_typeof\(file\.saved -> 'notification_address'\) is not null and file\.saved ->> 'organization_id' = '<organization id>';$/,
     );
   });
 
@@ -271,7 +277,10 @@ describe("the restore step's text, read against the specification", () => {
   it("says in prose what the block does not: the owner role, the whole file refused, the commit rule and the three readings of zero rows", () => {
     expect(SECTION).toContain("Run as the owner role");
     expect(SECTION).toContain("Refuse the **whole file** first");
-    expect(SECTION).toContain("with every single quote doubled");
+    expect(SECTION).toContain("line **as base64**, once");
+    expect(SECTION).toContain("never paste the line itself");
+    expect(SECTION).not.toContain("single quote doubled");
+    expect(SECTION).not.toContain("every single quote doubled");
     expect(SECTION).toContain(
       "`commit;` only when the update reports exactly one row",
     );
@@ -339,39 +348,122 @@ const GOOD_BODY: RecordBody = {
 const lineOf = (body: RecordBody, table = "organization_settings"): string =>
   JSON.stringify({ table, row: body });
 
-describe("the restore step, filled in as the runbook tells an operator to", () => {
-  it("keeps a hostile record line inside one literal, so the block stays begin, context, update, over 400 records", () => {
+const BASE64_ALPHABET = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/** What a stranger can type into the name and the address, and the other text the line can hold. */
+/* eslint-disable no-restricted-syntax -- allow-list: names a stranger can type, beyond ASCII; codepoints, not wording. */
+const HOSTILE_NAMES = [
+  "O'Brien Kitchens",
+  "x'; delete from organization_settings; --",
+  "'",
+  "''",
+  "end\\",
+  "a\\'b",
+  "a'/*b*/'c",
+  "line\nbreak and\r\nCRLF and\ttab",
+  '$$ ; $tag$ " ` ; \\\\ %s %%',
+  "\\u0000 spelled out",
+  `{"table":"organization_settings","row":{"organization_id":"9"}}`,
+  `x\n{"table":"organization_settings","row":{"organization_id":"3"}}`,
+  "Bucătării Șurubelniță ăîșțâ",
+  "日本語のキッチン",
+  "emoji \u{1F600}\u{1F3E0} and e\u0301 combining and \u0131\u0307",
+  "line\u2028separator\u2029paragraph and \u0085 next-line \u00a0 nbsp \ufeff bom",
+];
+/* eslint-enable no-restricted-syntax */
+
+const settingsLineOf = (displayName: string, address: string | null = null) =>
+  lineOf({
+    ...GOOD_BODY,
+    display_name: displayName,
+    notification_address: address,
+  });
+
+/** A line of the other six tables, as the exporter writes it: the table first, then the row. */
+const otherLinesOf = (changes: unknown): string[] =>
+  [
+    "price_book_versions",
+    "catalogue_availability_changes",
+    "catalogue_availability_head",
+    "kitchen_defaults",
+    "translation_draft",
+    "translation_versions",
+  ].map((table) =>
+    JSON.stringify({ table, row: { organization_id: "3", changes } }),
+  );
+
+const fileOf = (lines: readonly string[]): string =>
+  lines.map((line) => `${line}\n`).join("");
+
+/** The line breaks GNU `base64` puts every 76 characters, which `tr -d` removes in the runbook's pipeline. */
+const wrappedAt76 = (text: string, lineBreak = "\n"): string =>
+  `${(text.match(/.{1,76}/g) ?? []).join(lineBreak)}${lineBreak}`;
+
+describe("the restore step, filled in as the runbook tells an operator to: the line as base64", () => {
+  it("keeps the whole literal inside its quotes whatever bytes the line holds: every byte value at each of the three alignments, and 500 random byte strings", () => {
+    const check = (bytes: Uint8Array): void => {
+      const literal = Buffer.from(bytes).toString("base64");
+      const filled = filledWithLiteral(literal, 3);
+      const { literals, outside, isTerminated } = lexedSql(filled);
+
+      expect(literal).toMatch(BASE64_ALPHABET);
+      expect(isTerminated).toBe(true);
+      expect(literals).toContain(literal);
+      expect(
+        literals.filter((candidate) => candidate === literal),
+      ).toHaveLength(1);
+      expect(statementsOf(filled)).toHaveLength(3);
+      expect(outside).not.toMatch(/--|\/\*/);
+      expect(lexedSql(filled, true).literals).toEqual(literals);
+    };
+
+    for (let value = 0; value < 256; value += 1) {
+      for (const prefix of [[], [value], [value, value]]) {
+        check(Uint8Array.from([...prefix, value]));
+      }
+    }
+    fc.assert(fc.property(fc.uint8Array({ maxLength: 400 }), check), {
+      seed: 23_080_021,
+      numRuns: 500,
+    });
+  });
+
+  it("has the same statements as the unfilled block whatever the line holds, for every hostile name and address, over 300 random ones besides", () => {
+    const shapeOf = (filled: string): string[] =>
+      statementsOf(filled).map((statement) =>
+        statement.replace(/'[^']*'/g, "''"),
+      );
+    const unfilled = shapeOf(filledWithLiteral("", 3));
+    const check = (name: string, address: string | null): void => {
+      const line = settingsLineOf(name, address);
+      const filled = filledRestoreStep(line, 3);
+
+      expect(shapeOf(filled)).toEqual(unfilled);
+      expect(lexedSql(filled).isTerminated).toBe(true);
+      expect(restoreOutcomeOfLiteral(base64Of(line), 3)).toMatchObject({
+        kind: "updated",
+        row: { displayName: name, notificationAddress: address },
+      });
+    };
+
+    for (const name of HOSTILE_NAMES) {
+      for (const address of [null, name.padEnd(3, "x")]) check(name, address);
+    }
     fc.assert(
       fc.property(
-        hostileText,
-        fc.option(hostileText, { nil: null }),
-        (displayName, address) => {
-          const line = lineOf({
-            ...GOOD_BODY,
-            display_name: displayName,
-            notification_address: address,
-          });
-
-          const filled = filledRestoreStep(line, 3);
-          const { literals, outside, isTerminated } = lexedSql(filled);
-
-          expect(isTerminated).toBe(true);
-          expect(literals.filter((literal) => literal === line)).toHaveLength(
-            1,
-          );
-          expect(statementsOf(filled)).toHaveLength(3);
-          expect(outside).not.toMatch(/--|\/\*/);
-        },
+        hostileText.filter((text) => text.length <= 100),
+        fc.option(
+          hostileText.filter((text) => text.length >= 3 && text.length <= 100),
+          { nil: null },
+        ),
+        check,
       ),
-      { seed: 23_080_011, numRuns: 400 },
+      { seed: 23_080_022, numRuns: 300 },
     );
   });
 
-  it("is a longer program when one single quote is left single, which is why the rule is load-bearing", () => {
-    const line = lineOf({
-      ...GOOD_BODY,
-      display_name: "x'; delete from organization_settings; --",
-    });
+  it("is a longer program when the line itself is pasted with one quote left single, which is why the rule is to paste base64 only", () => {
+    const line = settingsLineOf("x'; delete from organization_settings; --");
 
     expect(statementsOf(filledRestoreStep(line, 3))).toHaveLength(3);
     expect(
@@ -379,12 +471,429 @@ describe("the restore step, filled in as the runbook tells an operator to", () =
     ).toBeGreaterThan(3);
   });
 
-  it("keeps a backslash as the line spells it only while standard_conforming_strings is on, which Neon's default is", () => {
-    const line = lineOf({ ...GOOD_BODY, display_name: 'back\\slash "quoted"' });
-    const filled = filledRestoreStep(line, 3);
+  it("does not depend on standard_conforming_strings or on the quote rule, since the literal holds no quote and no backslash", () => {
+    const filled = filledRestoreStep(
+      settingsLineOf("back\\slash \"q\" 's'"),
+      3,
+    );
 
-    expect(lexedSql(filled).literals).toContain(line);
-    expect(lexedSql(filled, true).literals).not.toContain(line);
+    expect(lexedSql(filled, true)).toEqual(lexedSql(filled, false));
+  });
+
+  it("refuses, before any row is touched, an unfilled placeholder, an empty paste and a paste of only white space", () => {
+    for (const literal of [LINE_PLACEHOLDER, "", " ", "\n", "\r\n\t "]) {
+      expect(restoreOutcomeOfLiteral(literal, 3).kind, literal).toBe("error");
+    }
+  });
+
+  it("reads the same line however the operator's base64 breaks it: unbroken (macOS), every 76 characters with LF or CRLF (GNU), with spaces and tabs, and a trailing break", () => {
+    const line = settingsLineOf(
+      // eslint-disable-next-line no-restricted-syntax -- a name beyond ASCII to encode, not wording.
+      "Bucătării Șurubelniță \u{1F3E0}",
+      "orders@acme.example",
+    );
+    const unbroken = base64Of(line);
+    const expected = restoreOutcomeOfLiteral(unbroken, 3);
+
+    expect(expected.kind).toBe("updated");
+    expect(unbroken.length).toBeGreaterThan(76);
+    for (const literal of [
+      wrappedAt76(unbroken),
+      wrappedAt76(unbroken, "\r\n"),
+      `${unbroken}\n`,
+      `\n${unbroken}`,
+      unbroken.replace(/(.{10})/g, "$1 \t"),
+      unbroken.replace(/(.{4})/g, "$1\n"),
+    ]) {
+      expect(restoreOutcomeOfLiteral(literal, 3)).toEqual(expected);
+    }
+  });
+
+  it.each([
+    ["no padding where one is owed", (text: string) => text.replace(/=+$/, "")],
+    ["a third padding sign", (text: string) => `${text}=`],
+    ["data after the padding", (text: string) => `${text}AAAA`],
+    ["a stray quote", (text: string) => `${text.slice(0, 8)}'${text.slice(8)}`],
+    ["a stray dash", (text: string) => `${text.slice(0, 8)}-${text.slice(8)}`],
+    [
+      "a stray underscore",
+      (text: string) => `${text.slice(0, 8)}_${text.slice(8)}`,
+    ],
+    ["a cut mid-group", (text: string) => text.slice(0, text.length - 5)],
+  ])("applies nothing for base64 with %s", (_label, damage) => {
+    const base = settingsLineOf("Acme", "a@b.example");
+    const line = `${base}${" ".repeat((4 - (Buffer.byteLength(base) % 3)) % 3 || 1)}`;
+    const encoded = base64Of(line);
+
+    expect(encoded).toMatch(/==$/);
+    expect(restoreOutcomeOfLiteral(encoded, 3).kind).toBe("updated");
+    expect(textOfBase64Literal(damage(encoded)).kind).toBe("error");
+    expect(restoreOutcomeOfLiteral(damage(encoded), 3).kind).toBe("error");
+  });
+
+  it("applies nothing for a line cut short, however the cut falls, and for a cut inside a multi-byte character", () => {
+    // eslint-disable-next-line no-restricted-syntax -- a name beyond ASCII to cut inside a character, not wording.
+    const line = settingsLineOf("Șurubelniță \u{1F3E0} 日本語", "a@b.example");
+    const bytes = Buffer.from(line, "utf8");
+
+    for (let length = 0; length < bytes.length; length += 1) {
+      const outcome = restoreOutcomeOfLiteral(
+        bytes.subarray(0, length).toString("base64"),
+        3,
+      );
+
+      expect(
+        outcome.kind,
+        `cut at ${String(length)} of ${String(bytes.length)}`,
+      ).not.toBe("updated");
+    }
+    expect(restoreOutcomeOfLiteral(bytes.toString("base64"), 3).kind).toBe(
+      "updated",
+    );
+  });
+
+  it("refuses bytes that are not UTF-8, a NUL byte, and a leading byte-order mark, none of which the exporter writes", () => {
+    const good = Buffer.from(settingsLineOf("Acme"), "utf8");
+    const withBytes = (bytes: number[]): string =>
+      Buffer.concat([Buffer.from(bytes), good]).toString("base64");
+
+    expect(restoreOutcomeOfLiteral(withBytes([0xff]), 3).kind).toBe("error");
+    expect(restoreOutcomeOfLiteral(withBytes([0xc0, 0x80]), 3).kind).toBe(
+      "error",
+    );
+    expect(restoreOutcomeOfLiteral(withBytes([0x00]), 3).kind).toBe("error");
+    expect(restoreOutcomeOfLiteral(withBytes([0xef, 0xbb, 0xbf]), 3).kind).toBe(
+      "error",
+    );
+    expect(restoreOutcomeOfLiteral(withBytes([]), 3).kind).toBe("updated");
+  });
+
+  it("refuses a name that holds a lone surrogate escape, which jsonb cannot store", () => {
+    const line = lineOf(GOOD_BODY).replace(
+      "Acme Kitchens",
+      "Acme\\ud800Kitchens",
+    );
+
+    expect(line).toContain("\\ud800");
+    expect(restoreOutcomeOfLiteral(base64Of(line), 3).kind).toBe("error");
+  });
+});
+
+describe("the restore step's table check: the line must be the settings' own", () => {
+  const completeRow = { ...GOOD_BODY };
+
+  it.each([
+    ["another table's name", "kitchen_defaults"],
+    ["the name in another case", "Organization_Settings"],
+    ["the name with a trailing space", "organization_settings "],
+    ["the name with a prefix", "x_organization_settings"],
+    ["an empty name", ""],
+  ])(
+    "writes nothing for a record that is a whole settings row under %s",
+    (_label, table) => {
+      expect(
+        restoreOutcome(JSON.stringify({ table, row: completeRow }), 3).kind,
+      ).toBe("zero-rows");
+    },
+  );
+
+  it.each([
+    ["no table member", JSON.stringify({ row: completeRow })],
+    ["a null table", JSON.stringify({ table: null, row: completeRow })],
+    [
+      "a list as the table",
+      JSON.stringify({ table: [SETTINGS_TABLE], row: completeRow }),
+    ],
+    [
+      "an object as the table",
+      JSON.stringify({ table: { name: SETTINGS_TABLE }, row: completeRow }),
+    ],
+    ["the row as the whole line", JSON.stringify(completeRow)],
+    [
+      "a list as the line",
+      JSON.stringify([{ table: SETTINGS_TABLE, row: completeRow }]),
+    ],
+  ])("writes nothing for %s", (_label, line) => {
+    expect(restoreOutcome(line, 3).kind).toBe("zero-rows");
+  });
+
+  it("writes the row for the settings' own table, and the table check is independent of the key guard and the organization check", () => {
+    expect(
+      restoreOutcome(
+        JSON.stringify({ table: SETTINGS_TABLE, row: completeRow }),
+        3,
+      ).kind,
+    ).toBe("updated");
+    expect(
+      restoreOutcome(
+        JSON.stringify({
+          table: SETTINGS_TABLE,
+          row: { ...completeRow, organization_id: "4" },
+        }),
+        3,
+      ).kind,
+    ).toBe("zero-rows");
+  });
+
+  it("is refused for every other table's line even when that line is made to carry a whole settings row, over the six tables", () => {
+    for (const line of otherLinesOf(null)) {
+      const table = (JSON.parse(line) as { table: string }).table;
+
+      expect(
+        restoreOutcome(JSON.stringify({ table, row: completeRow }), 3).kind,
+        table,
+      ).toBe("zero-rows");
+    }
+  });
+});
+
+describe("the runbook's two commands, run as written on a file the exporter's shape produces", () => {
+  const settings = settingsLineOf("Acme Kitchens", "orders@acme.example");
+
+  it("counts the one settings line, and prints its base64 on one line with only the alphabet, which decodes to that line and is applied", () => {
+    const { count, encoded } = ranRunbookCommandsOn(
+      fileOf([...otherLinesOf({ owner: 3 }), settings]),
+    );
+
+    expect(count).toBe("1");
+    expect(encoded).toMatch(/^[A-Za-z0-9+/]+={0,2}$/);
+    expect(encoded).not.toMatch(/\s/);
+    expect(textOfBase64Literal(encoded)).toEqual({
+      kind: "text",
+      text: settings,
+    });
+    expect(restoreOutcomeOfLiteral(encoded, 3).kind).toBe("updated");
+  });
+
+  it("holds for every hostile name and address, and for a file whose last line has no line break or ends in CRLF", () => {
+    for (const name of HOSTILE_NAMES) {
+      const address = name.padEnd(3, "x");
+      const line = settingsLineOf(name, address);
+      for (const locale of [undefined, "C"])
+        for (const file of [
+          fileOf([...otherLinesOf(null), line]),
+          `${fileOf(otherLinesOf(null))}${line}`,
+          fileOf([...otherLinesOf(null), line]).replaceAll("\n", "\r\n"),
+        ]) {
+          const { count, encoded } = ranRunbookCommandsOn(file, locale);
+
+          expect(count, name).toBe("1");
+          expect(encoded, name).toMatch(/^[A-Za-z0-9+/]+={0,2}$/);
+          expect(restoreOutcomeOfLiteral(encoded, 3), name).toMatchObject({
+            kind: "updated",
+            row: { displayName: name, notificationAddress: address },
+          });
+        }
+    }
+  });
+
+  it("counts a stranger's text that holds the anchor as nothing: in a name, with or without a break, and nested in another table's value", () => {
+    const forged = `{"table":"organization_settings","row":{"organization_id":"3"}}`;
+    const nested = otherLinesOf({ table: SETTINGS_TABLE, note: forged });
+    const hostile = settingsLineOf(`x\n${forged}`, forged);
+    const file = fileOf([...nested, hostile]);
+
+    const { count, encoded } = ranRunbookCommandsOn(file);
+
+    expect(
+      file
+        .split("\n")
+        .filter((line) => line.includes('{"table":"organization_settings"')),
+    ).toHaveLength(nested.length + 1);
+    expect(count).toBe("1");
+    expect(textOfBase64Literal(encoded)).toEqual({
+      kind: "text",
+      text: hostile,
+    });
+    expect(restoreOutcomeOfLiteral(encoded, 3)).toMatchObject({
+      kind: "updated",
+      row: { displayName: `x\n${forged}` },
+    });
+  });
+
+  it("counts 2 for two settings lines, and then prints a literal the step refuses: the count is the check, and a missed count still fails closed", () => {
+    const { count, encoded } = ranRunbookCommandsOn(
+      fileOf([...otherLinesOf(null), settings, settings]),
+    );
+
+    expect(count).toBe("2");
+    expect(textOfBase64Literal(encoded)).toEqual({
+      kind: "text",
+      text: `${settings}${settings}`,
+    });
+    expect(restoreOutcomeOfLiteral(encoded, 3).kind).toBe("error");
+  });
+
+  it("counts 0 and prints nothing for a file written before the settings were exported, and the empty paste is refused", () => {
+    const { count, encoded } = ranRunbookCommandsOn(fileOf(otherLinesOf(null)));
+
+    expect(count).toBe("0");
+    expect(encoded).toBe("");
+    expect(restoreOutcomeOfLiteral(encoded, 3).kind).toBe("error");
+  });
+
+  it("counts a line that holds the table's name later, or after a space, or under another key order, as not the settings' line", () => {
+    const reordered = JSON.stringify({ row: GOOD_BODY, table: SETTINGS_TABLE });
+    const spaced = `{"table": "organization_settings","row":${JSON.stringify(GOOD_BODY)}}`;
+    const { count } = ranRunbookCommandsOn(fileOf([reordered, spaced]));
+
+    expect(count).toBe("0");
+  });
+});
+
+describe("the restore step's query, read against the documented behaviour of Postgres (inferred: no engine offline)", () => {
+  const RESERVED = [
+    "all",
+    "analyse",
+    "analyze",
+    "and",
+    "any",
+    "array",
+    "as",
+    "asc",
+    "asymmetric",
+    "both",
+    "case",
+    "cast",
+    "check",
+    "collate",
+    "column",
+    "constraint",
+    "create",
+    "current_catalog",
+    "current_date",
+    "current_role",
+    "current_time",
+    "current_timestamp",
+    "current_user",
+    "default",
+    "deferrable",
+    "desc",
+    "distinct",
+    "do",
+    "else",
+    "end",
+    "except",
+    "false",
+    "fetch",
+    "for",
+    "foreign",
+    "from",
+    "grant",
+    "group",
+    "having",
+    "in",
+    "initially",
+    "intersect",
+    "into",
+    "lateral",
+    "leading",
+    "limit",
+    "localtime",
+    "localtimestamp",
+    "not",
+    "null",
+    "offset",
+    "on",
+    "only",
+    "or",
+    "order",
+    "placing",
+    "primary",
+    "references",
+    "returning",
+    "select",
+    "session_user",
+    "some",
+    "symmetric",
+    "table",
+    "then",
+    "to",
+    "trailing",
+    "true",
+    "union",
+    "unique",
+    "user",
+    "using",
+    "variadic",
+    "when",
+    "where",
+    "window",
+    "with",
+  ];
+
+  it("gives every subquery in from an alias, as a from item requires one", () => {
+    expect(STEP).toMatch(/\) as decoded\) as file where /);
+    expect(STEP.match(/\bfrom \(select /g)).toHaveLength(2);
+    expect(STEP.match(/\(select /g)).toHaveLength(3);
+  });
+
+  it("uses an introduced name only where the documentation lets it be seen: file in set and where, line inside file's select, decoded nowhere", () => {
+    const fromAt = STEP.indexOf(" from (select ");
+    const whereAt = STEP.indexOf(" where ");
+    const setClause = STEP.slice(0, fromAt);
+    const fromItem = STEP.slice(fromAt, whereAt);
+    const whereClause = STEP.slice(whereAt);
+
+    expect(
+      [...STEP.matchAll(/\bfile\.([a-z_]+)/g)].map((match) => match[1]),
+    ).toSatisfy((names: (string | undefined)[]) =>
+      names.every((name) => name === "saved" || name === "source_table"),
+    );
+    expect(fromItem).not.toMatch(/\bfile\./);
+    expect(setClause + whereClause).not.toMatch(/\b(decoded|line)\b/);
+    // the column read twice, the alias it is introduced under, and the words of the placeholder's own name
+    expect(fromItem.match(/\bline\b/g)).toHaveLength(4);
+  });
+
+  it("introduces no name that is a reserved word, and every name it introduces is lower case and not the table's own column", () => {
+    const introduced = [...STEP.matchAll(/\bas ([a-z_]+)\b/g)].map(
+      (match) => match[1] ?? "",
+    );
+
+    expect(introduced.sort()).toEqual([
+      "decoded",
+      "file",
+      "line",
+      "saved",
+      "source_table",
+    ]);
+    for (const name of introduced) expect(RESERVED, name).not.toContain(name);
+    for (const column of [
+      "organization_id",
+      "locales",
+      "default_locale",
+      "display_name",
+      "notification_address",
+    ]) {
+      expect(introduced, column).not.toContain(column);
+    }
+  });
+
+  it("calls the functions with the documented signatures: decode(text, 'base64') gives bytea, convert_from(bytea, name) gives text, and ::jsonb is applied to the text", () => {
+    expect(STEP).toContain(
+      "convert_from(decode('<record line as base64>', 'base64'), 'UTF8')::jsonb as line",
+    );
+    expect(STEP.match(/\bdecode\(/g)).toHaveLength(1);
+    expect(STEP.match(/\bconvert_from\(/g)).toHaveLength(1);
+    expect(STEP).not.toMatch(/::bytea|::text|encode\(/);
+  });
+
+  it("takes -> 'row' and ->> 'table' of the jsonb line, so an array, a scalar or a missing key answers SQL NULL and no row matches", () => {
+    expect(STEP).toContain(
+      "line ->> 'table' as source_table, line -> 'row' as saved",
+    );
+    expect(STEP).toContain("file.source_table = 'organization_settings'");
+  });
+
+  it("holds the same placeholders and the same statement count as before: begin, the context, one update", () => {
+    expect(statementsOf(STEP)).toHaveLength(3);
+    expect(STEP.match(/<[^<>]+>/g)).toEqual([
+      ORGANIZATION_PLACEHOLDER,
+      LINE_PLACEHOLDER,
+      ORGANIZATION_PLACEHOLDER,
+      ORGANIZATION_PLACEHOLDER,
+    ]);
   });
 });
 

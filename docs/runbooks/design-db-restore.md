@@ -629,8 +629,14 @@ than one fails the export, naming the table.
   when the record's `organization_id` differs from the organization you are restoring, as the paragraph above requires;
   the statement checks it again. The row exists already (`0057` seeds Lemnaria's, the provisioning transaction inserts
   the others), so the step updates it. Paste two things only: the organization id, three times, and the record's whole
-  line as it stands in the file, once, **with every single quote doubled**. Postgres decodes the JSON, so do not
-  copy single values out of the line: a quote or a backslash in a name would be stored with its JSON escape.
+  line **as base64**, once. A stranger can type the name and the address in that line, and this runs as the owner, so
+  never paste the line itself: base64 holds no quote, so nothing in it can be read as SQL. Postgres decodes the base64
+  and the JSON. This prints it; the count must be exactly 1:
+
+  ```bash
+  grep -c '^{"table":"organization_settings"' <export file>
+  grep '^{"table":"organization_settings"' <export file> | tr -d '\n' | base64 | tr -d '\n'
+  ```
 
 <!-- begin settings-restore -->
 ```sql
@@ -645,17 +651,23 @@ set locales = array(select jsonb_array_elements_text(file.saved -> 'locales')),
     uses_deployment_notification_address = (file.saved ->> 'uses_deployment_notification_address')::boolean,
     uses_deployment_shop_phone = (file.saved ->> 'uses_deployment_shop_phone')::boolean,
     uses_deployment_origin = (file.saved ->> 'uses_deployment_origin')::boolean
-from (select '<record line, single quotes doubled>'::jsonb -> 'row' as saved) as file
+from (select line ->> 'table' as source_table, line -> 'row' as saved
+      from (select convert_from(decode('<record line as base64>', 'base64'), 'UTF8')::jsonb as line) as decoded) as file
 where organization_id = <organization id>
+  and file.source_table = 'organization_settings'
   and jsonb_typeof(file.saved -> 'notification_address') is not null
   and file.saved ->> 'organization_id' = '<organization id>';
 -- UPDATE 1: commit. Anything else: rollback.
 ```
 <!-- end settings-restore -->
 
+  Save the filled block as a file and run the file: a terminal can cut a long pasted line. Leave the last `tr` in the
+  command above, because GNU `base64` breaks its output into lines. **An error is not a zero count:** it means a damaged
+  or empty paste, or two lines, and the transaction is already aborted, so end it with `rollback;`.
+
   End with `commit;` only when the update reports exactly one row, and with `rollback;` otherwise. The key is the
   organization, so no other organization's row can be written. Zero rows has four readings: the record is another
-  organization's; the line is not a whole settings record (a line without `notification_address` is refused, so that
+  organization's; the line is another table's, or not a whole settings record (a line without `notification_address` is refused, so that
   it cannot clear the address, while a recorded `null` does); the target has no settings row for this one
   (provisioning creates it together with the `organizations` row, which is in no export); or the context line was left
   out and the role does not hold `BYPASSRLS`, so row security, which is forced on this table, hid the row.
