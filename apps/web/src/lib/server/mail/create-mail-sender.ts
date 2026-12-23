@@ -12,8 +12,7 @@ import type {
   ShopMailAddressing,
 } from "@/lib/server/mail/mail-identity";
 import {
-  MAIL_REFUSED_UNSENT,
-  type MailOutcome,
+  REFUSING_MAIL_SENDER,
   type MailSender,
 } from "@/lib/server/mail/mail-sender";
 import { guardedByPlatformMailCeiling } from "@/lib/server/mail/platform-mail-ceiling";
@@ -50,12 +49,6 @@ export function createMailSender(
   return buildProvider(environment, addressing);
 }
 
-/** What a recipient with no mailbox gets in place of an adapter or a fake: every message refused, nothing reached. */
-function refusingSender(): MailSender {
-  const send = (): Promise<MailOutcome> => Promise.resolve(MAIL_REFUSED_UNSENT);
-  return { send };
-}
-
 function senderFor(
   addressing: ShopMailAddressing,
   buildSender: (
@@ -63,7 +56,7 @@ function senderFor(
   ) => MailSender,
 ): MailSender {
   const { recipient, identity } = addressing;
-  if (recipient.kind === "none") return refusingSender();
+  if (recipient.kind === "none") return REFUSING_MAIL_SENDER;
   return buildSender({ recipient, identity });
 }
 

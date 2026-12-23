@@ -32,6 +32,25 @@ export function asciiDomainOfPlainMailbox(address: string): string | undefined {
   return isPlainAsciiDomain(asciiDomain) ? asciiDomain : undefined;
 }
 
+/** The longest address SMTP carries (RFC 5321 section 4.5.3.1.3, with the angle brackets left out). */
+const MAX_MAILBOX_LENGTH = 254;
+
+/**
+ * The one predicate for an address a mail may be sent to or answered at, and the form the transport writes: the local part
+ * as given and the ASCII domain, or `undefined` when it is not exactly one plain mailbox (none, several, a display name,
+ * any comma, semicolon, angle bracket, quote or control character) or the written form is over 254 characters. An address
+ * stored in Unicode can be longer once its domain is ASCII, so the length is judged on this form. Everything that
+ * addresses a mail asks it, and what it answers is handed on unchanged.
+ */
+export function asciiMailboxOf(address: unknown): string | undefined {
+  if (typeof address !== "string") return undefined;
+  const asciiDomain = asciiDomainOfPlainMailbox(address);
+  if (asciiDomain === undefined) return undefined;
+  const localPart = address.slice(0, address.indexOf("@"));
+  const mailbox = `${localPart}@${asciiDomain}`;
+  return mailbox.length <= MAX_MAILBOX_LENGTH ? mailbox : undefined;
+}
+
 function isPlainLocalPart(localPart: string): boolean {
   return (
     localPart.length <= MAX_LOCAL_PART_LENGTH &&

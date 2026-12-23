@@ -85,19 +85,26 @@ export function readPublicOrigin(
 
 /**
  * The origin of an organization's canonical host, for a link in its mail: `https://<host>` and nothing else. The host is
- * a stored value, never the request's, and only a plain public DNS name passes: a loopback host, an address literal, a
- * trailing dot, upper case, a port, a path, userinfo or anything the URL standard would rewrite is refused, and there is
- * no loopback escape here (the e2e flag opens none). `undefined` is the refusal, and it names nothing of the host.
- * Only `organization-mail-identity.ts` calls it.
+ * a stored value, never the request's, and only a plain public DNS name passes: a loopback host, `localhost` and every
+ * name under it, a single label, an address literal, a trailing dot, upper case, a port, a path, userinfo or anything the
+ * URL standard would rewrite is refused, and there is no loopback escape here (the e2e flag opens none; a link in a mail
+ * a real recipient reads never names the developer's machine). The refusals beyond `readPublicOrigin`'s own are this
+ * function's alone: that reader still accepts what it accepted. `undefined` is the refusal, and it names nothing of the
+ * host.
  */
 export function publicOriginOfCanonicalHost(
   host: unknown,
 ): PublicOrigin | undefined {
   if (typeof host !== "string" || host.includes(":")) return undefined;
+  if (!host.includes(".") || isUnderLocalhost(host)) return undefined;
   const origin = `https://${host}`;
   return originKindOf(origin) === "public"
     ? (origin as PublicOrigin)
     : undefined;
+}
+
+function isUnderLocalhost(host: string): boolean {
+  return host === "localhost" || host.endsWith(".localhost");
 }
 
 /**

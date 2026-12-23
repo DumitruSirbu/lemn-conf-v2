@@ -7,6 +7,7 @@ import {
   MAIL_ACCEPTED,
   MAIL_FAILURE_KINDS,
   MAIL_REFUSED_UNSENT,
+  REFUSING_MAIL_SENDER,
   type MailFailureKind,
   type MailMessage,
 } from "@/lib/server/mail/mail-sender";
@@ -68,6 +69,26 @@ describe("MAIL_REFUSED_UNSENT", () => {
   it("is a refusal of ours with no status, since no request was made", () => {
     expect(MAIL_REFUSED_UNSENT).toEqual({ ok: false, kind: "refused" });
     expect(Object.isFrozen(MAIL_REFUSED_UNSENT)).toBe(true);
+  });
+});
+
+describe("REFUSING_MAIL_SENDER", () => {
+  it("refuses every message unsent, with the one refusal of ours, and cannot be changed by a holder", async () => {
+    const outcome = await REFUSING_MAIL_SENDER.send({
+      key: "k/1",
+      subject: "s",
+      text: "t",
+    });
+
+    expect(outcome).toBe(MAIL_REFUSED_UNSENT);
+    expect(Object.isFrozen(REFUSING_MAIL_SENDER)).toBe(true);
+  });
+
+  it("is the value a recipient of none is given, so no factory writes a sender of its own for it", () => {
+    const code = readMailModuleSource("create-mail-sender.ts");
+
+    expect(code).toContain("REFUSING_MAIL_SENDER");
+    expect(code).not.toMatch(/function refusingSender/);
   });
 });
 

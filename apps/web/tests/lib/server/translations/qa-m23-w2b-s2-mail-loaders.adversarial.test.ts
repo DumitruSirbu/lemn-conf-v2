@@ -53,11 +53,13 @@ import {
   loadEffectiveMessages,
   loadEffectiveMessagesForRequest,
   loadJobMailMessages,
-  loadMailMessages,
+  loadMailMessages as loadMailMessagesOfName,
   type DeployedMessages,
 } from "@/lib/server/translations/effective-messages";
 import roMessages from "@/messages/ro.json";
 import ruMessages from "@/messages/ru.json";
+
+import { unjudgedNameForTest } from "../../../support/mail-display-name";
 
 /**
  * M23 W2b S2, adversarial. The mail loader and the job's wrapper put the organization's name in `brand`: for each
@@ -126,6 +128,19 @@ afterEach(() => {
   connection.mockReset();
 });
 
+/** The loader asks for a judged name; this test is about what it does with any text, so it hands it one unjudged. */
+function loadMailMessages(
+  organization: OrganizationId,
+  locale: Locale,
+  displayName: string,
+) {
+  return loadMailMessagesOfName(
+    organization,
+    locale,
+    unjudgedNameForTest(displayName),
+  );
+}
+
 function jobOf(
   organization: OrganizationId,
   locale: Locale,
@@ -134,7 +149,7 @@ function jobOf(
   return loadJobMailMessages({
     overlayOrganization: organization,
     locale,
-    displayName,
+    displayName: unjudgedNameForTest(displayName),
     executor: AN_EXECUTOR,
   });
 }

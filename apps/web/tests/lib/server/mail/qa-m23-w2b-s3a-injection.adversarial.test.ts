@@ -370,7 +370,8 @@ describe("a name typed by a stranger, through the shop's mail and the customer's
       { seed: 23_071_301, numRuns: 400 },
     );
 
-    expect(tally.usable).toBeGreaterThanOrEqual(80);
+    // Ruling D made every private-use code point (about one in eight of the generator's range) refuse a name: 73 of 400.
+    expect(tally.usable).toBeGreaterThanOrEqual(50);
     expect(tally.refused).toBeGreaterThanOrEqual(80);
   });
 });

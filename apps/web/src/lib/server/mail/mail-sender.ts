@@ -54,6 +54,14 @@ export const MAIL_REFUSED_UNSENT: MailOutcome = Object.freeze({
   kind: "refused",
 });
 
+/**
+ * What a recipient with no mailbox is given in place of an adapter or a fake: every message refused, nothing reached. One
+ * value, so the sender census asks no function by name.
+ */
+export const REFUSING_MAIL_SENDER: MailSender = Object.freeze({
+  send: () => Promise.resolve(MAIL_REFUSED_UNSENT),
+});
+
 const KEY_MAX_LENGTH = 256;
 
 /** UTF-16 code units. Far above the notice's own 90 000-byte budget, so only a defect reaches it; a mail that long is

@@ -9,10 +9,7 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MockInstance } from "vitest";
 
-import {
-  mailIdentityOf,
-  readMailIdentity,
-} from "@/lib/server/organization/organization-mail-identity";
+import { mailIdentityOf } from "@/lib/server/organization/organization-mail-identity";
 import type { MailIdentityOutcome } from "@/lib/server/organization/organization-mail-identity";
 import type { SettingsReading } from "@/lib/server/organization/organization-settings-reader";
 import { NOT_IN_DIRECTORY } from "@/lib/server/organization/snapshot-organization-directory";
@@ -55,7 +52,10 @@ interface Name {
   readonly text: string;
   readonly isUsable: boolean;
 }
-/** Usable or not as the plan says: D7 (control, format, line and paragraph separators), §15 (blank, encoded word). */
+/**
+ * Usable or not as the plan says: D7 (control, format, line and paragraph separators, private use), §15 (blank, encoded
+ * word).
+ */
 const NAMES: readonly Name[] = [
   { text: "Acme", isUsable: true },
   { text: "A, B <x@y.example>", isUsable: true },
@@ -80,6 +80,8 @@ const NAMES: readonly Name[] = [
   { text: "\u3164", isUsable: false },
   { text: "\u2800", isUsable: false },
   { text: "=?utf-8?B?QQ==?=", isUsable: false },
+  { text: "a\ue000b", isUsable: false },
+  { text: "Lemnaria", isUsable: true },
 ];
 
 interface Address {
@@ -119,10 +121,8 @@ const CANONICALS: readonly Canonical[] = [
     value: { kind: "host", host: "xn--bcher-kva.example" },
     origin: "https://xn--bcher-kva.example",
   },
-  {
-    value: { kind: "host", host: "a.localhost" },
-    origin: "https://a.localhost",
-  },
+  { value: { kind: "host", host: "a.localhost" }, origin: undefined },
+  { value: { kind: "host", host: "shop" }, origin: undefined },
   { value: { kind: "host", host: "localhost" }, origin: undefined },
   { value: { kind: "host", host: "127.0.0.1" }, origin: undefined },
   { value: { kind: "host", host: "UPPER.example" }, origin: undefined },
@@ -226,11 +226,18 @@ function predicted(it: Situation): unknown {
   if (it.entry !== "held") {
     return { kind: "unreadable", reason: "directory-unavailable" };
   }
+  if (!it.name.isUsable) {
+    return {
+      kind: "refused",
+      reason: "display-name-unusable",
+      addressing: {
+        recipient: { kind: "none" },
+        identity: { kind: "deployment" },
+      },
+    };
+  }
   if (it.settings !== "read") {
     return { kind: "unreadable", reason: "settings-unreadable" };
-  }
-  if (!it.usesAddress && !it.name.isUsable) {
-    return { kind: "refused", reason: "display-name-unusable" };
   }
   const origin = it.usesOrigin
     ? it.environment === "set"
@@ -263,6 +270,7 @@ function predicted(it: Situation): unknown {
       origin,
       addressing,
       locales: { locales: ["ro", "ru"], defaultLocale: "ru" },
+      displayName: it.name.text,
     },
   };
 }
@@ -345,23 +353,29 @@ describe("the rule of §4.1, from a model written from the plan", () => {
   });
 
   it.each(NAMES.filter(({ isUsable }) => !isUsable))(
-    "an unusable name ($text) refuses the organization with its own identity, whatever its origin flag, canonical host and address",
+    "an unusable name ($text) refuses the organization, whatever either flag, its canonical host and its address (ruling A2: the name is judged first, for every organization)",
     ({ text }) => {
       for (const usesOrigin of [true, false]) {
-        const outcome = mailIdentityOf({
-          entry: entryOf(text, { kind: "host", host: "shop.acme.example" }),
-          settings: readOf({
-            usesDeploymentOrigin: usesOrigin,
-            usesDeploymentNotificationAddress: false,
-            notificationAddress: "shop@acme.example",
-          }),
-          environment: ENVIRONMENTS.set,
-        });
+        for (const usesAddress of [true, false]) {
+          const outcome = mailIdentityOf({
+            entry: entryOf(text, { kind: "host", host: "shop.acme.example" }),
+            settings: readOf({
+              usesDeploymentOrigin: usesOrigin,
+              usesDeploymentNotificationAddress: usesAddress,
+              notificationAddress: "shop@acme.example",
+            }),
+            environment: ENVIRONMENTS.set,
+          });
 
-        expect(outcome).toEqual({
-          kind: "refused",
-          reason: "display-name-unusable",
-        });
+          expect(outcome).toEqual({
+            kind: "refused",
+            reason: "display-name-unusable",
+            addressing: {
+              recipient: { kind: "none" },
+              identity: { kind: "deployment" },
+            },
+          });
+        }
       }
     },
   );
@@ -386,7 +400,7 @@ describe("an unusable name of an organization that uses the deployment's address
   const LINE_BREAKING_NAMES = ["a\nb", "a\u2028b", "a\u2029b", "a\u0085b"];
 
   it.each([...BIDI_ONLY_NAMES, ...LINE_BREAKING_NAMES])(
-    "(%j) is not refused by the rule, which asks a name only of an organization with an identity of its own: the mail goes to the deployment's inbox and the name is still `{brand}`",
+    "(%j) is refused too (ruling A2): the name is the `{brand}` of every subject, even when the mail goes to the deployment's inbox",
     (name) => {
       const outcome = mailIdentityOf({
         entry: entryOf(name, { kind: "host", host: "shop.acme.example" }),
@@ -399,14 +413,9 @@ describe("an unusable name of an organization that uses the deployment's address
       });
 
       expect(outcome).toMatchObject({
-        kind: "resolved",
-        identity: {
-          origin: { status: "origin", origin: "https://shop.acme.example" },
-          addressing: {
-            recipient: { kind: "deployment" },
-            identity: { kind: "deployment" },
-          },
-        },
+        kind: "refused",
+        reason: "display-name-unusable",
+        addressing: { recipient: { kind: "none" } },
       });
     },
   );
@@ -415,6 +424,9 @@ describe("an unusable name of an organization that uses the deployment's address
 describe("readMailIdentity, with the readers of the application", () => {
   let warn: MockInstance<typeof console.warn>;
   let unhandled: ReturnType<typeof watchUnhandledRejections>;
+  let readMailIdentity: (
+    organization: OrganizationId,
+  ) => Promise<MailIdentityOutcome>;
 
   function directoryOf(): FakeOrganizationDirectory {
     const organizations: FakeOrganization[] = [LEMNARIA, ACME, BETA];
@@ -447,7 +459,13 @@ describe("readMailIdentity, with the readers of the application", () => {
     };
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // The identity's own line is written once per organization and reason for the life of a process (ruling A4), so
+    // each test is a new process: the module is loaded again, before any timer is faked.
+    vi.resetModules();
+    ({ readMailIdentity } = await import(
+      "@/lib/server/organization/organization-mail-identity"
+    ));
     warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     resetSettingsWorld();
     vi.stubEnv(PUBLIC_ORIGIN_VARIABLE, DEPLOYMENT_ORIGIN);
@@ -643,6 +661,10 @@ describe("readMailIdentity, with the readers of the application", () => {
     expect(outcome).toEqual({
       kind: "refused",
       reason: "display-name-unusable",
+      addressing: {
+        recipient: { kind: "none" },
+        identity: { kind: "deployment" },
+      },
     });
     expect(linesOf()).toEqual([
       {
@@ -654,14 +676,14 @@ describe("readMailIdentity, with the readers of the application", () => {
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/sentinel/iu);
   });
 
-  it("writes a line for every call that cannot write a mail, with no throttle of its own: five calls, five lines", async () => {
+  it("writes one line for a reason of an organization however many calls cannot write a mail: five calls, one line (ruling A4, reversing five lines)", async () => {
     for (let call = 0; call < 5; call += 1) await readMailIdentity(ACME.id);
 
     expect(
       linesOf().filter(
         (line) => line.event === "organization-mail-identity-unusable",
       ),
-    ).toHaveLength(5);
+    ).toHaveLength(1);
   });
 
   it("writes no line for an organization whose mail can be written", async () => {

@@ -16,6 +16,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import type { AppLocale } from "@/i18n/routing";
+import type { UsableMailDisplayName } from "@/lib/server/mail/mail-identity";
 import {
   UNRESOLVED_ORGANIZATION,
   type LineOrganization,
@@ -592,11 +593,14 @@ export function loadEffectiveMessagesOverJobExecutor(
   }).load(locale);
 }
 
-/** What a job's mail is written from: the organization, its language and name, and the job's one executor of it. */
+/**
+ * What a job's mail is written from: the organization, its language, the name its sender is written with (the resolved
+ * identity's, so the `{brand}` and the From cannot come from two reads), and the job's one executor of it.
+ */
 interface JobMailMessagesRequest {
   readonly overlayOrganization: OrganizationId;
   readonly locale: AppLocale;
-  readonly displayName: string;
+  readonly displayName: UsableMailDisplayName;
   readonly executor: ScopedExecutor<NeonStatement>;
 }
 
@@ -645,12 +649,13 @@ export async function loadEffectiveMessagesForRequest(
 /**
  * The catalogue of a mail the server writes outside a request (`after()`, a route): the overlay over the files with
  * `brand` naming the organization, so no mail of another organization says "Lemnaria". Free of the request, like
- * `loadEffectiveMessages`.
+ * `loadEffectiveMessages`. The name is the resolved identity's, never a string a caller made: it is the very name the
+ * mail's sender is written with.
  */
 export async function loadMailMessages(
   overlayOrganization: OrganizationId,
   locale: AppLocale,
-  displayName: string,
+  displayName: UsableMailDisplayName,
 ): Promise<DeployedMessages> {
   const messages = await loadEffectiveMessages(overlayOrganization, locale);
   return withBrandOfFiles(messages, locale, displayName);

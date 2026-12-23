@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEPLOYMENT_MAIL_IDENTITY,
-  DEPLOYMENT_MAIL_RECIPIENT,
+  DEPLOYMENT_SHOP_ADDRESSING,
   isUsableMailDisplayName,
 } from "@/lib/server/mail/mail-identity";
 
@@ -21,6 +21,7 @@ const REFUSED_CHARACTERS = {
   ],
   lineSeparator: ["\u2028"],
   paragraphSeparator: ["\u2029"],
+  privateUse: ["\ue000", "\uf8ff", "\u{f0000}", "\u{10fffd}"],
 } as const;
 
 const USABLE_NAMES = [
@@ -136,9 +137,11 @@ describe("isUsableMailDisplayName", () => {
 
 describe("the deployment's recipient and identity", () => {
   it("are told apart by their kind and cannot be changed by a holder", () => {
-    expect(DEPLOYMENT_MAIL_RECIPIENT).toEqual({ kind: "deployment" });
+    expect(DEPLOYMENT_SHOP_ADDRESSING.recipient).toEqual({
+      kind: "deployment",
+    });
     expect(DEPLOYMENT_MAIL_IDENTITY).toEqual({ kind: "deployment" });
-    expect(Object.isFrozen(DEPLOYMENT_MAIL_RECIPIENT)).toBe(true);
+    expect(Object.isFrozen(DEPLOYMENT_SHOP_ADDRESSING.recipient)).toBe(true);
     expect(Object.isFrozen(DEPLOYMENT_MAIL_IDENTITY)).toBe(true);
   });
 });

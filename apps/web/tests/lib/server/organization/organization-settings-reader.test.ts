@@ -587,6 +587,85 @@ describe("readOrganizationSettingsForMail: the mail's own wait", () => {
     expect(store.reads()).toBe(1);
   });
 
+  it("answers a mail that waits on a hung ask with the reading a later ask filled, and no later than its own deadline", async () => {
+    vi.useFakeTimers();
+    const { readOrganizationSettings, readOrganizationSettingsForMail } =
+      await freshReader();
+    let asks = 0;
+    const store = probeSettingsStore(ACME.id, () => {
+      asks += 1;
+      return asks === 1
+        ? neverAnswers()
+        : answersAfter(200, settingsOf({ displayName: "OF-THE-SECOND-ASK" }))();
+    });
+    const settled = trackReadings({
+      mail: readOrganizationSettingsForMail(ACME.id),
+    });
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS);
+    void readOrganizationSettings(ACME.id);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(settled).toEqual({});
+
+    await vi.advanceTimersByTimeAsync(MAIL_DEADLINE_MS - DEADLINE_MS - 200 - 1);
+    expect(settled).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(settled.mail).toMatchObject({
+      status: "read",
+      settings: { displayName: "OF-THE-SECOND-ASK" },
+    });
+    expect(store.reads()).toBe(2);
+  });
+
+  it("answers a mail whose own ask fails with the fresh reading another ask filled, and still writes the line of its own failure", async () => {
+    vi.useFakeTimers();
+    const { readOrganizationSettings, readOrganizationSettingsForMail } =
+      await freshReader();
+    let asks = 0;
+    probeSettingsStore(ACME.id, () => {
+      asks += 1;
+      return asks === 1
+        ? new Promise((_resolve, reject) => {
+            setTimeout(() => {
+              reject(new OrganizationSettingsStoreError("unreadable"));
+            }, 3_000);
+          })
+        : answersAfter(100, settingsOf({ displayName: "OF-THE-SECOND-ASK" }))();
+    });
+    const settled = trackReadings({
+      mail: readOrganizationSettingsForMail(ACME.id),
+    });
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS);
+    void readOrganizationSettings(ACME.id);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(settled.mail).toMatchObject({
+      status: "read",
+      settings: { displayName: "OF-THE-SECOND-ASK" },
+    });
+    expect(
+      linesWritten().map((line) => (line as { cause: string }).cause),
+    ).toEqual(["unreadable"]);
+  });
+
+  it("answers unreadable at its own deadline when no ask filled the slot, though a later ask is still under way", async () => {
+    vi.useFakeTimers();
+    const { readOrganizationSettings, readOrganizationSettingsForMail } =
+      await freshReader();
+    const store = probeSettingsStore(ACME.id, neverAnswers);
+    const settled = trackReadings({
+      mail: readOrganizationSettingsForMail(ACME.id),
+    });
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS);
+    void readOrganizationSettings(ACME.id);
+
+    await vi.advanceTimersByTimeAsync(MAIL_DEADLINE_MS - DEADLINE_MS);
+
+    expect(settled.mail).toEqual({ status: "unreadable" });
+    expect(store.reads()).toBe(2);
+  });
+
   it("asks the store again for a mail that comes after the page that started a hung ask gave up, as a page would", async () => {
     vi.useFakeTimers();
     const { readOrganizationSettings, readOrganizationSettingsForMail } =

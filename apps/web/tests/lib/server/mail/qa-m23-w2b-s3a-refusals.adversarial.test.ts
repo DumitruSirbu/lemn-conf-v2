@@ -8,7 +8,7 @@ import {
 import type { MailConfiguration } from "@/lib/server/mail/mail-configuration";
 import {
   DEPLOYMENT_MAIL_IDENTITY,
-  DEPLOYMENT_MAIL_RECIPIENT,
+  DEPLOYMENT_SHOP_ADDRESSING,
   isUsableMailDisplayName,
   type MailSenderIdentity,
 } from "@/lib/server/mail/mail-identity";
@@ -104,6 +104,8 @@ describe("isUsableMailDisplayName, a name's characters one by one", () => {
   // characters, combining marks alone, U+2800, spaces). What follows is what the rule answers, so a change to it is seen.
   const REFUSED: readonly (readonly [string, string])[] = [
     ["U+0000 NUL", "\u0000"],
+    ["a private-use character (ruling D)", "\ue000"],
+    ["a plane 15 private-use character (ruling D)", "\u{f0000}"],
     ["U+0009 tab", "\t"],
     ["U+000A", "\n"],
     ["U+000B", "\u000b"],
@@ -141,7 +143,6 @@ describe("isUsableMailDisplayName, a name's characters one by one", () => {
     ["a combining mark after a letter", "e\u0301"],
     ["U+FFFC object replacement", "\ufffc"],
     ["U+FFFD replacement character", "\ufffd"],
-    ["a private-use character", "\ue000"],
     ["an unassigned code point", "\u0378"],
     ["U+2800 beside a letter", "A\u2800"],
     ["U+00A0 between two letters", "A\u00a0B"],
@@ -206,7 +207,7 @@ describe("isUsableMailDisplayName, a name's characters one by one", () => {
 
   it("agrees, for every BMP code point and a sample of the rest, with the categories D7 names and with nothing to see", () => {
     const disagreements: string[] = [];
-    const named = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+    const named = /[\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}]/u;
     const showsNothing = /[\s\p{Z}\p{DI}\p{M}\u2800]/u;
     const codePoints = [
       ...Array.from({ length: 0x10000 }, (_unused, code) => code),
@@ -574,12 +575,14 @@ describe("the two factories still pass Lemnaria's own addressing explicitly", ()
 
   it("exports frozen deployment constants that a holder cannot turn into an organization's", () => {
     expect(Object.isFrozen(DEPLOYMENT_MAIL_IDENTITY)).toBe(true);
-    expect(Object.isFrozen(DEPLOYMENT_MAIL_RECIPIENT)).toBe(true);
+    expect(Object.isFrozen(DEPLOYMENT_SHOP_ADDRESSING.recipient)).toBe(true);
     expect(() => {
       (DEPLOYMENT_MAIL_IDENTITY as { kind: string }).kind = "organization";
     }).toThrow();
     expect(DEPLOYMENT_MAIL_IDENTITY).toEqual({ kind: "deployment" });
-    expect(DEPLOYMENT_MAIL_RECIPIENT).toEqual({ kind: "deployment" });
+    expect(DEPLOYMENT_SHOP_ADDRESSING.recipient).toEqual({
+      kind: "deployment",
+    });
   });
 });
 

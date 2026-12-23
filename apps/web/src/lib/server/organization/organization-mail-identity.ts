@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isHostDirectoryEntry } from "@lemnaria/persistence";
 import type {
   HostDirectoryEntry,
   OrganizationId,
@@ -8,12 +9,16 @@ import type {
 
 import { localeOfferOf, type LocaleOffer } from "@/i18n/locale-offer";
 import {
+  DEPLOYMENT_MAIL_IDENTITY,
   DEPLOYMENT_SHOP_ADDRESSING,
   isUsableMailDisplayName,
+  type MailRecipient,
   type MailSenderIdentity,
   type ShopMailAddressing,
+  type UsableMailDisplayName,
 } from "@/lib/server/mail/mail-identity";
-import { asciiDomainOfPlainMailbox } from "@/lib/server/mail/plain-mailbox";
+import { asciiMailboxOf } from "@/lib/server/mail/plain-mailbox";
+import { writeFirstOrganizationLine } from "@/lib/server/organization/organization-first-line";
 import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getOrganizationEntries } from "@/lib/server/organization/organization-directory-instance";
 import {
@@ -35,7 +40,8 @@ import {
  * Who an organization's mail is from, to whom it goes and which origin its links use, from the organization's own rows
  * and nothing else (W2b D4, §4.1). A value that is the deployment's (its origin, its inbox, its bare sender) is
  * used only for an organization whose own row says it uses it; any other organization is addressed from its own row, or
- * not at all. Lemnaria is found by those flags, never by its id or its slug.
+ * not at all. Lemnaria is found by those flags, never by its id or its slug. The name is judged first, for every
+ * organization, because it is the sender's name and the `{brand}` of every subject.
  */
 
 /**
@@ -55,18 +61,35 @@ export type MailOrigin =
 
 /**
  * What a mail path may use. The path takes what it needs: account mail needs an origin, a notice a recipient, a digest
- * both (§4.1). A recipient of `none` is permanent for the organization: it has no address of its own to mail.
+ * both (§4.1). A recipient of `none` is permanent for the organization: it has no address of its own to mail. The
+ * recipient and the Reply-To are the ASCII form of the address (`asciiMailboxOf`), which the adapters accept unchanged.
+ * `displayName` is the name the sender is written with, read once from the organization's entry and judged: the same
+ * value is the `{brand}` of the mail's words, so the two cannot come from two reads.
  */
 export interface ResolvedMailIdentity {
   readonly origin: MailOrigin;
   readonly addressing: ShopMailAddressing;
   readonly locales: LocaleOffer;
+  readonly displayName: UsableMailDisplayName;
 }
+
+/** The addressing of a mail that goes nowhere: a recipient of `none` gets the refusing sender, which reads no identity. */
+type NoMailAddressing = ShopMailAddressing<
+  Extract<MailRecipient, { kind: "none" }>
+>;
 
 export type MailIdentityOutcome =
   | { readonly kind: "unreadable"; readonly reason: MailIdentityUnreadable }
-  /** Permanent: the organization's name cannot stand as a sender's, so none of its mail is sent. */
-  | { readonly kind: "refused"; readonly reason: "display-name-unusable" }
+  /**
+   * Permanent: the organization's name cannot stand as a sender's, so none of its mail is sent. It carries the addressing
+   * of a recipient that does not exist, so a path that stores before it sends (the contact request) builds the refusing
+   * sender from it with no deployment value; an account mail with this outcome is not sent.
+   */
+  | {
+      readonly kind: "refused";
+      readonly reason: "display-name-unusable";
+      readonly addressing: NoMailAddressing;
+    }
   | { readonly kind: "resolved"; readonly identity: ResolvedMailIdentity };
 
 export interface MailIdentityInput {
@@ -75,39 +98,50 @@ export interface MailIdentityInput {
   readonly environment: PublicOriginEnvironment;
 }
 
+const REFUSED_DISPLAY_NAME: MailIdentityOutcome = Object.freeze({
+  kind: "refused",
+  reason: "display-name-unusable",
+  addressing: Object.freeze({
+    recipient: Object.freeze({ kind: "none" }),
+    identity: DEPLOYMENT_MAIL_IDENTITY,
+  }),
+});
+
 /**
- * The rule of §4.1, pure and total. `uses_deployment_origin` governs the origin and `uses_deployment_notification_address`
- * governs the recipient and the identity, each on its own; with a flag false, the value is the organization's own or
- * there is none. Settings that were not read, and an organization the snapshot does not hold, give no mail and no
- * fallback to a deployment value.
+ * The rule of §4.1, pure and total. The name is judged first. Then `uses_deployment_origin` governs the origin and
+ * `uses_deployment_notification_address` the recipient and the identity, each on its own and only when it is `true`;
+ * with a flag not `true`, the value is the organization's own or there is none. Settings that were not read, and an
+ * organization the snapshot does not hold, give no mail and no fallback to a deployment value.
  */
 export function mailIdentityOf(input: MailIdentityInput): MailIdentityOutcome {
   const { entry, settings, environment } = input;
-  if ("kind" in entry || entry.organization === "unreadable") {
+  if (!isHostDirectoryEntry(entry) || entry.organization === "unreadable") {
     return { kind: "unreadable", reason: "directory-unavailable" };
   }
+  const { displayName } = entry.organization;
+  if (!isUsableMailDisplayName(displayName)) return REFUSED_DISPLAY_NAME;
   if (settings.status !== "read") {
     return { kind: "unreadable", reason: "settings-unreadable" };
   }
+  // The reader hands over settings it has already put through this check; a reading made elsewhere is judged here too.
   const offer = localeOfferOf(settings.settings);
   if ("refusal" in offer) {
     return { kind: "unreadable", reason: "settings-unreadable" };
-  }
-  const addressing = addressingOf(
-    entry.organization.displayName,
-    settings.settings,
-  );
-  if (addressing === undefined) {
-    return { kind: "refused", reason: "display-name-unusable" };
   }
   return {
     kind: "resolved",
     identity: {
       origin: originOf(entry, settings.settings, environment),
-      addressing,
+      addressing: addressingOf(displayName, settings.settings),
       locales: offer.offer,
+      displayName,
     },
   };
+}
+
+/** A flag is set only when it is exactly `true`: a value that is not a boolean never opts into a deployment value. */
+function isSet(flag: unknown): boolean {
+  return flag === true;
 }
 
 function originOf(
@@ -115,7 +149,7 @@ function originOf(
   settings: OrganizationSettings,
   environment: PublicOriginEnvironment,
 ): MailOrigin {
-  if (settings.usesDeploymentOrigin) {
+  if (isSet(settings.usesDeploymentOrigin)) {
     const deployment = readPublicOrigin(environment);
     return deployment.status === "configured"
       ? { status: "origin", origin: deployment.origin }
@@ -130,16 +164,14 @@ function originOf(
     : { status: "origin", origin: own };
 }
 
-/** `undefined` when the name may not stand as the sender's: only an organization that has its own identity is asked. */
 function addressingOf(
-  displayName: string,
+  displayName: UsableMailDisplayName,
   settings: OrganizationSettings,
-): ShopMailAddressing | undefined {
-  if (settings.usesDeploymentNotificationAddress) {
+): ShopMailAddressing {
+  if (isSet(settings.usesDeploymentNotificationAddress)) {
     return DEPLOYMENT_SHOP_ADDRESSING;
   }
-  if (!isUsableMailDisplayName(displayName)) return undefined;
-  const mailbox = plainMailboxOf(settings.notificationAddress);
+  const mailbox = asciiMailboxOf(settings.notificationAddress);
   return {
     recipient:
       mailbox === undefined
@@ -150,7 +182,7 @@ function addressingOf(
 }
 
 function organizationIdentityOf(
-  displayName: string,
+  displayName: UsableMailDisplayName,
   replyTo: string | undefined,
 ): MailSenderIdentity {
   return replyTo === undefined
@@ -158,16 +190,13 @@ function organizationIdentityOf(
     : { kind: "organization", displayName, replyTo };
 }
 
-function plainMailboxOf(address: string | null): string | undefined {
-  return address !== null && asciiDomainOfPlainMailbox(address) !== undefined
-    ? address
-    : undefined;
-}
-
 /**
  * The identity of one organization on a request path: its entry from the host snapshot, and its settings from the
  * settings reader with the mail's own wait. Both are asked together, each bounded by its own deadline, and neither is
- * ever answered by a stand-in. A line names the organization and the reason when no mail can be written.
+ * ever answered by a stand-in. It writes a line for what it decides itself, the two states in which no mail can be
+ * written (`unreadable` and `refused`), once per organization and reason. It writes none for "no recipient" or
+ * "no origin": whether either matters depends on the path (the notice needs a recipient and not an origin, account mail
+ * the reverse, the digest both), so each path writes its own line for what it lacks.
  */
 export async function readMailIdentity(
   organization: OrganizationId,
@@ -177,13 +206,8 @@ export async function readMailIdentity(
     readOrganizationSettingsForMail(organization),
   ]);
   const outcome = mailIdentityOf({ entry, settings, environment: process.env });
-  if (outcome.kind !== "resolved") {
-    writeUnusableLine({
-      event: UNUSABLE_EVENT,
-      organizationId: organization,
-      reason: outcome.reason,
-    });
-  }
+  if (outcome.kind !== "resolved")
+    announceUnusable(organization, outcome.reason);
   return outcome;
 }
 
@@ -206,6 +230,17 @@ interface MailIdentityUnusableLine extends LineOrganization {
   readonly reason: MailIdentityUnreadable | "display-name-unusable";
 }
 
-function writeUnusableLine(line: MailIdentityUnusableLine): void {
-  console.warn("[organization]", line);
+/** A reason is announced once per organization for the life of the process. */
+const announcedReasons = new Set<string>();
+
+function announceUnusable(
+  organization: OrganizationId,
+  reason: MailIdentityUnusableLine["reason"],
+): void {
+  const line: MailIdentityUnusableLine = {
+    event: UNUSABLE_EVENT,
+    organizationId: organization,
+    reason,
+  };
+  writeFirstOrganizationLine(announcedReasons, reason, line);
 }

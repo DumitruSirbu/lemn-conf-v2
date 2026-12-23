@@ -1,4 +1,3 @@
-import { ORGANIZATION_MAIL_LOG_CLASSIFICATIONS } from "./organization-mail-log-entries";
 import { ORGANIZATION_SETTINGS_LOG_CLASSIFICATIONS } from "./organization-settings-log-entries";
 import { PLATFORM_CEILING_LOG_CLASSIFICATIONS } from "./platform-ceiling-log-entries";
 
@@ -149,6 +148,5 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
         "One constant warning that the fake sender is in use: the process.",
     },
     ...ORGANIZATION_SETTINGS_LOG_CLASSIFICATIONS,
-    ...ORGANIZATION_MAIL_LOG_CLASSIFICATIONS,
     ...PLATFORM_CEILING_LOG_CLASSIFICATIONS,
   };

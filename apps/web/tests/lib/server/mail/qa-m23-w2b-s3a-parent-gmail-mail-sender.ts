@@ -7,7 +7,6 @@ import "server-only";
 import { createTransport } from "nodemailer";
 
 import {
-  asciiMailboxOf,
   CUSTOMER_AUDIENCE,
   sendableCustomerCopyOf,
   type CustomerMailMessage,
@@ -19,7 +18,10 @@ import {
   type MailMessage,
   type MailSender,
 } from "@/lib/server/mail/mail-sender";
-import { asciiDomainOfPlainMailbox } from "@/lib/server/mail/plain-mailbox";
+import {
+  asciiDomainOfPlainMailbox,
+  asciiMailboxOf,
+} from "@/lib/server/mail/plain-mailbox";
 import {
   HARDENED_TRANSPORT_OPTIONS,
   messageOptionsOf,

@@ -141,44 +141,24 @@ function unguardedReturnsOf(file: string, text: string): string[] {
   return found;
 }
 
-/** The functions of a factory that build an inner sender, which a factory wraps in the decorator before it returns it. */
-const INNER_SENDER_FUNCTIONS = ["refusingSender"];
-
 /**
  * The forms of a `send` that the `send:` check cannot see: the shorthand `{ send }`, a method `send(message) {`, and a
- * sender returned as anything but an object literal. They are allowed only in the body of a named inner-sender function,
- * whose result a factory wraps; anywhere else in a factory they are a sender that left it unguarded.
+ * sender returned as anything but an object literal. A factory has no exemption by function name: the refusing sender is
+ * the constant `REFUSING_MAIL_SENDER` of `mail-sender.ts`, which a factory names and wraps, and every other form of a
+ * `send` in a factory is a sender that left it unguarded.
  */
 function unguardedSendFormsOf(file: string, code: string): string[] {
-  const outsideInnerSenders = INNER_SENDER_FUNCTIONS.reduce(
-    (text, name) => text.replace(functionBodyOf(text, name), ""),
-    code,
-  );
   const found: string[] = [];
-  if (/[{,]\s*send\s*[,}]/.test(outsideInnerSenders)) {
-    found.push(`${file} has a shorthand send member outside an inner sender`);
+  if (/[{,]\s*send\s*[,}]/.test(code)) {
+    found.push(`${file} has a shorthand send member`);
   }
-  if (/(?<![.\w])send\s*\([^)]*\)\s*(?::[^{;]+)?\{/.test(outsideInnerSenders)) {
-    found.push(`${file} has a send method outside an inner sender`);
+  if (/(?<![.\w])send\s*\([^)]*\)\s*(?::[^{;]+)?\{/.test(code)) {
+    found.push(`${file} has a send method`);
   }
   if (/kind:\s*"sender"\s*,\s*sender:\s*(?![\s{])/.test(code)) {
     found.push(`${file} returns a sender that is not an object literal`);
   }
   return found;
-}
-
-/** `function name(...) {...}` as written, braces balanced, or an empty string that matches nothing when there is none. */
-function functionBodyOf(code: string, name: string): string {
-  const start = code.search(new RegExp(`function\\s+${name}\\s*\\(`));
-  if (start === -1) return "\u0000never-matches\u0000";
-  const open = code.indexOf("{", code.indexOf(")", start));
-  let depth = 0;
-  for (let index = open; index < code.length; index += 1) {
-    if (code[index] === "{") depth += 1;
-    if (code[index] === "}") depth -= 1;
-    if (depth === 0) return code.slice(start, index + 1);
-  }
-  return code.slice(start);
 }
 
 /** Outside the mail folder's own modules: a file that knows the sender types and defines a `send` of its own. */
@@ -393,7 +373,7 @@ describe("the scanner catches a sender built elsewhere (planted files, none of t
     ).toBeGreaterThan(0);
   });
 
-  describe("the shorthand and method forms of a send (M23 W2b S3b: the refusing sender is written `{ send }`)", () => {
+  describe("the shorthand and method forms of a send (M23 W2b: the refusing sender is a constant of mail-sender.ts, and a factory has no exemption by name)", () => {
     const factoryText = TREE[FACTORIES[0] ?? ""] ?? "";
     const withExtra = (extra: string): Files => ({
       ...TREE,
@@ -402,9 +382,10 @@ describe("the scanner catches a sender built elsewhere (planted files, none of t
     const balancingGuard =
       "void guardedByPlatformMailCeiling((message: never) => Promise.resolve(message), {});";
 
-    it("finds the real factories clean, with the refusing sender's shorthand inside its own function", () => {
-      expect(factoryText).toMatch(/function refusingSender\(/);
-      expect(factoryText).toMatch(/\{\s*send\s*\}/);
+    it("finds the real factories clean, with the refusing sender named as the constant and no function of a name excused", () => {
+      expect(factoryText).toContain("REFUSING_MAIL_SENDER");
+      expect(factoryText).not.toMatch(/\{\s*send\s*\}/);
+      expect(factoryText).not.toMatch(/function refusingSender\(/);
       expect(violationsOf(TREE)).toEqual([]);
     });
 
@@ -418,8 +399,8 @@ describe("the scanner catches a sender built elsewhere (planted files, none of t
         `function leak(inner: MailSender): MailSenderCreation {\n  ${balancingGuard}\n  return { kind: "sender", sender: { send(message) { return inner.send(message); } } };\n}`,
       ],
       [
-        "a returned sender that is the refusing sender as it is",
-        `function leak(): MailSenderCreation {\n  ${balancingGuard}\n  return { kind: "sender", sender: refusingSender() };\n}`,
+        "a returned sender that is the refusing sender constant as it is",
+        `function leak(): MailSenderCreation {\n  ${balancingGuard}\n  return { kind: "sender", sender: REFUSING_MAIL_SENDER };\n}`,
       ],
       [
         "a returned sender that is any other value",
@@ -428,6 +409,10 @@ describe("the scanner catches a sender built elsewhere (planted files, none of t
       [
         "a second inner sender with a name the census does not know",
         `function quietSender(): MailSender {\n  const send = () => Promise.resolve({ ok: true });\n  return { send };\n}`,
+      ],
+      [
+        "a function named refusingSender that writes the shorthand, as the old exemption allowed",
+        `function refusingSender(): MailSender {\n  const send = () => Promise.resolve({ ok: true });\n  return { send };\n}`,
       ],
     ])("fails for %s", (_label, extra) => {
       expect(violationsOf(withExtra(extra)).length).toBeGreaterThan(0);

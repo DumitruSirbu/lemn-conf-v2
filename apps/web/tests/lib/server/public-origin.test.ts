@@ -11,6 +11,7 @@ import {
   declarationsInEnvExample,
   isOnlyCommentedInEnvExample,
   readSource,
+  sourceFilesMatching,
 } from "./server-source-support";
 
 const UNAVAILABLE = {
@@ -340,7 +341,12 @@ describe("readPublicOrigin: as a property over generated values", () => {
 describe("publicOriginOfCanonicalHost", () => {
   it.each([
     ["a plain host", "shop.example", "https://shop.example"],
-    ["a subdomain of the platform", "a.localhost", "https://a.localhost"],
+    ["a host of three labels", "www.shop.example", "https://www.shop.example"],
+    [
+      "a host that only contains localhost",
+      "notlocalhost.example",
+      "https://notlocalhost.example",
+    ],
     [
       "a punycode host",
       "xn--bcher-kva.example",
@@ -360,6 +366,10 @@ describe("publicOriginOfCanonicalHost", () => {
 
   it.each([
     ["the loopback name", "localhost"],
+    ["a name under localhost", "a.localhost"],
+    ["a name two labels under localhost", "a.b.localhost"],
+    ["a single label", "shop"],
+    ["a single label that is a word of a private network", "intranet"],
     ["the loopback address", "127.0.0.1"],
     ["an address literal", "203.0.113.7"],
     ["an IPv6 literal", "[2001:db8::1]"],
@@ -393,16 +403,28 @@ describe("publicOriginOfCanonicalHost", () => {
     );
     expect(publicOriginOfCanonicalHost("localhost")).toBeUndefined();
     expect(publicOriginOfCanonicalHost("127.0.0.1")).toBeUndefined();
+    expect(publicOriginOfCanonicalHost("a.localhost")).toBeUndefined();
   });
 
-  it("accepts a host exactly when the environment's reader accepts its https origin, outside the e2e environment, over any host a table could hold", () => {
+  it("leaves what the environment's reader accepts as it was: a single label and a name under localhost are still its origins", () => {
+    expect(readFrom("https://shop").status).toBe("configured");
+    expect(readFrom("https://a.localhost").status).toBe("configured");
+  });
+
+  it("accepts a host exactly when the environment's reader accepts its https origin and the host has two labels and is not under localhost, over any host a table could hold", () => {
     fc.assert(
       fc.property(fc.stringMatching(/^[a-z0-9.-]{0,40}$/), (host) => {
         const fromEnvironment = readFrom(`https://${host}`);
+        const isMailable =
+          host.includes(".") &&
+          host !== "localhost" &&
+          !host.endsWith(".localhost");
 
         const own = publicOriginOfCanonicalHost(host);
 
-        expect(own !== undefined).toBe(fromEnvironment.status === "configured");
+        expect(own !== undefined).toBe(
+          fromEnvironment.status === "configured" && isMailable,
+        );
         if (own !== undefined) expect(own).toBe(`https://${host}`);
       }),
       { seed: PROPERTY_SEED, numRuns: PROPERTY_RUNS },
@@ -413,6 +435,21 @@ describe("publicOriginOfCanonicalHost", () => {
     const source = readSource("lib/server/public-origin.ts");
 
     expect(source.match(/as PublicOrigin/g)).toHaveLength(2);
+  });
+
+  it("is called by the identity module alone: no other module of src names it", () => {
+    expect(
+      sourceFilesMatching(/\bpublicOriginOfCanonicalHost\b/).sort(),
+    ).toEqual([
+      "lib/server/organization/organization-mail-identity.ts",
+      "lib/server/public-origin.ts",
+    ]);
+  });
+
+  it("says nothing in its own comment of who calls it, since the scan above guards that", () => {
+    expect(readSource("lib/server/public-origin.ts")).not.toMatch(
+      /Only `organization-mail-identity\.ts`/,
+    );
   });
 });
 

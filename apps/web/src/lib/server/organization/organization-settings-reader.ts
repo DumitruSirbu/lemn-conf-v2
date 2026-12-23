@@ -7,11 +7,9 @@ import type {
 } from "@lemnaria/persistence";
 
 import { localeOfferOf, type LocaleOfferRefusal } from "@/i18n/locale-offer";
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
+import { writeFirstOrganizationLine } from "@/lib/server/organization/organization-first-line";
 import { getOrganizationSettingsStore } from "@/lib/server/organization/organization-settings-instance";
-import {
-  claimFirstLine,
-  type LineOrganization,
-} from "@/lib/server/organization/log-organization";
 
 /** A reading younger than this is answered as it is held; as long as the host snapshot's, so a changed list of
  *  languages takes effect within the minute. */
@@ -29,7 +27,7 @@ const SETTINGS_READ_DEADLINE_MS = 1_000;
  * database as the host snapshot does (its ask has the same figure), where a page would only wait to show less. The wait
  * is the mail's alone: it joins a read a shorter caller started and does not shorten it.
  */
-export const MAIL_SETTINGS_DEADLINE_MS = 5_000;
+const MAIL_SETTINGS_DEADLINE_MS = 5_000;
 
 /**
  * The key the readings are held under, on `globalThis` and not in module scope: the proxy, the pages and the routes
@@ -104,9 +102,10 @@ interface ReadUnderWay {
 
 /**
  * The reads under way, so requests that arrive while one is asked share it. A page that joins is answered when the page
- * that started the ask would be; a mail that joins keeps its own, longer, wait for the same ask and never starts a
- * second. Never holds an answer, and is let go when the page's wait ends, so a store that stopped answering is asked
- * again by the next request.
+ * that started the ask would be; a mail that joins keeps its own, longer, wait for the same ask and starts none. Never
+ * holds an answer, and is let go when the page's wait ends, so a store that stopped answering is asked again by the next
+ * request. A second ask for one organization can therefore be under way while a mail still waits on the first: the mail
+ * is answered by whichever settles first, and by a reading that ask filled (see `readUnderDeadline`).
  */
 const readsInFlight = new Map<OrganizationId, ReadUnderWay>();
 
@@ -185,7 +184,13 @@ function startRead(organization: OrganizationId): ReadUnderWay {
   return underWay;
 }
 
-/** The one place a failure becomes a line: the store's, the platform's and the deadline's, each once per reader. */
+/**
+ * The one place a failure becomes a line (the store's, the platform's and the deadline's, each once per organization and
+ * cause) and the one place a caller is answered unreadable. Before it is, a fresh reading held in the slot is used
+ * instead: a later ask, started after this caller's own was given up on by the page that began it, may have filled the
+ * slot, and a caller must not be told "unreadable" while the answer is held. A caller is therefore answered no later than
+ * its own deadline, and with the newest fresh reading when there is one.
+ */
 function readUnderDeadline(
   organization: OrganizationId,
   ask: Promise<HeldSettings>,
@@ -198,7 +203,11 @@ function readUnderDeadline(
       isOver = true;
       deadline.cancel();
       if (cause !== undefined) announceUnreadable(organization, cause);
-      resolve(reading);
+      resolve(
+        cause === undefined
+          ? reading
+          : (freshReadingOf(organization) ?? reading),
+      );
     };
     void deadline.isOver.then(() => {
       finish(UNREADABLE, "deadline");
@@ -272,16 +281,26 @@ function announceUnreadable(
   organization: OrganizationId,
   cause: UnreadableCause,
 ): void {
-  if (!claimFirstLine(announcedCauses, organization, cause)) return;
-  writeUnreadableLine({
+  const line: UnreadableSettingsLine = {
     event: UNREADABLE_EVENT,
     organizationId: organization,
     cause,
-  });
+  };
+  writeFirstOrganizationLine(announcedCauses, cause, line);
 }
 
-function writeUnreadableLine(line: UnreadableSettingsLine): void {
-  console.warn("[organization]", line);
+/** The reading the slot holds for the organization if it is still fresh. A slot that cannot be read holds none. */
+function freshReadingOf(
+  organization: OrganizationId,
+): SettingsReading | undefined {
+  try {
+    const held = heldFor(organization);
+    return held !== undefined && isFresh(held, Date.now())
+      ? readingOf(held)
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function readingOf({ settings }: HeldSettings): SettingsReading {

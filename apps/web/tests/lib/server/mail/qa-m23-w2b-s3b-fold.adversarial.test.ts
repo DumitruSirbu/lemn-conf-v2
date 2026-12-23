@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createGmailMailSender } from "@/lib/server/mail/gmail-mail-sender";
 import type { MailConfiguration } from "@/lib/server/mail/mail-configuration";
 import {
-  DEPLOYMENT_MAIL_RECIPIENT,
+  DEPLOYMENT_SHOP_ADDRESSING,
   isUsableMailDisplayName,
 } from "@/lib/server/mail/mail-identity";
 
@@ -71,7 +71,7 @@ async function fromHeaderNameOf(name: string): Promise<string> {
   await createGmailMailSender(
     CONFIGURATION,
     {
-      recipient: DEPLOYMENT_MAIL_RECIPIENT,
+      recipient: DEPLOYMENT_SHOP_ADDRESSING.recipient,
       identity: { kind: "organization", displayName: name },
     },
     maker.makeTransport,

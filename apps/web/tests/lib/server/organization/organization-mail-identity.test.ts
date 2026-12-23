@@ -1,3 +1,5 @@
+import { domainToASCII } from "node:url";
+
 import { FakeOrganizationDirectory } from "@lemnaria/persistence";
 import type {
   FakeOrganization,
@@ -11,13 +13,9 @@ import type { MockInstance } from "vitest";
 
 import {
   mailIdentityOf,
-  readMailIdentity,
   type MailIdentityOutcome,
 } from "@/lib/server/organization/organization-mail-identity";
-import {
-  readOrganizationSettings,
-  type SettingsReading,
-} from "@/lib/server/organization/organization-settings-reader";
+import type { SettingsReading } from "@/lib/server/organization/organization-settings-reader";
 import { NOT_IN_DIRECTORY } from "@/lib/server/organization/snapshot-organization-directory";
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin";
 
@@ -69,7 +67,10 @@ function entryOf(
       displayName,
       status: "active",
     },
-    hosts: [OWN_HOST],
+    hosts:
+      overrides.canonical?.kind === "host"
+        ? [OWN_HOST, overrides.canonical.host]
+        : [OWN_HOST],
     isFallbackForUnmappedHosts: false,
     canonical: overrides.canonical ?? { kind: "host", host: OWN_HOST },
   };
@@ -231,6 +232,71 @@ describe("mailIdentityOf: the rows of §4.1", () => {
     },
   );
 
+  it("writes the recipient and the Reply-To in the ASCII form the transport writes, so the adapter accepts them unchanged", () => {
+    const identity = resolvedOf(
+      mailIdentityOf({
+        entry: entryOf(),
+        settings: read(
+          settingsOf({ notificationAddress: "shop@bücher.example" }),
+        ),
+        environment: DEPLOYMENT_ENVIRONMENT,
+      }),
+    );
+
+    expect(identity.addressing.recipient).toEqual({
+      kind: "address",
+      address: "shop@xn--bcher-kva.example",
+    });
+    expect(identity.addressing.identity).toMatchObject({
+      replyTo: "shop@xn--bcher-kva.example",
+    });
+  });
+
+  it("takes an address that is no address once its domain is ASCII: stored in 254 characters or fewer, written in more", () => {
+    const label = (offset: number) =>
+      Array.from({ length: 20 }, (_, at) =>
+        String.fromCharCode(0x4e00 + offset * 500 + at * 7),
+      ).join("");
+    const domain = `${[0, 1, 2, 3, 4].map(label).join(".")}.example`;
+    const stored = `${"a".repeat(64)}@${domain}`;
+    const written = `${"a".repeat(64)}@${domainToASCII(domain)}`;
+    expect(stored.length).toBeLessThanOrEqual(254);
+    expect(written.length).toBeGreaterThan(254);
+    expect(domainToASCII(domain).length).toBeLessThanOrEqual(253);
+
+    const identity = resolvedOf(
+      mailIdentityOf({
+        entry: entryOf(),
+        settings: read(settingsOf({ notificationAddress: stored })),
+        environment: DEPLOYMENT_ENVIRONMENT,
+      }),
+    );
+
+    expect(identity.addressing.recipient).toEqual({ kind: "none" });
+    expect("replyTo" in identity.addressing.identity).toBe(false);
+  });
+
+  it("takes an address of exactly 254 characters written, the longest SMTP carries, and none of 255", () => {
+    const domainOf = (last: number) =>
+      `${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(last)}`;
+    const longest = `${"a".repeat(64)}@${domainOf(61)}`;
+    const oneOver = `${"a".repeat(64)}@${domainOf(62)}`;
+    expect(longest).toHaveLength(254);
+    expect(oneOver).toHaveLength(255);
+
+    const recipientOf = (notificationAddress: string) =>
+      resolvedOf(
+        mailIdentityOf({
+          entry: entryOf(),
+          settings: read(settingsOf({ notificationAddress })),
+          environment: DEPLOYMENT_ENVIRONMENT,
+        }),
+      ).addressing.recipient;
+
+    expect(recipientOf(longest)).toEqual({ kind: "address", address: longest });
+    expect(recipientOf(oneOver)).toEqual({ kind: "none" });
+  });
+
   it("lets each flag govern its own value: the origin flag alone takes the deployment's origin, and the address stays the organization's", () => {
     const identity = resolvedOf(
       mailIdentityOf({
@@ -305,8 +371,10 @@ describe("mailIdentityOf: the rows of §4.1", () => {
     ["a paragraph separator", "Acme\u2029Plus"],
     ["nothing to see", " \u2800 "],
     ["the shape of an encoded word", "=?utf-8?B?QWNtZQ==?="],
+    ["a private-use character", "Acme\uE000"],
+    ["a private-use character from the supplementary planes", "Ac\u{F0000}me"],
   ])(
-    "refuses, as permanent, an organization whose own identity would carry a name with %s",
+    "refuses, as permanent, an organization whose name has %s",
     (_name, displayName) => {
       expect(
         mailIdentityOf({
@@ -314,7 +382,14 @@ describe("mailIdentityOf: the rows of §4.1", () => {
           settings: read(settingsOf()),
           environment: DEPLOYMENT_ENVIRONMENT,
         }),
-      ).toEqual({ kind: "refused", reason: "display-name-unusable" });
+      ).toEqual({
+        kind: "refused",
+        reason: "display-name-unusable",
+        addressing: {
+          recipient: { kind: "none" },
+          identity: { kind: "deployment" },
+        },
+      });
     },
   );
 
@@ -334,14 +409,97 @@ describe("mailIdentityOf: the rows of §4.1", () => {
     ).toBe("resolved");
   });
 
-  it("does not ask the name of an organization that uses the deployment's identity, which says no name", () => {
-    const outcome = mailIdentityOf({
-      entry: entryOf({ displayName: "Acme\r\nBcc: v@x.example" }),
-      settings: read(settingsOf({ usesDeploymentNotificationAddress: true })),
+  it('judges the name before the flags, for the organization that uses the deployment\'s identity too, and takes "Lemnaria"', () => {
+    const bad = mailIdentityOf({
+      entry: entryOf({ displayName: "Lemnaria\r\nBcc: v@x.example" }),
+      settings: read(LEMNARIA_SETTINGS),
+      environment: DEPLOYMENT_ENVIRONMENT,
+    });
+    const lemnaria = mailIdentityOf({
+      entry: entryOf({ id: 2, slug: "lemnaria", displayName: "Lemnaria" }),
+      settings: read(LEMNARIA_SETTINGS),
       environment: DEPLOYMENT_ENVIRONMENT,
     });
 
-    expect(outcome.kind).toBe("resolved");
+    expect(bad.kind).toBe("refused");
+    expect(lemnaria.kind).toBe("resolved");
+  });
+
+  it("refuses for the name before it asks what the settings say, so a name that cannot stand is permanent whatever they hold", () => {
+    expect(
+      mailIdentityOf({
+        entry: entryOf({ displayName: "\u202Eevil" }),
+        settings: UNREADABLE,
+        environment: DEPLOYMENT_ENVIRONMENT,
+      }).kind,
+    ).toBe("refused");
+  });
+
+  it("carries the name it judged in the resolved identity, the very value the sender is written with", () => {
+    const identity = resolvedOf(
+      mailIdentityOf({
+        entry: entryOf({ displayName: "Мебель Плюс" }),
+        settings: read(settingsOf()),
+        environment: DEPLOYMENT_ENVIRONMENT,
+      }),
+    );
+
+    expect(identity.displayName).toBe("Мебель Плюс");
+    expect(identity.addressing.identity).toMatchObject({
+      displayName: identity.displayName,
+    });
+  });
+
+  it("hands the refusing addressing of a refused name to a sender factory that builds a sender that refuses, with no deployment value in it", () => {
+    const outcome = mailIdentityOf({
+      entry: entryOf({ displayName: "\u202Eevil" }),
+      settings: read(LEMNARIA_SETTINGS),
+      environment: DEPLOYMENT_ENVIRONMENT,
+    });
+
+    expect(outcome).toMatchObject({ kind: "refused" });
+    expect(JSON.stringify(outcome)).not.toMatch(/SENTINEL|deploy\.lemnaria/);
+    expect(
+      (outcome as { addressing: { recipient: unknown } }).addressing.recipient,
+    ).toEqual({ kind: "none" });
+  });
+
+  it("tells an entry from a missing one by what an entry is, not by a member named kind: an object with kind and no organization is not held", () => {
+    for (const notAnEntry of [
+      { kind: "not-in-directory" },
+      { kind: "anything" },
+      {},
+      { organization: "unreadable", hosts: [] },
+    ]) {
+      expect(
+        mailIdentityOf({
+          entry: notAnEntry as never,
+          settings: read(settingsOf()),
+          environment: DEPLOYMENT_ENVIRONMENT,
+        }),
+      ).toEqual({ kind: "unreadable", reason: "directory-unavailable" });
+    }
+  });
+
+  it("takes a flag as set only when it is exactly true", () => {
+    for (const notTrue of [1, "true", "yes", {}, null, undefined, 0]) {
+      const identity = resolvedOf(
+        mailIdentityOf({
+          entry: entryOf({ canonical: NO_CANONICAL }),
+          settings: read(
+            settingsOf({
+              usesDeploymentOrigin: notTrue as never,
+              usesDeploymentNotificationAddress: notTrue as never,
+            }),
+          ),
+          environment: DEPLOYMENT_ENVIRONMENT,
+        }),
+      );
+
+      expect(identity.origin).toEqual({ status: "none", reason: "no-origin" });
+      expect(identity.addressing.identity.kind).toBe("organization");
+      expect(JSON.stringify(identity)).not.toContain("deploy.lemnaria");
+    }
   });
 
   it("answers an entry whose organization the directory could not read as an organization it does not hold", () => {
@@ -377,6 +535,8 @@ describe("mailIdentityOf: over every combination (§4.1 as a property)", () => {
   interface Address {
     readonly text: string | null;
     readonly isPlainMailbox: boolean;
+    /** The form a mail is written in, where it differs from the stored one (an IDN domain). */
+    readonly written?: string;
   }
   interface Canonical {
     readonly value: HostDirectoryEntry["canonical"];
@@ -395,6 +555,11 @@ describe("mailIdentityOf: over every combination (§4.1 as a property)", () => {
   const ADDRESSES: readonly Address[] = [
     { text: null, isPlainMailbox: false },
     { text: OWN_ADDRESS, isPlainMailbox: true },
+    {
+      text: "shop@bücher.example",
+      isPlainMailbox: true,
+      written: "shop@xn--bcher-kva.example",
+    },
     { text: "a@b.example, c@d.example", isPlainMailbox: false },
     { text: "shop@acme.example\n", isPlainMailbox: false },
     { text: "not an address", isPlainMailbox: false },
@@ -405,9 +570,11 @@ describe("mailIdentityOf: over every combination (§4.1 as a property)", () => {
     { value: { kind: "host", host: "localhost" }, origin: undefined },
     { value: { kind: "host", host: "127.0.0.1" }, origin: undefined },
     { value: { kind: "host", host: "UPPER.example" }, origin: undefined },
+    { value: { kind: "host", host: "a.localhost" }, origin: undefined },
+    { value: { kind: "host", host: "shop" }, origin: undefined },
     {
-      value: { kind: "host", host: "a.localhost" },
-      origin: "https://a.localhost",
+      value: { kind: "host", host: "xn--bcher-kva.example" },
+      origin: "https://xn--bcher-kva.example",
     },
   ];
   const ENVIRONMENTS = [DEPLOYMENT_ENVIRONMENT, ENVIRONMENT_WITHOUT_ORIGIN];
@@ -480,8 +647,8 @@ describe("mailIdentityOf: over every combination (§4.1 as a property)", () => {
 
   function expectedKind(it: Situation): MailIdentityOutcome["kind"] {
     if (it.entry !== "held") return "unreadable";
+    if (!it.name.isUsable) return "refused";
     if (it.reading !== "read") return "unreadable";
-    if (!it.usesAddress && !it.name.isUsable) return "refused";
     return "resolved";
   }
 
@@ -542,7 +709,10 @@ describe("mailIdentityOf: over every combination (§4.1 as a property)", () => {
           arms.own += 1;
           expect(addressing.recipient).toEqual(
             it.address.isPlainMailbox
-              ? { kind: "address", address: it.address.text }
+              ? {
+                  kind: "address",
+                  address: it.address.written ?? it.address.text,
+                }
               : { kind: "none" },
           );
           expect(addressing.identity).toEqual(
@@ -550,7 +720,7 @@ describe("mailIdentityOf: over every combination (§4.1 as a property)", () => {
               ? {
                   kind: "organization",
                   displayName: it.name.text,
-                  replyTo: it.address.text,
+                  replyTo: it.address.written ?? it.address.text,
                 }
               : { kind: "organization", displayName: it.name.text },
           );
@@ -570,7 +740,7 @@ describe("mailIdentityOf: over every combination (§4.1 as a property)", () => {
     }
   });
 
-  it("is told apart as transient and permanent: only unreadable settings and a missing entry are transient, and only an unusable name is permanent", () => {
+  it("is told apart as transient and permanent: only a missing entry or unreadable settings (with a usable name) are transient, and only an unusable name is permanent, for every flag", () => {
     fc.assert(
       fc.property(situation, (it) => {
         const outcome = mailIdentityOf({
@@ -580,11 +750,12 @@ describe("mailIdentityOf: over every combination (§4.1 as a property)", () => {
         });
 
         if (outcome.kind === "unreadable") {
-          expect(it.entry !== "held" || it.reading !== "read").toBe(true);
+          expect(
+            it.entry !== "held" || (it.name.isUsable && it.reading !== "read"),
+          ).toBe(true);
         }
         if (outcome.kind === "refused") {
-          expect(it.entry === "held" && it.reading === "read").toBe(true);
-          expect(!it.usesAddress && !it.name.isUsable).toBe(true);
+          expect(it.entry === "held" && !it.name.isUsable).toBe(true);
         }
       }),
       { seed: 23_052_002, numRuns: 1_500 },
@@ -613,12 +784,44 @@ describe("organization-mail-identity.ts", () => {
   it("is the one module that makes an origin from a canonical host", () => {
     expect(source).toContain("publicOriginOfCanonicalHost(");
   });
+
+  it("writes its line through the shared writer and reaches console nowhere itself", () => {
+    expect(source).toContain("writeFirstOrganizationLine(");
+    expect(source).not.toMatch(/\bconsole\b/);
+  });
 });
 
 describe("readMailIdentity: the request's reader", () => {
   let warn: MockInstance<typeof console.warn>;
+  let loaded: ReturnType<typeof loadModules> | undefined;
 
-  beforeEach(() => {
+  /** The modules as a new process has them, so a line written once per process is written once for each test. */
+  async function loadModules() {
+    vi.resetModules();
+    const identity = await import(
+      "@/lib/server/organization/organization-mail-identity"
+    );
+    const reader = await import(
+      "@/lib/server/organization/organization-settings-reader"
+    );
+    return {
+      readMailIdentity: identity.readMailIdentity,
+      readOrganizationSettings: reader.readOrganizationSettings,
+    };
+  }
+
+  async function modules() {
+    loaded ??= loadModules();
+    return loaded;
+  }
+
+  async function readMailIdentity(organization: OrganizationId) {
+    return (await modules()).readMailIdentity(organization);
+  }
+
+  beforeEach(async () => {
+    loaded = undefined;
+    await modules();
     warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     Reflect.deleteProperty(globalThis, SETTINGS_SLOT);
     vi.stubEnv(PUBLIC_ORIGIN_VARIABLE, DEPLOYMENT_ORIGIN);
@@ -687,6 +890,46 @@ describe("readMailIdentity: the request's reader", () => {
     expect(JSON.stringify(identity)).not.toContain("deploy.lemnaria");
   });
 
+  it("writes its line once for an organization and a reason, however many mails ask, and again for another organization or reason", async () => {
+    await readMailIdentity(ACME.id);
+    await readMailIdentity(ACME.id);
+    await readMailIdentity(99 as OrganizationId);
+    await readMailIdentity(99 as OrganizationId);
+    useOrganizationDirectory(
+      directoryOf([{ id: ACME.id, displayName: "\u202Eevil" }]),
+    );
+    await readMailIdentity(ACME.id);
+    await readMailIdentity(ACME.id);
+
+    expect(
+      linesOf(UNREADABLE_EVENT).map(({ organizationId, reason }) => [
+        organizationId,
+        reason,
+      ]),
+    ).toEqual([
+      [ACME.id, "settings-unreadable"],
+      [99, "directory-unavailable"],
+      [ACME.id, "display-name-unusable"],
+    ]);
+  });
+
+  it("writes no line for no recipient or no origin, which each path writes for what it needs", async () => {
+    useOrganizationDirectory(
+      new FakeOrganizationDirectory({
+        organizations: [LEMNARIA, ACME],
+        domains: [{ host: "acme.example", organizationId: ACME.id }],
+      }),
+    );
+    seedSettings(ACME.id, settingsOf({ notificationAddress: null }));
+
+    const identity = resolvedOf(await readMailIdentity(ACME.id));
+
+    expect(identity.origin).toEqual({ status: "none", reason: "no-origin" });
+    expect(identity.addressing.recipient).toEqual({ kind: "none" });
+    expect(linesOf(UNREADABLE_EVENT)).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("answers an organization with no settings row as transient, and writes one line of its id and the reason", async () => {
     const outcome = await readMailIdentity(ACME.id);
 
@@ -746,6 +989,10 @@ describe("readMailIdentity: the request's reader", () => {
     expect(outcome).toEqual({
       kind: "refused",
       reason: "display-name-unusable",
+      addressing: {
+        recipient: { kind: "none" },
+        identity: { kind: "deployment" },
+      },
     });
     expect(linesOf(UNREADABLE_EVENT)).toEqual([
       {
@@ -791,6 +1038,7 @@ describe("readMailIdentity: the request's reader", () => {
           }, 4_000);
         }),
     );
+    const { readOrganizationSettings } = await modules();
     void readOrganizationSettings(ACME.id);
     await vi.advanceTimersByTimeAsync(300);
     let outcome: MailIdentityOutcome | undefined;

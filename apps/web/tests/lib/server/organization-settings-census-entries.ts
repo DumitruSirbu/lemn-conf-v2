@@ -56,6 +56,22 @@ export const ORGANIZATION_SETTINGS_STATE_ENTRIES: readonly CensusEntry[] = [
     },
   },
   {
+    path: "lib/server/organization/organization-mail-identity.ts",
+    binding: "announcedReasons",
+    form: "new",
+    via: "Set",
+    classification: {
+      kind: "keyed",
+      tests: [
+        {
+          file: "lib/server/organization/organization-mail-identity.test.ts",
+          title:
+            "writes its line once for an organization and a reason, however many mails ask, and again for another organization or reason",
+        },
+      ],
+    },
+  },
+  {
     path: "lib/server/organization/organization-settings-instance.ts",
     binding: "getOrganizationSettingsStore",
     form: "call",

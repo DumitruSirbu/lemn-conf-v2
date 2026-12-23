@@ -259,18 +259,26 @@ describe("a name with nothing to see", () => {
     expect(ignorableButUsable).toEqual([]);
   });
 
-  it("lets through, alone, the unassigned and private-use code points: nothing the rule's own list names (documented)", () => {
+  it("lets through, alone, the unassigned code points: nothing the rule's own list names (documented)", () => {
     const usableUnassigned = ALL.filter(
       (character) =>
-        /^[\p{Cn}\p{Co}]$/u.test(character) &&
-        isUsableMailDisplayName(character),
+        /^\p{Cn}$/u.test(character) && isUsableMailDisplayName(character),
     );
 
-    expect(usableUnassigned.length).toBeGreaterThan(800_000);
+    expect(usableUnassigned.length).toBeGreaterThan(700_000);
     expect(isUsableMailDisplayName("\u0378")).toBe(true);
-    expect(isUsableMailDisplayName("\ue000")).toBe(true);
     expect(isUsableMailDisplayName("\u{10ffff}")).toBe(true);
     expect(isUsableMailDisplayName("\ufdd0")).toBe(true);
+  });
+
+  it("refuses every private-use code point alone, in the basic plane and in planes 15 and 16 (ruling D)", () => {
+    const privateUse = ALL.filter((character) => /^\p{Co}$/u.test(character));
+
+    expect(privateUse).toHaveLength(6_400 + 2 * 65_534);
+    expect(
+      privateUse.filter((character) => isUsableMailDisplayName(character)),
+    ).toEqual([]);
+    expect(isUsableMailDisplayName("Ac\ue000me")).toBe(false);
   });
 
   it("answers for a whole name as for its characters: usable exactly when one character of it would stand alone, and none is refused", () => {

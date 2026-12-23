@@ -46,6 +46,8 @@ import {
 import roMessages from "@/messages/ro.json";
 import ruMessages from "@/messages/ru.json";
 
+import { usableNameForTest } from "../../../support/mail-display-name";
+
 // W2b D9: the mail loader and the job's mail wrapper put the organization's name in `brand` as the request's loader does,
 // and nothing else about the words changes. A request's own catalogue is unchanged by either.
 
@@ -84,14 +86,22 @@ afterEach(() => {
 
 describe.each(LOCALES)("loadMailMessages, in %s", (locale) => {
   it("names the organization in `brand`, and leaves every other message as the files have it", async () => {
-    const messages = await loadMailMessages(ACME, locale, "Acme Kitchens");
+    const messages = await loadMailMessages(
+      ACME,
+      locale,
+      usableNameForTest("Acme Kitchens"),
+    );
 
     expect(messages.brand).toBe("Acme Kitchens");
     expect({ ...messages, brand: FILES[locale].brand }).toEqual(FILES[locale]);
   });
 
   it("says the files' own `brand` for the name of the files, so Lemnaria's words are unchanged", async () => {
-    const messages = await loadMailMessages(ACME, locale, FILES[locale].brand);
+    const messages = await loadMailMessages(
+      ACME,
+      locale,
+      usableNameForTest(FILES[locale].brand),
+    );
 
     expect(messages).toEqual(FILES[locale]);
   });
@@ -101,19 +111,27 @@ describe.each(LOCALES)("loadMailMessages, in %s", (locale) => {
       [locale]: { brand: { text: "Published", base: FILES[locale].brand } },
     };
 
-    const messages = await loadMailMessages(ACME, locale, "Acme");
+    const messages = await loadMailMessages(
+      ACME,
+      locale,
+      usableNameForTest("Acme"),
+    );
 
     expect(messages.brand).toBe("Published");
   });
 
   it("does not wait for a request: it never calls `connection()`, which throws inside `after()`", async () => {
-    await loadMailMessages(ACME, locale, "Acme");
+    await loadMailMessages(ACME, locale, usableNameForTest("Acme"));
 
     expect(connection).not.toHaveBeenCalled();
   });
 
   it("leaves `loadEffectiveMessages` and the request's own loader as they were, in either order", async () => {
-    const mail = await loadMailMessages(ACME, locale, "Acme");
+    const mail = await loadMailMessages(
+      ACME,
+      locale,
+      usableNameForTest("Acme"),
+    );
     const files = await loadEffectiveMessages(ACME, locale);
     const request = await loadEffectiveMessagesForRequest(ACME, locale, "Beta");
 
@@ -131,7 +149,7 @@ describe.each(LOCALES)("loadJobMailMessages, in %s", (locale) => {
     const messages = await loadJobMailMessages({
       overlayOrganization: ACME,
       locale,
-      displayName: "Acme Kitchens",
+      displayName: usableNameForTest("Acme Kitchens"),
       executor: AN_EXECUTOR,
     });
 
@@ -145,7 +163,7 @@ describe.each(LOCALES)("loadJobMailMessages, in %s", (locale) => {
     const messages = await loadJobMailMessages({
       overlayOrganization: ACME,
       locale,
-      displayName: FILES[locale].brand,
+      displayName: usableNameForTest(FILES[locale].brand),
       executor: AN_EXECUTOR,
     });
 
@@ -158,7 +176,7 @@ describe.each(LOCALES)("loadJobMailMessages, in %s", (locale) => {
     await loadJobMailMessages({
       overlayOrganization: ACME,
       locale,
-      displayName: "Acme",
+      displayName: usableNameForTest("Acme"),
       executor: AN_EXECUTOR,
     });
 
