@@ -26,6 +26,12 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 417. While an organization's settings cannot be read, every request asks again and waits — RECORDED 2026-12-23 (M23 W2 S3 QA)
+
+**What.** The settings reader keeps no failure (M23 W2 plan D2). [QA agent, ran on fakes] With a store that hangs, 3 requests in 4 wait the proxy's whole 300 ms and the fourth waits 100 ms; with a missing row each request costs one query. The page is always served. [inference] The store repeats a transient failure, and the reader's 1,000 ms deadline does not stop those repeats, so an outage costs about three queries a second for each organization and server instance. It applies only where a host source is set, so not to Lemnaria's site today.
+
+**Fix direction.** Remember a failure for about 5 s, which changes D2 and keeps the shop phone hidden up to 5 s longer after a recovery; and hand the reader's deadline to the store as an abort signal. Related, accepted: after an organization swaps one single language for another, two servers with different readings can redirect a visitor back and forth for at most about 30 s. **Owner:** unassigned; decide before the second organization.
+
 ## 416. The organization executor drops the context statement's result unread — RECORDED 2026-12-23 (M23 W2 S2 QA)
 
 **What.** [ran, against a mocked driver] `resultsOf` in `packages/persistence/src/scoped-executor.ts` discards the first result, `set_config`'s, without looking at it. A reply whose context statement answered nothing is taken as a real answer, so an empty second result reads as "no row". Postgres always answers one row there, so no real reply is known to do this. Row security still protects the data: with no context a tenant table shows no rows.
