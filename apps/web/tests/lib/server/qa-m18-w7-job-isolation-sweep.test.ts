@@ -6,6 +6,7 @@ import type {
   PriceDashboardRowSource,
   RateLimitStore,
 } from "@lemnaria/persistence";
+import { FakeOrganizationDirectory } from "@lemnaria/persistence";
 import fc from "fast-check";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,11 +24,11 @@ import type {
 import { backupEveryOrganization as backupPresetsOfEveryOrganization } from "../../../src/lib/server/backup-presets";
 import { backupPriceDashboardOfEveryManufacturer } from "../../../src/lib/server/backup-price-dashboard";
 import { createFakeMailSender } from "../../../src/lib/server/mail/fake-mail-sender";
-import { readPublicOrigin } from "../../../src/lib/server/public-origin";
 import { PUBLIC_ORIGIN_VARIABLE } from "../../../src/lib/server/public-origin-variable";
 import { TRANSLATIONS_FILES_ONLY_FLAG } from "../../../src/lib/server/translations/files-only-flag";
 import { runStaffChangeDigestForEveryManufacturer } from "../../../src/lib/server/staff/run-staff-change-digest-for-manufacturers";
 import { pruneEveryOrganization } from "../../../src/lib/server/rate-limit/prune-rate-limits";
+import { digestPortsOf } from "../../support/staff-digest-ports";
 import { QUIET_PLATFORM_PRUNE_TARGET } from "../../support/quiet-platform-prune-target";
 import type { OrganizationPruneLine } from "../../../src/lib/server/rate-limit/prune-rate-limits";
 import type { StaffChangeDigestCopy } from "../../../src/i18n/content";
@@ -111,12 +112,22 @@ function organizationOf(id: OrganizationId) {
   return { ...ACME, id, slug: `org-${String(id)}` };
 }
 
+/**
+ * The listing the jobs read. The digest also reads each organization's own entry from the host directory, which the
+ * object answers though its type, the jobs' own, does not name it.
+ */
 function directoryListing(
   ids: readonly OrganizationId[],
 ): Pick<OrganizationDirectory, "listOrganizations"> {
-  return {
+  const hosts = new FakeOrganizationDirectory({
+    organizations: ids.map(organizationOf),
+    domains: [],
+  });
+  const listing = {
     listOrganizations: () => Promise.resolve(ids.map(organizationOf)),
+    readHostDirectory: () => hosts.readHostDirectory(),
   };
+  return listing;
 }
 
 /** What the sweep reads of a line: the organization it names, if it names one. */
@@ -532,28 +543,24 @@ const digestJob: JobUnderSweep = {
     const claimedFor = new Set<OrganizationId>();
     const outcome = await runStaffChangeDigestForEveryManufacturer({
       directory: directoryListing(ids),
-      portsOf: (organization) => ({
-        organizationId: organization,
-        openStore: () => {
-          if (
-            organization === failure?.failed &&
-            failure.kind === "cannot-be-made"
-          ) {
-            throw new Error("no connection");
-          }
-          return digestStoreOf(claimedFor, organization, failure);
-        },
-        now: () => NOW,
-        createSender: () => ({
-          kind: "sender",
-          sender: createFakeMailSender(),
-        }),
-        readPublicOrigin: () =>
-          readPublicOrigin({
-            [PUBLIC_ORIGIN_VARIABLE]: "https://lemnaria.example",
-          }),
-        copy: () => UNUSED_COPY,
-      }),
+      portsOf: (organization) =>
+        digestPortsOf(
+          {
+            organizationId: organization,
+            openStore: () => {
+              if (
+                organization === failure?.failed &&
+                failure.kind === "cannot-be-made"
+              ) {
+                throw new Error("no connection");
+              }
+              return digestStoreOf(claimedFor, organization, failure);
+            },
+            now: () => NOW,
+            sender: createFakeMailSender(),
+          },
+          { copy: () => UNUSED_COPY },
+        ),
     });
     return {
       status: outcome.status,

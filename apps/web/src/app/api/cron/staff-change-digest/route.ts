@@ -1,6 +1,7 @@
 import {
   jobFailureCauseOf,
   NeonKitchenChangeStore,
+  NeonOrganizationSettingsStore,
   openJobScopedExecutor,
 } from "@lemnaria/persistence";
 import type {
@@ -8,25 +9,29 @@ import type {
   KitchenChangeStore,
   NeonStatement,
   OrganizationId,
+  OrganizationSettingsStore,
   ScopedExecutor,
 } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { isAuthorizedCronRequest } from "@/lib/server/cron-auth";
 import { createMailSender } from "@/lib/server/mail/create-mail-sender";
-import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 import { staffChangeDigestCopy } from "@/lib/server/mail/staff-change-digest";
 import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import { presentDirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
+import type { MailIdentityOutcome } from "@/lib/server/organization/organization-mail-identity";
 import {
   isWordingTimeout,
-  loadEffectiveMessagesOverJobExecutor,
+  loadJobMailMessages,
 } from "@/lib/server/translations/effective-messages";
-import { readPublicOrigin } from "@/lib/server/public-origin";
-import type { StaffChangeDigestPorts } from "@/lib/server/staff/run-staff-change-digest";
+import { readDigestMailIdentity } from "@/lib/server/staff/staff-change-digest-identity";
+import type {
+  DigestWordsRequest,
+  StaffChangeDigestPorts,
+} from "@/lib/server/staff/run-staff-change-digest";
 import {
   runStaffChangeDigestForEveryManufacturer,
   type DigestOrganizationsFailureCode,
@@ -38,6 +43,10 @@ import {
 export const runtime = "nodejs";
 // Reads `request.headers` on every call and must never serve a cached/stale response.
 export const dynamic = "force-dynamic";
+// Seconds, as a literal because Next reads it from the source. A run is bounded per organization (45 s each,
+// `DIGEST_ORGANIZATION_BUDGET_MS`), so the night's manufacturers that fit are about this over 45 s. 300 is the default of
+// every plan with Fluid compute, which is on unless the project turns it off: stated so that a change of either is seen.
+export const maxDuration = 300;
 
 const DIGEST_FAILED_STATUS = 503;
 
@@ -53,10 +62,11 @@ const DIGEST_LOG_LABEL = "[staff-change-digest]";
 /**
  * The daily e-mail to the shop about kitchens a client changed after staff saw them, triggered by the cron declared in
  * `vercel.json`, once for every manufacturer the directory lists, each over its own store and with its own result. It
- * reads nothing from the request but the authorization header: the day, the instant, the organizations, the kitchens
- * and the address of the one recipient all come from the server, and the host is never asked. A failure in any
- * organization is `503` with stable codes, never a cause, and the other organizations still run; a day that lists no
- * manufacturer is `503` too.
+ * reads nothing from the request but the authorization header: the day, the instant, the organizations and the kitchens
+ * come from the server, and the host is never asked. Each organization is mailed from its own row (its address, its
+ * origin, its language and its name), read over its own job executor before its day is claimed; one that has none of
+ * them to be mailed at is `unaddressed`, which is no failure. A failure in any organization is `503` with stable codes,
+ * never a cause, and the other organizations still run; a day that lists no manufacturer is `503` too.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!isAuthorizedCronRequest(request.headers)) {
@@ -79,8 +89,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 /** What one run holds of its organizations: their executors, and which of them refused the job's context. */
 interface RunOfOrganizations {
   readonly watchedStoreOf: (organization: OrganizationId) => KitchenChangeStore;
+  readonly identityOf: (
+    organization: OrganizationId,
+  ) => Promise<MailIdentityOutcome>;
   readonly wordsOf: (
     organization: OrganizationId,
+    request: DigestWordsRequest,
   ) => ReturnType<typeof staffChangeDigestCopy>;
   readonly organizations: () => ReadonlyMap<OrganizationId, DigestFailureCause>;
 }
@@ -112,14 +126,28 @@ function refusedOrganizationsOfOneRun(): RunOfOrganizations {
         new NeonKitchenChangeStore(executorOf(organization)),
         noteRefused(organization),
       ),
-    wordsOf: (organization) =>
-      noteRefusal(
-        staffChangeDigestCopy(organization, (overlayOrganization, locale) =>
-          loadEffectiveMessagesOverJobExecutor(
-            overlayOrganization,
-            locale,
-            executorOf(organization),
+    identityOf: (organization) =>
+      readDigestMailIdentity({
+        organization,
+        openSettingsStore: () =>
+          watchedSettingsOf(
+            new NeonOrganizationSettingsStore(executorOf(organization)),
+            noteRefused(organization),
           ),
+        environment: process.env,
+      }),
+    wordsOf: (organization, { locale, displayName }) =>
+      noteRefusal(
+        staffChangeDigestCopy(
+          organization,
+          locale,
+          (overlayOrganization, wordsLocale) =>
+            loadJobMailMessages({
+              overlayOrganization,
+              locale: wordsLocale,
+              displayName,
+              executor: executorOf(organization),
+            }),
         ),
         noteRefused(organization),
       ),
@@ -151,6 +179,14 @@ function watched(
   };
 }
 
+/** The organization's settings, with a refusal of the job's context noted before the failure goes on to the read. */
+function watchedSettingsOf(
+  store: OrganizationSettingsStore,
+  noteRefused: (cause: DigestFailureCause) => void,
+): OrganizationSettingsStore {
+  return { read: () => noteRefusal(store.read(), noteRefused) };
+}
+
 async function noteRefusal<Answer>(
   call: Promise<Answer>,
   noteRefused: (cause: DigestFailureCause) => void,
@@ -179,10 +215,10 @@ function portsOfOrganization(
     organizationId: organization,
     openStore: () => run.watchedStoreOf(organization),
     now: () => instant,
-    createSender: () =>
-      createMailSender(process.env, DEPLOYMENT_SHOP_ADDRESSING),
-    readPublicOrigin: () => readPublicOrigin(process.env),
-    copy: () => run.wordsOf(organization),
+    clockMs: () => Date.now(),
+    readIdentity: () => run.identityOf(organization),
+    createSender: (addressing) => createMailSender(process.env, addressing),
+    copy: (request) => run.wordsOf(organization, request),
   };
 }
 
@@ -213,8 +249,8 @@ function namingRefusals(
 }
 
 function answerOf(outcome: AnsweredOutcome): NextResponse {
+  reportLines(outcome);
   if (outcome.status === "done") return NextResponse.json(outcome);
-  reportFailures(outcome);
   return NextResponse.json(outcome, { status: DIGEST_FAILED_STATUS });
 }
 
@@ -227,8 +263,12 @@ interface DigestRunLine extends LineOrganization, DirectoryFailureFields {
 
 type DigestLine = DigestRunLine | OrganizationAnswer;
 
-/** One line for each organization that failed, or one for the day when there was none to run for. */
-function reportFailures(outcome: AnsweredOutcome): void {
+/**
+ * One line for each organization that failed, one for each that was not mailed at all (that is no failure, and a `done`
+ * night writes it too, so a shop that never gets its digest can be found), or one for the day when there was none to run
+ * for. A line is the organization's id and the code or reason, never an address, a host or a name.
+ */
+function reportLines(outcome: AnsweredOutcome): void {
   if (outcome.errorCode !== undefined) {
     writeLine({
       organizationId: UNRESOLVED_ORGANIZATION,
@@ -238,7 +278,12 @@ function reportFailures(outcome: AnsweredOutcome): void {
     });
   }
   for (const organization of outcome.organizations) {
-    if (organization.status === "failed") writeLine(organization);
+    if (
+      organization.status === "failed" ||
+      organization.status === "unaddressed"
+    ) {
+      writeLine(organization);
+    }
   }
 }
 

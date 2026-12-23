@@ -109,9 +109,9 @@ export interface OverlayTimings {
  * How long a job waits for each of its words reads (the newest version's id, the created rows, the texts) before it
  * fails the organization, never serving the files: a refusal of the job's context that arrives later than a request
  * would wait must still reach the job, so the job's deadline is long, and it is closed, because a read that never answers
- * must not hold the run. `staff-change-digest/route.ts` sets no `maxDuration` (nor does `vercel.json`; ADR 0142 records
- * that no route does), so the platform's default limit applies and this repository does not state it: three reads of an
- * organization at this figure, nine seconds, are the most a hung organization can cost the run before it fails alone.
+ * must not hold the run. Three reads of an organization at this figure, nine seconds, are the most its words can cost;
+ * the digest bounds the whole run of an organization besides (`DIGEST_ORGANIZATION_BUDGET_MS`), under its route's
+ * `maxDuration`.
  */
 export const JOB_WORDS_READ_DEADLINE_MS = 3_000;
 

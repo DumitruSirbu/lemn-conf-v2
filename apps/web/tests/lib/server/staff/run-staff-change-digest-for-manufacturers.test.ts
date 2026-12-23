@@ -17,8 +17,6 @@ import {
   createFakeMailSender,
   type FakeMailSender,
 } from "@/lib/server/mail/fake-mail-sender";
-import { staffChangeDigestCopy } from "@/lib/server/mail/staff-change-digest";
-import type { PublicOrigin } from "@/lib/server/public-origin";
 import type { StaffChangeDigestPorts } from "@/lib/server/staff/run-staff-change-digest";
 import {
   runStaffChangeDigestForEveryManufacturer,
@@ -30,6 +28,7 @@ import {
   aDesignId,
   freshAccountWorld,
 } from "../../../support/account-world";
+import { digestPortsOf } from "../../../support/staff-digest-ports";
 import {
   freshSeenWorld,
   freshSeenWorldOfOrganization,
@@ -51,7 +50,6 @@ import {
 
 const RUN_INSTANT = new Date("2026-10-20T05:00:00.000Z");
 const RUN_DAY = "2026-10-20";
-const ORIGIN = "https://lemnaria.example" as PublicOrigin;
 const SEED = 20_261_213;
 const A = ACME;
 const B = BETA;
@@ -88,7 +86,7 @@ function directoryOf(
 
 function portsOf(organization: OrganizationId): StaffChangeDigestPorts {
   portsMade.push(organization);
-  return {
+  return digestPortsOf({
     organizationId: organization,
     openStore: () => {
       if (unmakableStores.has(organization)) {
@@ -100,10 +98,8 @@ function portsOf(organization: OrganizationId): StaffChangeDigestPorts {
       };
     },
     now: () => RUN_INSTANT,
-    createSender: () => ({ kind: "sender", sender }),
-    readPublicOrigin: () => ({ status: "configured", origin: ORIGIN }),
-    copy: () => staffChangeDigestCopy(organization),
-  };
+    sender,
+  });
 }
 
 function runFor(directory: OrganizationDirectory) {
@@ -408,15 +404,13 @@ function portsInjecting(
       Promise.resolve(injected === "ok" ? [eligible] : []),
     recordDigested: () => Promise.resolve(),
   };
-  return {
+  return digestPortsOf({
     organizationId: organization,
     openStore: () => {
       if (injected === "store-fails") throw new Error(DRIVER_FAILURE_MARKER);
       return store;
     },
     now: () => RUN_INSTANT,
-    createSender: () => ({ kind: "sender", sender }),
-    readPublicOrigin: () => ({ status: "configured", origin: ORIGIN }),
-    copy: () => staffChangeDigestCopy(organization),
-  };
+    sender,
+  });
 }

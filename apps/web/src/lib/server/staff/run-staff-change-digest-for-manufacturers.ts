@@ -10,6 +10,7 @@ import type {
 import { directoryFailureFieldsOf } from "@/lib/server/organization/directory-failure-fields";
 import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import {
+  DIGEST_ORGANIZATION_BUDGET_MS,
   runStaffChangeDigest,
   type StaffChangeDigestOutcome,
   type StaffChangeDigestPorts,
@@ -53,7 +54,8 @@ export interface EveryManufacturerDigestRequest {
  * organization. One organization's failure, a store that cannot be made included, does not skip the rest; it makes the
  * run `failed`. A day that lists no manufacturer, or cannot list them, has sent nothing and so answers `failed`, never
  * `done`. `already-claimed` is the outcome of a second fire of the day, not a failure: a claim that is rejected is the
- * run's `DIGEST_CLAIM_FAILED`, whatever the rejection says.
+ * run's `DIGEST_CLAIM_FAILED`, whatever the rejection says. Neither is `unaddressed`, an organization with nothing to
+ * mail it at. An organization still running when its budget ends is `DIGEST_TIMED_OUT`, and the next one starts.
  *
  * That failure rule (an empty or failing organization list answers failure; one organization's failure does not skip
  * the rest) is shared with `pruneEveryOrganization` in `rate-limit/prune-rate-limits.ts`: change it in both.
@@ -117,7 +119,9 @@ async function digestOf(
   organizationId: OrganizationId,
 ): Promise<OrganizationDigestOutcome> {
   try {
-    const outcome = await runStaffChangeDigest(portsOf(organizationId));
+    const outcome = await withinBudget(
+      runStaffChangeDigest(portsOf(organizationId)),
+    );
     return { ...outcome, organizationId };
   } catch {
     return {
@@ -125,5 +129,32 @@ async function digestOf(
       errorCode: "DIGEST_STORE_UNAVAILABLE",
       organizationId,
     };
+  }
+}
+
+const TIMED_OUT: StaffChangeDigestOutcome = Object.freeze({
+  status: "failed",
+  errorCode: "DIGEST_TIMED_OUT",
+});
+
+/**
+ * The run's outcome, or `DIGEST_TIMED_OUT` when `DIGEST_ORGANIZATION_BUDGET_MS` has passed first, so an organization whose
+ * claim, list or record never answers costs the night its budget and no more. The run is not cancelled: it goes on in the
+ * background, and what it still starts is held back by its own clock (`runStaffChangeDigest` sends nothing with less than
+ * the send reserve left). Its late answer is read here and dropped, so it is never an unhandled rejection.
+ */
+async function withinBudget(
+  run: Promise<StaffChangeDigestOutcome>,
+): Promise<StaffChangeDigestOutcome> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const budgetIsOver = new Promise<StaffChangeDigestOutcome>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(TIMED_OUT);
+    }, DIGEST_ORGANIZATION_BUDGET_MS);
+  });
+  try {
+    return await Promise.race([run, budgetIsOver]);
+  } finally {
+    clearTimeout(timer);
   }
 }

@@ -12,6 +12,7 @@ import {
   createFakeMailSender,
   type FakeMailSender,
 } from "../../../src/lib/server/mail/fake-mail-sender";
+import { DIGEST_SETTINGS_DEADLINE_MS } from "../../../src/lib/server/staff/staff-change-digest-identity";
 import { PUBLIC_ORIGIN_VARIABLE } from "../../../src/lib/server/public-origin-variable";
 import { TRANSLATIONS_FILES_ONLY_FLAG } from "../../../src/lib/server/translations/files-only-flag";
 import { installJobWire, rowsOf } from "../../support/job-wire-database";
@@ -88,6 +89,8 @@ const KITCHENS_OF_FIRST = 2;
 const KITCHENS_OF_SECOND = 1;
 /** One transaction each for the claim and its read-back, the listing and the record. */
 const DIGEST_BATCHES_PER_ORGANIZATION = 3;
+/** The organization's own settings row, read before anything else so that the identity is known before the day is claimed. */
+const SETTINGS_BATCHES_PER_ORGANIZATION = 1;
 /** One for the newest translation version's id, one for that version's texts. */
 const WORDS_BATCHES_PER_ORGANIZATION = 2;
 /** Far longer than any wait the overlay makes of a hung read, so the run has surely met its deadline. */
@@ -96,11 +99,13 @@ const A_HUNG_READ_RUN_MS = 60_000;
 /** Longer than the request path's 1000 ms wait for a version's texts, the longest of its deadlines. */
 const LATER_THAN_EVERY_REQUEST_DEADLINE_MS = 1_100;
 
-/** An organization refused at its context fails at its first words read: the one executor of its job latches, so no claim
- *  or later read is sent. */
+/** An organization refused at its context fails at its first read, the settings: the one executor of its job latches, so no
+ *  words read, claim or later read is sent. */
 const REFUSED_AT_THE_FIRST_BATCH = 1;
 const BATCHES_PER_ORGANIZATION =
-  DIGEST_BATCHES_PER_ORGANIZATION + WORDS_BATCHES_PER_ORGANIZATION;
+  SETTINGS_BATCHES_PER_ORGANIZATION +
+  DIGEST_BATCHES_PER_ORGANIZATION +
+  WORDS_BATCHES_PER_ORGANIZATION;
 const EXPECTED_BATCHES = {
   [String(FIRST)]: BATCHES_PER_ORGANIZATION,
   [String(SECOND)]: BATCHES_PER_ORGANIZATION,
@@ -220,6 +225,7 @@ function answerToTheDigest(query: WireQuery) {
 function stepOf(statements: readonly { readonly query: string }[]): string {
   const [first] = statements;
   if (first === undefined) return "none";
+  if (first.query.includes("organization_settings")) return "settings";
   if (first.query.includes("translation_versions")) return "words";
   if (first.query.includes("sent_ms")) return "listing";
   return statements.length === 2 ? "claim and read-back" : "record";
@@ -315,7 +321,7 @@ describe("the staff-change digest's statement list (C1.2)", () => {
     expect(edges.openScopedExecutor).not.toHaveBeenCalled();
   });
 
-  it("reads the words, then sends the claim and its read-back together, then the listing, then the record, for each organization", async () => {
+  it("reads the settings, then the words, then sends the claim and its read-back together, then the listing, then the record, for each organization", async () => {
     const { batches } = await runOverTheWire();
 
     for (const organization of LISTED) {
@@ -323,6 +329,7 @@ describe("the staff-change digest's statement list (C1.2)", () => {
         .filter((batch) => batch.organization === organization)
         .map(({ jobStatements }) => stepOf(jobStatements));
       expect(steps).toEqual([
+        "settings",
         "words",
         "words",
         "claim and read-back",
@@ -413,7 +420,7 @@ describe("the digest's echo (C1.3)", () => {
         {
           organizationId: FIRST,
           status: "failed",
-          errorCode: "DIGEST_COMPOSE_FAILED",
+          errorCode: "DIGEST_SETTINGS_UNAVAILABLE",
           failureCause: MISMATCH,
         },
         {
@@ -466,16 +473,16 @@ describe("the digest's echo (C1.3)", () => {
   it.each([
     [
       "the listing",
-      WORDS_BATCHES_PER_ORGANIZATION + 2,
+      SETTINGS_BATCHES_PER_ORGANIZATION + WORDS_BATCHES_PER_ORGANIZATION + 2,
       "DIGEST_LIST_FAILED",
-      WORDS_BATCHES_PER_ORGANIZATION + 2,
+      SETTINGS_BATCHES_PER_ORGANIZATION + WORDS_BATCHES_PER_ORGANIZATION + 2,
       0,
     ],
     [
       "the record, after the mail went",
-      WORDS_BATCHES_PER_ORGANIZATION + 3,
+      SETTINGS_BATCHES_PER_ORGANIZATION + WORDS_BATCHES_PER_ORGANIZATION + 3,
       "DIGEST_RECORD_FAILED",
-      WORDS_BATCHES_PER_ORGANIZATION + 3,
+      SETTINGS_BATCHES_PER_ORGANIZATION + WORDS_BATCHES_PER_ORGANIZATION + 3,
       1,
     ],
   ])(
@@ -525,7 +532,8 @@ describe("the digest's echo (C1.3)", () => {
           const count = (seen.get(organization) ?? 0) + 1;
           seen.set(organization, count);
           return organization === String(FIRST) &&
-            count === refusedWordsTransaction
+            count ===
+              SETTINGS_BATCHES_PER_ORGANIZATION + refusedWordsTransaction
             ? null
             : organization;
         },
@@ -547,8 +555,12 @@ describe("the digest's echo (C1.3)", () => {
         status: "sent",
       });
       const batchesOfFirst = wire.batchesOf(FIRST);
-      expect(batchesOfFirst).toHaveLength(refusedWordsTransaction);
-      for (const { statements } of batchesOfFirst) {
+      expect(batchesOfFirst).toHaveLength(
+        SETTINGS_BATCHES_PER_ORGANIZATION + refusedWordsTransaction,
+      );
+      for (const { statements } of batchesOfFirst.slice(
+        SETTINGS_BATCHES_PER_ORGANIZATION,
+      )) {
         expect(
           statements.some((text) => text.includes("translation_versions")),
         ).toBe(true);
@@ -573,13 +585,15 @@ describe("the digest's echo (C1.3)", () => {
           const count = (seen.get(organization) ?? 0) + 1;
           seen.set(organization, count);
           return organization === String(FIRST) &&
-            count === refusedWordsTransaction
+            count ===
+              SETTINGS_BATCHES_PER_ORGANIZATION + refusedWordsTransaction
             ? null
             : organization;
         },
         replyDelayMsOf: (organization, batchNumber) =>
           organization === String(FIRST) &&
-          batchNumber === refusedWordsTransaction
+          batchNumber ===
+            SETTINGS_BATCHES_PER_ORGANIZATION + refusedWordsTransaction
             ? LATER_THAN_EVERY_REQUEST_DEADLINE_MS
             : 0,
         answerTo: answerToTheDigest,
@@ -599,7 +613,9 @@ describe("the digest's echo (C1.3)", () => {
         organizationId: SECOND,
         status: "sent",
       });
-      expect(wire.batchesOf(FIRST)).toHaveLength(refusedWordsTransaction);
+      expect(wire.batchesOf(FIRST)).toHaveLength(
+        SETTINGS_BATCHES_PER_ORGANIZATION + refusedWordsTransaction,
+      );
       expect(
         wire.appliedOf(FIRST).filter((text) => text.includes("insert into")),
       ).toEqual([]);
@@ -612,7 +628,8 @@ describe("the digest's echo (C1.3)", () => {
     vi.setSystemTime(RUN_INSTANT);
     const wire = installJobWire({
       replyDelayMsOf: (organization, batchNumber) =>
-        organization === String(FIRST) && batchNumber === 1
+        organization === String(FIRST) &&
+        batchNumber === SETTINGS_BATCHES_PER_ORGANIZATION + 1
           ? Number.POSITIVE_INFINITY
           : 0,
       answerTo: answerToTheDigest,
@@ -634,7 +651,9 @@ describe("the digest's echo (C1.3)", () => {
       organizationId: SECOND,
       status: "sent",
     });
-    expect(wire.batchesOf(FIRST)).toHaveLength(1);
+    expect(wire.batchesOf(FIRST)).toHaveLength(
+      SETTINGS_BATCHES_PER_ORGANIZATION + 1,
+    );
     expect(
       wire.appliedOf(FIRST).filter((text) => text.includes("insert into")),
     ).toEqual([]);
@@ -647,6 +666,40 @@ describe("the digest's echo (C1.3)", () => {
       }),
     );
     expect(linesNaming(SECOND)).toEqual([]);
+  });
+
+  it("fails only the organization whose settings read hangs, by DIGEST_SETTINGS_UNAVAILABLE after the settings deadline, before any claim, and finishes the other", async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(RUN_INSTANT);
+    const wire = installJobWire({
+      replyDelayMsOf: (organization, batchNumber) =>
+        organization === String(FIRST) && batchNumber === 1
+          ? Number.POSITIVE_INFINITY
+          : 0,
+      answerTo: answerToTheDigest,
+    });
+
+    const pending = staffChangeDigest(nightRequest());
+    await vi.advanceTimersByTimeAsync(DIGEST_SETTINGS_DEADLINE_MS);
+    const response = await pending;
+
+    expect(response.status).toBe(503);
+    const body = await answeredBy(response);
+    expect(body.organizations[0]).toEqual({
+      organizationId: FIRST,
+      status: "failed",
+      errorCode: "DIGEST_SETTINGS_UNAVAILABLE",
+    });
+    expect(body.organizations[1]).toMatchObject({
+      organizationId: SECOND,
+      status: "sent",
+    });
+    expect(wire.batchesOf(FIRST)).toHaveLength(REFUSED_AT_THE_FIRST_BATCH);
+    // The read itself is the only thing the first organization's connection was asked: no words, claim or record.
+    expect(wire.appliedOf(FIRST)).toHaveLength(1);
+    expect(wire.appliedOf(FIRST)[0]).toContain("from organization_settings");
+    expect(sender.sent).toHaveLength(1);
   });
 
   it("names no cause for a run whose organizations all finished", async () => {

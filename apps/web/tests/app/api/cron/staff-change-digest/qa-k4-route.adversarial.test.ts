@@ -16,6 +16,7 @@ import {
 } from "../../../../lib/server/mail/mail-test-support";
 
 import { directoryOfLemnariaAlone } from "../../../../lib/server/organization/directory-for-tests";
+import { settingsStoreOfTest } from "../../../../support/organization-settings-world";
 import {
   DRIVER_FAILURE_MARKER,
   freshAccountWorld,
@@ -89,6 +90,7 @@ vi.mock("@lemnaria/persistence", async (importOriginal) =>
       const port = seenWorldOf(organization).port;
       return { ...port, ...controls.storeOverrides };
     },
+    (organization: OrganizationId) => settingsStoreOfTest(organization),
   ),
 );
 
@@ -170,14 +172,17 @@ function expectNothingHappened(): void {
 }
 
 describe("the route's module", () => {
-  it("exports a GET handler and the two segment settings, and no other method", () => {
+  it("exports a GET handler and the three segment settings, and no other method", () => {
     expect(Object.keys(routeModule).sort()).toEqual([
       "GET",
       "dynamic",
+      "maxDuration",
       "runtime",
     ]);
     expect(routeModule.runtime).toBe("nodejs");
     expect(routeModule.dynamic).toBe("force-dynamic");
+    // Seconds, as Vercel reads it: 300 is the default of every plan with Fluid compute (backlog 392).
+    expect(routeModule.maxDuration).toBe(300);
   });
 });
 
