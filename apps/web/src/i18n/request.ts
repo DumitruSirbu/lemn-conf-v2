@@ -1,4 +1,4 @@
-import type { OrganizationId } from "@lemnaria/persistence";
+import type { Organization } from "@lemnaria/persistence";
 import { hasLocale } from "next-intl";
 import { getRequestConfig, type RequestConfig } from "next-intl/server";
 import { notFound } from "next/navigation";
@@ -49,17 +49,22 @@ export default getRequestConfig(({ locale }) =>
  * request's host names (ADR 0188 D3 step 4, ADR 0197 decision 6). Only an outage of the directory falls back
  * (`isDirectoryOutage`): an unmapped host (`notFound()`), a suspended organization, a row the directory cannot read
  * (`unexpected-answer`), a misconfigured host source and Next's own control flow (all rethrown as they are) end the
- * request as they would anywhere else.
+ * request as they would anywhere else. During an outage no organization is known, so no name can be used: the files'
+ * own `brand` shows, as it does today (M23 W2 D8, open question Q14).
  */
 async function messagesOfRequest(locale: AppLocale): Promise<DeployedMessages> {
-  let organization: OrganizationId;
+  let organization: Organization;
   try {
-    ({ id: organization } = await resolveRequestOrganization());
+    organization = await resolveRequestOrganization();
   } catch (failure) {
     if (isDirectoryOutage(failure)) {
       return loadDeployedMessagesAfterDirectoryFailure(failure, locale);
     }
     throw failure;
   }
-  return loadEffectiveMessagesForRequest(organization, locale);
+  return loadEffectiveMessagesForRequest(
+    organization.id,
+    locale,
+    organization.displayName,
+  );
 }

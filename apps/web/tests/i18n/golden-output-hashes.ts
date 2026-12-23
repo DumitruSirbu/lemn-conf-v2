@@ -162,6 +162,10 @@
  * changed value. **No existing hash moved.**
  * **Grown, never rebaselined, by the open-fronts view (2026-12-10).** Four `configure.openFronts.*` entries are
  * added for the scene's open-the-cabinets switch; no existing hash moved.
+ * **Grown by one, never rebaselined, by M23 W2 slice S6** — `submissionResult.alreadySentAdviceWithoutPhone`, the
+ * already-sent advice for an organization whose phone is not shown (W2 plan §8). Its Romanian is proposed for the owner's
+ * correction and its Russian is a draft: neither is approved. The three keys that now take `{brand}`
+ * (`whatsappMessageToShop` here) render "Lemnaria" for Lemnaria, so **no existing hash moved.**
  */
 export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
   "catalog.base-3drawer.300":
@@ -704,6 +708,8 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "eee9a90fcbd1ed596d9374229ea138256624357db1bbf0657f6949f327a8fb2f",
   "content.static.submissionResult.alreadySentHeading":
     "99772e640643506775ac2d45f06c5d455d8933a502f5ce431c909a4078b5f6dd",
+  "content.static.submissionResult.alreadySentAdviceWithoutPhone":
+    "a9cd60fa3cb291a5fa50954dab2529dd34abd0c5ebafac0da858258d68d8a859",
   "content.static.submissionResult.alreadySentChangedKitchen":
     "921a23d4bbadb0591ea6d320b16210ef47c1fe1af21e9ccc609ed3a36cdebe38",
   "content.static.submissionResult.reviewLink":

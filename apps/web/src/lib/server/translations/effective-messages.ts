@@ -603,13 +603,76 @@ function onceOf<T>(compute: () => Promise<T>): () => Promise<T> {
  * the files' text frozen into it: Next stops a static render at that call (`next/dist/server/request/connection.js:74-77`
  * for the legacy prerender this app builds with). It is not in `loadEffectiveMessages`, because it throws inside `after()`
  * (`:25-26`), inside a build-time generator (`:59-60`) and with no request at all (`:101`).
+ *
+ * `displayName` is the request's organization's name, which `brand` then reads (`withOrganizationBrand`). Only the request
+ * has it: mail and jobs read `loadEffectiveMessages` and keep the files' `brand` until W2b gives them the same function.
  */
 export async function loadEffectiveMessagesForRequest(
   overlayOrganization: OrganizationId,
   locale: AppLocale,
+  displayName: string,
 ): Promise<DeployedMessages> {
   await connection();
-  return loadEffectiveMessages(overlayOrganization, locale);
+  return loadEffectiveMessages(overlayOrganization, locale).then(
+    async (messages) =>
+      withOrganizationBrand({
+        messages,
+        fileBrand: (await DEPLOYED_MESSAGES[locale]()).brand,
+        displayName,
+      }),
+  );
+}
+
+/** What `withOrganizationBrand` is given: a catalogue, the files' own `brand` text for its language, and the name. */
+interface OrganizationBrandInput {
+  readonly messages: DeployedMessages;
+  readonly fileBrand: string;
+  readonly displayName: string;
+}
+
+/**
+ * The catalogue with `brand` naming the organization (M23 W2 D8), so every `{brand}` and every `translate("brand")` of
+ * the request reads the organization's name and no page says "Lemnaria" for another organization (M-3).
+ *
+ * **`brand` keeps the files' text for Lemnaria, so what Lemnaria reads is byte-identical (M-1).** A published override
+ * of `brand` wins: it is told by `brand` differing from the files' text, which an applying override always does (an
+ * entry equal to the file text is inert and renders it). The test is made on the merged catalogue and not on the files
+ * beneath the overlay because the panel stores every entry's `base` as the *file* text (`deployedTextOf`): placing the
+ * name beneath the overlay would make every override of `brand` stale (`classifyEntry`) for any organization whose name
+ * is not the file's. The shared, memoised catalogue is never touched: a copy is made, and the memo stays one every path
+ * (mail, jobs) shares.
+ */
+export function withOrganizationBrand(
+  input: OrganizationBrandInput,
+): DeployedMessages {
+  const { messages, fileBrand, displayName } = input;
+  if (messages.brand !== fileBrand) return messages;
+  const brand = brandMessageOf(displayName);
+  if (brand === messages.brand) return messages;
+  // The type is derived from the files' literal strings (`global.d.ts`), `brand`'s among them; a name is any string.
+  return { ...messages, brand } as DeployedMessages;
+}
+
+/** An apostrophe that, followed by one of these, the message reader takes for an escape. */
+const ICU_ESCAPE_PAIR = /'[{}<#|']/;
+const ICU_OPENS_AN_ARGUMENT_OR_TAG = /[{<]/;
+const ICU_QUOTABLE = /[{}<>]/;
+
+/**
+ * `name` as the text of a message that reads back as exactly `name`, whatever it holds. A display name is data and never
+ * ICU (W2-8), but `brand` is a message: next-intl returns a message with no `{`, `<` or escape pair as it is written
+ * (`getPlainMessage`) and compiles every other one. The text is therefore left alone when it would not be compiled
+ * (doubling an apostrophe there would show both), and otherwise written for the compiler: every apostrophe doubled,
+ * and everything from the first character it could read as syntax to the end inside one quotation.
+ */
+function brandMessageOf(name: string): string {
+  const isCompiled =
+    ICU_OPENS_AN_ARGUMENT_OR_TAG.test(name) || ICU_ESCAPE_PAIR.test(name);
+  if (!isCompiled) return name;
+  const doubled = name.replaceAll("'", "''");
+  const firstSyntax = doubled.search(ICU_QUOTABLE);
+  if (firstSyntax === -1) return doubled;
+  return `${doubled.slice(0, firstSyntax)}'${doubled.slice(firstSyntax)}`;
 }
 
 /**

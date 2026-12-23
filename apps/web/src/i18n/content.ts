@@ -845,7 +845,10 @@ export function resolveShopWhatsappMessage(
   translate: ContentTranslator,
   parts: ShopWhatsappMessageParts,
 ): string {
-  return translate("submissionResult.whatsappMessageToShop", parts);
+  return translate("submissionResult.whatsappMessageToShop", {
+    ...parts,
+    brand: translate("brand"),
+  });
 }
 
 /** The advice on the already-sent view; `phone` is the shop's display form, never digits typed into a leaf. */
@@ -1310,7 +1313,10 @@ export function resolveAccountRegisterCopy(translate: ContentTranslator) {
     phonePlaceholder: translate("accountRegister.phonePlaceholder"),
     phoneHint: translate("accountRegister.phoneHint"),
     legal: (notice: RichTagRenderer) =>
-      translate.rich("accountRegister.legal", { notice }),
+      translate.rich("accountRegister.legal", {
+        notice,
+        brand: translate("brand"),
+      }),
     noticeNewTab: translate("accountRegister.noticeNewTab"),
     submit: translate("accountRegister.submit"),
     submitting: translate("accountRegister.submitting"),
@@ -2133,7 +2139,10 @@ function resolveKitchenRemoveCopy(translate: ContentTranslator) {
     sentMeanwhile: translate("accountKitchens.sentMeanwhile"),
     hideTitle: translate("accountKitchens.hideTitle"),
     hideBody: (strong: RichTagRenderer) =>
-      translate.rich("accountKitchens.hideBody", { strong }),
+      translate.rich("accountKitchens.hideBody", {
+        strong,
+        brand: translate("brand"),
+      }),
     hideConfirm: translate("accountKitchens.hideConfirm"),
     hideBusy: translate("accountKitchens.hideBusy"),
     hidden: translate("accountKitchens.hidden"),
@@ -2957,6 +2966,9 @@ export function resolveContent(translate: ContentTranslator) {
       alreadySentHeading: translate("submissionResult.alreadySentHeading"),
       alreadySentAdvice: (phone: string) =>
         resolveAlreadySentAdvice(translate, phone),
+      alreadySentAdviceWithoutPhone: translate(
+        "submissionResult.alreadySentAdviceWithoutPhone",
+      ),
       alreadySentChangedKitchen: translate(
         "submissionResult.alreadySentChangedKitchen",
       ),

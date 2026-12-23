@@ -637,6 +637,7 @@ export const FUNCTION_CONTENT_FIXTURES: readonly GoldenFixture[] = [
       translate("submissionResult.whatsappMessageToShop", {
         reference: "reference-token",
         link: "link-token",
+        brand: translate("brand"),
       }),
   ),
   contentFixture(
