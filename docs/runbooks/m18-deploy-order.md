@@ -44,9 +44,19 @@ above 0), so a zero-violation answer from it proves nothing.
 **Stop** if `rolbypassrls` is false: do not run the pre-flight or take counts with that role. Use the owner role, or
 tell the owner.
 
+## The two variables (once per environment, by name; never open a value)
+
+In Vercel's environment variables, for the environment this session deploys:
+
+- `LEMNARIA_E2E_RATE_LIMIT_POLICY` must be **absent**. It is test instrumentation that replaces the rate limits' figures.
+- `DIGEST_SECRET` must be **present**. The rate limits' keys are computed with it.
+
+**Stop** before step 2 if either is not so. Write down which name it was: changing a variable is the owner's own decision,
+never an agent's (`docs/best-practices/environments-and-resources.md`).
+
 ## Pre-check A: before step 0
 
-Run from a checkout of the tag `m18-expand` (the coordinator creates it at W7's close; its highest migration is `0047`):
+Run from a checkout of the tag `m18-expand` (commit `fcd49ed0`; its highest migration is `0047`):
 
 ```bash
 pnpm --filter @lemnaria/persistence run migrate:status <environment>
