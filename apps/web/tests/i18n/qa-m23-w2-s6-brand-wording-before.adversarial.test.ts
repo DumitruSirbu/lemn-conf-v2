@@ -77,7 +77,9 @@ async function translatorFor(locale: "ro" | "ru") {
   const { messages } = await createI18nRequestConfig(locale);
   return createTranslator({
     locale,
-    messages: messages as Parameters<typeof createTranslator>[0]["messages"],
+    messages: messages as NonNullable<
+      Parameters<typeof createTranslator>[0]["messages"]
+    >,
   });
 }
 

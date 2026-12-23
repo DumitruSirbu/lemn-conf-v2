@@ -236,7 +236,10 @@ function heldFor(organization: OrganizationId): HeldSettings | undefined {
 /** Shallow on purpose: a field of an entry that this module does not know is not refused. */
 function isHeldSettings(value: unknown): value is HeldSettings {
   if (typeof value !== "object" || value === null) return false;
-  const { settings, askedAtMs } = value as Partial<HeldSettings>;
+  const { settings, askedAtMs } = value as {
+    readonly settings?: Partial<OrganizationSettings> | null;
+    readonly askedAtMs?: unknown;
+  };
   return (
     typeof askedAtMs === "number" &&
     Number.isFinite(askedAtMs) &&
