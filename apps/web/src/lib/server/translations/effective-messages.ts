@@ -656,7 +656,8 @@ export function withOrganizationBrand(
 /** An apostrophe that, followed by one of these, the message reader takes for an escape. */
 const ICU_ESCAPE_PAIR = /'[{}<#|']/;
 const ICU_OPENS_AN_ARGUMENT_OR_TAG = /[{<]/;
-const ICU_QUOTABLE = /[{}<>]/;
+/** Not `>`: next-intl's production build does not compile for `'>`, so a quotation opened there would be shown. */
+const ICU_QUOTABLE = /[{}<]/;
 
 /**
  * `name` as the text of a message that reads back as exactly `name`, whatever it holds. A display name is data and never
