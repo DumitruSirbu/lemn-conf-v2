@@ -19,6 +19,8 @@ beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md
    in the order of the deploy runbook. Before that, list Lemnaria's published overrides of `brand` and of the 18 mail keys
    and of W2's three changed keys (read-only, empty means go on), and check that organization 2's `display_name` is
    exactly `Lemnaria`.
+   From the moment `0057` is applied, the emergency script on M18's branch stops at its own check. Use this branch's
+   `docs/runbooks/m18-break-glass.md` from then on, also before the merge (the M18 session's report).
 9. **Browser tests on the test domain** (E4 DNS, E5 Turnstile hostnames): the sign-up form, the inbox page, the verify page
    at phone size, and one Turnstile answer on a subdomain.
 10. **One production build** with a host source set and the fake mail sender: two organizations each get only their own
