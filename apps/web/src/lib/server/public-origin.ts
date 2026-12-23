@@ -15,8 +15,8 @@ export type PublicOriginEnvironment = Readonly<
 declare const publicOriginBrand: unique symbol;
 
 /**
- * An origin that `readPublicOrigin` accepted: the one value a link the server writes into a message may be built on.
- * It is only a type, and only `readPublicOrigin` makes one, so an origin taken from a request, a header or a body
+ * An origin that `readPublicOrigin` or `publicOriginOfCanonicalHost` accepted: the one value a link the server writes
+ * into a message may be built on. It is only a type, and only those two make one, so an origin taken from a request, a header or a body
  * cannot be passed where a `PublicOrigin` is asked for.
  */
 export type PublicOrigin = string & { readonly [publicOriginBrand]: true };
@@ -81,6 +81,23 @@ export function readPublicOrigin(
   return isAccepted
     ? { status: "configured", origin: value as PublicOrigin }
     : UNAVAILABLE;
+}
+
+/**
+ * The origin of an organization's canonical host, for a link in its mail: `https://<host>` and nothing else. The host is
+ * a stored value, never the request's, and only a plain public DNS name passes: a loopback host, an address literal, a
+ * trailing dot, upper case, a port, a path, userinfo or anything the URL standard would rewrite is refused, and there is
+ * no loopback escape here (the e2e flag opens none). `undefined` is the refusal, and it names nothing of the host.
+ * Only `organization-mail-identity.ts` calls it.
+ */
+export function publicOriginOfCanonicalHost(
+  host: unknown,
+): PublicOrigin | undefined {
+  if (typeof host !== "string" || host.includes(":")) return undefined;
+  const origin = `https://${host}`;
+  return originKindOf(origin) === "public"
+    ? (origin as PublicOrigin)
+    : undefined;
 }
 
 /**

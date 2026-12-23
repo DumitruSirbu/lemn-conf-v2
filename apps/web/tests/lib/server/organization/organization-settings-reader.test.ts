@@ -451,6 +451,205 @@ describe("readOrganizationSettings: the deadline", () => {
   });
 });
 
+describe("readOrganizationSettingsForMail: the mail's own wait", () => {
+  const MAIL_DEADLINE_MS = 5_000;
+
+  /** The two answers of a reader that was asked by a page and by a mail, each the moment it settles. */
+  function trackReadings<Name extends string>(
+    reads: Readonly<Record<Name, Promise<unknown>>>,
+  ): Partial<Record<Name, unknown>> {
+    const settled: Partial<Record<Name, unknown>> = {};
+    for (const name of Object.keys(reads) as Name[]) {
+      void reads[name].then((reading) => {
+        settled[name] = reading;
+      });
+    }
+    return settled;
+  }
+
+  it("waits 5,000 ms for the store's own answer, where a page gives up at 1,000", async () => {
+    vi.useFakeTimers();
+    const { readOrganizationSettings, readOrganizationSettingsForMail } =
+      await freshReader();
+    probeSettingsStore(ACME.id, answersAfter(3_000, settingsOf({})));
+    const settled = trackReadings({
+      page: readOrganizationSettings(ACME.id),
+      mail: readOrganizationSettingsForMail(ACME.id),
+    });
+
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS);
+    expect(settled).toEqual({ page: { status: "unreadable" } });
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(settled.mail).toMatchObject({ status: "read" });
+  });
+
+  it("joins a read a shorter caller started and waits for that same ask: one ask, not two", async () => {
+    vi.useFakeTimers();
+    const { readOrganizationSettings, readOrganizationSettingsForMail } =
+      await freshReader();
+    const store = probeSettingsStore(
+      ACME.id,
+      answersAfter(4_000, settingsOf({})),
+    );
+    void readOrganizationSettings(ACME.id);
+    await vi.advanceTimersByTimeAsync(300);
+    const mail = readOrganizationSettingsForMail(ACME.id);
+    const settled = trackReadings({ mail });
+
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS);
+    expect(settled).toEqual({});
+    await vi.advanceTimersByTimeAsync(4_000 - 300 - DEADLINE_MS);
+
+    expect(settled.mail).toMatchObject({ status: "read" });
+    expect(store.reads()).toBe(1);
+  });
+
+  it("does not make a page wait longer than it did: the page that started the ask gives up at 1,000 ms with the mail still waiting", async () => {
+    vi.useFakeTimers();
+    const { readOrganizationSettings, readOrganizationSettingsForMail } =
+      await freshReader();
+    probeSettingsStore(ACME.id, neverAnswers);
+    const settled = trackReadings({
+      page: readOrganizationSettings(ACME.id),
+      mail: readOrganizationSettingsForMail(ACME.id),
+    });
+
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS - 1);
+    expect(settled).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toEqual({ page: { status: "unreadable" } });
+    await vi.advanceTimersByTimeAsync(MAIL_DEADLINE_MS - DEADLINE_MS - 1);
+    expect(Object.keys(settled)).toEqual(["page"]);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(settled).toEqual({
+      page: { status: "unreadable" },
+      mail: { status: "unreadable" },
+    });
+  });
+
+  it("answers unreadable at 5,000 ms when the store never answers, writing the one line of the cause deadline", async () => {
+    vi.useFakeTimers();
+    const { readOrganizationSettingsForMail } = await freshReader();
+    probeSettingsStore(ACME.id, neverAnswers);
+    const settled = trackReadings({
+      mail: readOrganizationSettingsForMail(ACME.id),
+    });
+
+    await vi.advanceTimersByTimeAsync(MAIL_DEADLINE_MS - 1);
+    expect(settled).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(settled).toEqual({ mail: { status: "unreadable" } });
+    expect(linesWritten()).toEqual([
+      { event: UNREADABLE_EVENT, organizationId: ACME.id, cause: "deadline" },
+    ]);
+  });
+
+  it("answers a store's failure when it comes, with the store's own cause, and no sooner or later than it", async () => {
+    vi.useFakeTimers();
+    const { readOrganizationSettingsForMail } = await freshReader();
+    probeSettingsStore(
+      ACME.id,
+      () =>
+        new Promise((_resolve, reject) => {
+          setTimeout(() => {
+            reject(new OrganizationSettingsStoreError("no-row"));
+          }, 2_500);
+        }),
+    );
+    const settled = trackReadings({
+      mail: readOrganizationSettingsForMail(ACME.id),
+    });
+
+    await vi.advanceTimersByTimeAsync(2_499);
+    expect(settled).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(settled).toEqual({ mail: { status: "unreadable" } });
+    expect(linesWritten()).toEqual([
+      { event: UNREADABLE_EVENT, organizationId: ACME.id, cause: "no-row" },
+    ]);
+  });
+
+  it("is answered at once from a reading a page already holds, with no second ask", async () => {
+    const { readOrganizationSettings, readOrganizationSettingsForMail } =
+      await freshReader();
+    const store = probeSettingsStore(ACME.id, () =>
+      Promise.resolve(settingsOf({})),
+    );
+    await readOrganizationSettings(ACME.id);
+
+    const mail = await readOrganizationSettingsForMail(ACME.id);
+
+    expect(mail.status).toBe("read");
+    expect(store.reads()).toBe(1);
+  });
+
+  it("asks the store again for a mail that comes after the page that started a hung ask gave up, as a page would", async () => {
+    vi.useFakeTimers();
+    const { readOrganizationSettings, readOrganizationSettingsForMail } =
+      await freshReader();
+    const store = probeSettingsStore(ACME.id, neverAnswers);
+    void readOrganizationSettings(ACME.id);
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS);
+
+    void readOrganizationSettingsForMail(ACME.id);
+
+    expect(store.reads()).toBe(2);
+  });
+
+  it("answers a read of one organization its own, and never another's, while both are under way", async () => {
+    vi.useFakeTimers();
+    const { readOrganizationSettingsForMail } = await freshReader();
+    probeSettingsStore(
+      ACME.id,
+      answersAfter(2_000, settingsOf({ displayName: "OF-ACME" })),
+    );
+    probeSettingsStore(
+      BETA.id,
+      answersAfter(3_000, settingsOf({ displayName: "OF-BETA" })),
+    );
+    const settled = trackReadings({
+      acme: readOrganizationSettingsForMail(ACME.id),
+      beta: readOrganizationSettingsForMail(BETA.id),
+    });
+
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    expect(settled.acme).toMatchObject({
+      settings: { displayName: "OF-ACME" },
+    });
+    expect(settled.beta).toMatchObject({
+      settings: { displayName: "OF-BETA" },
+    });
+  });
+
+  it("never rejects or throws, and says unreadable with its own cause, when the slot is not what the reader wrote", async () => {
+    const { readOrganizationSettingsForMail } = await freshReader();
+    (globalThis as Record<symbol, unknown>)[SETTINGS_SLOT] = new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor: () => {
+          throw new Error("a slot that is not plain data");
+        },
+      },
+    );
+
+    await expect(readOrganizationSettingsForMail(ACME.id)).resolves.toEqual({
+      status: "unreadable",
+    });
+    expect(linesWritten()).toEqual([
+      {
+        event: UNREADABLE_EVENT,
+        organizationId: ACME.id,
+        cause: "slot-unreadable",
+      },
+    ]);
+  });
+});
+
 describe("the line the reader writes", () => {
   it("names the organization it was written for, with the cause, and nothing of its host, its name or its notification address", async () => {
     seedSettings(ACME.id, settingsOf({ locales: ["en"], defaultLocale: "en" }));

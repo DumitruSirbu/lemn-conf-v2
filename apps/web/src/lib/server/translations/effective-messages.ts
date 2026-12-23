@@ -592,6 +592,30 @@ export function loadEffectiveMessagesOverJobExecutor(
   }).load(locale);
 }
 
+/** What a job's mail is written from: the organization, its language and name, and the job's one executor of it. */
+interface JobMailMessagesRequest {
+  readonly overlayOrganization: OrganizationId;
+  readonly locale: AppLocale;
+  readonly displayName: string;
+  readonly executor: ScopedExecutor<NeonStatement>;
+}
+
+/**
+ * `loadEffectiveMessagesOverJobExecutor` for a mail a job writes, with `brand` naming the organization as it does on
+ * the request path (`withOrganizationBrand`). Lemnaria's `brand` is the files' text, so its words are unchanged.
+ */
+export async function loadJobMailMessages(
+  request: JobMailMessagesRequest,
+): Promise<DeployedMessages> {
+  const { overlayOrganization, locale, displayName, executor } = request;
+  const messages = await loadEffectiveMessagesOverJobExecutor(
+    overlayOrganization,
+    locale,
+    executor,
+  );
+  return withBrandOfFiles(messages, locale, displayName);
+}
+
 /** `compute`, run on the first call and answered again after: a job has no request to scope it to, so one run. */
 function onceOf<T>(compute: () => Promise<T>): () => Promise<T> {
   let computed: Promise<T> | undefined;
@@ -604,8 +628,8 @@ function onceOf<T>(compute: () => Promise<T>): () => Promise<T> {
  * for the legacy prerender this app builds with). It is not in `loadEffectiveMessages`, because it throws inside `after()`
  * (`:25-26`), inside a build-time generator (`:59-60`) and with no request at all (`:101`).
  *
- * `displayName` is the request's organization's name, which `brand` then reads (`withOrganizationBrand`). Only the
- * request has it: mail and jobs read `loadEffectiveMessages` and keep the files' `brand`.
+ * `displayName` is the request's organization's name, which `brand` then reads (`withOrganizationBrand`). A mail reads
+ * `loadMailMessages` and a job's mail `loadJobMailMessages`, which put the name in the same way.
  */
 export async function loadEffectiveMessagesForRequest(
   overlayOrganization: OrganizationId,
@@ -613,14 +637,35 @@ export async function loadEffectiveMessagesForRequest(
   displayName: string,
 ): Promise<DeployedMessages> {
   await connection();
-  return loadEffectiveMessages(overlayOrganization, locale).then(
-    async (messages) =>
-      withOrganizationBrand({
-        messages,
-        fileBrand: (await DEPLOYED_MESSAGES[locale]()).brand,
-        displayName,
-      }),
+  return loadEffectiveMessages(overlayOrganization, locale).then((messages) =>
+    withBrandOfFiles(messages, locale, displayName),
   );
+}
+
+/**
+ * The catalogue of a mail the server writes outside a request (`after()`, a route): the overlay over the files with
+ * `brand` naming the organization, so no mail of another organization says "Lemnaria". Free of the request, like
+ * `loadEffectiveMessages`.
+ */
+export async function loadMailMessages(
+  overlayOrganization: OrganizationId,
+  locale: AppLocale,
+  displayName: string,
+): Promise<DeployedMessages> {
+  const messages = await loadEffectiveMessages(overlayOrganization, locale);
+  return withBrandOfFiles(messages, locale, displayName);
+}
+
+async function withBrandOfFiles(
+  messages: DeployedMessages,
+  locale: AppLocale,
+  displayName: string,
+): Promise<DeployedMessages> {
+  return withOrganizationBrand({
+    messages,
+    fileBrand: (await DEPLOYED_MESSAGES[locale]()).brand,
+    displayName,
+  });
 }
 
 /** What `withOrganizationBrand` is given: a catalogue, the files' own `brand` text for its language, and the name. */

@@ -25,6 +25,13 @@ const SETTINGS_LIFETIME_MS = 30_000;
 const SETTINGS_READ_DEADLINE_MS = 1_000;
 
 /**
+ * What a mail waits for the store's own answer. A mail that cannot be addressed is not sent, so it waits for a cold
+ * database as the host snapshot does (its ask has the same figure), where a page would only wait to show less. The wait
+ * is the mail's alone: it joins a read a shorter caller started and does not shorten it.
+ */
+export const MAIL_SETTINGS_DEADLINE_MS = 5_000;
+
+/**
  * The key the readings are held under, on `globalThis` and not in module scope: the proxy, the pages and the routes
  * load separate copies of this module and see one `globalThis`. Exported for the tests that need an empty slot.
  */
@@ -32,7 +39,7 @@ export const ORGANIZATION_SETTINGS_SNAPSHOT_KEY: unique symbol = Symbol.for(
   "lemnaria.organizationSettingsSnapshot",
 );
 
-type SettingsReading =
+export type SettingsReading =
   | { readonly status: "read"; readonly settings: OrganizationSettings }
   | { readonly status: "unreadable" };
 
@@ -70,8 +77,38 @@ interface HoldsSettings {
   [ORGANIZATION_SETTINGS_SNAPSHOT_KEY]: HeldByOrganization | undefined;
 }
 
-/** The reads under way, so requests that arrive while one is asked share it. Never holds an answer. */
-const readsInFlight = new Map<OrganizationId, Promise<SettingsReading>>();
+/** A wait that is over when `isOver` settles, or never if it is cancelled first. */
+interface Deadline {
+  readonly isOver: Promise<void>;
+  readonly cancel: () => void;
+}
+
+function deadlineAfter(waitMs: number): Deadline {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const isOver = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, waitMs);
+  });
+  return {
+    isOver,
+    cancel: () => {
+      clearTimeout(timer);
+    },
+  };
+}
+
+/** One ask of the store and the deadline a page waits for it, which every page that joins keeps. */
+interface ReadUnderWay {
+  readonly ask: Promise<HeldSettings>;
+  readonly pageDeadline: Deadline;
+}
+
+/**
+ * The reads under way, so requests that arrive while one is asked share it. A page that joins is answered when the page
+ * that started the ask would be; a mail that joins keeps its own, longer, wait for the same ask and never starts a
+ * second. Never holds an answer, and is let go when the page's wait ends, so a store that stopped answering is asked
+ * again by the next request.
+ */
+const readsInFlight = new Map<OrganizationId, ReadUnderWay>();
 
 /** A cause is announced once per organization for the life of the process. */
 const announcedCauses = new Set<string>();
@@ -87,8 +124,33 @@ const announcedCauses = new Set<string>();
 export function readOrganizationSettings(
   organization: OrganizationId,
 ): Promise<SettingsReading> {
+  return readFrom(organization, ({ ask, pageDeadline }) =>
+    readUnderDeadline(organization, ask, pageDeadline),
+  );
+}
+
+/**
+ * The same read for a mail, which waits `MAIL_SETTINGS_DEADLINE_MS` for the store's own answer. It shares the one ask
+ * with every other caller and never makes a second, so a page's shorter wait is not the mail's.
+ */
+export function readOrganizationSettingsForMail(
+  organization: OrganizationId,
+): Promise<SettingsReading> {
+  return readFrom(organization, ({ ask }) =>
+    readUnderDeadline(
+      organization,
+      ask,
+      deadlineAfter(MAIL_SETTINGS_DEADLINE_MS),
+    ),
+  );
+}
+
+function readFrom(
+  organization: OrganizationId,
+  answerFrom: (underWay: ReadUnderWay) => Promise<SettingsReading>,
+): Promise<SettingsReading> {
   try {
-    return heldOrAskedFor(organization);
+    return heldOrAskedFor(organization, answerFrom);
   } catch {
     announceUnreadable(organization, "slot-unreadable");
     return Promise.resolve(UNREADABLE);
@@ -97,42 +159,51 @@ export function readOrganizationSettings(
 
 function heldOrAskedFor(
   organization: OrganizationId,
+  answerFrom: (underWay: ReadUnderWay) => Promise<SettingsReading>,
 ): Promise<SettingsReading> {
   const held = heldFor(organization);
   if (held !== undefined && isFresh(held, Date.now())) {
     return Promise.resolve(readingOf(held));
   }
-  return readsInFlight.get(organization) ?? startRead(organization);
+  return answerFrom(readsInFlight.get(organization) ?? startRead(organization));
 }
 
-function startRead(organization: OrganizationId): Promise<SettingsReading> {
-  const read = readUnderDeadline(organization);
-  readsInFlight.set(organization, read);
-  void read.then(() => {
-    if (readsInFlight.get(organization) === read) {
+function startRead(organization: OrganizationId): ReadUnderWay {
+  const underWay = {
+    ask: askAndHold(organization),
+    pageDeadline: deadlineAfter(SETTINGS_READ_DEADLINE_MS),
+  };
+  readsInFlight.set(organization, underWay);
+  const letGo = () => {
+    underWay.pageDeadline.cancel();
+    if (readsInFlight.get(organization) === underWay) {
       readsInFlight.delete(organization);
     }
-  });
-  return read;
+  };
+  void underWay.pageDeadline.isOver.then(letGo);
+  void underWay.ask.then(letGo, letGo);
+  return underWay;
 }
 
-/** The one place a failure becomes a line: the store's, the platform's and the deadline's, each once for the read. */
+/** The one place a failure becomes a line: the store's, the platform's and the deadline's, each once per reader. */
 function readUnderDeadline(
   organization: OrganizationId,
+  ask: Promise<HeldSettings>,
+  deadline: Deadline,
 ): Promise<SettingsReading> {
   return new Promise((resolve) => {
     let isOver = false;
     const finish = (reading: SettingsReading, cause?: UnreadableCause) => {
       if (isOver) return;
       isOver = true;
-      clearTimeout(timer);
+      deadline.cancel();
       if (cause !== undefined) announceUnreadable(organization, cause);
       resolve(reading);
     };
-    const timer = setTimeout(() => {
+    void deadline.isOver.then(() => {
       finish(UNREADABLE, "deadline");
-    }, SETTINGS_READ_DEADLINE_MS);
-    void askAndHold(organization).then(
+    });
+    void ask.then(
       (held) => {
         finish(readingOf(held));
       },

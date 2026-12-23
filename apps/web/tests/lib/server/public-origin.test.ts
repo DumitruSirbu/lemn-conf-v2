@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   PUBLIC_ORIGIN_VARIABLE,
+  publicOriginOfCanonicalHost,
   readPublicOrigin,
 } from "@/lib/server/public-origin";
 
 import {
   declarationsInEnvExample,
   isOnlyCommentedInEnvExample,
+  readSource,
 } from "./server-source-support";
 
 const UNAVAILABLE = {
@@ -332,6 +334,85 @@ describe("readPublicOrigin: as a property over generated values", () => {
       }),
       { seed: PROPERTY_SEED, numRuns: PROPERTY_RUNS },
     );
+  });
+});
+
+describe("publicOriginOfCanonicalHost", () => {
+  it.each([
+    ["a plain host", "shop.example", "https://shop.example"],
+    ["a subdomain of the platform", "a.localhost", "https://a.localhost"],
+    [
+      "a punycode host",
+      "xn--bcher-kva.example",
+      "https://xn--bcher-kva.example",
+    ],
+    [
+      "a host with a hyphen and digits",
+      "a-1.b2.example",
+      "https://a-1.b2.example",
+    ],
+  ])(
+    "accepts %s as an https origin and nothing more",
+    (_name, host, origin) => {
+      expect(publicOriginOfCanonicalHost(host)).toBe(origin);
+    },
+  );
+
+  it.each([
+    ["the loopback name", "localhost"],
+    ["the loopback address", "127.0.0.1"],
+    ["an address literal", "203.0.113.7"],
+    ["an IPv6 literal", "[2001:db8::1]"],
+    ["a host with a trailing dot", "shop.example."],
+    ["a host in upper case", "A.example"],
+    ["a host with a port", "shop.example:8443"],
+    ["a host with a path", "shop.example/x"],
+    ["a host with userinfo", "user@shop.example"],
+    ["a host with a query", "shop.example?x=1"],
+    ["a Unicode host", "bücher.example"],
+    ["a host with a space", "shop .example"],
+    ["a host with a newline", "shop.example\n"],
+    ["a host that is a number", "1234"],
+    ["a host of one label ending in a number", "shop.123"],
+    ["an empty host", ""],
+    ["a host of an empty label", "a..example"],
+    ["a host over 253 characters", `${"a".repeat(60)}.`.repeat(5) + "example"],
+  ])("refuses %s", (_name, host) => {
+    expect(publicOriginOfCanonicalHost(host)).toBeUndefined();
+  });
+
+  it("refuses a value that is not a string", () => {
+    for (const value of [undefined, null, 7, {}, ["a.example"]]) {
+      expect(publicOriginOfCanonicalHost(value)).toBeUndefined();
+    }
+  });
+
+  it("never opens the loopback escape the environment's reader has: the e2e fake sender's flag does not matter", () => {
+    expect(readInTheE2eEnvironment("http://localhost:3000").status).toBe(
+      "configured",
+    );
+    expect(publicOriginOfCanonicalHost("localhost")).toBeUndefined();
+    expect(publicOriginOfCanonicalHost("127.0.0.1")).toBeUndefined();
+  });
+
+  it("accepts a host exactly when the environment's reader accepts its https origin, outside the e2e environment, over any host a table could hold", () => {
+    fc.assert(
+      fc.property(fc.stringMatching(/^[a-z0-9.-]{0,40}$/), (host) => {
+        const fromEnvironment = readFrom(`https://${host}`);
+
+        const own = publicOriginOfCanonicalHost(host);
+
+        expect(own !== undefined).toBe(fromEnvironment.status === "configured");
+        if (own !== undefined) expect(own).toBe(`https://${host}`);
+      }),
+      { seed: PROPERTY_SEED, numRuns: PROPERTY_RUNS },
+    );
+  });
+
+  it("is the second origin maker and the only other, so a source that makes a PublicOrigin names it", () => {
+    const source = readSource("lib/server/public-origin.ts");
+
+    expect(source.match(/as PublicOrigin/g)).toHaveLength(2);
   });
 });
 
