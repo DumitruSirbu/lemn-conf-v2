@@ -67,9 +67,16 @@ describe("the WhatsApp action's source", () => {
     expect(actionSource).not.toMatch(/\d{5,}/);
   });
 
+  it("computes the address when a link is made and holds it in no module-level constant", () => {
+    expect(actionSource).not.toMatch(/^const \w+ = .*wa\.me/m);
+    expect(actionSource).toMatch(
+      /function whatsappMessageAddress\(\): string \{\s*return `https:\/\/wa\.me\/\$\{shopWhatsAppDigits\(\)\}\?text=`;/,
+    );
+  });
+
   it("encodes the whole message as the one value after it", () => {
     expect(actionSource).toMatch(
-      /`\$\{WHATSAPP_MESSAGE_ADDRESS\}\$\{encodeURIComponent\(message\)\}`/,
+      /`\$\{whatsappMessageAddress\(\)\}\$\{encodeURIComponent\(message\)\}`/,
     );
   });
 

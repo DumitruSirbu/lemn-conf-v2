@@ -43,6 +43,7 @@ import { useConfiguratorStore } from "@/store/configurator-store";
 
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
+import { withShopPhone } from "../support/shop-phone-presentation";
 
 const MESSAGES = { ro: roMessages, ru: ruMessages } as const;
 type Locale = keyof typeof MESSAGES;
@@ -105,11 +106,13 @@ async function mountDoneScreen(
         locale,
         messages: MESSAGES[locale] as typeof roMessages,
         timeZone: "Europe/Chisinau",
-        children: createElement(DoneScreen, {
-          designId: DESIGN_ID,
-          revision: REVISION,
-          sentReference,
-        }),
+        children: withShopPhone(
+          createElement(DoneScreen, {
+            designId: DESIGN_ID,
+            revision: REVISION,
+            sentReference,
+          }),
+        ),
       }),
     );
   });

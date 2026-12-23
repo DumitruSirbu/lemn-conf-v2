@@ -41,6 +41,7 @@ import { useConfiguratorStore } from "@/store/configurator-store";
 
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
+import { withShopPhone } from "../support/shop-phone-presentation";
 
 const FILES = { ro: roMessages, ru: ruMessages as DeployedMessages } as const;
 const DESIGN_ID = "design0123456789abcde" as DesignId;
@@ -89,11 +90,13 @@ async function mountDoneScreenOver(
         locale,
         messages,
         timeZone: "Europe/Chisinau",
-        children: createElement(DoneScreen, {
-          designId: DESIGN_ID,
-          revision: "4",
-          sentReference: { kind: "sent", reference: REFERENCE },
-        }),
+        children: withShopPhone(
+          createElement(DoneScreen, {
+            designId: DESIGN_ID,
+            revision: "4",
+            sentReference: { kind: "sent", reference: REFERENCE },
+          }),
+        ),
       }),
     );
   });

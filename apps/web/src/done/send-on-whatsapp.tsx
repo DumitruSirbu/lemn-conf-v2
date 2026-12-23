@@ -7,6 +7,7 @@ import type { DesignId } from "@lemnaria/configurator-domain";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { useContent } from "@/i18n/use-content";
+import { useOrganizationPresentation } from "@/organization/organization-presentation";
 import {
   issueShareLink,
   shareLinkStatus,
@@ -16,9 +17,6 @@ import { shopWhatsAppDigits } from "@/shop/shop-phone";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import styles from "./done.module.css";
-
-/** The one address a message is handed to: the shop's WhatsApp, with the message as the only parameter. */
-const WHATSAPP_MESSAGE_ADDRESS = `https://wa.me/${shopWhatsAppDigits()}?text=`;
 
 /** The failed request travels with the failure, so a retry repeats *that* request: a failed status read retried as an
  *  issue would replace a link the customer had not agreed to replace. */
@@ -40,10 +38,12 @@ interface SendOnWhatsappProps {
 }
 
 /** Drawn for the design this page is about, once it has been saved, unless this browser is known to hold no write
- *  access. Write access is not known after a reload (`"checking"`, and nothing on `/done` probes it), so only `false`
+ *  access or the organization does not show the deployment's shop phone: the message goes to that number, so without
+ *  it there is no control, no live region and nothing for the focus to land on. Write access is not known after a reload (`"checking"`, and nothing on `/done` probes it), so only `false`
  *  hides the action; the share route checks the write credential on every press. The store is never written here
  *  (ADR 0163 d4). */
 export function SendOnWhatsapp({ designId, reference }: SendOnWhatsappProps) {
+  const { isShopPhoneShown } = useOrganizationPresentation();
   const canWrite = useConfiguratorStore((state) => state.canWrite);
   const hasPersistedSuccessfully = useConfiguratorStore(
     (state) => state.hasPersistedSuccessfully,
@@ -51,7 +51,10 @@ export function SendOnWhatsapp({ designId, reference }: SendOnWhatsappProps) {
   const heldDesignId = useConfiguratorStore((state) => state.designId);
 
   const mayShare =
-    canWrite !== false && hasPersistedSuccessfully && heldDesignId === designId;
+    isShopPhoneShown &&
+    canWrite !== false &&
+    hasPersistedSuccessfully &&
+    heldDesignId === designId;
   return mayShare ? (
     <WhatsappActionControl designId={designId} reference={reference} />
   ) : null;
@@ -274,7 +277,12 @@ function StepControl({
   }
 }
 
+/** The one address a message is handed to: the shop's WhatsApp, with the message as the only parameter. */
+function whatsappMessageAddress(): string {
+  return `https://wa.me/${shopWhatsAppDigits()}?text=`;
+}
+
 /** The whole message, encoded as one value: nothing else is in the address. */
 function whatsappAddress(message: string): string {
-  return `${WHATSAPP_MESSAGE_ADDRESS}${encodeURIComponent(message)}`;
+  return `${whatsappMessageAddress()}${encodeURIComponent(message)}`;
 }
