@@ -1062,11 +1062,28 @@ export function choosePolicy(
 ): PolicyChoice {
   if (!Object.hasOwn(TWINS_OF_PURPOSE, purpose)) return NO_POLICY;
   const { production, e2e } = TWINS_OF_PURPOSE[purpose];
-  if (!isFlagSet(environment)) return { status: "chosen", policy: production };
-  if (Object.hasOwn(environment, CLIENT_NETWORK_SOURCE_VARIABLE)) {
-    return { status: "unavailable", variable: E2E_RATE_LIMIT_POLICY_FLAG };
-  }
-  return { status: "chosen", policy: e2e };
+  const rule = e2eRuleOf(environment);
+  if (rule === "misconfigured") return flagMisplacedChoice();
+  return { status: "chosen", policy: rule === "e2e" ? e2e : production };
+}
+
+/** Which of the two twins an environment asks for: the production one unless exactly the flag `1` is set, and a flag
+ *  beside `CLIENT_NETWORK_SOURCE` as an own member, whatever that holds, is a misconfiguration. One rule, read by the
+ *  choice of a policy and the choice of a platform ceiling alike. */
+type E2eRule = "production" | "e2e" | "misconfigured";
+
+function e2eRuleOf(environment: NetworkEnvironment): E2eRule {
+  if (!isFlagSet(environment)) return "production";
+  return Object.hasOwn(environment, CLIENT_NETWORK_SOURCE_VARIABLE)
+    ? "misconfigured"
+    : "e2e";
+}
+
+function flagMisplacedChoice(): {
+  readonly status: "unavailable";
+  readonly variable: typeof E2E_RATE_LIMIT_POLICY_FLAG;
+} {
+  return { status: "unavailable", variable: E2E_RATE_LIMIT_POLICY_FLAG };
 }
 
 function isFlagSet(environment: NetworkEnvironment): boolean {
@@ -1115,27 +1132,28 @@ function ceilingOf(
   });
 }
 
-/**
- * PROVISIONAL, and the owner has not ruled: M18 Q7 recommends 5 sign-up submissions a Chișinău day for each network
- * block and 3 for each address, and 60 availability checks an hour for each network block. Q7 gives no figure for the
- * verify, page and directory-miss ceilings: 20, 300 and 60 an hour for each network block are the engineer's proposal
- * (M23 W3 plan section 4.1). The owner's answer changes these constants and no code.
- */
 const PLATFORM_HOUR_MINUTES = 60;
 const PLATFORM_DAY_MINUTES = 1440;
-export const PLATFORM_SIGNUP_SUBMIT_PER_BLOCK_DAY_FIGURE = 5;
-export const PLATFORM_SIGNUP_SUBMIT_PER_ADDRESS_DAY_FIGURE = 3;
-export const PLATFORM_SIGNUP_AVAILABILITY_PER_BLOCK_HOUR_FIGURE = 60;
-export const PLATFORM_SIGNUP_VERIFY_PER_BLOCK_HOUR_FIGURE = 20;
-export const PLATFORM_SIGNUP_PAGE_PER_BLOCK_HOUR_FIGURE = 300;
-export const PLATFORM_DIRECTORY_MISS_PER_BLOCK_HOUR_FIGURE = 60;
+
+/**
+ * PROVISIONAL, and the owner has not ruled: Q7 recommends 5 sign-up submissions a Chișinău day for each network
+ * block and 3 for each address, and 60 availability checks an hour for each network block. Q7 gives no figure for the
+ * verify, page and directory-miss ceilings: 20, 300 and 60 an hour for each network block are the engineer's proposal.
+ * The owner's answer changes these constants and no code.
+ */
+const PLATFORM_SIGNUP_SUBMIT_PER_BLOCK_DAY_FIGURE = 5;
+const PLATFORM_SIGNUP_SUBMIT_PER_ADDRESS_DAY_FIGURE = 3;
+const PLATFORM_SIGNUP_AVAILABILITY_PER_BLOCK_HOUR_FIGURE = 60;
+const PLATFORM_SIGNUP_VERIFY_PER_BLOCK_HOUR_FIGURE = 20;
+const PLATFORM_SIGNUP_PAGE_PER_BLOCK_HOUR_FIGURE = 300;
+const PLATFORM_DIRECTORY_MISS_PER_BLOCK_HOUR_FIGURE = 60;
 
 /**
  * PROVISIONAL, and the owner has not ruled: the mail the whole platform may send in a UTC day through its one sender.
  * 400 is the engineer's proposal, below the sender's own limit of about 500 recipients a day (ADR 0164 decision 8,
- * itself an inference); Q7's "ten times the per-organization figure" has no figure to multiply. The e2e twin is three
- * orders above what one run sends, so a misplaced flag bounds the mail and does not lift it. The owner's answer changes
- * these constants and no code.
+ * itself an inference); Q7's "ten times the per-organization figure" has no figure to multiply. The e2e twin is bounded
+ * but stands above the sender's own daily limit, so the flag misplaced in production would in effect lift this ceiling;
+ * how many mails one e2e run sends is still to be measured. The owner's answer changes these constants and no code.
  */
 export const PLATFORM_MAIL_PER_DAY_FIGURE = 400;
 export const E2E_PLATFORM_MAIL_PER_DAY_FIGURE = 10_000;
@@ -1290,11 +1308,7 @@ export function choosePlatformCeiling(
     return { status: "unavailable", variable: undefined };
   }
   const { production, e2e } = CEILING_TWINS_OF_PURPOSE[purpose];
-  if (!isFlagSet(environment)) {
-    return { status: "chosen", ceiling: production };
-  }
-  if (Object.hasOwn(environment, CLIENT_NETWORK_SOURCE_VARIABLE)) {
-    return { status: "unavailable", variable: E2E_RATE_LIMIT_POLICY_FLAG };
-  }
-  return { status: "chosen", ceiling: e2e };
+  const rule = e2eRuleOf(environment);
+  if (rule === "misconfigured") return flagMisplacedChoice();
+  return { status: "chosen", ceiling: rule === "e2e" ? e2e : production };
 }

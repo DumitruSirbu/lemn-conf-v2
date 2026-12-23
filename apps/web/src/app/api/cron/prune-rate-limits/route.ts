@@ -8,7 +8,10 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { isAuthorizedCronRequest } from "@/lib/server/cron-auth";
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
-import { writePlatformPruneLine } from "@/lib/server/rate-limit/platform-prune-log";
+import {
+  PRUNE_LOG_LABEL,
+  writePlatformPruneLine,
+} from "@/lib/server/rate-limit/platform-prune-log";
 import { getPlatformRateLimitStore } from "@/lib/server/rate-limit/platform-rate-limit-store-instance";
 import {
   pruneEveryOrganization,
@@ -25,9 +28,6 @@ export const dynamic = "force-dynamic";
 /** Stable, so a status-only monitor and a log search find the same failure; never an exception's message. */
 const PRUNE_FAILED_CODE = "RATE_LIMIT_PRUNE_FAILED";
 const PRUNE_FAILED_STATUS = 503;
-
-/** Grepped for in a platform log view, so it is one literal and not assembled. */
-const PRUNE_LOG_LABEL = "[rate-limit]";
 
 type PruneStore = PruneRequest["store"];
 

@@ -1,4 +1,4 @@
-import type { RateLimitStore, RateLimitWindow } from "@lemnaria/persistence";
+import type { RateLimitStore } from "@lemnaria/persistence";
 
 import type {
   Digester,
@@ -10,10 +10,9 @@ import {
   type BucketSubject,
   type BucketSubjectKind,
 } from "@/lib/server/rate-limit/bucket-subject";
-import { secondsToWindowEnd } from "@/lib/server/rate-limit/chisinau-day";
 import {
   failed,
-  isCountOfAtLeastOne,
+  decisionOfCount,
   isUsableDeadline,
   recordWithinDeadline,
   unavailable,
@@ -76,23 +75,35 @@ export async function enforcePlatformCeiling(
     deadlineMs: request.deadlineMs,
   });
   if (!counts.ok) return unavailable(counts.cause);
-  return judge(
-    counts.value,
-    usable.value.ceiling,
-    window.value,
-    request.instant,
-  );
+  return decisionOfCount({
+    counts: counts.value,
+    limit: platformCeilingFigureOf(usable.value.ceiling),
+    window: window.value,
+    instant: request.instant,
+  });
 }
 
 function usableOf(request: PlatformCeilingRequest): Step<Usable> {
-  const { subject, digester, ceiling, deadlineMs } = request;
-  if (!isOwnCeiling(ceiling) || !isMadeSubject(subject)) {
-    return failed("judgement-failed");
-  }
-  if (!isSubjectOfCeiling(ceiling, subject)) return failed("judgement-failed");
-  if (!isUsableDeadline(deadlineMs)) return failed("judgement-failed");
+  const { subject, digester, ceiling } = request;
+  if (!isJudgeable(request)) return failed("judgement-failed");
   if (digester.status === "unavailable") return failed("digester-unusable");
   return { ok: true, value: { subject, digest: digester.digest, ceiling } };
+}
+
+/** Whether nothing the request names is outside what the limiter made: a ceiling of the closed set, a subject a
+ *  constructor made and of the kind the ceiling counts, and a deadline a timer can keep. Any other is not judged, and
+ *  nothing is counted. */
+function isJudgeable({
+  subject,
+  ceiling,
+  deadlineMs,
+}: PlatformCeilingRequest): boolean {
+  return (
+    isOwnCeiling(ceiling) &&
+    isMadeSubject(subject) &&
+    isSubjectOfCeiling(ceiling, subject) &&
+    isUsableDeadline(deadlineMs)
+  );
 }
 
 function isSubjectOfCeiling(
@@ -116,19 +127,4 @@ function keyOf({ subject, digest, ceiling }: Usable): Step<string> {
   } catch {
     return failed("digester-unusable");
   }
-}
-
-function judge(
-  counts: readonly number[],
-  ceiling: PlatformCeiling,
-  window: RateLimitWindow,
-  instant: Date,
-): RateLimitDecision {
-  const count: unknown = Array.isArray(counts) ? counts[0] : undefined;
-  if (!isCountOfAtLeastOne(count)) return unavailable("store-failed");
-  if (count <= platformCeilingFigureOf(ceiling)) return { kind: "allow" };
-  return {
-    kind: "refuse",
-    retryAfterSeconds: secondsToWindowEnd(window, instant),
-  };
 }

@@ -1,7 +1,8 @@
 import type { PlatformPruneLine } from "@/lib/server/rate-limit/prune-rate-limits";
 
-/** Shared with the organizations' prune lines, so one search of a platform log view finds the whole night. */
-const PRUNE_LOG_LABEL = "[rate-limit]";
+/** Grepped for in a platform log view, so it is one literal and not assembled: the organizations' prune lines carry it
+ *  too, so one search finds the whole night. */
+export const PRUNE_LOG_LABEL = "[rate-limit]";
 
 /**
  * The platform step's one line. It belongs to no organization, so it has a writer of its own: the organizations' writer

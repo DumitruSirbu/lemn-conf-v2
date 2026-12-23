@@ -2,11 +2,11 @@ import type { StatementTag } from "./preset-statements.js";
 import type { HitColumns, TotalsRequest } from "./rate-limit-statements.js";
 
 /**
- * `NeonPlatformRateLimitStore`'s statements on `platform_rate_limit_counters` (migration `0058`, written by the
- * integration slice), the counter for what every organization shares. They are `rate-limit-statements.ts` without its
- * organization: the table has no `organization_id`, no row security and no context, so nothing here is bound to an
- * organization and nothing can be (ADR 0197 decisions 9 and 13). The primary key stays `(bucket_key, window_start)`
- * and `window_end` stays, because windows differ in length and the prune reads it.
+ * `NeonPlatformRateLimitStore`'s statements on `platform_rate_limit_counters` (migration `0058`), the counter for what
+ * every organization shares. They are `rate-limit-statements.ts` without its organization: the table has no
+ * `organization_id`, no row security and no context, so nothing here is bound to an organization and nothing can be
+ * (ADR 0197 decisions 9 and 13). The primary key stays `(bucket_key, window_start)` and `window_end` stays, because
+ * windows differ in length and the prune reads it.
  */
 
 /** The constraint a hit stating a different end trips, and the store reads as `RateLimitWindowConflictError`. */

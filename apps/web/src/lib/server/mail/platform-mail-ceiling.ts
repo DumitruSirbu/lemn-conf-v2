@@ -10,7 +10,7 @@ import { choosePlatformCeiling } from "@/lib/server/rate-limit/limit-policy";
 import { getPlatformRateLimitStore } from "@/lib/server/rate-limit/platform-rate-limit-store-instance";
 
 /** How long a mail waits for the platform counter: the bound `submit-contact.ts` already gives the sent mark. Past it
- *  the mail is sent, since a counter that does not answer must not stop it (D8). */
+ *  the mail is sent, since a counter that does not answer must not stop it. */
 export const PLATFORM_MAIL_CEILING_DEADLINE_MS = 1000;
 
 /** What a mail the ceiling refused is answered with: the sender's own word for a spent quota, given before any request,
@@ -23,22 +23,19 @@ export const MAIL_REFUSED_BY_PLATFORM_CEILING: MailOutcome = Object.freeze({
 /** Grepped for in a platform log view, so it is one literal and not assembled. */
 const LINE_LABEL = "[platform-ceiling]";
 
-/** The name of the ceiling a line is about, taken from the chosen `PlatformCeiling` and from no other list, or `none`
- *  when no ceiling could be chosen. */
-type CeilingName = string;
-
 /**
  * The only two lines the mail ceiling writes. Neither names an organization, a recipient, a key or an error: a ceiling
- * is platform-wide, and `cause` is one of the judge's closed list.
+ * is platform-wide, and `cause` is one of the judge's closed list. `ceiling` is the name of the chosen `PlatformCeiling`
+ * and of no other list, or `none` when no ceiling could be chosen.
  */
 export type PlatformCeilingLine =
   | {
       readonly event: "platform-ceiling-refused";
-      readonly ceiling: CeilingName;
+      readonly ceiling: string;
     }
   | {
       readonly event: "platform-ceiling-unavailable";
-      readonly ceiling: CeilingName;
+      readonly ceiling: string;
       readonly cause: UnavailableCause;
     };
 
@@ -46,7 +43,7 @@ export type PlatformCeilingLine =
  * Counts one hit in the platform's mail bucket before each send, and sends the message unchanged when the count is
  * within the ceiling. Past it the message is not sent and the answer is `quota-spent`. A counter that cannot answer, by
  * a rejection, a deadline, a missing digest secret or a ceiling that cannot be chosen, lets the mail through with one
- * line: Lemnaria's mail must not stop for a missing table (D8). The message and the inner sender's outcome pass
+ * line: Lemnaria's mail must not stop for a missing table. The message and the inner sender's outcome pass
  * through as they are, and the inner sender is never called for a refused mail.
  *
  * It counts attempts and not deliveries: the hit is taken before the inner sender is called, so a message the inner
@@ -67,7 +64,7 @@ export function guardedByPlatformMailCeiling<Message>(
 async function verdictOnOneMail(
   environment: MailEnvironment,
 ): Promise<"allowed" | "refused"> {
-  let ceilingName: CeilingName = "none";
+  let ceilingName = "none";
   try {
     const choice = choosePlatformCeiling(environment, "mail-sent");
     if (choice.status === "unavailable") {
@@ -90,13 +87,13 @@ async function verdictOnOneMail(
   }
 }
 
-function refused(ceiling: CeilingName): "refused" {
+function refused(ceiling: string): "refused" {
   writeLine({ event: "platform-ceiling-refused", ceiling });
   return "refused";
 }
 
 function allowedBecauseUnavailable(
-  ceiling: CeilingName,
+  ceiling: string,
   cause: UnavailableCause,
 ): "allowed" {
   writeLine({ event: "platform-ceiling-unavailable", ceiling, cause });
