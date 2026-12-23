@@ -1,20 +1,23 @@
 # M23: what it waits for, in one list
 
 Written 2026-12-23. This is the page for the owner. Everything that can be built without a database, a role or a
-deployment is built. **Nothing is pushed, merged, applied or deployed, and your one ruling so far is Q15.** Every
+deployment is built. **Nothing is pushed, merged, applied or deployed, and you have ruled on Q1, Q5, Q10 and Q15 and approved the
+Romanian sign-up texts (all 2026-12-23, relayed by the M18 session).** Every
 other recommendation below is "recommended, built on, owner has not ruled". Where this page repeats a detail, the file named
 beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md).
 
 ## A. What only you can do or allow, in this order
 
-1. **Decide Q1 and create the test database** `lemn_conf_m23_test`, with its CI secret. Never use `lemn_conf_m18_test`.
+1. **Done, except the CI secret:** Q1 is ruled yes and the M18 session reports `lemn_conf_m23_test` created, empty, on
+   staging. M23's session has not connected to it: it waits for your direct word there. Never use `lemn_conf_m18_test`.
 2. **Read `0056`, `0057` and `0058`.** They are written and applied nowhere.
 3. **Apply them on the test database**, then the grants in the grants runbook (steps in
    [`M23-owed-database-checks.md`](M23-owed-database-checks.md)).
 4. **Run the live tests** (the same page, steps 5 and 6) and the settings restore drill.
 5. **Create the role `app_provisioning`** and its grants (E3), and set its variable `PROVISIONING_DATABASE_URL`.
 6. **Run the probes P0 to P8** (E7). P0 to P5 come before W4 is dispatched; P6 to P8 need the sign-up table.
-7. **Apply migration `0059`** (the sign-up table). It is not written yet; Q15 is ruled; it still waits for ADR 0201.
+7. **Apply migration `0059`** (the sign-up table). It is not written yet; Q15 and ADR 0201 are ruled, so it
+   can be.
 8. **Before the merge, apply to preview and then production**: the migrations, the grants and Lemnaria's settings row,
    in the order of the deploy runbook. Before that, list Lemnaria's published overrides of `brand` and of the 18 mail keys
    and of W2's three changed keys (read-only, empty means go on), and check that organization 2's `display_name` is
@@ -36,16 +39,16 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 
 | Question | Recommendation, in one line | Where |
 | --- | --- | --- |
-| Q1 Which databases | A new empty `lemn_conf_m23_test` on the staging project | §9 |
+| Q1 Which databases | **Ruled yes** ("Yes, create it"): a new empty `lemn_conf_m23_test` on the staging project | §9 |
 | Q2 Where sign-up lives | A host of its own, `PLATFORM_SIGNUP_HOST` | §9 |
 | Q3 Platform administration | Command line is enough for the tester launch | §9 |
 | Q4 Fallback off in production | No, not until G2 | §9 |
-| Q5 What a new organization starts with | The platform's template price book; **you confirm it is not Lemnaria's real list** (it names Hettich and Blum as tier names) | §9 |
+| Q5 What a new organization starts with | **Ruled** ("Yes, use the sample"): `SAMPLE_PRICE_BOOK`. You were told two figures are your approximate shop prices: sink cover 200 lei, dish rack 400 lei | §9 |
 | Q6 The mockup's extra fields | Trim country, currency, service area and "14 days free" | §9 |
 | Q7 Ceiling figures | Sign-up 5 per network and 3 per address a day; availability 60 per network an hour; mail 10 times the per-organization figure (a cap of 400 a day and "fail open" are in the W3 plan) | §9, W3 plan |
 | Q8 Privacy notice for other organizations | A placeholder that names the organization, until G2's texts exist | §9, W2 plan §3 |
 | Q9 Reuse a slug after 24 hours | Yes | §9 |
-| Q10 Accept ADR 0201 (it amends 0197 d5 and 0172 d7) | Yes. A dated note now says its guard should compare transaction ids | ADR 0201 |
+| Q10 Accept ADR 0201 (it amends 0197 d5 and 0172 d7) | **Accepted** ("Accept ADR 0201"). You were not told of the two amendments or of the remaining risks; the ADR's status lists them. Say so if any changes your answer | ADR 0201 |
 | Q11 Refuse names containing `lemnaria` | Yes, in W5 | §9 |
 | Q12 What a suspended organization's visitor sees | A short neutral page, shown to you with a picture first | §9 |
 | Q13 A 5 second limit on the organization lookup | Yes | §9 |
@@ -65,10 +68,22 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 | The shop's real phone number | Yours to give: the one in the code is a placeholder | `apps/web/src/shop/shop-phone.ts` |
 | Accept ADR 0198 and ADR 0202 | 0202 is built on, not ruled | STATUS |
 
+**What was not described to you when you accepted ADR 0201** (its decision 5, *What remains*). Someone who took control of
+the public app's process could still, with the new login:
+
+- create any number of new organizations and take their names;
+- read and change pending sign-ups, e-mail addresses included;
+- attach a web address nobody has claimed yet to an organization they made. So every Lemnaria address must be registered
+  before the login is switched on.
+
+They could not reach an existing organization through it, once the database guard is built and tested (probe P7).
+
 ## C. Texts waiting for your approval
 
-- **The sign-up form's and the mail's Romanian** proposals: `apps/web/src/signup/signup-message-proposals.json`, every
-  entry marked `unapproved`.
+- **Approved 2026-12-23** (you, "Approve the texts", relayed by the M18 session): the sign-up form's and the mail's
+  Romanian, in `apps/web/src/signup/signup-message-proposals.json`. You saw 15 texts word for word (`approved`); the
+  other labels and error messages were only described to you (`approved-as-described`).
+- **Still to be written and shown to you:** the texts that choosing the password at confirmation needs or moves.
 - **The Russian ones are not written.** Until they are, a Russian sign-up gets the Romanian verification mail, because the
   Romanian words under `ru` would say the wrong hours (relayed).
 - **The terms and their version.** The checkbox text is a placeholder (§2 of the plan).

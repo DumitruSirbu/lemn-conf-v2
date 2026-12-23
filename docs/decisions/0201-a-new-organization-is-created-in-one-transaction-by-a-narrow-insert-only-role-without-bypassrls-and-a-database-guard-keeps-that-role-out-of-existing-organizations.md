@@ -1,7 +1,12 @@
 # ADR 0201 — A new organization is created in one transaction by a narrow insert-only role without BYPASSRLS, and a database guard keeps that role out of existing organizations
 
-Status: **Proposed — 2026-12-23.** For the owner to accept (M23 gate E6, question Q10). Nothing here is built. While it
-is Proposed it amends no record; *What this would amend* lists what changes on acceptance.
+Status: **Accepted — 2026-12-23**, by the owner (M23 gate E6, question Q10): "Accept ADR 0201", answering "Do you
+accept ADR 0201, the limited login that creates new organizations?", relayed by the M18 session. It was described to
+them as a separate, limited database login that can add a new organization, can't read, change or delete existing
+organizations' data, and creates nothing if any step fails. **Not named to them:** the amendments of ADR 0197 d5 and
+d9, ADR 0172 D7 and M18 W3 ruling (h); decision 5's *What remains*, including that the role reads and changes every
+pending sign-up; decision 6's 7 days. The acceptance does not cover creating the role or `PROVISIONING_DATABASE_URL`: the
+owner is asked before either. Not built or applied. Earlier notes below that say "stays Proposed" were true when written.
 Date: 2026-12-23
 Type: Decision (architect's design for an owner intent)
 Milestone: M23 W4 ([plan](../milestones/M23-organization-sign-up.md) §5.4); consumed by M20 W6 (staff invitations)
@@ -280,7 +285,7 @@ on M23's test database.
 
 ## What this would amend
 
-Only on acceptance, by dated notes written by the scribe with W4's close:
+Accepted 2026-12-23. The dated notes on these records are written by the scribe with W4's close:
 
 - **ADR 0197 d5:** creating an organization uses `app_provisioning`, without `BYPASSRLS`, inside the public application.
   Reconciling billing and purging keep d5's text.
@@ -292,7 +297,8 @@ Only on acceptance, by dated notes written by the scribe with W4's close:
 
 ## Open
 
-- The owner accepts, or changes, the residual in decision 5.
+- The ADR is accepted, but the residual in decision 5 was not described to the owner. It is put to them on M23's owner
+  page.
 - The 7 days of decision 6 is a proposal. No rule requires that figure.
 
 ## Consequences

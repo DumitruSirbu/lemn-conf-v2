@@ -16,8 +16,8 @@ import {
   readSource,
 } from "../lib/server/server-source-support";
 
-// The words the sign-up form needs, proposed and unapproved, in one data file no catalogue reads (parent plan 5.3
-// item 1). The Romanian text is in JSON because Romanian belongs in no TypeScript file.
+// The words the sign-up form needs, approved by the owner on 2026-12-23, in one data file no catalogue reads yet (parent
+// plan 5.3 item 1). `approved` was shown word for word; `approved-as-described` only as short labels and error messages. The Romanian text is in JSON because Romanian belongs in no TypeScript file.
 const KEYS = proposals.map(({ key }) => key);
 const CYRILLIC = /\p{Script=Cyrillic}/u;
 const VALUE_MARK = /\{(\w+)(?=[,}])/g;
@@ -33,9 +33,11 @@ function holds(catalogue: unknown, dottedKey: string): boolean {
 }
 
 describe("the proposals", () => {
-  it("has each key once, and every entry is unapproved", () => {
+  it("has each key once, and every entry says how the owner approved it", () => {
     expect(new Set(KEYS).size).toBe(KEYS.length);
-    expect(proposals.every(({ status }) => status === "unapproved")).toBe(true);
+    expect(new Set(proposals.map(({ status }) => status))).toEqual(
+      new Set(["approved", "approved-as-described"]),
+    );
   });
 
   it("has a Romanian text for every key and no Russian anywhere", () => {
