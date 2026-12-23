@@ -108,6 +108,11 @@ import {
 } from "../src/price-notice-statements.js";
 import { NeonOrganizationDirectory } from "../src/neon-organization-directory.js";
 import {
+  holdNameStatements,
+  isNameHeldStatement,
+  pruneExpiredSignUpsStatement,
+} from "../src/provisioning-sign-up-store-statements.js";
+import {
   prunePlatformExpiredStatement,
   totalsOfPlatformWindowStatement,
   upsertPlatformHitsStatement,
@@ -332,6 +337,41 @@ async function expectDeleteRefusedByCatalogThenByServer(
 const CONTACT_SUBMISSIONS = "public.contact_submissions";
 const ORGANIZATION_SETTINGS = "public.organization_settings";
 const PLATFORM_RATE_LIMIT_COUNTERS = "public.platform_rate_limit_counters";
+const ORGANIZATION_SIGN_UPS = "public.organization_signups";
+/** ADR 0201 decision 6, with the notes that remove `password_hash` and `consent_version`: what a sign-up form may write, written out here and
+ *  not read from the repository. `consumed_at`, `organization_id` and `created_at` are not among them. */
+const SIGN_UP_INSERTABLE_COLUMNS = [
+  "id",
+  "token_hash",
+  "slug",
+  "display_name",
+  "email",
+  "email_normal_form",
+  "locales",
+  "default_locale",
+  "expires_at",
+];
+/** Enough for availability, take-over and prune, and not an address, a hash of a token or an id. */
+const SIGN_UP_READABLE_COLUMNS = ["slug", "expires_at", "consumed_at"];
+
+/** The form's four statements, built by the store's own builders for a row that keeps the process's rules. */
+function signUpFormStatements(): RecordedStatement[] {
+  const signUp = {
+    id: "signUpPlanProbe000001",
+    tokenHash: "0123456789abcdef".repeat(4),
+    slug: "plan-probe",
+    displayName: "A probe",
+    email: "probe@example.test",
+    emailNormalForm: "probe@example.test",
+    locales: ["ro"],
+    defaultLocale: "ro",
+  };
+  return [
+    ...holdNameStatements(recordedStatement, signUp),
+    isNameHeldStatement(recordedStatement, signUp.slug),
+    pruneExpiredSignUpsStatement(recordedStatement),
+  ];
+}
 /** The privileges a column can carry. */
 const COLUMN_PRIVILEGES = ["SELECT", "INSERT", "UPDATE", "REFERENCES"];
 /** An id the column's check cannot hold (it has spaces and a colon), so no row can carry it and a probe that were
@@ -1735,6 +1775,81 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       expect(
         await columnsGrantedToPublic(sql, PLATFORM_RATE_LIMIT_COUNTERS),
       ).toEqual([]);
+    },
+  );
+
+  // `0059`'s table is the sign-up form's: it inserts a row, reads three columns of it and deletes. ADR 0201 decision 6,
+  // read with its note on the password: no update, no read of an address, a token hash or an id, no column that holds a
+  // password, and nothing for the provisioning role, which does not exist yet.
+  guardedTest(
+    "effectively holds exactly delete, insert of the nine sign-up columns and select of slug, expires_at and consumed_at on public.organization_signups, and no update, truncate, references, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, ORGANIZATION_SIGN_UPS);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(await privilegesHeldOn(sql, ORGANIZATION_SIGN_UPS, known)).toEqual(
+        ["DELETE"],
+      );
+      expect(
+        sorted(await columnsHolding(sql, ORGANIZATION_SIGN_UPS, "SELECT")),
+      ).toEqual(sorted(SIGN_UP_READABLE_COLUMNS));
+      expect(
+        sorted(await columnsHolding(sql, ORGANIZATION_SIGN_UPS, "INSERT")),
+      ).toEqual(sorted(SIGN_UP_INSERTABLE_COLUMNS));
+      for (const privilege of ["UPDATE", "REFERENCES"]) {
+        expect(
+          await columnsHolding(sql, ORGANIZATION_SIGN_UPS, privilege),
+          privilege,
+        ).toEqual([]);
+      }
+      await expectNothingHeldWithGrantOption(sql, ORGANIZATION_SIGN_UPS, known);
+      expect(await grantsToPublicOn(sql, ORGANIZATION_SIGN_UPS)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, ORGANIZATION_SIGN_UPS)).toEqual(
+        [],
+      );
+      const passwordColumns = (await sql`
+        select attname::text as column_name from pg_attribute
+        where attrelid = ${ORGANIZATION_SIGN_UPS}::regclass and attnum > 0 and not attisdropped
+          and attname ~ 'password'
+      `) as { column_name: string }[];
+      expect(passwordColumns).toEqual([]);
+      for (const refused of [
+        `explain select email from ${ORGANIZATION_SIGN_UPS} where false`,
+        `explain select email_normal_form from ${ORGANIZATION_SIGN_UPS} where false`,
+        `explain select token_hash from ${ORGANIZATION_SIGN_UPS} where false`,
+        `explain select id from ${ORGANIZATION_SIGN_UPS} where false`,
+        `explain select organization_id from ${ORGANIZATION_SIGN_UPS} where false`,
+        `explain update ${ORGANIZATION_SIGN_UPS} set consumed_at = now() where false`,
+        `explain update ${ORGANIZATION_SIGN_UPS} set email = null where false`,
+        `explain insert into ${ORGANIZATION_SIGN_UPS} (consumed_at) values (now())`,
+        `explain insert into ${ORGANIZATION_SIGN_UPS} (organization_id) values (3)`,
+        `explain insert into ${ORGANIZATION_SIGN_UPS} (created_at) values (now())`,
+      ]) {
+        expect(await failureOf(refused), refused).toMatchObject({
+          code: INSUFFICIENT_PRIVILEGE,
+        });
+      }
+    },
+  );
+
+  // The sign-up form's own statements, built by its builders and planned as the role: `explain` checks the privileges each
+  // needs (the hold's delete and insert, which also reads three columns, the name's check and the prune), which a catalog
+  // read of the grant does not name per statement. Plain `explain`: nothing is written or deleted.
+  guardedTest(
+    "can have the sign-up form's statements planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, ORGANIZATION_SIGN_UPS);
+
+      for (const statement of signUpFormStatements()) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
     },
   );
 

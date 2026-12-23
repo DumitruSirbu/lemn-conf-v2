@@ -13,7 +13,8 @@ import { processRulesBrokenBy } from "./sign-up-row-rules.js";
  * an id outside the insert's column list, and none reads a row back but its slug. The table has no organization, no row
  * security and no context.
  *
- * The table's migration does not exist yet, so these column names are the grant's and cannot be compared with one.
+ * The table is made by migration `0059`, and `sign-up-table-agreement.test.ts` holds these column names, and the columns
+ * of the statements below, to its text and to the grants of ADR 0201 decision 6.
  */
 export const INSERT_COLUMNS = [
   "id",
@@ -24,7 +25,6 @@ export const INSERT_COLUMNS = [
   "email_normal_form",
   "locales",
   "default_locale",
-  "consent_version",
   "expires_at",
 ] as const;
 
@@ -69,12 +69,11 @@ function insertSignUpStatement<Statement>(
   return sql`
     with stored as (
       insert into organization_signups (
-        id, token_hash, slug, display_name, email, email_normal_form, locales, default_locale, consent_version,
-        expires_at
+        id, token_hash, slug, display_name, email, email_normal_form, locales, default_locale, expires_at
       )
       select ${signUp.id}::text, ${signUp.tokenHash}::text, ${signUp.slug}::text, ${signUp.displayName}::text,
         ${signUp.email}::text, ${signUp.emailNormalForm}::text, ${[...signUp.locales]}::text[],
-        ${signUp.defaultLocale}::text, ${signUp.consentVersion}::text,
+        ${signUp.defaultLocale}::text,
         now() + (${SIGN_UP_LIFETIME_HOURS}::int * interval '1 hour')
       where not exists (
         select 1 from organization_signups

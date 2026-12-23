@@ -628,6 +628,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           );
           expect(notCreated).toBeUndefined();
           await client.query(`create role ${BOUND_ROLE} nologin`);
+          // From PostgreSQL 16 on, creating a role gives its creator the admin option and not the right to become it.
+          await client.query(
+            `grant ${BOUND_ROLE} to current_user with set true`,
+          );
           await client.query(
             `grant usage on schema ${SCRATCH_SCHEMA} to ${BOUND_ROLE}`,
           );

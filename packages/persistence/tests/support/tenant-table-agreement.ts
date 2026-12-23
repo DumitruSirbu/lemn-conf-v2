@@ -1,7 +1,16 @@
 import { PLATFORM_TABLES, TENANT_TABLES } from "./tenant-tables.js";
 
-/** The one `public` table that has an `organization_id` column and is not a tenant table (ADR 0197 decision 9, Q7). */
+/** The `public` table of ADR 0197 decision 9, Q7 that has a not-null `organization_id` column and is not a tenant table. */
 export const ORGANIZATION_COLUMN_EXCLUSION = "organization_domains";
+
+/** The sign-up table: its `organization_id` is nullable and names an organization only once the row is consumed. */
+export const SIGN_UP_COLUMN_EXCLUSION = "organization_signups";
+
+/** Every `public` table that has an `organization_id` column and is not a tenant table, named and not read. */
+export const ORGANIZATION_COLUMN_EXCLUSIONS: readonly string[] = [
+  ORGANIZATION_COLUMN_EXCLUSION,
+  SIGN_UP_COLUMN_EXCLUSION,
+];
 
 const EXPECTED_ORGANIZATION_ID_TYPE = "bigint";
 
@@ -20,7 +29,7 @@ export interface CatalogueTableRow {
 
 /**
  * Every disagreement between the catalogue and the table lists, both ways (M18 W8b-3, ADR 0197 decision 1). Empty when
- * every `public` base table is a listed tenant table or a platform table, every table other than the named exclusion
+ * every `public` base table is a listed tenant table or a platform table, every table other than the named exclusions
  * with an `organization_id` column is a listed tenant table, and every listed tenant table has
  * `organization_id bigint not null`. Both lists are hand-written, never read from the catalogue.
  */
@@ -47,7 +56,7 @@ function unlistedTablesWithOrganizationColumn(
   return rows
     .filter((row) => row.organizationId !== null)
     .filter((row) => !listedTables.includes(row.tableName))
-    .filter((row) => row.tableName !== ORGANIZATION_COLUMN_EXCLUSION)
+    .filter((row) => !ORGANIZATION_COLUMN_EXCLUSIONS.includes(row.tableName))
     .map(
       (row) =>
         `${row.tableName} has an organization_id column and is not a listed tenant table`,

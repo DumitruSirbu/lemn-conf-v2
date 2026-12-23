@@ -37,6 +37,7 @@ const INPUT: ProvisioningInput = {
   accountId: "accountIdForTheTest01",
   passwordHash:
     "$argon2id$v=19$m=1,t=1,p=1$c2VudGluZWxzYWx0c2VudGluZWw$c2VudGluZWxoYXNoc2VudGluZWw",
+  consentVersion: "1.0",
   versionId: "versionIdForTheTest01",
   tenantApex: "tenants.example.test",
 };

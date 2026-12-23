@@ -23,8 +23,6 @@ export interface SignUpRowRule {
 export const SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 /** `accounts_locale_shape`. */
 export const LOCALE_PATTERN = /^[a-z]{2}(-[a-z]{2})?$/;
-/** `accounts_privacy_notice_version_shape`. */
-export const CONSENT_VERSION_PATTERN = /^[a-z0-9.-]{1,32}$/;
 /** `organization_settings_locales_shape`: the languages joined by commas. */
 export const LOCALES_JOINED_PATTERN = /^[a-z]{2}(,[a-z]{2})*$/;
 /** The hash of a link's token: SHA-256, as 64 lower-case hex characters. */
@@ -57,7 +55,6 @@ function textsOf(row: NewSignUp): readonly string[] {
     row.email,
     row.emailNormalForm,
     row.defaultLocale,
-    row.consentVersion,
     ...row.locales,
   ];
 }
@@ -117,11 +114,6 @@ export const TABLE_ROW_RULES: readonly SignUpRowRule[] = [
   {
     source: "accounts_locale_shape",
     isMetBy: ({ defaultLocale }) => LOCALE_PATTERN.test(defaultLocale),
-  },
-  {
-    source: "accounts_privacy_notice_version_shape",
-    isMetBy: ({ consentVersion }) =>
-      CONSENT_VERSION_PATTERN.test(consentVersion),
   },
   {
     source: "organization_settings_locales_shape",

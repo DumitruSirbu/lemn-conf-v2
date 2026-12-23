@@ -56,7 +56,6 @@ export class FakeProvisioningSignUpStore implements PublicSignUpStore {
       emailNormalForm: signUp.emailNormalForm,
       locales: [...signUp.locales],
       defaultLocale: signUp.defaultLocale,
-      consentVersion: signUp.consentVersion,
       expiresAtMs: nowMs + SIGN_UP_LIFETIME_HOURS * MS_PER_HOUR,
       consumedAtMs: null,
       organizationId: null,

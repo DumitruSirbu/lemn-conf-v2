@@ -27,14 +27,12 @@ const VALID: SignUpFields = {
   companyName: "Acme Kitchens",
   subdomain: "acme",
   email: "owner@acme.example.test",
-  password: "a long enough password",
   languages: ["ro", "ru"],
   defaultLanguage: "ro",
-  hasConsented: true,
 };
 
 const ID = "abcdefghijklmnopqrstu";
-// The shape the row's rules now ask of a token hash: 64 lower-case hex characters. The row holds no password hash.
+// The shape the row's rules now ask of a token hash: 64 lower-case hex characters. The row holds no password hash and no version of the terms.
 const TOKEN_HASH = "0123456789abcdef".repeat(4);
 
 function rowOf(accepted: AcceptedSignUp): NewSignUp {
@@ -49,7 +47,6 @@ function rowOf(accepted: AcceptedSignUp): NewSignUp {
     emailNormalForm: email.emailNormalForm,
     locales: accepted.languages,
     defaultLocale: accepted.defaultLanguage,
-    consentVersion: "1.0",
   };
 }
 
@@ -100,10 +97,6 @@ const emails = fc.oneof(
   },
   { weight: 1, arbitrary: fc.string({ unit: "binary", maxLength: 40 }) },
 );
-const passwords = fc.oneof(
-  { weight: 8, arbitrary: fc.string({ minLength: 12, maxLength: 40 }) },
-  { weight: 1, arbitrary: fc.string({ unit: "binary", maxLength: 140 }) },
-);
 const languageLists = fc.oneof(
   { weight: 8, arbitrary: fc.subarray(["ro", "ru"], { minLength: 1 }) },
   {
@@ -115,10 +108,8 @@ const fieldsArbitrary = fc.record({
   companyName: names,
   subdomain: subdomains,
   email: emails,
-  password: passwords,
   languages: languageLists,
   defaultLanguage: fc.constantFrom("ro", "ro", "ro", "ru", "en", ""),
-  hasConsented: fc.constant(true),
 });
 
 describe("a form the model accepts, as a sign-up row", () => {
@@ -186,7 +177,6 @@ describe("a form the model accepts, as a sign-up row", () => {
       "accounts_email_normal_form_length",
       "organization_settings_notification_address_length",
       "accounts_locale_shape",
-      "accounts_privacy_notice_version_shape",
       "organization_settings_locales_shape",
       "organization_settings_default_is_offered",
     ]);
@@ -254,10 +244,8 @@ describe("a value the table accepts and the form refuses (the form is the strict
       companyName: row.displayName,
       subdomain: row.slug,
       email: row.email,
-      password: VALID.password,
       languages: row.locales,
       defaultLanguage: row.defaultLocale,
-      hasConsented: true,
     });
 
     expect(tableRulesBrokenBy(row)).toEqual([]);
@@ -322,17 +310,6 @@ describe("text with half a surrogate pair, which no table can hold", () => {
     });
 
     expect(judgement.kind).toBe("refused");
-  });
-
-  it("a password with half a surrogate pair is accepted, and two such passwords reach the hasher as one (UTF-8 turns each half into U+FFFD)", () => {
-    const first = "\ud800aaaaaaaaaaaa";
-    const second = "\ud801aaaaaaaaaaaa";
-
-    expect(judgeSignUp({ ...VALID, password: first }).kind).toBe("accepted");
-    expect(judgeSignUp({ ...VALID, password: second }).kind).toBe("accepted");
-    expect(Buffer.from(first, "utf8").equals(Buffer.from(second, "utf8"))).toBe(
-      true,
-    );
   });
 });
 

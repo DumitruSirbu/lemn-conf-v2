@@ -51,10 +51,11 @@ describe("the live lists", () => {
     expect(TENANT_TABLES_ADDED_AFTER_M18).toEqual(["organization_settings"]);
   });
 
-  it("hold the platform tables M18 left, then platform_rate_limit_counters, and nothing a tenant list names", () => {
+  it("hold the platform tables M18 left, then platform_rate_limit_counters and organization_signups, and nothing a tenant list names", () => {
     expect(PLATFORM_TABLES).toEqual([
       ...M18_PLATFORM_TABLES,
       "platform_rate_limit_counters",
+      "organization_signups",
     ]);
     expect(
       PLATFORM_TABLES.filter((table) => TENANT_TABLES.includes(table)),

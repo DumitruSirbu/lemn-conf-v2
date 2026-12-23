@@ -557,7 +557,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 29 listed tables (the 28 tenant tables and the host map; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
+      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 30 listed tables (the 28 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
   },
   "migration-0051-0052-foreign-keys.live.test.ts": {
     gate: "live test database",
@@ -785,6 +785,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "exclusive",
     reason:
       "M23 W3 I (W3-1): applies 0007 and 0058 to private tables in a scratch schema inside one transaction it always rolls back, compares the two tables, shows each check refusing its rows by constraint name and the store's three statements, built by its builders, running on the table, the window check firing through do update; reads the catalogue of the scratch schema, calls no runner and writes nothing in public",
+  },
+  "migration-0059.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W4 (the sign-up table): applies 0036 and 0059 to private tables in a scratch schema inside one transaction it always rolls back, shows each check refusing a row that breaks only it by constraint name, the two-way rule of a consumed row, the plain organization key and the refused deletion of an organization whose consumed row remains, the partial index, an expired row deleted so that its name is held again by the store's own hold statements, and the prune; reads the catalogue of the scratch schema, calls no runner, needs no role and writes nothing in public",
   },
   "neon-organization-settings-store.live.test.ts": {
     gate: "live test database",

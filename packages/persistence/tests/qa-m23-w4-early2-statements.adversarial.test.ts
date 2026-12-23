@@ -47,7 +47,6 @@ const SIGN_UP: NewSignUp = {
   emailNormalForm: "owner@acme.example.test",
   locales: ["ro", "ru"],
   defaultLocale: "ro",
-  consentVersion: "1.0",
 };
 
 const publicGrants = publicGrantsOnSignUps();
@@ -67,7 +66,7 @@ function publicStatements(): Record<string, RecordedStatement> {
 }
 
 describe("decision 6's grants, read from the decision", () => {
-  it("are an insert of the eleven columns, a select of three, and delete", () => {
+  it("are an insert of the nine columns, a select of three, and delete", () => {
     expect(publicGrants.insert).toEqual([...INSERT_COLUMNS]);
     expect(publicGrants.select).toEqual(["slug", "expires_at", "consumed_at"]);
     expect(publicGrants.canDelete).toBe(true);
@@ -98,7 +97,7 @@ describe("the public statements against those grants, in every clause", () => {
     }
   });
 
-  it("leaves no granted column unused: each of the three select columns and the delete is used, and the insert uses all eleven", () => {
+  it("leaves no granted column unused: each of the three select columns and the delete is used, and the insert uses all nine", () => {
     const statements = Object.values(publicStatements());
     const read = new Set(
       statements.flatMap(({ text }) => signUpColumnsNamedIn(text).read),
@@ -154,7 +153,6 @@ describe("the public statements against those grants, in every clause", () => {
             displayName: hostile,
             email: hostile,
             emailNormalForm: hostile,
-            consentVersion: hostile,
             defaultLocale: hostile,
             locales: [hostile],
           });
@@ -248,7 +246,7 @@ describe("the consume statement against the provisioning role's grants and decis
     expect(text).toMatch(/where id = \?::text and consumed_at is null$/);
   });
 
-  it("keeps, in a consumed row, exactly what decision 6 lets it keep, and names it: the id, the token hash, the slug, the display name, the languages, the consent version and the expiry", async () => {
+  it("keeps, in a consumed row, exactly what decision 6 lets it keep, and names it: the id, the token hash, the slug, the display name, the languages and the expiry", async () => {
     const erased = updatedColumnsOf((await consume()).text);
     const kept = SIGN_UP_COLUMNS.filter((column) => !erased.includes(column));
 
@@ -259,7 +257,6 @@ describe("the consume statement against the provisioning role's grants and decis
       "display_name",
       "locales",
       "default_locale",
-      "consent_version",
       "expires_at",
       "created_at",
     ]);

@@ -16,7 +16,10 @@ import {
   readOrganizationIdColumns,
 } from "./support/row-security-catalogue.js";
 import { rowsOf } from "./support/rows-of.js";
-import { ORGANIZATION_COLUMN_EXCLUSION } from "./support/tenant-table-agreement.js";
+import {
+  ORGANIZATION_COLUMN_EXCLUSION,
+  ORGANIZATION_COLUMN_EXCLUSIONS,
+} from "./support/tenant-table-agreement.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 import { FIRST_TEST_ORGANIZATION_ID } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
@@ -108,8 +111,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   describe("W9-2 (D1 b): the catalogue", () => {
     it("holds the tenant organization_id columns of public, each not null and with no default, both ways with the hand-written list, and organization_domains has none", async () => {
       const columns = await readOrganizationIdColumns(session, PUBLIC_SCHEMA);
+      // The sign-up table's organization_id is nullable and names an organization only once its row is consumed.
       const tenantColumnTables = columns
-        .filter(({ tableName }) => tableName !== ORGANIZATION_COLUMN_EXCLUSION)
+        .filter(
+          ({ tableName }) =>
+            !ORGANIZATION_COLUMN_EXCLUSIONS.includes(tableName),
+        )
         .map(({ tableName }) => tableName)
         .sort();
       const domains = columns.find(

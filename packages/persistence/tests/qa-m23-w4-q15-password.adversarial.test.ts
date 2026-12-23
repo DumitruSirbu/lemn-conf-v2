@@ -27,6 +27,8 @@ import { tokenHashOf, worldWith } from "./support/qa-m23-w4-early2-support.js";
 
 const FIRST_HASH = PASSWORD_HASH;
 const SECOND_HASH = OTHER_PASSWORD_HASH;
+/** A version `accounts` accepts, so that a refusal in these tests is the hash's and not the version's. */
+const CONSENT_VERSION = "1.0";
 const FAILURE_KINDS: readonly FailureKind[] = [
   "guard-abort",
   "unique-violation",
@@ -49,7 +51,6 @@ function signUpOf(slug: string): NewSignUp {
     emailNormalForm: "owner@q15.example.test",
     locales: ["ro", "ru"],
     defaultLocale: "ro",
-    consentVersion: "1.0",
   };
 }
 
@@ -175,7 +176,11 @@ describe("the shape gate is asked before the link's state is looked at", () => {
       const batchesBefore = await world.batchesSent();
 
       const failure = await world.provisioning
-        .provisionOrganization({ tokenHash, passwordHash: hash })
+        .provisionOrganization({
+          tokenHash,
+          passwordHash: hash,
+          consentVersion: CONSENT_VERSION,
+        })
         .then(
           () => undefined,
           (error: unknown) => error,
@@ -187,6 +192,7 @@ describe("the shape gate is asked before the link's state is looked at", () => {
       const afterwards = await world.provisioning.provisionOrganization({
         tokenHash,
         passwordHash: SECOND_HASH,
+        consentVersion: CONSENT_VERSION,
       });
       expect(afterwards.kind).toBe(answer);
     },
@@ -208,6 +214,7 @@ describe("the shape gate is asked before the link's state is looked at", () => {
           world.provisioning.provisionOrganization({
             tokenHash,
             passwordHash,
+            consentVersion: CONSENT_VERSION,
           } as unknown as ProvisioningRequest),
         ).rejects.toBeInstanceOf(Error);
       }

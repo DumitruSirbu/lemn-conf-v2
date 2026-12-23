@@ -37,6 +37,7 @@ const DISTINCT_INPUT = {
   accountId: "accountId_BBBBBBBBBBB",
   passwordHash:
     "$argon2id$v=19$m=1,t=1,p=1$ZGlzdGluY3RzYWx0ZGlzdA$ZGlzdGluY3RoYXNoZGlzdGluY3Q",
+  consentVersion: "2026.12-distinct",
   versionId: "versionId_CCCCCCCCCCC",
   tenantApex: "tenants.example.test",
 } as const;
@@ -45,7 +46,8 @@ describe("the batch binds each value in the place its column is", () => {
   it("binds, statement by statement and in order, exactly the values the sign-up, the account, the version and the organization name", async () => {
     const batch = await theBatchFor(DISTINCT_INPUT);
     const values = batch.map((statement) => [...statement.values]);
-    const { signUpId, accountId, passwordHash, tenantApex } = DISTINCT_INPUT;
+    const { signUpId, accountId, passwordHash, consentVersion, tenantApex } =
+      DISTINCT_INPUT;
     const organization = NEW_ORGANIZATION as unknown as number;
 
     expect(values[0]).toEqual([signUpId]);
@@ -55,6 +57,7 @@ describe("the batch binds each value in the place its column is", () => {
       organization,
       accountId,
       passwordHash,
+      consentVersion,
       signUpId,
     ]);
     expect(values[4]).toEqual([organization, signUpId]);
@@ -106,6 +109,7 @@ describe("the administrator's own statement refuses an account id that is not an
         signUpId: VALID_INPUT.signUpId,
         accountId: badId,
         passwordHash: VALID_INPUT.passwordHash,
+        consentVersion: VALID_INPUT.consentVersion,
       }),
     ]);
 
@@ -122,7 +126,6 @@ const SIGN_UP: NewSignUp = {
   emailNormalForm: "normal-form@acme.example.test",
   locales: ["ro", "ru"],
   defaultLocale: "ru",
-  consentVersion: "1.2",
 };
 
 describe("a hold binds each field of the row to its own column and its slug to every place that asks for it", () => {
@@ -145,7 +148,6 @@ describe("a hold binds each field of the row to its own column and its slug to e
       SIGN_UP.emailNormalForm,
       SIGN_UP.locales,
       SIGN_UP.defaultLocale,
-      SIGN_UP.consentVersion,
       SIGN_UP_LIFETIME_HOURS,
       SIGN_UP.slug,
     ]);
@@ -166,7 +168,6 @@ describe("a hold binds each field of the row to its own column and its slug to e
       "email_normal_form",
       "locales",
       "default_locale",
-      "consent_version",
       "expires_at",
     ]);
   });

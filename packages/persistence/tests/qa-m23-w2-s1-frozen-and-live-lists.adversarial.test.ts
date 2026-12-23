@@ -330,6 +330,58 @@ describe("the foreign-key census honours the list it is handed, helper by helper
     ]);
   });
 
+  describe("a platform table beside the host map that keeps a plain organization key (the sign-up table, M23 W4)", () => {
+    const SIGN_UPS = "organization_signups";
+
+    function withSignUps(snapshot: CatalogueSnapshot): CatalogueSnapshot {
+      return {
+        ...snapshot,
+        constraints: [...snapshot.constraints, organizationKeyOf(SIGN_UPS)],
+        tablesWithOrganizationId: [
+          ...snapshot.tablesWithOrganizationId,
+          SIGN_UPS,
+        ],
+      };
+    }
+
+    it("is clean when the caller names the table, and reported on no list when it does not", () => {
+      expect(
+        foreignKeyCensusFindings(withSignUps(cleanFor(live)), live, [SIGN_UPS]),
+      ).toEqual([]);
+      expect(
+        foreignKeyCensusFindings(withSignUps(cleanFor(live)), live),
+      ).toEqual([
+        "table organization_signups has organization_id and is on no list",
+        "the foreign keys to organizations outside the tenant tables are organization_domains_organization_id_fkey,organization_signups_organization_id_fkey",
+      ]);
+    });
+
+    it("holds the named table to the tenant tables' key: a missing key, a cascade and a misnamed key are each reported", () => {
+      const clean = withSignUps(cleanFor(live));
+      const keyless = {
+        ...clean,
+        constraints: clean.constraints.filter(
+          ({ name }) => name !== `${SIGN_UPS}_organization_id_fkey`,
+        ),
+      };
+      const cascading = {
+        ...clean,
+        constraints: clean.constraints.map((constraint) =>
+          constraint.table === SIGN_UPS
+            ? { ...constraint, onDelete: "c" }
+            : constraint,
+        ),
+      };
+
+      expect(foreignKeyCensusFindings(keyless, live, [SIGN_UPS])).toContain(
+        "missing organization foreign key: organization_signups has 0, expected exactly 1",
+      );
+      expect(foreignKeyCensusFindings(cascading, live, [SIGN_UPS])).toEqual([
+        "organization foreign key of organization_signups has on delete c",
+      ]);
+    });
+  });
+
   it("a planted 29th table with the column and no key is reported by the column helper, and by the key helper once it is listed", () => {
     const snapshot = cleanFor(live);
     const planted = {

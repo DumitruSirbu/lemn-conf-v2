@@ -13,16 +13,15 @@ import { readSource } from "../lib/server/server-source-support";
 /**
  * M23 W5 early, adversarial: the sign-up form model over input the type says cannot arrive and over text a person can
  * paste. It must never accept what it should not, answer one reason per field in one stable order, and never carry a
- * typed value (above all the password) into an issue, an error or a line.
+ * typed value into an issue, an error or a line. (The password and the terms are chosen and accepted on the
+ * confirmation page: `signup-confirmation-model-hostile.test.ts`.)
  */
 const VALID: SignUpFields = {
   companyName: "Acme Kitchens",
   subdomain: "acme",
   email: "owner@acme.example.test",
-  password: "a long enough password",
   languages: ["ro", "ru"],
   defaultLanguage: "ro",
-  hasConsented: true,
 };
 
 type Member = keyof SignUpFields;
@@ -30,10 +29,8 @@ const MEMBERS: readonly Member[] = [
   "companyName",
   "subdomain",
   "email",
-  "password",
   "languages",
   "defaultLanguage",
-  "hasConsented",
 ];
 
 function judge(change: Partial<SignUpFields>): SignUpJudgement {
@@ -90,12 +87,11 @@ const WRONG_VALUES: readonly (readonly [string, unknown])[] = [
 ];
 
 describe("a member of the wrong type", () => {
-  it("is never accepted, for any member but the consent (below) and any wrong value", () => {
+  it("is never accepted, for any member and any wrong value", () => {
     const accepted: string[] = [];
 
     for (const member of MEMBERS) {
       for (const [name, value] of WRONG_VALUES) {
-        if (member === "hasConsented") continue;
         let judgement: SignUpJudgement | undefined;
         try {
           judgement = wrongTyped({ [member]: value });
@@ -123,17 +119,6 @@ describe("a member of the wrong type", () => {
     }
 
     expect(thrown).toEqual([]);
-  });
-
-  it("is told as consent not given, for any truthy value that is not the boolean true (the contact and registration rules ask `=== true`)", () => {
-    const given: string[] = [];
-
-    for (const value of ["false", "off", "no", 1, {}, [], "on", -1]) {
-      const judgement = wrongTyped({ hasConsented: value });
-      if (judgement.kind === "accepted") given.push(JSON.stringify(value));
-    }
-
-    expect(given).toEqual([]);
   });
 });
 
@@ -211,22 +196,16 @@ describe("very long input", () => {
       expect(
         briefs({ email: `${"a".repeat(MEGA)}@acme.example.test` }),
       ).toEqual(["email:TOO_LONG"]);
-      expect(briefs({ password: "a".repeat(MEGA) })).toEqual([
-        "password:PASSWORD_TOO_LONG",
-      ]);
       expect(
         briefs({ languages: Array.from({ length: 200_000 }, () => "xx") }),
       ).toEqual(["languages:NOT_SERVED"]);
     });
   });
 
-  it("holds a long run of combining marks to the same bounds: the name by code points, the password before it is normalised", () => {
+  it("holds a long run of combining marks to the same bounds: the name by code points", () => {
     within(3_000, () => {
       expect(briefs({ companyName: `A${"\u0301".repeat(MEGA)}` })).toEqual([
         "companyName:TOO_LONG",
-      ]);
-      expect(briefs({ password: "\u0301".repeat(MEGA) })).toEqual([
-        "password:PASSWORD_TOO_LONG",
       ]);
       expect(
         briefs({ email: `a${"\u0301".repeat(MEGA)}@acme.example.test` }),
@@ -423,59 +402,13 @@ describe("the subdomain, as a person can type it", () => {
   });
 });
 
-describe("the password, beside the address it protects", () => {
-  it("is refused when it is the address, in any case and in a compatible form of its letters", () => {
-    const address = "owner@acme.example.test";
-
-    expect(briefs({ email: address, password: address })).toEqual([
-      "password:PASSWORD_IS_EMAIL",
-    ]);
-    expect(briefs({ email: address, password: address.toUpperCase() })).toEqual(
-      ["password:PASSWORD_IS_EMAIL"],
-    );
-    expect(
-      briefs({
-        email: address,
-        password: "\uff4f\uff57\uff4eer@acme.example.test",
-      }),
-    ).toEqual(["password:PASSWORD_IS_EMAIL"]);
-  });
-
-  it("is refused when it is the address the account will hold, which is the address as the rule trims it", () => {
-    const address = "owner@acme.example.test";
-    const accepted: string[] = [];
-
-    for (const typed of [
-      ` ${address}`,
-      `${address} `,
-      `\t${address}\n`,
-      `owner@acme.example.test\u200b`,
-      `ow\u200bner@acme.example.test`,
-    ]) {
-      const judgement = judge({ email: typed, password: address });
-      if (judgement.kind === "accepted") accepted.push(JSON.stringify(typed));
-    }
-
-    expect(accepted).toEqual([]);
-  });
-
-  it("is judged by its normalised length: one character that expands is enough, and one that expands too far is too long", () => {
-    expect(briefs({ password: "\ufdfa" })).toEqual([]);
-    expect(briefs({ password: "\ufdfa".repeat(8) })).toEqual([
-      "password:PASSWORD_TOO_LONG",
-    ]);
-  });
-});
-
 describe("every field judged at once", () => {
   const BROKEN: Record<Member, Partial<SignUpFields>> = {
     companyName: { companyName: "" },
     subdomain: { subdomain: "" },
     email: { email: "not an address" },
-    password: { password: "short" },
     languages: { languages: [] },
     defaultLanguage: { defaultLanguage: "xx" },
-    hasConsented: { hasConsented: false },
   };
   function memberAt(index: number): Member {
     const member = MEMBERS[index];
@@ -486,13 +419,11 @@ describe("every field judged at once", () => {
     "companyName",
     "subdomain",
     "email",
-    "password",
     "languages",
     "defaultLanguage",
-    "consent",
   ];
 
-  it("gives exactly one issue for each field that is broken and none for the others, for every one of the 128 subsets, in the form's order", () => {
+  it("gives exactly one issue for each field that is broken and none for the others, for every one of the 32 subsets, in the form's order", () => {
     for (let mask = 0; mask < 1 << MEMBERS.length; mask += 1) {
       const chosen = MEMBERS.filter((_member, index) => (mask >> index) & 1);
       const change = chosen.reduce<Partial<SignUpFields>>(
@@ -522,14 +453,15 @@ describe("every field judged at once", () => {
           companyName: fc.string({ unit: "binary", maxLength: 140 }),
           subdomain: fc.string({ maxLength: 45 }),
           email: fc.oneof(fc.emailAddress(), fc.string({ maxLength: 30 })),
-          password: fc.string({ unit: "binary", maxLength: 140 }),
           languages: fc.array(fc.constantFrom("ro", "ru", "en", ""), {
             maxLength: 4,
           }),
           defaultLanguage: fc.constantFrom("ro", "ru", "en", ""),
-          hasConsented: fc.boolean(),
         }),
-        fc.shuffledSubarray([...MEMBERS], { minLength: 7, maxLength: 7 }),
+        fc.shuffledSubarray([...MEMBERS], {
+          minLength: MEMBERS.length,
+          maxLength: MEMBERS.length,
+        }),
         (fields, order) => {
           const reordered = Object.fromEntries(
             order.map((member) => [member, fields[member]]),
@@ -550,12 +482,10 @@ describe("every field judged at once", () => {
           companyName: fc.string({ unit: "binary", maxLength: 140 }),
           subdomain: fc.string({ maxLength: 45 }),
           email: fc.oneof(fc.emailAddress(), fc.string({ maxLength: 30 })),
-          password: fc.string({ unit: "binary", maxLength: 140 }),
           languages: fc.array(fc.constantFrom("ro", "ru", "en", ""), {
             maxLength: 4,
           }),
           defaultLanguage: fc.constantFrom("ro", "ru", "en", ""),
-          hasConsented: fc.boolean(),
         }),
         (fields) => {
           const judgement = judgeSignUp(fields);
@@ -578,15 +508,12 @@ describe("every field judged at once", () => {
 });
 
 describe("what a refusal carries", () => {
-  const SECRET = "SENTINEL-password-7f3a";
   const TYPED = {
     companyName: "SENTINEL-company-1\u200b",
     subdomain: "SENTINEL-subdomain-2",
     email: "SENTINEL-email-3",
-    password: SECRET,
     languages: ["SENTINEL-language-4"],
     defaultLanguage: "SENTINEL-default-5",
-    hasConsented: false,
   } satisfies SignUpFields;
 
   it("is a field and a reason, and none of the typed values, in any form it can be written", () => {
@@ -603,7 +530,7 @@ describe("what a refusal carries", () => {
   });
 
   it("has issues of exactly three shapes, with only the keys the shape names", () => {
-    const judgement = judgeSignUp({ ...TYPED, password: "short" });
+    const judgement = judgeSignUp({ ...TYPED, email: "not an address" });
     if (judgement.kind !== "refused") throw new Error("expected a refusal");
 
     for (const issue of judgement.issues) {
@@ -615,25 +542,6 @@ describe("what a refusal carries", () => {
       }
     }
     expect(Object.keys(judgement).sort()).toEqual(["issues", "kind"]);
-  });
-
-  it("holds the password in no refusal, whatever else is wrong: a sweep over passwords that carry a marker", () => {
-    fc.assert(
-      fc.property(
-        fc.string({ unit: "binary", maxLength: 40 }),
-        fc.boolean(),
-        (padding, withValidRest) => {
-          const password = `${padding}PW-MARKER-9c1`;
-          const base = withValidRest ? VALID : TYPED;
-          const judgement = judgeSignUp({ ...base, password });
-
-          if (judgement.kind === "refused") {
-            expect(JSON.stringify(judgement.issues)).not.toContain("PW-MARKER");
-          }
-        },
-      ),
-      { numRuns: 300 },
-    );
   });
 
   it("is not logged: the model and its message keys write no line", () => {

@@ -29,7 +29,6 @@ const VALID: NewSignUp = {
   emailNormalForm: "owner@acme.example.test",
   locales: ["ro", "ru"],
   defaultLocale: "ro",
-  consentVersion: "1.0",
 };
 
 const EMOJI = "\u{1F600}";

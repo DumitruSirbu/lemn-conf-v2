@@ -23,10 +23,13 @@ export const TENANT_TABLES_ADDED_AFTER_M18: readonly string[] =
   TENANT_TABLES.filter((table) => !M18_TENANT_TABLES.includes(table));
 
 /**
- * The tables that carry no organization (ADR 0197 decisions 9 and 13): the three M18 left, and the platform rate-limit
- * counter `0058` adds, which no tenant list names and the isolation rule exempts.
+ * The tables that are not tenant data (ADR 0197 decisions 9 and 13, ADR 0201 decision 6): the three M18 left, the
+ * platform rate-limit counter `0058` adds, and the sign-up table `0059` adds. None is in a tenant list, and the isolation
+ * rule exempts each. `organization_signups` has a nullable `organization_id`, which names an organization only once its
+ * row is consumed, so the catalogue tests set it aside by name beside `organization_domains`.
  */
 export const PLATFORM_TABLES: readonly string[] = [
   ...M18_PLATFORM_TABLES,
   "platform_rate_limit_counters",
+  "organization_signups",
 ];

@@ -235,7 +235,17 @@ coordinator's [inf], and decisions 2, 3, 5 and 6 are to be read with them:
   moment of a confirmation still sees that password, as at any login.
 - **The link is worth more than before.** For its 24 hours it can set an administrator's password, so it is as powerful as
   a reset link, which ADR 0172 limits to 30 minutes. Whoever submits first holds the account until the address's owner
-  resets, and a reset does not undo what they did meanwhile. Open with the owner (M23 §9 Q16).
+  resets, and a reset does not undo what they did meanwhile. The owner ruled 24
+  hours the same day, told that whoever opens it first gets the account (M23 §9 Q16).
+
+**Dated note, 2026-12-23: Q17 is ruled, and the terms are accepted at the confirmation** (the owner, "yes to all three",
+relayed). `consent_version` leaves `organization_signups` and both roles' grants on it (decisions 2 and 6). The accepted
+version is a bound input of the `accounts` insert, as the password hash is.
+
+**Dated note, 2026-12-24: from the reviews of `0059`.** Decision 6 says Postgres cannot limit a delete by age. A grant
+cannot; a row security policy could, and this table has none, so the accepted risk stands and a later migration can narrow
+it. The table refuses a row that expires more than 168 hours after it is made, because the application role may write
+`expires_at`; the 24 hours of Q16 stay the code's rule.
 
 ## Alternatives considered
 

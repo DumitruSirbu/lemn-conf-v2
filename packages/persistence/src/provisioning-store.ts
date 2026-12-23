@@ -43,11 +43,13 @@ export type LinkReading =
   | ReadyLink
   | Exclude<ProvisioningOutcome, { readonly kind: "try-again" }>;
 
-/** What one confirmation hands to provisioning: the link's token hash and the hash of the password chosen with it. */
+/** What one confirmation hands to provisioning: the link's token hash, the hash of the password chosen with it and the version of the terms accepted. */
 export interface ProvisioningRequest {
   readonly tokenHash: string;
   /** Stored as the administrator's password only if this call is the one that commits; a later submit's is dropped. */
   readonly passwordHash: string;
+  /** Stored as the version the administrator accepted, with the password of the call that commits; a later submit's is dropped. */
+  readonly consentVersion: string;
 }
 
 export interface ProvisioningStore {
@@ -56,9 +58,10 @@ export interface ProvisioningStore {
    * answers what the visitor is told. A failure of any kind, or a reply that never arrived, is settled by `settleLink`,
    * which reads the directory before the row, so a call never rejects for a reason the visitor could act on.
    *
-   * A password hash that is not an argon2id PHC string (`requirePasswordHashShape`) rejects the call before any
+   * A password hash that is not an argon2id PHC string (`requirePasswordHashShape`), or a consent version that
+   * `accounts_privacy_notice_version_shape` refuses (`requirePrivacyNoticeVersionShape`), rejects the call before any
    * statement is sent and whatever the link's state; the error names the rule and never the value. A second submit of
-   * a consumed link with another password changes nothing and is answered like the first.
+   * a consumed link with another password or version changes nothing and is answered like the first.
    *
    * The batch is sent at most once per call. A repeat is never needed: the row says whether the first send landed, and a
    * repeat after a commit would only be refused by the guard. A live row whose host `<slug>.<apex>` is the platform's
@@ -70,10 +73,11 @@ export interface ProvisioningStore {
    * fake does, and the Neon store must call the same one.
    *
    * What the Neon store owes beyond the fake:
-   * - `requirePasswordHashShape(passwordHash, PROVISION_OPERATION)` runs first, before `allocateOrganizationId()` and
-   *   outside the settlement's `try`, so a refused hash is never settled as a failed batch.
+   * - `requirePasswordHashShape(passwordHash, PROVISION_OPERATION)` and
+   *   `requirePrivacyNoticeVersionShape(consentVersion, PROVISION_OPERATION)` run first, before `allocateOrganizationId()`
+   *   and outside the settlement's `try`, so a refused value is never settled as a failed batch.
    * - Only `reducedCauseOf` of a driver error is surfaced or logged: the detail of a check violation on `accounts`
-   *   holds the bound hash and the e-mail.
+   *   holds the bound hash, the version and the e-mail.
    */
   provisionOrganization(
     request: ProvisioningRequest,

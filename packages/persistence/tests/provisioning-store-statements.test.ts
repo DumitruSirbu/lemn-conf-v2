@@ -39,7 +39,6 @@ const SIGN_UP: NewSignUp = {
   emailNormalForm: "email-normal-sentinel@example.test",
   locales: ["ro", "ru"],
   defaultLocale: "ro",
-  consentVersion: "CONSENT-SENTINEL",
 };
 
 function flat(statement: RecordedStatement): string {
@@ -207,7 +206,6 @@ describe("the public side's statements on the sign-up table", () => {
       SIGN_UP.displayName,
       SIGN_UP.email,
       SIGN_UP.emailNormalForm,
-      SIGN_UP.consentVersion,
     ]) {
       expect(bound).toContain(sentinel);
       for (const { text } of statements) expect(text).not.toContain(sentinel);

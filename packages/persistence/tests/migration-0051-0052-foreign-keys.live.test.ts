@@ -47,6 +47,7 @@ import {
   FOREIGN_KEY_VIOLATION,
   UNIQUE_VIOLATION,
 } from "./support/refused-plant.js";
+import { SIGN_UP_COLUMN_EXCLUSION } from "./support/tenant-table-agreement.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -101,13 +102,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   describe("the catalogue, against lists written out by hand", () => {
-    it("W8a-6: every tenant table has its organization key, the six composites are exactly the expected six, and organization_domains is the one exception", () => {
-      expect(foreignKeyCensusFindings(snapshot, TENANT_TABLES)).toEqual([]);
+    it("W8a-6: every tenant table has its organization key, the six composites are exactly the expected six, and organization_domains and organization_signups are the exceptions", () => {
+      expect(
+        foreignKeyCensusFindings(snapshot, TENANT_TABLES, [
+          SIGN_UP_COLUMN_EXCLUSION,
+        ]),
+      ).toEqual([]);
     });
 
-    it("W8a-6: the foreign keys of public are one organization key per listed tenant table, the six composites and organization_domains' own, and no other", () => {
+    it("W8a-6: the foreign keys of public are one organization key per listed tenant table, the six composites, organization_domains' own and organization_signups', and no other", () => {
       expect(foreignKeysOf(snapshot)).toHaveLength(
-        TENANT_TABLES.length + EXPECTED_COMPOSITE_FOREIGN_KEYS.length + 1,
+        TENANT_TABLES.length + EXPECTED_COMPOSITE_FOREIGN_KEYS.length + 2,
       );
     });
 

@@ -9,6 +9,7 @@ import type { InsertStepName } from "./fake-provisioning-rows.js";
 import { PROVISIONING_STEP_ORDER } from "./provisioning-batch.js";
 import { requireProvisioningStoreHosts } from "./tenant-apex-shape.js";
 import { requirePasswordHashShape } from "./password-hash-shape.js";
+import { requirePrivacyNoticeVersionShape } from "./privacy-notice-version-shape.js";
 import {
   PROVISION_OPERATION,
   readingOfLink,
@@ -30,10 +31,11 @@ export const FAKE_BATCH_STATEMENTS = [
   "consume-and-erase",
 ] as const;
 
-/** What one batch is made under: the organization's id, and the hash the committing call carried. */
+/** What one batch is made under: the organization's id, and the hash and terms version the committing call carried. */
 interface BatchIdentity {
   readonly organizationId: number;
   readonly passwordHash: string;
+  readonly consentVersion: string;
 }
 
 const GUARD_ABORT_MESSAGE = "zero raised to a negative power is undefined";
@@ -65,15 +67,17 @@ export class FakeProvisioningStore implements ProvisioningStore {
   async provisionOrganization({
     tokenHash,
     passwordHash,
+    consentVersion,
   }: ProvisioningRequest): Promise<ProvisioningOutcome> {
     requirePasswordHashShape(passwordHash, PROVISION_OPERATION);
+    requirePrivacyNoticeVersionShape(consentVersion, PROVISION_OPERATION);
     const row = this.findByTokenHash(tokenHash);
     if (row === undefined) return this.settle(tokenHash);
     if (this.isLive(row) && this.isPlatformSignUpHost(row.slug)) {
       return this.settle(tokenHash);
     }
     try {
-      this.sendBatch(row, passwordHash);
+      this.sendBatch(row, { passwordHash, consentVersion });
     } catch {
       return this.settleAfterFailure(tokenHash);
     }
@@ -132,12 +136,15 @@ export class FakeProvisioningStore implements ProvisioningStore {
 
   /* eslint-enable @typescript-eslint/no-unused-vars */
 
-  private sendBatch(row: FakeSignUpRow, passwordHash: string): void {
+  private sendBatch(
+    row: FakeSignUpRow,
+    carried: Omit<BatchIdentity, "organizationId">,
+  ): void {
     this.database.recordBatchSent();
     const organizationId = this.database.allocateOrganizationId();
     const transaction = this.database.begin();
     try {
-      this.runStatements(transaction, row, { organizationId, passwordHash });
+      this.runStatements(transaction, row, { organizationId, ...carried });
     } catch (failure) {
       this.finishFailed(transaction);
       throw failure;
@@ -152,7 +159,7 @@ export class FakeProvisioningStore implements ProvisioningStore {
   private runStatements(
     transaction: FakeDatabaseState,
     row: FakeSignUpRow,
-    { organizationId, passwordHash }: BatchIdentity,
+    { organizationId, passwordHash, consentVersion }: BatchIdentity,
   ): void {
     const inTransaction = transaction.signUps.get(row.id);
     const accountId = this.options.mintId();
@@ -179,6 +186,7 @@ export class FakeProvisioningStore implements ProvisioningStore {
         },
         accountId,
         passwordHash,
+        consentVersion,
         versionId,
       });
     });
@@ -193,6 +201,7 @@ export class FakeProvisioningStore implements ProvisioningStore {
       readonly signUp: FakeSignUpRow;
       readonly accountId: string;
       readonly passwordHash: string;
+      readonly consentVersion: string;
       readonly versionId: string;
     },
   ): void {

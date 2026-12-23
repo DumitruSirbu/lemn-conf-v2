@@ -94,7 +94,6 @@ function isStorableRow(row: NewSignUp): boolean {
     row.email,
     row.emailNormalForm,
     row.defaultLocale,
-    row.consentVersion,
     ...row.locales,
   ].every(isStorable);
 }
@@ -118,9 +117,6 @@ function tablesAccept(row: NewSignUp): boolean {
       rangeOf("organization_settings_notification_address_length"),
     ) &&
     patternOf("accounts_locale_shape").test(row.defaultLocale) &&
-    patternOf("accounts_privacy_notice_version_shape").test(
-      row.consentVersion,
-    ) &&
     row.locales.length >= leastLocales &&
     row.locales.length <= mostLocales &&
     /^[a-z]{2}(,[a-z]{2})*$/.test(joined) &&
@@ -142,7 +138,6 @@ function validRow(overrides: Partial<NewSignUp> = {}): NewSignUp {
     emailNormalForm: "owner@acme.example.test",
     locales: ["ro", "ru"],
     defaultLocale: "ro",
-    consentVersion: "1.0",
     ...overrides,
   };
 }
@@ -221,14 +216,6 @@ const LOCALE_LISTS: readonly (readonly [readonly string[], string])[] = [
   [["ro", "ru"], "ro-md"],
   [["ro\u0000"], "ro\u0000"],
 ];
-const VERSIONS = [
-  "1.0",
-  "",
-  "version 1",
-  "a".repeat(32),
-  "a".repeat(33),
-  "1.0\n",
-];
 const TOKENS = [
   tokenHashOf("a"),
   "a".repeat(63),
@@ -254,7 +241,6 @@ const rowArbitrary = fc
     displayName: mostlyThePlainOne(NAMES),
     email: mostlyThePlainOne(ADDRESSES),
     locales: mostlyThePlainOne(LOCALE_LISTS),
-    consentVersion: mostlyThePlainOne(VERSIONS),
     tokenHash: mostlyThePlainOne(TOKENS),
   })
   .map(({ locales, ...rest }) =>

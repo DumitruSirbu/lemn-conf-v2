@@ -244,7 +244,7 @@ which keeps its current values byte for byte.
 ### 5.3 Sign-up flow (W5) — verify first, then create
 
 1. **The form** (`/[locale]/signup` on the sign-up host): company name (1–120 characters, the `display_name` check),
-   subdomain, e-mail, languages (at least one), and the terms and DPA checkbox (placeholder text and
+   subdomain, e-mail, languages (at least one). The terms and DPA checkbox is on the confirmation page (Q17; placeholder text and
    version, §2). **Trimmed from the mockup** (§9 Q6, with the picture): country, currency, service area and "14 days
    free".
 2. **Subdomain rules.** The pure half is in code (`4cb7473e`, `afd93ec4`): `judgeSubdomain` in
@@ -265,8 +265,7 @@ which keeps its current values byte for byte.
    *Dated note, 2026-12-23 (recommended, owner has not ruled):* the order is fixed. Turnstile, the ceilings and a body cap
    come first, and the form's rules and the availability rules run again on the server.
    Past the per-address ceiling the answer is the same "check your inbox" and nothing is sent.
-   - id, the e-mail and its normal form, slug, display name, locales, default locale, consent
-     version, a token hash, `organization_id` (null until consumed), `expires_at` (24 h), `created_at`, `consumed_at`;
+   - id, the e-mail and its normal form, slug, display name, locales, default locale, a token hash, `organization_id` (null until consumed), `expires_at` (24 h), `created_at`, `consumed_at`;
    - a partial unique index on the slug among unconsumed rows, so two sign-ups cannot hold one name;
    - **the same batch first deletes an expired, unconsumed row with that slug.** An index cannot test the clock, so
      without this step an expired sign-up would hold its name until the prune. `app_designs` holds the `DELETE`, and may
@@ -280,7 +279,8 @@ which keeps its current values byte for byte.
      company name in it.
    The answer never says whether the e-mail already has a pending sign-up ("check your inbox", as ADR 0172's
    registration does).
-4. **Verify**: the page asks for a new password. The token hash is matched, unexpired and unconsumed; the password is
+4. **Verify**: the page shows the company name, the address and the subdomain, asks for a new password and carries the
+   terms and DPA checkbox (Q17). The token hash is matched, unexpired and unconsumed; the password is
    judged and hashed (order in *W5: what the reviews of the early parts require*) → **the provisioning transaction
    (§5.4)**, which also marks the row consumed and erases its e-mail → a `303` to
    `https://<slug>.<TENANT_APEX>/<default_locale>/account/login` with no token and no e-mail in the URL. The
@@ -322,7 +322,7 @@ section keeps what W4 builds.
      the role has no grant on them and their defaults are right;
    - `organization_domains`: the canonical subdomain row. The writer checks the host with `isStoredHostShape`;
    - `accounts`: the administrator, `role = 'administrator'`, `email_verified_at = now()`, the hash bound from the
-     confirmation call, the default locale and the consent version;
+     confirmation call, the default locale, and the consent version bound from the same call (Q17);
    - `organization_settings`: locales, default locale, display name, `notification_address` = the administrator's e-mail;
    - the six rows a migration seeded for the first shop, with the same literals: `csp_report_cursor` (`0009:52`),
      `catalogue_availability_head` (`0025:76`), `kitchen_defaults` (`0029:68`), `translation_versions`
@@ -580,13 +580,16 @@ equivalent, 36 holes closed (`911d152e`).
   - at most one unconsumed row per slug (a partial unique index);
   - a two-way check: a consumed row has `organization_id` and neither `email` nor `email_normal_form`; an unconsumed row
     has both and no organization;
-  - slug 3 to 40 characters, no `--` at positions 3 and 4, and reserved names refused, besides the organizations table's
-    own shape `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`;
+  - slug 3 to 40 characters, no `--` at positions 3 and 4, besides the organizations table's own shape
+    `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`. *Ruled by the coordinator, 2026-12-23:* reserved names are **not** refused by
+    the table. The list is the domain's and changes; a copy in a frozen migration would drift. The hold refuses them
+    before any statement, and nothing in the database backs that;
+  - each language named once, which the settings table does not check and its reader does (QA, 2026-12-23);
   - **no `password_hash` column and no check for one** (Q15), and neither role holds a grant naming one on this table
     (ADR 0201 d2 and d6 are read with its Q15 note);
   - every check of the target tables that a copied value meets, as strict as the target: display name 1 to 120
     characters; e-mail and its normal form 3 to 254 (the e-mail becomes the notification address, also 3 to 254);
-    default language `^[a-z]{2}(-[a-z]{2})?$`; consent version `^[a-z0-9.-]{1,32}$`; languages 1 to 8, each two letters
+    default language `^[a-z]{2}(-[a-z]{2})?$`; languages 1 to 8, each two letters
     (`organization_settings_locales_shape` refuses `ro-md`, no null element, and the default must be among them);
   - lengths in characters, as `char_length`; a JavaScript `.length` counts UTF-16 units and is wrong outside the basic
     plane. The retention of a consumed row is counted in hours (`interval '1 hour'`), not in a calendar day.
@@ -676,7 +679,16 @@ page, the ceilings' wiring and the Turnstile hostname.
   - The page posts only when the visitor submits, never on load. Its model is the `reset-password` page.
   - A submit that finds the link consumed, or whose reply was lost, is never told that its password was saved. The login
     it leads to offers the reset.
-  - Two questions for the owner came out of it: Q16 and Q17 (§9).
+  - The owner's rulings Q16 (the link lives 24 hours) and Q17 (the terms are accepted here, §9). The accepted version is
+    checked against the one the page showed, before the hash; a refusal consumes nothing.
+- **Owed in W5, from `0059`'s reviews (2026-12-24; recommended, owner has not ruled):**
+  - The sign-up action runs `judgeSignUp` on the server before `holdName`. The storage rules do not know the mail header
+    rule (`isUsableMailDisplayName`), so without it a name with a line break or a direction mark reaches the sender name.
+  - Limits per network and per address before a name is held or a mail sent. The table cannot count an address: the
+    application role may not read it.
+  - `PublicSignUpStore.pruneExpired` gets a caller in the nightly prune. Nothing calls it yet, and the 48 hours an
+    unconfirmed address is kept, and the 168 hours of a consumed row, hold only from then on.
+  - The token has at least 128 bits from a secure generator; the table keeps an unsalted hash of it.
 - **What the caller of the verification mail must do** (`buildSignUpVerificationMail`, `51afaadb`; recommended, owner has
   not ruled):
   - The link is `https://<signUpHost>/<locale>/signup/verify#t=<token>`, the form the account pages read [src,
@@ -750,8 +762,8 @@ default.
 | Q13 | May W1 put a 5 s limit on the organization lookup in production too? Without a host source, a request whose lookup takes longer fails where today it waits (W1 plan D7; the one exception to M-1, during a database outage only) | Yes. Otherwise a silent database holds requests with no limit | W1 |
 | Q14 (added 2026-12-23, from W1's build) | During a full directory outage, text-only pages show Lemnaria's own texts on every address (the request config falls back to the deploy's files, ADR 0188 D3 step 4). Must other organizations' hosts show an error instead? | Yes (coordinator's recommendation, 2026-12-23): in an outage only Lemnaria's own configured address keeps the texts; every other address shows a neutral error. Not built. Not ruled | Serving a second organization |
 | Q15 (added 2026-12-23, from the reviews of W4's and W5's early parts) | Is the password chosen at the confirmation step and not at sign-up? As §5.3 is written, the form takes the password with the e-mail. Someone can then sign up with another person's address and their own password. If that person clicks the link, the stranger holds an administrator account under an address that is now confirmed | **Ruled yes** (the owner, 2026-12-23, "Yes, at confirmation", relayed by the M18 session). The sign-up row then holds no password hash, the mail link leads to a page where the confirmed address's owner chooses the password, and the provisioning transaction takes the hash from that step. It changes §5.3 steps 1, 3 and 4, ADR 0201 d6's column list, and 0059's checks | W4 (the table's columns) and W5 (the form and the verify page) |
-| Q16 (added 2026-12-23, from Q15's security review) | How long is the confirmation link valid, now that it sets an administrator's password? It lives 24 hours; ADR 0172 gives a password-reset link 30 minutes. Whoever submits first (a forwarded mail, a shared mailbox) holds the account until the address's owner resets, and a reset does not undo what they did meanwhile | Keep 24 hours (recommended, owner has not ruled): the organization is new and empty, and a short link loses people who read mail later. Keep it as an accepted risk | W5 |
-| Q17 (added 2026-12-23, from Q15's security review) | Where are the terms accepted? The checkbox is on the sign-up form, so a stranger who types someone else's address accepts them for that person | At the confirmation (recommended, owner has not ruled): the page shows the company name, address and subdomain and carries the checkbox. The accepted version is then an input of provisioning, like the password, and leaves the sign-up row | W4 (the table's columns) and W5 |
+| Q16 (added 2026-12-23, from Q15's security review) | How long is the confirmation link valid, now that it sets an administrator's password? ADR 0172 gives a password-reset link 30 minutes | **Ruled 2026-12-23: 24 hours** (the owner, "yes to all three", relayed by the M18 session; told that whoever opens it first sets the password and gets the account) | W5 |
+| Q17 (added 2026-12-23, from Q15's security review) | Where are the terms accepted? On the sign-up form, a stranger who types someone else's address accepts them for that person | **Ruled 2026-12-23: at the confirmation** (the owner, "yes to all three", relayed by the M18 session). The checkbox leaves the sign-up form. The accepted version is an input of provisioning, like the password hash, and leaves the sign-up row, its grants and `0059` | W4 (the table's columns) and W5 |
 
 ## 10. Risks
 

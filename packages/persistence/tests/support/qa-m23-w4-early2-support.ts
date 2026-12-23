@@ -18,7 +18,10 @@ import type {
 } from "../../src/provisioning-store.js";
 import { fakeProvisioningWorld } from "./fake-provisioning-world.js";
 import type { FakeWorld, FakeWorldParts } from "./fake-provisioning-world.js";
-import { adr0201Text } from "./qa-m23-w4-early-support.js";
+import {
+  adr0201Text,
+  COLUMNS_THE_NOTES_REMOVE,
+} from "./qa-m23-w4-early-support.js";
 
 /**
  * Support for the adversarial reading of the early W4 stores (ADR 0201 decisions 3, 4 and 6): decision 6's grants read
@@ -50,8 +53,11 @@ export function publicGrantsOnSignUps(
     return found[1].split(",").map((column) => column.trim());
   };
   return {
-    // The dated note "Q15 is ruled" takes `password_hash` out of the table; the grant list above it still names it.
-    insert: listOf("INSERT").filter((column) => column !== "password_hash"),
+    // The dated notes of ADR 0201 take `password_hash` and `consent_version` out of the table; a list above them may
+    // still name them.
+    insert: listOf("INSERT").filter(
+      (column) => !COLUMNS_THE_NOTES_REMOVE.includes(column),
+    ),
     select: listOf("SELECT"),
     canDelete: section.includes("- `DELETE`."),
   };
@@ -67,7 +73,6 @@ export const SIGN_UP_COLUMNS = [
   "email_normal_form",
   "locales",
   "default_locale",
-  "consent_version",
   "expires_at",
   "consumed_at",
   "organization_id",

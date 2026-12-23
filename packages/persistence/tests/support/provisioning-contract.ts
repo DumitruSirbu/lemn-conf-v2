@@ -113,12 +113,18 @@ export const PASSWORD_HASH =
 export const OTHER_PASSWORD_HASH =
   "$argon2id$v=19$m=1,t=1,p=1$b3RoZXJzYWx0b3RoZXJzYWx0$b3RoZXJoYXNob3RoZXJoYXNob3RoZXI";
 
-/** What one confirmation hands to provisioning. The hash is the one the contract's accounts are expected to get. */
+/** The version of the terms the contract's accounts are expected to carry: in the form `accounts` accepts. */
+export const CONSENT_VERSION = "2026.1";
+/** A second, different version: what a second submit of one link carries. */
+export const OTHER_CONSENT_VERSION = "2026.2";
+
+/** What one confirmation hands to provisioning. The hash and version are the ones the contract's accounts get. */
 export function provisioningRequestOf(
   tokenHash: string,
   passwordHash: string = PASSWORD_HASH,
+  consentVersion: string = CONSENT_VERSION,
 ): ProvisioningRequest {
-  return { tokenHash, passwordHash };
+  return { tokenHash, passwordHash, consentVersion };
 }
 const RUN_TAG = randomBytes(3).toString("hex");
 
@@ -141,7 +147,6 @@ function signUpOf(slug: string, overrides: Partial<NewSignUp> = {}): NewSignUp {
     emailNormalForm: EMAIL,
     locales: ["ro", "ru"],
     defaultLocale: "ro",
-    consentVersion: "1.0",
     ...overrides,
   };
 }
@@ -244,7 +249,6 @@ const ROWS_THE_TABLE_REFUSES: readonly (readonly [
     { email: "a".repeat(255), emailNormalForm: "a".repeat(255) },
   ],
   ["a default language in capitals", { defaultLocale: "RO", locales: ["RO"] }],
-  ["a consent version with a space", { consentVersion: "version 1" }],
   ["a default language not offered", { locales: ["ru"], defaultLocale: "ro" }],
   ["no language at all", { locales: [] }],
   [
@@ -254,6 +258,16 @@ const ROWS_THE_TABLE_REFUSES: readonly (readonly [
       defaultLocale: "aa",
     },
   ],
+];
+
+/** Versions of the terms `accounts_privacy_notice_version_shape` refuses, before any statement is sent. */
+const CONSENT_VERSIONS_REFUSED: readonly (readonly [string, string])[] = [
+  ["an empty version", ""],
+  ["a version with a space", "version 1"],
+  ["a version in capitals", "V1"],
+  ["a version of 33 characters", "a".repeat(33)],
+  ["a version with an underscore", "v_1"],
+  ["a version with a trailing newline", "2026.1\n"],
 ];
 
 /** Hashes provisioning refuses before a statement is sent: not argon2id PHC (another scheme the table accepts too). */
@@ -468,7 +482,6 @@ const publicSide: readonly ContractCheck[] = [
           row.displayName,
           row.email,
           row.tokenHash,
-          row.consentVersion,
         ]) {
           if (value.length >= 4) expect(message, label).not.toContain(value);
         }
@@ -589,7 +602,7 @@ const provisioningSide: readonly ContractCheck[] = [
         email: EMAIL,
         password_hash: PASSWORD_HASH,
         locale: "ro",
-        privacy_notice_version: "1.0",
+        privacy_notice_version: CONSENT_VERSION,
       });
       expect(row("accounts")["email_verified_at"]).not.toBeNull();
       expect(row("organization_settings")).toMatchObject({
@@ -659,6 +672,42 @@ const provisioningSide: readonly ContractCheck[] = [
         expect(inspect(failure, { depth: 5 }), label).not.toContain(
           passwordHash,
         );
+        expect(await world.batchesSent(), label).toBe(batchesBefore);
+        expect(await world.organizationIds(), label).toEqual([]);
+        expect(await world.signUpOf(signUp.tokenHash), label).toMatchObject({
+          isConsumed: false,
+          holdsEmail: true,
+        });
+      }
+    },
+  },
+  {
+    name: "a consent version that accounts would refuse rejects the call before any statement is sent, names no value, and leaves the link live",
+    run: async (makeWorld) => {
+      for (const [label, consentVersion] of CONSENT_VERSIONS_REFUSED) {
+        const world = await makeWorld();
+        const signUp = await held(world, world.freshName("acme"));
+        const batchesBefore = await world.batchesSent();
+
+        const failure = await world.provisioning
+          .provisionOrganization(
+            provisioningRequestOf(
+              signUp.tokenHash,
+              PASSWORD_HASH,
+              consentVersion,
+            ),
+          )
+          .then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+
+        expect(failure, label).toBeInstanceOf(Error);
+        if (consentVersion.length >= 4) {
+          expect(inspect(failure, { depth: 5 }), label).not.toContain(
+            consentVersion,
+          );
+        }
         expect(await world.batchesSent(), label).toBe(batchesBefore);
         expect(await world.organizationIds(), label).toEqual([]);
         expect(await world.signUpOf(signUp.tokenHash), label).toMatchObject({
@@ -794,9 +843,26 @@ const provisioningSide: readonly ContractCheck[] = [
     },
   },
   {
-    name: "a refused password hash rejects the call whatever the link's state: unknown, consumed or expired, and nothing changes",
+    name: "a refused password hash or consent version rejects the call whatever the link's state: unknown, consumed or expired, and nothing changes",
     run: async (makeWorld) => {
-      const [label, passwordHash] = PASSWORD_HASHES_REFUSED[0] ?? ["", ""];
+      const [hashLabel, passwordHash] = PASSWORD_HASHES_REFUSED[0] ?? ["", ""];
+      const [versionLabel, consentVersion] = CONSENT_VERSIONS_REFUSED[1] ?? [
+        "",
+        "",
+      ];
+      const refusedRequests = [
+        [
+          hashLabel,
+          passwordHash,
+          (tokenHash: string) => provisioningRequestOf(tokenHash, passwordHash),
+        ],
+        [
+          versionLabel,
+          consentVersion,
+          (tokenHash: string) =>
+            provisioningRequestOf(tokenHash, PASSWORD_HASH, consentVersion),
+        ],
+      ] as const;
       const world = await makeWorld();
       const consumed = await held(world, world.freshName("done"));
       await world.provisioning.provisionOrganization(
@@ -816,17 +882,17 @@ const provisioningSide: readonly ContractCheck[] = [
       const rowsBefore = await rowsOfEach(world, [organizationId]);
 
       for (const [state, tokenHash] of links) {
-        const failure = await world.provisioning
-          .provisionOrganization(provisioningRequestOf(tokenHash, passwordHash))
-          .then(
-            () => undefined,
-            (error: unknown) => error,
-          );
+        for (const [label, secret, requestOf] of refusedRequests) {
+          const failure = await world.provisioning
+            .provisionOrganization(requestOf(tokenHash))
+            .then(
+              () => undefined,
+              (error: unknown) => error,
+            );
 
-        expect(failure, `${state}: ${label}`).toBeInstanceOf(Error);
-        expect(inspect(failure, { depth: 5 }), state).not.toContain(
-          passwordHash,
-        );
+          expect(failure, `${state}: ${label}`).toBeInstanceOf(Error);
+          expect(inspect(failure, { depth: 5 }), state).not.toContain(secret);
+        }
       }
 
       expect(await world.batchesSent()).toBe(batchesBefore);
@@ -838,7 +904,7 @@ const provisioningSide: readonly ContractCheck[] = [
     },
   },
   {
-    name: "a second submit of a consumed link with another password changes nothing, keeps the first password, and is answered like the first",
+    name: "a second submit of a consumed link with another password and another consent version changes nothing, keeps the first of both, and is answered like the first",
     run: async (makeWorld) => {
       const world = await makeWorld();
       const slug = world.freshName("acme");
@@ -850,7 +916,11 @@ const provisioningSide: readonly ContractCheck[] = [
       const before = await rowsOfEach(world, [id]);
 
       const second = await world.provisioning.provisionOrganization(
-        provisioningRequestOf(signUp.tokenHash, OTHER_PASSWORD_HASH),
+        provisioningRequestOf(
+          signUp.tokenHash,
+          OTHER_PASSWORD_HASH,
+          OTHER_CONSENT_VERSION,
+        ),
       );
 
       expect(first.kind).toBe("go-to-login");
@@ -859,11 +929,12 @@ const provisioningSide: readonly ContractCheck[] = [
       expect(await rowsOfEach(world, [id])).toBe(before);
       expect(only((await world.rowsOf(id))["accounts"] ?? [])).toMatchObject({
         password_hash: PASSWORD_HASH,
+        privacy_notice_version: CONSENT_VERSION,
       });
     },
   },
   {
-    name: "a first attempt that fails stores no password, and the retry's password is the one the account gets",
+    name: "a first attempt that fails stores no password or version, and the retry's are the ones the account gets",
     run: async (makeWorld) => {
       const world = await makeWorld();
       const signUp = await held(world, world.freshName("acme"));
@@ -873,7 +944,11 @@ const provisioningSide: readonly ContractCheck[] = [
         provisioningRequestOf(signUp.tokenHash, PASSWORD_HASH),
       );
       const retried = await world.provisioning.provisionOrganization(
-        provisioningRequestOf(signUp.tokenHash, OTHER_PASSWORD_HASH),
+        provisioningRequestOf(
+          signUp.tokenHash,
+          OTHER_PASSWORD_HASH,
+          OTHER_CONSENT_VERSION,
+        ),
       );
 
       expect(failed).toEqual({ kind: "try-again" });
@@ -881,6 +956,7 @@ const provisioningSide: readonly ContractCheck[] = [
       const id = only(await world.organizationIds());
       expect(only((await world.rowsOf(id))["accounts"] ?? [])).toMatchObject({
         password_hash: OTHER_PASSWORD_HASH,
+        privacy_notice_version: OTHER_CONSENT_VERSION,
       });
     },
   },

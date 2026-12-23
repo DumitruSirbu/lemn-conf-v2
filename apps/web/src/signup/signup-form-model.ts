@@ -1,6 +1,5 @@
 import {
   judgeAccountEmail,
-  judgePassword,
   judgeSubdomain,
   ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
 } from "@lemnaria/configurator-domain";
@@ -11,25 +10,23 @@ import { routing } from "@/i18n/routing";
 import { isUsableMailDisplayName } from "@/mail/usable-mail-display-name";
 
 // The sign-up form's checks, made of the rules that already exist and called as they are. A refusal is a field and one
-// reason from a closed list, never the value; the server stays the authority.
+// reason from a closed list, never the value; the server stays the authority. The password and the terms are not here:
+// they are chosen and accepted on the confirmation page (`signup-confirmation-model.ts`).
 
 /** What the visitor typed or chose, unchanged. The subdomain is lower-cased only by `showSubdomainAsTyped`, where it is shown. */
 export interface SignUpFields {
   readonly companyName: string;
   readonly subdomain: string;
   readonly email: string;
-  readonly password: string;
   readonly languages: readonly string[];
   readonly defaultLanguage: string;
-  readonly hasConsented: boolean;
 }
 
-/** The values a submit may use once every field passed. They hold no consent version: the server adds it. */
+/** The values a submit may use once every field passed. */
 export interface AcceptedSignUp {
   readonly companyName: string;
   readonly subdomain: string;
   readonly email: string;
-  readonly password: string;
   /** Served locales only, each once, in the platform's own order. */
   readonly languages: readonly string[];
   readonly defaultLanguage: string;
@@ -51,10 +48,9 @@ export type OwnFieldReason =
   | {
       readonly field: "defaultLanguage";
       readonly reason: "NOT_AMONG_LANGUAGES";
-    }
-  | { readonly field: "consent"; readonly reason: "NOT_GIVEN" };
+    };
 
-/** The address and the password refuse with the account forms' own issue, so their existing messages are shown. */
+/** The address refuses with the account forms' own issue, so its existing messages are shown. */
 export type SignUpIssue =
   | { readonly kind: "account"; readonly issue: AccountFieldIssue }
   | ({ readonly kind: "own" } & OwnFieldReason);
@@ -77,22 +73,18 @@ export function judgeSignUp(fields: SignUpFields): SignUpJudgement {
   const companyName = judgeCompanyName(typed.companyName);
   const subdomain = judgeSubdomainField(typed.subdomain);
   const email = judgeEmailField(typed.email);
-  const password = judgePasswordField(typed.password, email, typed.email);
   const languages = judgeLanguages(typed.languages);
   const defaultLanguage = judgeDefaultLanguage(
     typed.defaultLanguage,
     languages,
   );
-  const consent = judgeConsent(typed.hasConsented);
 
   if (
     companyName.kind === "accepted" &&
     subdomain.kind === "accepted" &&
     email.kind === "accepted" &&
-    password.kind === "accepted" &&
     languages.kind === "accepted" &&
-    defaultLanguage.kind === "accepted" &&
-    consent.kind === "accepted"
+    defaultLanguage.kind === "accepted"
   ) {
     return {
       kind: "accepted",
@@ -100,7 +92,6 @@ export function judgeSignUp(fields: SignUpFields): SignUpJudgement {
         companyName: companyName.value,
         subdomain: subdomain.value,
         email: email.value,
-        password: password.value,
         languages: languages.value,
         defaultLanguage: defaultLanguage.value,
       },
@@ -110,10 +101,8 @@ export function judgeSignUp(fields: SignUpFields): SignUpJudgement {
     companyName,
     subdomain,
     email,
-    password,
     languages,
     defaultLanguage,
-    consent,
   ].flatMap((judged) => (judged.kind === "refused" ? judged.issues : []));
   return { kind: "refused", issues };
 }
@@ -140,23 +129,14 @@ function refusedAccount(issue: AccountFieldIssue): Judged<never> {
 /** What is not an object has no members, so each of them is missing. */
 function readMembersOnce(fields: unknown): Members {
   const source = typeof fields === "object" && fields !== null ? fields : {};
-  const {
-    companyName,
-    subdomain,
-    email,
-    password,
-    languages,
-    defaultLanguage,
-    hasConsented,
-  } = source as Partial<Members>;
+  const { companyName, subdomain, email, languages, defaultLanguage } =
+    source as Partial<Members>;
   return {
     companyName,
     subdomain,
     email,
-    password,
     languages,
     defaultLanguage,
-    hasConsented,
   };
 }
 
@@ -212,37 +192,6 @@ function judgeEmailField(email: unknown): Judged<string> {
     : refusedAccount({ field: "email", code: judgement.issue.code });
 }
 
-/**
- * Judged against the address the account will hold, as the server does, so padding the address cannot hide that the
- * password equals it; a refused address stands in as typed. Accepted as the NFKC form, which is the one hashed.
- */
-function judgePasswordField(
-  password: unknown,
-  email: Judged<string>,
-  typedEmail: unknown,
-): Judged<string> {
-  if (typeof password !== "string") {
-    return refusedAccount({
-      field: "password",
-      code: isMissing(password) ? "PASSWORD_REQUIRED" : "PASSWORD_NOT_TEXT",
-    });
-  }
-  if (password === "") {
-    return refusedAccount({ field: "password", code: "PASSWORD_REQUIRED" });
-  }
-  const judgement = judgePassword({
-    password,
-    email: email.kind === "accepted" ? email.value : textOrEmpty(typedEmail),
-  });
-  return judgement.ok
-    ? accepted(judgement.password)
-    : refusedAccount({ field: "password", code: judgement.code });
-}
-
-function textOrEmpty(member: unknown): string {
-  return typeof member === "string" ? member : "";
-}
-
 /** Not a list, or an empty one, is none chosen. Accepted as the served languages chosen, each once, in the platform's order. */
 function judgeLanguages(languages: unknown): Judged<readonly string[]> {
   const typed: readonly unknown[] = Array.isArray(languages)
@@ -270,10 +219,4 @@ function judgeDefaultLanguage(
     languages.value.includes(defaultLanguage)
     ? accepted(defaultLanguage)
     : refusedOwn({ field: "defaultLanguage", reason: "NOT_AMONG_LANGUAGES" });
-}
-
-function judgeConsent(hasConsented: unknown): Judged<true> {
-  return hasConsented === true
-    ? accepted(true)
-    : refusedOwn({ field: "consent", reason: "NOT_GIVEN" });
 }

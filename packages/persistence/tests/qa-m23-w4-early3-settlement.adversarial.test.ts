@@ -301,7 +301,6 @@ function signUp(slug: string): NewSignUp {
     emailNormalForm: "owner@early3.example.test",
     locales: ["ro", "ru"],
     defaultLocale: "ro",
-    consentVersion: "1.0",
   };
 }
 

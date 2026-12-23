@@ -41,7 +41,6 @@ function signUpOf(slug: string, overrides: Partial<NewSignUp> = {}): NewSignUp {
     emailNormalForm: "owner@acme.example.test",
     locales: ["ro", "ru"],
     defaultLocale: "ro",
-    consentVersion: "1.0",
     ...overrides,
   };
 }
@@ -158,7 +157,7 @@ describe("what a provisioned organization is made of", () => {
 });
 
 describe("a provisioned organization carries each field of its sign-up in the column that is its own", () => {
-  it("copies the name, the address and its normal form, the hash, the languages, the default and the consent version, each where it belongs", async () => {
+  it("copies the name, the address and its normal form, the languages and the default from the sign-up, the hash and the consent version from the call, each where it belongs", async () => {
     const world = await fakeProvisioningWorld();
     const row = signUpOf(world.freshName("columns"), {
       displayName: "Display Name Of The Row",
@@ -166,12 +165,11 @@ describe("a provisioned organization carries each field of its sign-up in the co
       emailNormalForm: "mixed.case@example.test",
       locales: ["ro", "ru"],
       defaultLocale: "ru",
-      consentVersion: "2.3",
     });
     await world.signUps.holdName(row);
 
     const outcome = await world.provisioning.provisionOrganization(
-      provisioningRequestOf(row.tokenHash),
+      provisioningRequestOf(row.tokenHash, PASSWORD_HASH, "2.3"),
     );
     const [organizationId] = await world.organizationIds();
     const rows = await world.rowsOf(organizationId ?? -1);

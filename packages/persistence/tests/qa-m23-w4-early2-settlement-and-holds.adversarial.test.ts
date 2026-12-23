@@ -36,7 +36,6 @@ function signUp(slug: string, overrides: Partial<NewSignUp> = {}): NewSignUp {
     emailNormalForm: "owner@qa2.example.test",
     locales: ["ro", "ru"],
     defaultLocale: "ro",
-    consentVersion: "1.0",
     ...overrides,
   };
 }

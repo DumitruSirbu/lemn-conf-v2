@@ -64,6 +64,7 @@ const INDEXES_OF_0042: readonly string[] = [
 const INDEXES_OF_0056: readonly string[] = [
   "organization_domains_one_canonical",
 ];
+const INDEXES_OF_0057 = ["organization_settings_pkey"];
 
 /** The expand indexes of 0043 to 0047, written out and not read from the files, so that a renamed or dropped one fails here. */
 const INDEXES_OF_THE_0043_TO_0047_EXPANDS: readonly string[] = [
@@ -189,7 +190,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       );
     });
 
-    it("gives every table that is not a platform table the column, and no platform table but the domain map the column", async () => {
+    it("gives every table that is not a platform table the column, and no platform table but the domain map and the sign-up table the column", async () => {
       const withColumn = (await sql.query(
         `select c.relname as name
          from pg_attribute a
@@ -200,7 +201,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       )) as { name: string }[];
 
       expect(withColumn.map(({ name }) => name)).toEqual(
-        [...TENANT_TABLES, "organization_domains"].sort(),
+        [
+          ...TENANT_TABLES,
+          "organization_domains",
+          "organization_signups",
+        ].sort(),
       );
     });
 
@@ -218,7 +223,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(stray).toEqual([]);
     });
 
-    it("has no index touching organization_id other than the two of 0042, the sixteen expand indexes of 0043 to 0047 and the canonical host index of 0056 (rate_limit_counters in particular has none)", async () => {
+    it("has no index touching organization_id other than the two of 0042, the sixteen expand indexes of 0043 to 0047, the canonical host index of 0056 and the settings key of 0057 (rate_limit_counters in particular has none)", async () => {
       const indexes = (await sql.query(
         `select i.indexrelid::regclass::text as name
          from pg_index i
@@ -234,6 +239,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           ...INDEXES_OF_0042,
           ...INDEXES_OF_THE_0043_TO_0047_EXPANDS,
           ...INDEXES_OF_0056,
+          ...INDEXES_OF_0057,
         ].sort(),
       );
     });

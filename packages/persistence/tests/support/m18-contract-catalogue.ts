@@ -387,20 +387,27 @@ const SINGLETON_COLUMN = "singleton";
  * W8a-6 (W8-1), both directions: tenant tables, their organization foreign keys, and the six composites. The caller
  * names the tenant tables the snapshot is meant to hold: a scratch schema stopped at `0053` holds M18's 27, and `public`
  * holds the live list, so neither list alone is right for both.
+ *
+ * `platformTablesWithAKey` names the platform tables, besides the host map, that carry an `organization_id` and a plain
+ * foreign key to `organizations` of their own (`organization_signups`, whose column is nullable). Each is held to the
+ * tenant tables' key (its name, no `on delete`) and is the only other table allowed one. A scratch schema stopped at
+ * `0053` names none.
  */
 export function foreignKeyCensusFindings(
   snapshot: CatalogueSnapshot,
   tenantTables: readonly string[],
+  platformTablesWithAKey: readonly string[] = [],
 ): string[] {
   const foreignKeys = snapshot.constraints.filter(({ type }) => type === "f");
+  const keyedTables = [...tenantTables, ...platformTablesWithAKey];
   return [
     ...organizationColumnFindings(
       snapshot.tablesWithOrganizationId,
-      tenantTables,
+      keyedTables,
     ),
-    ...organizationForeignKeyFindings(foreignKeys, tenantTables),
+    ...organizationForeignKeyFindings(foreignKeys, keyedTables),
     ...compositeForeignKeyFindings(foreignKeys, tenantTables),
-    ...organizationDomainsFindings(foreignKeys, tenantTables),
+    ...organizationDomainsFindings(foreignKeys, keyedTables),
   ];
 }
 

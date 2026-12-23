@@ -1,23 +1,24 @@
 # M23: what it waits for, in one list
 
 Written 2026-12-23. This is the page for the owner. Everything that can be built without a database, a role or a
-deployment is built. **Nothing is pushed, merged, applied or deployed, and you have ruled on Q1, Q5, Q10 and Q15 and approved the
+deployment is built. **Nothing is pushed, merged or deployed, `0056` to `0058` are applied on M23's test database only, and you have ruled on Q1, Q5, Q10, Q15, Q16 and Q17 and approved the
 Romanian sign-up texts (all 2026-12-23, relayed by the M18 session).** Every
 other recommendation below is "recommended, built on, owner has not ruled". Where this page repeats a detail, the file named
 beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md).
 
 ## A. What only you can do or allow, in this order
 
-1. **Done, except the CI secret:** Q1 is ruled yes and the M18 session reports `lemn_conf_m23_test` created, empty, on
-   staging. M23's session has not connected to it: it waits for your direct word there. Never use `lemn_conf_m18_test`.
-2. **Read `0056`, `0057` and `0058`.** They are written and applied nowhere.
-3. **Apply them on the test database**, then the grants in the grants runbook (steps in
-   [`M23-owed-database-checks.md`](M23-owed-database-checks.md)).
-4. **Run the live tests** (the same page, steps 5 and 6) and the settings restore drill.
+1. **Done, except the CI secret:** `lemn_conf_m23_test` exists and, on your direct word, M23 works there. Never use
+   `lemn_conf_m18_test`.
+2. **Read `0056`, `0057` and `0058`** before they go to preview and production.
+3. **Done on the test database (2026-12-23):** `0001` to `0058` and the grants, read back.
+4. **Done, except one test and the restore drill:** 660 database tests passed, 1 failed. The failing one is a mistake in the
+   test; its fix creates a temporary role and removes it, so rerunning it waits for your yes
+   ([`M23-owed-database-checks.md`](M23-owed-database-checks.md)).
 5. **Create the role `app_provisioning`** and its grants (E3), and set its variable `PROVISIONING_DATABASE_URL`.
 6. **Run the probes P0 to P8** (E7). P0 to P5 come before W4 is dispatched; P6 to P8 need the sign-up table.
-7. **Apply migration `0059`** (the sign-up table). It is not written yet; Q15 and ADR 0201 are ruled, so it
-   can be.
+7. **Migration `0059`** (the sign-up table) is written. M23 applies it on the test database after its review; preview and
+   production are yours.
 8. **Before the merge, apply to preview and then production**: the migrations, the grants and Lemnaria's settings row,
    in the order of the deploy runbook. Before that, list Lemnaria's published overrides of `brand` and of the 18 mail keys
    and of W2's three changed keys (read-only, empty means go on), and check that organization 2's `display_name` is
@@ -54,8 +55,8 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 | Q13 A 5 second limit on the organization lookup | Yes | §9 |
 | Q14 Directory outage: other organizations' pages show Lemnaria's texts | Show a neutral error there instead; only Lemnaria's own address keeps its texts. Not built yet | §9 |
 | Q15 Choose the password at the confirmation step | **Ruled yes** (you, 2026-12-23, "Yes, at confirmation", relayed by the M18 session). ADR 0201 carries a note with what it changes; read that note with the ADR | §9 |
-| **Q16 (new)** How long the confirmation link works, now that it sets the password | Keep 24 hours. A password-reset link lives 30 minutes, but a new organization is empty and people read mail late | §9 |
-| **Q17 (new)** Accept the terms on the sign-up form or at the confirmation | At the confirmation, so nobody accepts for someone else's address. **Decides the sign-up table's columns, so answer it before `0059` is applied**; until then it is written as you accepted it | §9 |
+| Q16 How long the confirmation link works | **Ruled: 24 hours** (you, "yes to all three", relayed by the M18 session) | §9 |
+| Q17 Where the terms are accepted | **Ruled: on the confirmation page** (you, "yes to all three", relayed by the M18 session). `0059` carries that shape | §9 |
 | W2 Qa, Qb, Qc (which display name is authoritative; the Romanian of two new sentences; the phone hidden when settings cannot be read) | As built | W2 plan §15 |
 | W2b-Q1 Reply-To on every non-Lemnaria mail is the organization's address | Yes | W2b plan §16 |
 | W2b-Q2 Russian notice and digest copy is an unsigned draft | Yes, with your sign-off before the first Russian organization | W2b plan §16 |
@@ -85,7 +86,8 @@ They could not reach an existing organization through it, once the database guar
 - **Approved 2026-12-23** (you, "Approve the texts", relayed by the M18 session): the sign-up form's and the mail's
   Romanian, in `apps/web/src/signup/signup-message-proposals.json`. You saw 15 texts word for word (`approved`); the
   other labels and error messages were only described to you (`approved-as-described`).
-- **Still to be written and shown to you:** the texts that choosing the password at confirmation needs or moves.
+- **Still to be written and shown to you:** the confirmation page's texts (password, terms checkbox, the
+  summary of name and address). The approved checkbox sentence moves there.
 - **The Russian ones are not written.** Until they are, a Russian sign-up gets the Romanian verification mail, because the
   Romanian words under `ru` would say the wrong hours (relayed).
 - **The terms and their version.** The checkbox text is a placeholder (§2 of the plan).

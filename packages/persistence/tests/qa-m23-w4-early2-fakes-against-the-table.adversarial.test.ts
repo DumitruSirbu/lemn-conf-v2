@@ -31,7 +31,6 @@ function signUp(slug: string, overrides: Partial<NewSignUp> = {}): NewSignUp {
     emailNormalForm: "owner@qa2.example.test",
     locales: ["ro", "ru"],
     defaultLocale: "ro",
-    consentVersion: "1.0",
     ...overrides,
   };
 }
@@ -51,7 +50,6 @@ function betweenIn(constraint: string): readonly [number, number] {
 
 const SLUG = patternIn("organizations_slug_is_a_dns_label");
 const LOCALE = patternIn("accounts_locale_shape");
-const CONSENT = patternIn("accounts_privacy_notice_version_shape");
 const [DISPLAY_LEAST, DISPLAY_MOST] = betweenIn(
   "organizations_display_name_length",
 );
@@ -103,11 +101,6 @@ const REFUSALS: readonly Refusal[] = [
     name: "a default language in capitals (accounts_locale_shape)",
     row: (slug) => signUp(slug, { defaultLocale: "RO", locales: ["RO"] }),
     breaks: () => !LOCALE.test("RO"),
-  },
-  {
-    name: "a consent version with a space (accounts_privacy_notice_version_shape)",
-    row: (slug) => signUp(slug, { consentVersion: "version 1" }),
-    breaks: () => !CONSENT.test("version 1"),
   },
   {
     name: "a default language that the organization does not offer (organization_settings_default_is_offered)",

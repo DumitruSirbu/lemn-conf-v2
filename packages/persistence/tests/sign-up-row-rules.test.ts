@@ -8,7 +8,6 @@ import {
 } from "../src/organization-field-bounds.js";
 import type { ValueRange } from "../src/organization-field-bounds.js";
 import {
-  CONSENT_VERSION_PATTERN,
   LOCALES_JOINED_PATTERN,
   LOCALE_PATTERN,
   LANGUAGES_ONCE_SOURCE,
@@ -64,7 +63,6 @@ const EXPECTED_CHECKS: Readonly<Record<string, string>> = {
     ADDRESS_LENGTH,
   ),
   accounts_locale_shape: `locale ~ '${LOCALE_PATTERN.source}'`,
-  accounts_privacy_notice_version_shape: `privacy_notice_version ~ '${CONSENT_VERSION_PATTERN.source}'`,
   organization_settings_locales_shape: [
     `cardinality(locales) between ${String(LOCALE_COUNT.least)} and ${String(LOCALE_COUNT.most)}`,
     "and array_ndims(locales) = 1",
@@ -122,7 +120,6 @@ const ACCEPTED: NewSignUp = {
   emailNormalForm: "owner@acme.example.test",
   locales: ["ro", "ru"],
   defaultLocale: "ro",
-  consentVersion: "1.0",
 };
 
 function row(overrides: Partial<NewSignUp>): NewSignUp {
@@ -131,13 +128,13 @@ function row(overrides: Partial<NewSignUp>): NewSignUp {
 
 const ofLength = (length: number, character = "a") => character.repeat(length);
 
-describe("the row holds no password", () => {
-  it("has no field for a hash and no rule about one: the hash is an input of provisioning", () => {
+describe("the row holds no password and no version of the terms", () => {
+  it("has no field for either and no rule about one: both are inputs of provisioning", () => {
+    const named = /password|consent|privacy/i;
+
+    expect(Object.keys(ACCEPTED).filter((key) => named.test(key))).toEqual([]);
     expect(
-      Object.keys(ACCEPTED).filter((key) => /password/i.test(key)),
-    ).toEqual([]);
-    expect(
-      SIGN_UP_ROW_RULES.filter(({ source }) => /password/i.test(source)),
+      SIGN_UP_ROW_RULES.filter(({ source }) => named.test(source)),
     ).toEqual([]);
   });
 });
@@ -156,8 +153,6 @@ describe("the rules refuse what the table would, and nothing it would accept", (
       { email: ofLength(254), emailNormalForm: ofLength(254) },
       { locales: ["ro"], defaultLocale: "ro" },
       { defaultLocale: "ru", locales: ["ro", "ru"] },
-      { consentVersion: "a" },
-      { consentVersion: ofLength(32) },
       {
         locales: ["aa", "ab", "ac", "ad", "ae", "af", "ag", "ah"],
         defaultLocale: "ah",
@@ -263,21 +258,6 @@ describe("the rules refuse what the table would, and nothing it would accept", (
       "a default language in capitals",
       { defaultLocale: "RO", locales: ["RO"] },
       "accounts_locale_shape",
-    ],
-    [
-      "a consent version with a space",
-      { consentVersion: "version 1" },
-      "accounts_privacy_notice_version_shape",
-    ],
-    [
-      "an empty consent version",
-      { consentVersion: "" },
-      "accounts_privacy_notice_version_shape",
-    ],
-    [
-      "a consent version of 33 characters",
-      { consentVersion: ofLength(33) },
-      "accounts_privacy_notice_version_shape",
     ],
     [
       "a default language the organization does not offer",

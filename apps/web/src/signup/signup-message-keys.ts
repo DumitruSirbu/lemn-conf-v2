@@ -1,8 +1,10 @@
 import type { SignUpAvailability } from "./signup-availability-answer";
+import type { ConfirmationOwnReason } from "./signup-confirmation-model";
 import type { OwnFieldReason } from "./signup-form-model";
 
 // Which message tells each refusal and each availability answer: keys only, the proposed words are in
-// `signup-message-proposals.json`. The address and the password use the account forms' `accountFieldErrors.*`.
+// `signup-message-proposals.json`. The address, and the password of the confirmation page, use the account forms'
+// `accountFieldErrors.*`.
 
 /** The key of the message each field's reason is told by. Exhaustive: a reason added to the model does not compile here. */
 export const SIGN_UP_ERROR_KEYS: Readonly<{
@@ -18,7 +20,13 @@ export const SIGN_UP_ERROR_KEYS: Readonly<{
   "languages.NOT_SERVED": "signUp.errors.languagesNotServed",
   "defaultLanguage.NOT_AMONG_LANGUAGES":
     "signUp.errors.defaultLanguageNotAmongLanguages",
-  "consent.NOT_GIVEN": "signUp.errors.consentNotGiven",
+};
+
+/** The key of the message the confirmation page tells its own refusal by. */
+export const SIGN_UP_CONFIRMATION_ERROR_KEYS: Readonly<{
+  readonly [Reason in ConfirmationOwnReason as `${Reason["field"]}.${Reason["reason"]}`]: string;
+}> = {
+  "consent.NOT_GIVEN": "signUp.confirmation.errors.consentNotGiven",
 };
 
 /** The key of the message each answer of the availability check is told by. */

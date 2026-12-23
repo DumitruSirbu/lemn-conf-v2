@@ -133,6 +133,7 @@ const ALL_MIGRATION_FILE_NAMES = [
   "0056_organization_host_and_id_checks.sql",
   "0057_create_organization_settings.sql",
   "0058_create_platform_rate_limit_counters.sql",
+  "0059_create_organization_signups.sql",
 ];
 
 /**
@@ -159,7 +160,7 @@ const FILES_BEFORE_THE_DEFAULT_DROP = readMigrationFiles().filter(
   (migration) => migration.fileName < ORGANIZATION_DEFAULT_DROP_FILE_NAME,
 );
 
-/** The file that drops the defaults and every later one (`0058` today): what a run applies after the files above. */
+/** The file that drops the defaults and every later one (`0059` today): what a run applies after the files above. */
 const FILES_FROM_THE_DEFAULT_DROP = readMigrationFiles().filter(
   (migration) => migration.fileName >= ORGANIZATION_DEFAULT_DROP_FILE_NAME,
 );
@@ -173,7 +174,7 @@ describe("this file's expectations match the migrations on disk", () => {
     );
   });
 
-  it("forgets only from 0036, and the file that drops the defaults is followed only by 0056, 0057 and 0058", () => {
+  it("forgets only from 0036, and the file that drops the defaults is followed only by 0056 to 0059", () => {
     const files = readMigrationFiles();
 
     expect(SEEDLESS_FILES[0]?.fileName).toBe(FIRST_SEEDLESS_FILE_NAME);
@@ -182,8 +183,9 @@ describe("this file's expectations match the migrations on disk", () => {
       "0056_organization_host_and_id_checks.sql",
       "0057_create_organization_settings.sql",
       "0058_create_platform_rate_limit_counters.sql",
+      "0059_create_organization_signups.sql",
     ]);
-    expect(SEEDLESS_FILE_NAMES.slice(-4)).toEqual(
+    expect(SEEDLESS_FILE_NAMES.slice(-5)).toEqual(
       FILES_FROM_THE_DEFAULT_DROP.map((file) => file.fileName),
     );
     expect(FILES_BEFORE_THE_DEFAULT_DROP).toHaveLength(
@@ -464,7 +466,7 @@ describe("runMigrations against the live test database", () => {
     "leaves the defaults null when 0037 to 0042 run again, and drops nothing until 0055 does",
     async () => {
       // A full re-run cannot show this: 0055 runs after them and would hide a default 0037 to 0042 had restored.
-      // So the files before 0055 are applied alone and the defaults read, then 0055 to 0058 are applied by the runner.
+      // So the files before 0055 are applied alone and the defaults read, then 0055 to 0059 are applied by the runner.
       try {
         await forgetAppliedMigrations(testDatabaseUrl, SEEDLESS_VERSIONS);
 

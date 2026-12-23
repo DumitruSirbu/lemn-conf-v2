@@ -14,6 +14,7 @@ import {
   persistenceValueImportsOf,
   relativeSpecifiersOf,
 } from "./support/cleanup-entry-points.js";
+import { consumedSignUpStatement } from "./support/consumed-sign-up-row.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { EXPECTED_COMPOSITE_FOREIGN_KEYS } from "./support/m18-contract-catalogue.js";
 import { plantOneOrganization } from "./support/m18-rehearsal-plants.js";
@@ -71,6 +72,7 @@ const KEPT_MARKER = "w8a-clean-keep-";
 const EXPECTED_TABLES_WITH_ORGANIZATION_ID: readonly string[] = [
   ...TENANT_TABLES,
   "organization_domains",
+  "organization_signups",
 ];
 
 /** What `removeMarkedOrganizations` must clear: findings in both directions, and `[]` when the two lists agree. */
@@ -387,7 +389,7 @@ describe("the survivor's rows, offline", () => {
     (statement) => /^\s*insert into (\w+)/.exec(statement)?.[1],
   );
 
-  it("inserts into each of the 28 tenant tables and the host map, and into nothing else", () => {
+  it("inserts into each of the 28 tenant tables, the host map and the sign-up table, and into nothing else", () => {
     expect(insertedTables).not.toContain(undefined);
     expect(
       listDisagreements(
@@ -616,9 +618,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   /**
-   * `plantOneOrganization` fills 22 of the 29 listed tables. The other seven are reached here, so none is left unplanted:
+   * `plantOneOrganization` fills 22 of the 30 listed tables. The other eight are reached here, so none is left unplanted:
    * the five singletons and `organization_settings` are copies of organization 2's seeded row with the organization
-   * changed, and the platform host map gets a host of its own. No listed table is unreachable.
+   * changed, the platform host map gets a host of its own, and the sign-up table a consumed row naming the organization.
+   * No listed table is unreachable.
    */
   async function plantTablesThePlantsLeaveOut(
     organization: PlantedOrganization,
@@ -629,6 +632,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     await client.query(
       `insert into organization_domains (host, organization_id, kind)
        values ('w8a-clean-${String(organization.ordinal)}.invalid', ${String(organization.id)}, 'probe')`,
+    );
+    await client.query(
+      consumedSignUpStatement(
+        `w8a-clean-${String(organization.ordinal)}`,
+        organization.id,
+      ),
     );
   }
 
@@ -692,7 +701,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SURVIVOR_SUITE_NAME, () => {
     }
   }, STEP_TIMEOUT_MS);
 
-  it("holds a row of its own in each of the 28 tenant tables and the host map, and is not a test organization", async () => {
+  it("holds a row of its own in each of the 28 tenant tables, the host map and the sign-up table, and is not a test organization", async () => {
     const counts = await ownerRowCounts(client, ORGANIZATION_CLEANUP_TABLES, [
       survivor.id,
     ]);

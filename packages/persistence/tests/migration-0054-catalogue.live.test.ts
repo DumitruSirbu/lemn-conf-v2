@@ -34,6 +34,7 @@ import { EXPECTED_CASCADE_KEYS } from "./support/cascade-keys.js";
 import { rowsOf } from "./support/rows-of.js";
 import {
   ORGANIZATION_COLUMN_EXCLUSION,
+  ORGANIZATION_COLUMN_EXCLUSIONS,
   tenantTableDisagreements,
 } from "./support/tenant-table-agreement.js";
 import { M18_TENANT_TABLES } from "./support/m18-tables.js";
@@ -166,7 +167,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     it("after 0055, the tenant organization_id columns of public have no default and are not null, both ways with the hand-written list and the list 0054 forces, and organization_domains has none", async () => {
       const columns = await readOrganizationIdColumns(catalogue, PUBLIC_SCHEMA);
       const tenantColumnNames = columns
-        .filter(({ tableName }) => tableName !== ORGANIZATION_COLUMN_EXCLUSION)
+        .filter(
+          ({ tableName }) =>
+            !ORGANIZATION_COLUMN_EXCLUSIONS.includes(tableName),
+        )
         .map(({ tableName }) => tableName)
         .sort();
 

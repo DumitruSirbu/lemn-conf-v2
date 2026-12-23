@@ -1,9 +1,39 @@
 # M23: the database checks that are owed
 
-**None of these has been run.** M23's waves W1, W2, W3 and the integration slice I were built with no database at all
-(2026-12-23). They need one empty test database, `lemn_conf_m23_test`, which does not exist: creating it is the owner's
-decision (parent plan Q1). Never use `lemn_conf_m18_test`, which M18's CI uses. Expected results that depend on Postgres
-are inference until a line here is run and quoted.
+**`0001` to `0058` are applied on `lemn_conf_m23_test`, and steps 1 to 6 have run there without `0059`** (2026-12-23, by
+the coordinator, with the owner's direct word for this one database; commit `551acd95`, PostgreSQL 18.7). Results are in the
+table below. **Still owed:** everything of `0059`, one test of `0057`'s live file, and steps 7 to 10. Never use
+`lemn_conf_m18_test`, which M18's CI uses. Expected results that depend on Postgres are inference until a line here is run
+and quoted.
+
+## Results of 2026-12-23, at version 58
+
+[run] `migrate:status test`: *"test (lemn_conf_m23_test) — level"*, ledger 1 to 58. `pg_default_acl` was empty, 78 grant
+statements of the grants runbook were issued to `app_m18`, and the read-back matched: row security t/t and f/f, one policy,
+two settings rows (Lemnaria's three flags true, organization 1's false), two organizations, no table grant to `PUBLIC`.
+
+| Files | Passed |
+| --- | --- |
+| `migration-0056.live` / `neon-organization-directory.live` | 19 / 10 |
+| `migration-0057.live` | **36 of 37, 1 failed** |
+| `neon-organization-settings-store.live` / `organization-settings-backup.live` | 13 / 9 |
+| `migration-0058.live` / `neon-platform-rate-limit-store.live` / `platform-rate-limit-prune.live` | 24 / 25 / 4 |
+| `no-default.live` / `migration-0054-catalogue.live` / `migrate` | 29 / 12 / 30 |
+| `migration-0051-0052-foreign-keys.live` / `qa-m18-w1-organization-tables.adversarial` | 12 / 27 |
+| `qa-m18-w8b-guard-drift-and-break-glass.live` / `qa-m18-w8a-price-dashboard-job-counts.live` | 24 / 11 |
+| `test-organization-cleanup.live` / `qa-m18-w7-prune-job-counts.live` | 25 / 7 |
+| `neon-rate-limit-totals.live` / `delete-rate-limit-counters-for-tests.live` | 4 / 5 |
+| `qa-8e-rate-limit-live.adversarial` / `neon-rate-limit-store` | 96 / 32 |
+| `application-role-privileges` / `rls-isolation-property` (as `app_m18`) | 106 / 8 |
+| `rls-organization-isolation` / `no-default.application-role` (as `app_m18`) | 89 / 3 |
+
+- **The failure is in the test, not in `0057`:** it creates a role inside a transaction it rolls back and then becomes it,
+  which PostgreSQL 16 and later refuse without a grant (`permission denied to set role`). The missing grant is written and
+  **not rerun**: the test creates a role, which waits for the owner's word. No role was left behind [run].
+- `qa-m18-w1-organization-tables` first failed, because its list of indexes lacked `organization_settings_pkey`; it passed
+  once the list named it. `no-default.live` first lost its connection midway (11 failed) and passed whole when run again;
+  the cause of the drop is not known.
+- The three `*.application-role` files need `MIGRATION_DATABASE_URL` beside `DATABASE_URL`.
 
 Three variables, by name only, set in the shell of the run that needs them and never printed: `MIGRATION_DATABASE_URL`
 (owner, the runner), `TEST_DATABASE_URL` (owner, the live files), `DATABASE_URL` (the application role). Quote the guard's
@@ -19,22 +49,31 @@ At merge time, confirm that the file texts of those keys are still the ones the 
 
 ## On the test database, in this order
 
-1. **Preflight.** `select to_regclass('public.organization_settings'), to_regclass('public.platform_rate_limit_counters')`
-   answers null, null. `migrate:status <label>` reads `behind`.
-2. **Apply.** `pnpm --filter @lemnaria/persistence run migrate <label>`, then `migrate:status <label>`: level, version 58.
+1. **Preflight.** `select to_regclass('public.organization_settings')`, the same for `platform_rate_limit_counters` and for
+   `organization_signups`, each answers null. `migrate:status <label>` reads `behind`.
+2. **Apply.** `pnpm --filter @lemnaria/persistence run migrate <label>`, then `migrate:status <label>`: level, version 59.
+   The run applies `0056` to `0059`; the runner has no "up to" flag, so `0059` is not applied apart from the others.
 3. **Grants**, as the owner: every earlier grant section of the grants runbook in its order, then the two of the `0057`
-   and `0058` section. Without the earlier ones the privilege file is red for unrelated reasons.
+   and `0058` section, then the three of the `0059` section (`app_designs` only: `app_provisioning` does not exist, and
+   its grants are a later step of their own). Without the earlier ones the privilege file is red for unrelated reasons.
 4. **Read-back:** step 3 of that section.
 5. **Owner files** (`TEST_DATABASE_URL`):
    - `pnpm exec vitest run tests/migration-0056.live.test.ts tests/neon-organization-directory.live.test.ts`
    - `pnpm exec vitest run tests/migration-0057.live.test.ts tests/neon-organization-settings-store.live.test.ts tests/organization-settings-backup.live.test.ts`
    - `pnpm exec vitest run tests/migration-0058.live.test.ts tests/neon-platform-rate-limit-store.live.test.ts tests/platform-rate-limit-prune.live.test.ts`
+   - `pnpm exec vitest run tests/migration-0059.live.test.ts`
    - `pnpm exec vitest run tests/no-default.live.test.ts tests/migration-0054-catalogue.live.test.ts tests/migrate.test.ts`
+   - `pnpm exec vitest run tests/migration-0051-0052-foreign-keys.live.test.ts tests/qa-m18-w1-organization-tables.adversarial.test.ts`:
+     their catalogue lists now name `organization_signups` (a nullable `organization_id` and a plain key to `organizations`).
+     `test-organization-cleanup.live.test.ts` (in the next line) also plants a consumed row of the table for each test
+     organization. **Every live suite that removes test organizations now deletes from `organization_signups` first, so it
+     is red against a database that lacks `0059`.**
    - `pnpm exec vitest run tests/qa-m18-w8b-guard-drift-and-break-glass.live.test.ts tests/qa-m18-w8a-price-dashboard-job-counts.live.test.ts tests/test-organization-cleanup.live.test.ts tests/qa-m18-w7-prune-job-counts.live.test.ts tests/neon-rate-limit-totals.live.test.ts tests/delete-rate-limit-counters-for-tests.live.test.ts tests/qa-8e-rate-limit-live.adversarial.test.ts tests/neon-rate-limit-store.test.ts`
 6. **Application-role files** (`DATABASE_URL` as well):
    `pnpm exec vitest run tests/application-role-privileges.test.ts tests/rls-isolation-property.application-role.test.ts tests/rls-organization-isolation.application-role.test.ts tests/no-default.application-role.test.ts`.
-   The four new arms (settings privileges, platform counter privileges, the platform statements planned as the role, the
-   host directory with `is_canonical`) must run and pass, not skip.
+   The six new arms (settings privileges, platform counter privileges, sign-up table privileges, the platform statements
+   planned as the role, the sign-up form's statements planned as the role, the host directory with `is_canonical`) must
+   run and pass, not skip.
 7. **Settings restore drill**, by hand from a real export file, as `docs/runbooks/design-db-restore.md` says. Then its
    "never run" mark goes.
 8. **The whole e2e run** on M23's own database, no host source, the e2e flag as the suite sets it, from `apps/web`:
@@ -48,6 +87,39 @@ At merge time, confirm that the file texts of those keys are still the ones the 
    failing open, `/ro/account/login` on a suspended host, asked as a document and with RSC headers, holds no page payload.
 10. **Owner:** `maxDuration` for the digest from Vercel's documentation; one real mail from an organization's own identity,
     to see what Gmail does with the display name and Reply-To.
+
+## What `0059`'s live file is owed, which only a database shows
+
+Written from reading, not seen on Postgres, and each is a line of `migration-0059.live.test.ts` that must be seen to pass:
+
+- That every case there breaks one check and is reported under that check's name. PostgreSQL fires a table's checks in the
+  alphabetical order of their names, so a row that breaks two is reported under the first. Two cases are not alone, and
+  say so: an empty list of languages also breaks `organization_signups_default_is_offered` and is reported under it; a
+  malformed default language is implied by the other two language checks, so with every check in place it is reported
+  under its own (`organization_signups_default_locale_shape` sorts first), with the languages check beside it, and its own
+  check is then shown alone with those two dropped inside the rolled-back transaction.
+- That the table, unlike `organization_settings`, refuses a language named twice (`organization_signups_locales_are_distinct`,
+  seven comparisons of a position with the later ones up to the eighth), takes eight different ones, and that a range of
+  positions past the end of a shorter list is empty and matches nothing (the slices of a one- and a two-language list pass).
+  Also that a list whose lower bound is not 1 (`[0:1]={ro,ru}`, `[2:3]={ro,ru}`) is refused by it while
+  `organization_settings` accepts it, and that an empty list is left to `organization_signups_locales_shape`.
+- That lengths count characters (120 and 254 four-byte characters accepted, one more refused), that a trailing newline is no
+  part of a slug or a token hash, that a row expiring at this instant is expired, and that the prune takes a
+  consumed row at exactly 168 hours and keeps one at 167.
+- That `public.organization_signups.organization_id` is a nullable bigint with no default (the catalogue tests set the
+  table aside by name and read nothing of it).
+- That the two-way check refuses each of the nine half-consumed or address-keeping rows, and accepts the two whole shapes,
+  and that the real consume statement meets it.
+- That the foreign key is a plain one (no action on delete and on update), that a consume naming a missing organization
+  fails whole, and that an organization with a consumed sign-up row cannot be deleted until that row is.
+- That the partial index refuses a second unconsumed row of a slug, lets consumed rows stand beside it, and still holds the
+  name of an expired row; and that the store's own hold statements free the name (delete, then insert) and leave a live row
+  alone.
+- That the prune deletes an expired unconsumed row and a consumed row past its hours, and no live row.
+- That the three grants are enough for the form's real statements: the hold's delete and insert, the name's check and the
+  prune, planned as the role (the second privilege arm).
+- That `application-role-privileges.test.ts` finds exactly `DELETE` at table level, `INSERT` on the nine columns and
+  `SELECT` on `slug`, `expires_at` and `consumed_at`, once the owner has issued the three grants of the runbook section.
 
 ## What the first run may correct
 

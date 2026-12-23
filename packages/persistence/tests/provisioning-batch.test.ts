@@ -28,6 +28,7 @@ const INPUT: ProvisioningInput = {
   accountId: "ACCOUNT-ID-SENTINEL-1",
   passwordHash:
     "$argon2id$v=19$m=1,t=1,p=1$SENTINELSALTSENTINEL$SENTINELHASHSENTINELHASH",
+  consentVersion: "consent-sentinel.1",
   versionId: "VERSION-ID-SENTINEL-1",
   tenantApex: "apex-sentinel.example.test",
 };
@@ -204,6 +205,28 @@ describe("what varies is bound, and what is written is the new organization's", 
     }
   });
 
+  it("binds the consent version once, in the accounts insert, and no statement reads or writes it on the sign-up table", async () => {
+    const statements = await theBatch();
+
+    const bindingTheVersion = statements.filter(({ values }) =>
+      values.includes(INPUT.consentVersion),
+    );
+    expect(bindingTheVersion.map(flat)).toEqual([
+      expect.stringContaining("insert into accounts"),
+    ]);
+    expect(
+      statements
+        .flatMap(({ values }) => values)
+        .filter((value) => value === INPUT.consentVersion),
+    ).toHaveLength(1);
+    for (const statement of statements) {
+      expect(flat(statement)).not.toContain("s.consent_version");
+    }
+    for (const statement of statements.filter(writesTheSignUpTable)) {
+      expect(flat(statement)).not.toMatch(/consent|privacy/);
+    }
+  });
+
   it("binds the password hash once, in the accounts insert, and no statement reads or writes it on the sign-up table", async () => {
     const statements = await theBatch();
 
@@ -314,6 +337,8 @@ describe("what the builders refuse", () => {
     ["an account id of the wrong shape", { accountId: "short" }],
     ["a version id of the wrong shape", { versionId: "bad id with spaces!" }],
     ["a password hash that is not in the PHC form", { passwordHash: "hash" }],
+    ["a consent version with a space", { consentVersion: "version 1" }],
+    ["an empty consent version", { consentVersion: "" }],
     [
       "a bcrypt-shaped password hash",
       {

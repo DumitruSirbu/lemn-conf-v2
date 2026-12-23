@@ -20,20 +20,16 @@ const VALID: SignUpFields = {
   companyName: "Acme Kitchens",
   subdomain: "acme",
   email: "owner@acme.example.test",
-  password: "a long enough password",
   languages: ["ro", "ru"],
   defaultLanguage: "ro",
-  hasConsented: true,
 };
 
 const FORM_ORDER = [
   "companyName",
   "subdomain",
   "email",
-  "password",
   "languages",
   "defaultLanguage",
-  "consent",
 ] as const;
 
 function fieldOf(issue: SignUpIssue): string {
@@ -68,14 +64,9 @@ const EVERY_REASON: readonly (readonly [string, Partial<SignUpFields>])[] = [
   ["email:REQUIRED", { email: "" }],
   ["email:MALFORMED", { email: "no-at-sign" }],
   ["email:NOT_TEXT", { email: 5 as unknown as string }],
-  ["password:PASSWORD_REQUIRED", { password: "" }],
-  ["password:PASSWORD_TOO_SHORT", { password: "short" }],
-  ["password:PASSWORD_NOT_TEXT", { password: 5 as unknown as string }],
-  ["password:PASSWORD_IS_EMAIL", { password: "owner@acme.example.test" }],
   ["languages:NONE_CHOSEN", { languages: [] }],
   ["languages:NOT_SERVED", { languages: ["ro", "en"] }],
   ["defaultLanguage:NOT_AMONG_LANGUAGES", { languages: ["ru"] }],
-  ["consent:NOT_GIVEN", { hasConsented: false }],
 ];
 
 describe("every reason the model tells, each as the one refusal of an otherwise valid form", () => {
@@ -96,7 +87,6 @@ describe("every reason the model tells, each as the one refusal of an otherwise 
       "languages:NONE_CHOSEN",
       "languages:NOT_SERVED",
       "defaultLanguage:NOT_AMONG_LANGUAGES",
-      "consent:NOT_GIVEN",
     ]) {
       expect(covered.has(own), own).toBe(true);
     }
@@ -109,10 +99,8 @@ describe("the order of the issues", () => {
       companyName: { companyName: "" },
       subdomain: { subdomain: "" },
       email: { email: "" },
-      password: { password: "" },
       languages: { languages: [] },
       defaultLanguage: { defaultLanguage: "xx" },
-      consent: { hasConsented: false },
     };
 
     fc.assert(
@@ -148,10 +136,8 @@ describe("the order of the issues", () => {
             companyName: hostile,
             subdomain: hostile,
             email: hostile,
-            password: hostile,
             languages: hostile,
             defaultLanguage: hostile,
-            hasConsented: hostile,
           },
           { requiredKeys: [] },
         ),

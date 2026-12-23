@@ -328,7 +328,7 @@ where n.nspname = 'public' and c.relkind in ('r', 'p') and (c.relrowsecurity or 
 ```
 
 Run this one too when you used the after-`0055` form. It must return **no rows**: every tenant column named
-`organization_id` holds the default `2`. (`organization_domains` is a platform table and is excluded.)
+`organization_id` holds the default `2`. (`organization_domains` and `organization_signups` are platform tables and are excluded.)
 
 ```sql
 select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default
@@ -337,7 +337,7 @@ join pg_class c on c.oid = a.attrelid
 join pg_namespace n on n.oid = c.relnamespace
 left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
 where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped
-  and c.relname not in ('organization_domains', 'organization_settings') and pg_get_expr(d.adbin, d.adrelid) is distinct from '2'
+  and c.relname not in ('organization_domains', 'organization_settings', 'organization_signups') and pg_get_expr(d.adbin, d.adrelid) is distinct from '2'
 ```
 
 `organization_settings` (`0057`) is excluded because it never had a default, so it cannot hold `2`.

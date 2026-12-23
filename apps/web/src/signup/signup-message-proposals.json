@@ -36,13 +36,13 @@
     "status": "approved-as-described"
   },
   {
-    "key": "signUp.password.label",
+    "key": "signUp.confirmation.password.label",
     "ro": "Parola",
     "values": [],
     "status": "approved-as-described"
   },
   {
-    "key": "signUp.password.hint",
+    "key": "signUp.confirmation.password.hint",
     "ro": "Cel puțin {minimum} caractere.",
     "values": ["minimum"],
     "status": "approved-as-described"
@@ -60,7 +60,7 @@
     "status": "approved"
   },
   {
-    "key": "signUp.consent.label",
+    "key": "signUp.confirmation.consent.label",
     "ro": "Sunt de acord cu termenii și cu acordul de prelucrare a datelor.",
     "values": [],
     "status": "approved",
@@ -133,7 +133,7 @@
     "status": "approved-as-described"
   },
   {
-    "key": "signUp.errors.consentNotGiven",
+    "key": "signUp.confirmation.errors.consentNotGiven",
     "ro": "Trebuie să fii de acord pentru a continua.",
     "values": [],
     "status": "approved-as-described"

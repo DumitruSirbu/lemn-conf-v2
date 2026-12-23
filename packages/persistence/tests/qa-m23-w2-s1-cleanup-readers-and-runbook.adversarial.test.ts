@@ -28,6 +28,7 @@ import { insertsWithoutOrganization } from "./support/no-default-inserts.js";
 const TESTS = dirname(fileURLToPath(import.meta.url));
 const ORGANIZATION_SETTINGS = "organization_settings";
 const ORGANIZATION_DOMAINS = "organization_domains";
+const ORGANIZATION_SIGNUPS = "organization_signups";
 
 function liveTenantTables(): string[] {
   return insertsWithoutOrganization().map(({ table }) => table);
@@ -52,7 +53,11 @@ function cleanupFindings(
   list: readonly string[],
   tenantTables: readonly string[],
 ): string[] {
-  const expected = [...tenantTables, ORGANIZATION_DOMAINS];
+  const expected = [
+    ...tenantTables,
+    ORGANIZATION_SIGNUPS,
+    ORGANIZATION_DOMAINS,
+  ];
   return [
     ...list
       .filter((table, index) => list.indexOf(table) !== index)
@@ -98,6 +103,18 @@ describe("ORGANIZATION_CLEANUP_TABLES agrees with the live tenant list, offline 
     expect(list.indexOf(ORGANIZATION_SETTINGS)).toBeLessThan(
       list.indexOf(ORGANIZATION_DOMAINS),
     );
+  });
+
+  it("lists organization_signups before the host map, and a list without it is refused: a consumed row holds its organization", () => {
+    const without = list.filter((table) => table !== ORGANIZATION_SIGNUPS);
+
+    expect(list.indexOf(ORGANIZATION_SIGNUPS)).toBeGreaterThanOrEqual(0);
+    expect(list.indexOf(ORGANIZATION_SIGNUPS)).toBeLessThan(
+      list.indexOf(ORGANIZATION_DOMAINS),
+    );
+    expect(cleanupFindings(without, liveTenantTables())).toEqual([
+      "organization_signups is not cleared: its organization cannot be deleted (23503)",
+    ]);
   });
 
   it("can fail: a list without organization_settings, with one table twice, with a parent first, or with a ghost is refused", () => {

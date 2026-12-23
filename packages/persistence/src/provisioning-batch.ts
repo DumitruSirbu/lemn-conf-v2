@@ -25,6 +25,8 @@ export interface ProvisioningInput {
   readonly accountId: string;
   /** The hash of the password chosen at confirmation: it reaches the administrator's insert and no other statement. */
   readonly passwordHash: string;
+  /** The version of the terms accepted at confirmation: it reaches the administrator's insert and no other statement. */
+  readonly consentVersion: string;
   /** The first price book version's id: 21 characters, drawn by the process. */
   readonly versionId: string;
   /** `TENANT_APEX`: the canonical host is `<slug>.<tenantApex>`. */
@@ -81,11 +83,12 @@ const STEPS = [
     name: "administrator",
     kind: "insert",
     table: "accounts",
-    build: (scope, { signUpId, accountId, passwordHash }) =>
+    build: (scope, { signUpId, accountId, passwordHash, consentVersion }) =>
       insertAdministratorStatement(scope, {
         signUpId,
         accountId,
         passwordHash,
+        consentVersion,
       }),
   },
   {

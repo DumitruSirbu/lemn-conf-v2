@@ -16,10 +16,13 @@ import { resolveAccountFieldError } from "@/i18n/content";
 import type { AccountFieldIssue, ContentTranslator } from "@/i18n/content";
 import ro from "@/messages/ro.json";
 import ru from "@/messages/ru.json";
+import { judgeConfirmation } from "@/signup/signup-confirmation-model";
+import type { ConfirmationIssue } from "@/signup/signup-confirmation-model";
 import { judgeSignUp } from "@/signup/signup-form-model";
 import type { SignUpFields, SignUpIssue } from "@/signup/signup-form-model";
 import {
   SIGN_UP_AVAILABILITY_KEYS,
+  SIGN_UP_CONFIRMATION_ERROR_KEYS,
   SIGN_UP_ERROR_KEYS,
 } from "@/signup/signup-message-keys";
 import proposals from "@/signup/signup-message-proposals.json";
@@ -233,10 +236,8 @@ describe("every reason the model can give has a key", () => {
     companyName: "Acme",
     subdomain: "acme",
     email: "owner@acme.example.test",
-    password: "a long enough password",
     languages: ["ro"],
     defaultLanguage: "ro",
-    hasConsented: true,
   };
 
   const PROBES: readonly Partial<SignUpFields>[] = [
@@ -250,14 +251,9 @@ describe("every reason the model can give has a key", () => {
     { email: "no" },
     { email: "a\u0000@b.test" },
     { email: `${"a".repeat(260)}@b.test` },
-    { password: "" },
-    { password: "short" },
-    { password: "x".repeat(200) },
-    { password: "owner@acme.example.test" },
     { languages: [] },
     { languages: ["xx"] },
     { languages: ["ru"], defaultLanguage: "ro" },
-    { hasConsented: false },
   ];
 
   function issuesOf(change: Partial<SignUpFields>): readonly SignUpIssue[] {
@@ -272,7 +268,7 @@ describe("every reason the model can give has a key", () => {
     ),
   );
 
-  it("is produced by the probes below, each one of the ten, so no key is dead and the probes miss none", () => {
+  it("is produced by the probes below, each one of the nine, so no key is dead and the probes miss none", () => {
     expect([...producedOwn].sort()).toEqual(
       Object.keys(SIGN_UP_ERROR_KEYS).sort(),
     );
@@ -285,12 +281,10 @@ describe("every reason the model can give has a key", () => {
           companyName: fc.string({ unit: "binary", maxLength: 140 }),
           subdomain: fc.string({ maxLength: 45 }),
           email: fc.string({ maxLength: 30 }),
-          password: fc.string({ maxLength: 20 }),
           languages: fc.array(fc.constantFrom("ro", "ru", "en", ""), {
             maxLength: 3,
           }),
           defaultLanguage: fc.constantFrom("ro", "ru", "en", ""),
-          hasConsented: fc.boolean(),
         }),
         (fields) => {
           const judgement = judgeSignUp(fields);
@@ -322,7 +316,7 @@ describe("every reason the model can give has a key", () => {
     ).toEqual(Object.values(SIGN_UP_ERROR_KEYS).sort());
   });
 
-  it("tells the address and the password by the account forms' own messages: each code the model gives has a sentence in both catalogues, that is not the fallback, and takes the values it is given", () => {
+  it("tells the address by the account forms' own messages: each code the model gives has a sentence in both catalogues, that is not the fallback, and takes the values it is given", () => {
     const accountIssues: AccountFieldIssue[] = produced.flatMap((issue) =>
       issue.kind === "account" ? [issue.issue] : [],
     );
@@ -336,10 +330,6 @@ describe("every reason the model can give has a key", () => {
       "email.MALFORMED",
       "email.REQUIRED",
       "email.TOO_LONG",
-      "password.PASSWORD_IS_EMAIL",
-      "password.PASSWORD_REQUIRED",
-      "password.PASSWORD_TOO_LONG",
-      "password.PASSWORD_TOO_SHORT",
     ]);
     for (const [locale, messages] of [
       ["ro", ro],
@@ -381,6 +371,70 @@ describe("every reason the model can give has a key", () => {
   });
 });
 
+describe("every reason the confirmation page can give has a key", () => {
+  const VALID = { password: "a long enough password", hasConsented: true };
+  const LINK_EMAIL = "owner@acme.example.test";
+  const PROBES: readonly Partial<typeof VALID>[] = [
+    { password: "" },
+    { password: "short" },
+    { password: "x".repeat(200) },
+    { password: LINK_EMAIL },
+    { hasConsented: false },
+  ];
+  const produced: readonly ConfirmationIssue[] = PROBES.flatMap((change) => {
+    const judgement = judgeConfirmation({ ...VALID, ...change }, LINK_EMAIL);
+    return judgement.kind === "refused" ? judgement.issues : [];
+  });
+
+  it("maps each own reason to a key and a proposal, and each key to a reason the probes give", () => {
+    const own = new Set(
+      produced.flatMap((issue) =>
+        issue.kind === "own" ? [`${issue.field}.${issue.reason}`] : [],
+      ),
+    );
+    const proposed = new Set(proposals.map(({ key }) => key));
+
+    expect([...own].sort()).toEqual(
+      Object.keys(SIGN_UP_CONFIRMATION_ERROR_KEYS).sort(),
+    );
+    for (const key of Object.values(SIGN_UP_CONFIRMATION_ERROR_KEYS)) {
+      expect(proposed.has(key), key).toBe(true);
+    }
+  });
+
+  it("tells the password by the account forms' own messages, in both catalogues, never by the fallback", () => {
+    const codes = produced.flatMap((issue) =>
+      issue.kind === "account" ? [issue.issue] : [],
+    );
+
+    expect(codes.map(({ field, code }) => `${field}.${code}`).sort()).toEqual([
+      "password.PASSWORD_IS_EMAIL",
+      "password.PASSWORD_REQUIRED",
+      "password.PASSWORD_TOO_LONG",
+      "password.PASSWORD_TOO_SHORT",
+    ]);
+    for (const [locale, messages] of [
+      ["ro", ro],
+      ["ru", ru],
+    ] as const) {
+      const translate = createTranslator({
+        locale,
+        messages,
+        onError: (error) => {
+          throw error;
+        },
+      }) as unknown as ContentTranslator;
+
+      for (const issue of codes) {
+        const text = resolveAccountFieldError(translate, issue);
+
+        expect(text, `${locale} ${issue.code}`).not.toBe("");
+        expect(text).not.toMatch(/[{}]/);
+      }
+    }
+  });
+});
+
 /** What each value of a proposal is given when the text is shown: the limit its message speaks of. */
 const SUPPLIED: Readonly<Record<string, Record<string, number | string>>> = {
   "signUp.subdomain.hint": {
@@ -395,7 +449,7 @@ const SUPPLIED: Readonly<Record<string, Record<string, number | string>>> = {
     least: SUBDOMAIN_MIN_LENGTH,
     most: SUBDOMAIN_MAX_LENGTH,
   },
-  "signUp.password.hint": { minimum: PASSWORD_MIN_LENGTH },
+  "signUp.confirmation.password.hint": { minimum: PASSWORD_MIN_LENGTH },
   "signUp.errors.companyNameTooLong": {
     most: ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
   },

@@ -8,6 +8,7 @@ import type {
 
 import { requireAccountIdShape } from "./account-id-shape.js";
 import { requirePasswordHashShape } from "./password-hash-shape.js";
+import { PRIVACY_NOTICE_VERSION_SHAPE } from "./privacy-notice-version-shape.js";
 import { requireSha256Digest } from "./sha256-digest.js";
 
 /** The undo link to the address an account has left. It is not a plain token: it carries that address. */
@@ -407,7 +408,6 @@ export interface AccountStore {
 }
 
 const LOCALE_SHAPE = /^[a-z]{2}(-[a-z]{2})?$/;
-const PRIVACY_NOTICE_VERSION_SHAPE = /^[a-z0-9.-]{1,32}$/;
 const EMAIL_LENGTH_RANGE = { least: 3, most: 254 } as const;
 const PHONE_MAX_LENGTH = 32;
 /** The bounds `0017`'s checks enforce. The domain's own limits are tighter and are the rule; these are the backstop. */

@@ -2705,8 +2705,9 @@ missing data. Its rows belong to organization 2, and once the M18 code deploys, 
 
 ## For `0057_create_organization_settings.sql` and `0058_create_platform_rate_limit_counters.sql` (M23 waves W2 and W3, added 2026-12-23)
 
-**Written, and not run on any database.** Nothing below has been executed: the migrations have not been applied
-anywhere, and the live files that check them (the list at the end) are written and type-checked and have not been run.
+**Run on the test database `lemn_conf_m23_test` only (2026-12-23), and not on preview or production.** The migrations,
+both grants and the live files (the list at the end) ran there; the results are in
+`docs/milestones/M23-owed-database-checks.md`.
 Every statement here is for the owner, in one attended session per environment, **preview first, then production**:
 steps 0 to 3 below are run on each. **The merge is not one of those steps**: it is made once, after steps 0 to 3 have
 been run and quoted on preview **and** on production (*The merge*, below). The environment is named `preview` or
@@ -2787,7 +2788,10 @@ blocks writes to `organizations`, and nothing writes it in normal running.
 session you use for owner steps, from the checkout of the named commit. **`0056` is M23's, not M18's**: M18 ends at
 `0055`, and `0056` (the host and id checks) has been applied nowhere [src: `git ls-tree` of `fa02e61e` ends at `0055`;
 `0056` is in the log only as `fd4b10eb`, "not applied anywhere"]. So a database that is ready for this section holds
-`0001` to `0055`, and the runner in step 1 applies **three** files: `0056`, `0057` and `0058`. `0057` carries a foreign
+`0001` to `0055`, and the runner in step 1 applies **three** files: `0056`, `0057` and `0058`.
+(A checkout that also holds `0059` applies **four** and ends at version **59**: read the numbers of this section that
+way, and read the `0059` section below first.)
+`0057` carries a foreign
 key to `organizations` (`0036`) and the canonical policy of `0054`, so M18 must be finished.
 
 ```bash
@@ -3048,11 +3052,138 @@ Nothing is rolled back and nothing is dropped: **add-only**. Write down what you
 - **Restoring**: the settings row has a restore step in `docs/runbooks/design-db-restore.md`, **never run** until its
   drill is.
 
-### What was written and not run
+### The live files
 
 The files are `migration-0057.live.test.ts`, `neon-organization-settings-store.live.test.ts`,
 `organization-settings-backup.live.test.ts`, `migration-0058.live.test.ts`,
 `neon-platform-rate-limit-store.live.test.ts` and `platform-rate-limit-prune.live.test.ts` in
 `packages/persistence/tests`, with the four guarded arms of step 3 in `application-role-privileges.test.ts`. Each is
-**written and type-checked, and has not been run**; the commands, in order, are in
+**run on `lemn_conf_m23_test`, with one test of `0057`'s file still owed**; the commands, in order, are in
 `docs/milestones/M23-owed-database-checks.md`.
+
+## For `0059_create_organization_signups.sql` (M23 wave W4, added 2026-12-23)
+
+**Written, and not run on any database.** The migration has not been applied anywhere, and
+`migration-0059.live.test.ts` and the guarded arms of `application-role-privileges.test.ts` that check it are written
+and type-checked and have not been run (`docs/milestones/M23-owed-database-checks.md`). The decision is ADR 0201
+decisions 2, 4 and 6 with its note that the password is chosen at confirmation, and the owner's ruling that the terms
+are accepted there too; the table is a further platform table of ADR 0197 decision 9.
+
+**What the file is.** Unattended (the screen clears it, and it is not in `ATTENDED_MIGRATIONS`):
+`organization_signups`, a platform table with no row security and no policy, a nullable `organization_id` that
+references `organizations (id)` with no `on delete`, a check that a row expires within 168 hours of `created_at` (the
+application role may write `expires_at` and not `created_at`, so a leaked credential cannot hold a name for ever; the
+code's own rule stays 24 hours), and a partial unique index on the slug of unconsumed rows. It holds **no password, no
+version of the terms and no column that could hold either**. A consumed row holds no address, which the table's own
+two-way check enforces. Unlike `organization_settings` (*A writer refuses a language named twice*, above), it refuses
+a language named twice, and a list that does not start at position 1, by a check of its own,
+`organization_signups_locales_are_distinct`. It is a `create` and nothing else: no grant, no seed. Reserved names are
+not refused by the table (the header says why): the sign-up form refuses them, and nothing in the database backs that.
+
+**The apply is the one of the `0057` and `0058` section above, and it is not separate.** The runner has no "up to"
+flag, so a checkout that holds `0059` applies the pending files through `0059` in one run, and `migrate:status` then
+reads **level, version 59**. Only a database at `0055` has exactly four pending (`0056` to `0059`): a database further
+behind has more, and the count is read from `migrate:status` before the run. Where that section says three files and
+version 58, read the files through `0059` and 59 from a checkout that holds this file. Steps 0 and 1 of that section,
+the named commit and *The merge* apply unchanged, with one line added to step 0:
+`select to_regclass('public.organization_signups')` answers **null**. `create table if not exists` passes over a
+table of the same name without a word, so a table that is already there is stopped for and reported, not applied
+over. `0059` is unattended: it is not one of the files the attended-pending check waits for.
+
+**Nothing blocks a deploy that lacks it.** As for `0057` and `0058`, no check anywhere refuses a merge that arrives
+before `0059` is applied. The code that holds a sign-up is not wired yet; once it is, on a database without the table
+every request of the sign-up form fails, and nothing else reads the table [inf: from the statements, which are the
+only code that names it]. Every live test suite that removes test organizations deletes from the table, so those need
+it applied.
+
+**The foreign key and its lock.** The key to `organizations` makes the table's creation take a lock on `organizations`
+for the moment the table is made [inf: PostgreSQL takes SHARE ROW EXCLUSIVE on the referenced table when a key is
+added, as the `0057` and `0058` section quotes; not measured here]. The table is new and empty, so the moment is
+short, and step 0 of that section's open-transactions check already covers it.
+
+**Deleting an organization.** The key has no `on delete`, so an organization with a consumed sign-up row cannot be
+deleted until that row is: the prune is to delete a consumed row once its retention has passed (nothing calls it yet),
+and an owner purge deletes the row first (`delete from public.organization_signups where organization_id = <id>`). A
+purge written without that line fails with `23503` on `organization_signups_organization_id_fkey`.
+
+### The grants, as the owner role, after the apply and before the code runs
+
+Only `app_designs` (read `app_designs` as `app_m18` on M18's and M23's own test databases, as the section for `0036`
+says of M18's), and exactly ADR 0201 decision 6 **without `password_hash` and `consent_version`**, which the table
+does not have (a grant that named either would fail). `app_provisioning`'s grants on this table (decision 2: `SELECT`
+of eleven columns, `UPDATE` of `consumed_at`, `organization_id`, `email` and `email_normal_form`) are **a separate,
+later step**: the role does not exist, and the owner is asked before it is created (ADR 0201, *Status*). Nothing here
+grants it anything.
+
+```sql
+GRANT INSERT (id, token_hash, slug, display_name, email, email_normal_form, locales, default_locale, expires_at) ON TABLE public.organization_signups TO app_designs;
+GRANT SELECT (slug, expires_at, consumed_at) ON TABLE public.organization_signups TO app_designs;
+GRANT DELETE ON TABLE public.organization_signups TO app_designs;
+```
+
+The form can write a sign-up, read back whether a name is taken and whether a row is expired or consumed, and delete.
+It **cannot** read an address, a token hash or an id, write `consumed_at`, `organization_id` or `created_at`, or
+update a row. **Never:** `UPDATE` (any column), `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL`, `WITH GRANT OPTION`,
+`SELECT` of `email`, `email_normal_form`, `token_hash`, `id` or `organization_id`, anything to `PUBLIC`, anything on
+`ALL TABLES IN SCHEMA`. Add-only: nothing is revoked. A `DELETE` grant cannot be limited by column or by age (a row
+security policy could, and this table has none), so a leaked credential could delete pending sign-ups; the harm is a
+repeated form (ADR 0201 decision 6).
+
+Before them, read `pg_default_acl` with the query of step 1b of the `0057` and `0058` section: no row is the expected
+answer, and a row naming `app_designs` or `PUBLIC` for tables would reach this table without a grant (**stop**,
+report).
+
+### Read back, as the owner. Quote every answer; a different one means stop and ask the owner
+
+```sql
+-- The table exists, with no row security and no policy: expect organization_signups, f, f, and no policy row.
+select relname, relrowsecurity, relforcerowsecurity from pg_class where oid = 'public.organization_signups'::regclass;
+select policyname from pg_policies where schemaname = 'public' and tablename = 'organization_signups';
+
+-- Twelve columns, none called anything with "password" or "consent"; email, email_normal_form, consumed_at and
+-- organization_id are the nullable ones; created_at alone has a default. Expect 12 rows and zero such rows.
+select a.attname, format_type(a.atttypid, a.atttypmod) as type, not a.attnotnull as is_nullable, d.adbin is not null as has_default
+from pg_attribute a left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+where a.attrelid = 'public.organization_signups'::regclass and a.attnum > 0 and not a.attisdropped order by a.attnum;
+
+-- Sixteen constraints (thirteen checks, the primary key, the unique token hash and the key to organizations), the key with
+-- no action on delete (confdeltype a), and three indexes: the primary key, the token hash and the partial slug index.
+select conname, contype, confdeltype from pg_constraint
+where conrelid = 'public.organization_signups'::regclass and contype in ('c', 'f', 'p', 'u') order by conname;
+select indexname, indexdef from pg_indexes where schemaname = 'public' and tablename = 'organization_signups' order by indexname;
+
+-- app_designs, column by column. Expect can_select true on slug, expires_at and consumed_at only; can_insert true on the
+-- nine columns of the INSERT grant and false on created_at, consumed_at and organization_id; can_update false on all.
+select a.attname,
+  has_column_privilege('app_designs', 'public.organization_signups', a.attname, 'SELECT') as can_select,
+  has_column_privilege('app_designs', 'public.organization_signups', a.attname, 'INSERT') as can_insert,
+  has_column_privilege('app_designs', 'public.organization_signups', a.attname, 'UPDATE') as can_update
+from pg_attribute a
+where a.attrelid = 'public.organization_signups'::regclass and a.attnum > 0 and not a.attisdropped order by a.attnum;
+
+-- Table level: expect true on DELETE alone (a column grant makes SELECT, INSERT and UPDATE false here), and false on
+-- TRUNCATE and REFERENCES.
+select 'delete' as probe, has_table_privilege('app_designs', 'public.organization_signups', 'DELETE') as held
+union all select 'select', has_table_privilege('app_designs', 'public.organization_signups', 'SELECT')
+union all select 'insert', has_table_privilege('app_designs', 'public.organization_signups', 'INSERT')
+union all select 'update', has_table_privilege('app_designs', 'public.organization_signups', 'UPDATE')
+union all select 'truncate', has_table_privilege('app_designs', 'public.organization_signups', 'TRUNCATE')
+union all select 'references', has_table_privilege('app_designs', 'public.organization_signups', 'REFERENCES');
+```
+
+Run `0031`'s column-level `PUBLIC` check with this table in place of `public.presets`: **expect no rows**. Then run
+`application-role-privileges.test.ts` as the `0057` and `0058` section says (the application-role URL, from
+`packages/persistence`), and quote its line `reached database "…" as role "…"`. The arm *effectively holds exactly
+delete, insert of the nine sign-up columns and select of slug, expires_at and consumed_at on
+public.organization_signups, and no update, truncate, references, column privilege to PUBLIC or grant option, once it
+exists* must have **run and passed, not skipped**: a skip means the table is not on the database reached. So must the
+arm *can have the sign-up form's statements planned, once the table exists*, which plans the form's real statements
+(the hold's delete and insert, the name's check and the prune) as the role, and shows the three grants are enough for
+them.
+
+### If a step fails
+
+Nothing is rolled back and nothing is dropped: **add-only**. A mistyped or missed grant is re-issued exactly as
+written above (idempotent), never widened to make a test pass; an extra privilege that was granted is revoked only by
+the owner, deliberately. If the apply fails, the failed file is not recorded and the database is unchanged by it: read
+the message, fix nothing by hand and report; running `migrate` again is safe.

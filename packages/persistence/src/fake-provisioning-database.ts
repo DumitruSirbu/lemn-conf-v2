@@ -12,7 +12,6 @@ export interface FakeSignUpRow {
   emailNormalForm: string | null;
   readonly locales: readonly string[];
   readonly defaultLocale: string;
-  readonly consentVersion: string;
   readonly expiresAtMs: number;
   consumedAtMs: number | null;
   organizationId: number | null;
@@ -150,6 +149,7 @@ export class FakeProvisioningDatabase {
       signUp: plantedSignUp(slug),
       accountId: `planted${String(organizationId).padStart(14, "0")}`,
       passwordHash: PLANTED_PASSWORD_HASH,
+      consentVersion: PLANTED_CONSENT_VERSION,
       versionId: `plantedVersion${String(organizationId).padStart(7, "0")}`,
       tenantApex,
       nowMs: this.nowMs(),
@@ -173,6 +173,7 @@ const PLANTED_STEPS: readonly InsertStepName[] = PROVISIONING_STEP_ORDER.filter(
   (step): step is InsertStepName => step !== "guard",
 );
 
+const PLANTED_CONSENT_VERSION = "planted.1";
 const PLANTED_PASSWORD_HASH =
   "$argon2id$v=19$m=1,t=1,p=1$cGxhbnRlZHNhbHRwbGFudGVk$cGxhbnRlZGhhc2hwbGFudGVk";
 
@@ -184,7 +185,6 @@ function plantedSignUp(slug: string) {
     emailNormalForm: `owner@${slug}.example.test`,
     locales: ["ro"],
     defaultLocale: "ro",
-    consentVersion: "planted.1",
   };
 }
 

@@ -368,7 +368,6 @@ describe("each value is the type of the column it goes into", () => {
       "s.email -> accounts.email:text",
       "s.email_normal_form -> accounts.email_normal_form:text",
       "s.default_locale -> accounts.locale:text",
-      "s.consent_version -> accounts.privacy_notice_version:text",
       "s.locales -> organization_settings.locales:text[]",
       "s.default_locale -> organization_settings.default_locale:text",
       "s.display_name -> organization_settings.display_name:text",

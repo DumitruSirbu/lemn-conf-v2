@@ -1,6 +1,5 @@
 import {
   judgeAccountEmail,
-  judgePassword,
   judgeSubdomain,
   ORGANIZATION_DISPLAY_NAME_MAX_LENGTH,
 } from "@lemnaria/configurator-domain";
@@ -20,10 +19,8 @@ const VALID: SignUpFields = {
   companyName: "Acme Kitchens",
   subdomain: "acme",
   email: "owner@acme.example.test",
-  password: "a long enough password",
   languages: ["ro", "ru"],
   defaultLanguage: "ro",
-  hasConsented: true,
 };
 
 function issuesOf(change: Partial<SignUpFields>): readonly SignUpIssue[] {
@@ -49,40 +46,22 @@ describe("a form every rule accepts", () => {
         companyName: "Acme Kitchens",
         subdomain: "acme",
         email: "owner@acme.example.test",
-        password: "a long enough password",
         languages: ["ro", "ru"],
         defaultLanguage: "ro",
       },
     });
   });
 
-  it("carries the address as the account rule trims it, the name as typed, and the password in the form the rule hashes", () => {
+  it("carries the address as the account rule trims it and the name as typed", () => {
     const judgement = judgeSignUp({
       ...VALID,
       email: "  owner@acme.example.test ",
-      password: "  twelve spaces around  ",
       companyName: " Acme ",
     });
 
     expect(judgement).toMatchObject({
       kind: "accepted",
-      signUp: {
-        email: "owner@acme.example.test",
-        password: "  twelve spaces around  ",
-        companyName: " Acme ",
-      },
-    });
-  });
-
-  it("carries the password as judgePassword returns it: the NFKC form, so a login in an equivalent form matches", () => {
-    const typed = "\uff21\uff22\uff23 full width letters \uff11\uff12\uff13";
-    const normalised = judgePassword({ password: typed, email: VALID.email });
-
-    expect(normalised).toMatchObject({ ok: true });
-    expect(typed.normalize("NFKC")).not.toBe(typed);
-    expect(judgeSignUp({ ...VALID, password: typed })).toMatchObject({
-      kind: "accepted",
-      signUp: { password: typed.normalize("NFKC") },
+      signUp: { email: "owner@acme.example.test", companyName: " Acme " },
     });
   });
 
@@ -174,17 +153,10 @@ describe("the company name", () => {
   });
 });
 
-describe("the address and the password refuse with the account forms' own issues", () => {
+describe("the address refuses with the account forms' own issues", () => {
   it.each([
     [{ email: "" }, "email:REQUIRED"],
     [{ email: "not an address" }, "email:MALFORMED"],
-    [{ password: "" }, "password:PASSWORD_REQUIRED"],
-    [{ password: "short" }, "password:PASSWORD_TOO_SHORT"],
-    [{ password: "x".repeat(129) }, "password:PASSWORD_TOO_LONG"],
-    [
-      { email: "owner@acme.example.test", password: "owner@acme.example.test" },
-      "password:PASSWORD_IS_EMAIL",
-    ],
   ] as const)("%j is %s", (change, expected) => {
     expect(briefIssuesOf(change)).toEqual([expected]);
     expect(issuesOf(change).every((issue) => issue.kind === "account")).toBe(
@@ -227,41 +199,6 @@ describe("the languages", () => {
   });
 });
 
-describe("the consent", () => {
-  it("is refused unless it was given", () => {
-    expect(briefIssuesOf({ hasConsented: false })).toEqual([
-      "consent:NOT_GIVEN",
-    ]);
-  });
-
-  it.each([["true"], [1], ["on"], [{}], [[]], [null], [undefined]])(
-    "is not given by %j: only the value true is consent",
-    (hasConsented) => {
-      expect(
-        briefIssuesOf({ hasConsented } as unknown as SignUpFields),
-      ).toEqual(["consent:NOT_GIVEN"]);
-    },
-  );
-});
-
-describe("the password is judged against the address the account will hold", () => {
-  it("is refused as the address when it equals the address the rule normalises, however the address was padded", () => {
-    const typedAddress = "  Owner@Acme.Example.Test ";
-    const held = judgeAccountEmail(typedAddress);
-    if (!held.ok) throw new Error("the fixture address must be accepted");
-
-    expect(
-      briefIssuesOf({ email: typedAddress, password: held.email }),
-    ).toEqual(["password:PASSWORD_IS_EMAIL"]);
-  });
-
-  it("is judged against the typed text when the address is itself refused, so the password still has its own reason", () => {
-    expect(
-      briefIssuesOf({ email: "not an address", password: "not an address" }),
-    ).toEqual(["email:MALFORMED", "password:PASSWORD_IS_EMAIL"]);
-  });
-});
-
 describe("a field of the wrong type or a missing one", () => {
   const WRONG_TYPES: readonly unknown[] = [
     undefined,
@@ -295,7 +232,6 @@ describe("a field of the wrong type or a missing one", () => {
           "companyName",
           "subdomain",
           "email",
-          "password",
           "languages",
         ]),
       );
@@ -317,8 +253,6 @@ describe("a field of the wrong type or a missing one", () => {
     [{ subdomain: undefined }, "subdomain:REQUIRED"],
     [{ subdomain: 7 }, "subdomain:INVALID"],
     [{ email: 7 }, "email:NOT_TEXT"],
-    [{ password: undefined }, "password:PASSWORD_REQUIRED"],
-    [{ password: 7 }, "password:PASSWORD_NOT_TEXT"],
     [{ languages: undefined }, "languages:NONE_CHOSEN"],
     [{ languages: "ro" }, "languages:NONE_CHOSEN"],
     [{ languages: [7] }, "languages:NOT_SERVED"],
@@ -377,18 +311,14 @@ describe("a form that is wrong everywhere", () => {
       companyName: "",
       subdomain: "",
       email: "",
-      password: "",
       languages: [],
-      hasConsented: false,
     });
 
     expect(issues).toEqual([
       "companyName:REQUIRED",
       "subdomain:REQUIRED",
       "email:REQUIRED",
-      "password:PASSWORD_REQUIRED",
       "languages:NONE_CHOSEN",
-      "consent:NOT_GIVEN",
     ]);
   });
 
@@ -397,7 +327,6 @@ describe("a form that is wrong everywhere", () => {
       issuesOf({
         companyName: "SECRET-NAME\n",
         email: "SECRET-MAIL",
-        password: "SECRET",
       }),
     );
 
@@ -457,33 +386,13 @@ describe("the rules are the ones that exist (agreement over random input)", () =
   it("refuses an address exactly when judgeAccountEmail does", () => {
     fc.assert(
       fc.property(typed, (email) => {
-        const refused = issuesOf({
-          email,
-          password: "a long enough password",
-        }).some(
+        const refused = issuesOf({ email }).some(
           (issue) => issue.kind === "account" && issue.issue.field === "email",
         );
 
         expect(refused).toBe(!judgeAccountEmail(email).ok);
       }),
       { numRuns: 300, seed: 20_261_226 },
-    );
-  });
-
-  it("refuses a password exactly when it is empty or judgePassword does", () => {
-    fc.assert(
-      fc.property(typed, (password) => {
-        const refused = issuesOf({ password }).some(
-          (issue) =>
-            issue.kind === "account" && issue.issue.field === "password",
-        );
-
-        expect(refused).toBe(
-          password === "" ||
-            !judgePassword({ password, email: VALID.email }).ok,
-        );
-      }),
-      { numRuns: 300, seed: 20_261_227 },
     );
   });
 });

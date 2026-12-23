@@ -29,7 +29,6 @@ export interface NewSignUp {
   readonly emailNormalForm: string;
   readonly locales: readonly string[];
   readonly defaultLocale: string;
-  readonly consentVersion: string;
 }
 
 /**

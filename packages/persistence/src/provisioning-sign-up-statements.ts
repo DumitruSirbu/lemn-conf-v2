@@ -1,5 +1,6 @@
 import { requireAccountIdShape } from "./account-id-shape.js";
 import { requirePasswordHashShape } from "./password-hash-shape.js";
+import { requirePrivacyNoticeVersionShape } from "./privacy-notice-version-shape.js";
 import { PROVISION_OPERATION } from "./provisioning-store.js";
 import { requireTenantApexShape } from "./tenant-apex-shape.js";
 import type { StatementScope } from "./scoped-executor.js";
@@ -7,9 +8,10 @@ import type { StatementScope } from "./scoped-executor.js";
 /**
  * The statements of the provisioning batch that read the sign-up row: the guard, then copies from the row it locked.
  *
- * `organization_signups` is made by a migration that does not exist yet, so the column names here are the ones the
- * provisioning role is to be granted `SELECT` on, and no migration text can be compared with them until it is written.
- * The statements ask only for those columns, and the columns they copy into must be at least as strict there.
+ * `organization_signups` is made by migration `0059`. The column names here are the
+ * ones the provisioning role is to be granted `SELECT` on, and `sign-up-table-agreement.test.ts` holds them to that
+ * migration's text. The statements ask only for those columns, and the columns they copy into must be at least as
+ * strict there: the table checks each copied value as strictly as the target table does.
  *
  * The guard locks the sign-up row, and every statement after it copies from that locked row. The row holds no password:
  * the administrator's hash is a bound input of the one statement that writes it. The guard aborts the batch by raising
@@ -83,27 +85,30 @@ export interface AdministratorInput extends SignUpReference {
   readonly accountId: string;
   /** The hash of the password chosen at confirmation: bound here and nowhere else, never read from the sign-up row. */
   readonly passwordHash: string;
+  /** The version of the terms accepted at confirmation: bound here and nowhere else, never read from the sign-up row. */
+  readonly consentVersion: string;
 }
 
 /**
- * The organization's administrator: from the sign-up row its address as verified now, the default language and the
- * consent version; from the call its password hash. A hash that is not an argon2id PHC string is refused before the
- * batch is sent (`requirePasswordHashShape`).
+ * The organization's administrator: from the sign-up row its address as verified now and the default language; from
+ * the call its password hash and the version of the terms accepted. A hash that is not an argon2id PHC string, or a
+ * version `accounts` would refuse, is refused before the batch is sent.
  */
 export function insertAdministratorStatement<Statement>(
   scope: StatementScope<Statement>,
-  { signUpId, accountId, passwordHash }: AdministratorInput,
+  { signUpId, accountId, passwordHash, consentVersion }: AdministratorInput,
 ): Statement {
   const { organizationId } = scope;
   requireAccountIdShape(accountId, "insert the administrator");
   requirePasswordHashShape(passwordHash, PROVISION_OPERATION);
+  requirePrivacyNoticeVersionShape(consentVersion, PROVISION_OPERATION);
   return scope.sql`
     insert into accounts (
       organization_id, id, email, email_normal_form, email_verified_at, password_hash, role, locale,
       privacy_notice_version
     )
     select ${organizationId}::bigint, ${accountId}::text, s.email, s.email_normal_form, now(), ${passwordHash}::text,
-      'administrator', s.default_locale, s.consent_version
+      'administrator', s.default_locale, ${consentVersion}::text
     from organization_signups s
     where s.id = ${signUpId}::text and s.consumed_at is null and s.expires_at > now()
   `;

@@ -26,6 +26,7 @@ export const VALID_INPUT: ProvisioningInput = {
   signUpId: "signUpIdForTheTest00",
   accountId: "accountIdForTheTest01",
   passwordHash: PASSWORD_HASH,
+  consentVersion: "1.0",
   versionId: "versionIdForTheTest01",
   tenantApex: "tenants.example.test",
 };
@@ -96,20 +97,26 @@ export function grantsOfDecisionTwo(adr: string = adr0201Text()): GrantTable {
     table.set(
       name,
       name === "organization_signups"
-        ? withoutPasswordHash(privileges)
+        ? withoutTheRemovedColumns(privileges)
         : privileges,
     );
   }
   return table;
 }
 
-function withoutPasswordHash(
+/** The columns the dated notes of ADR 0201 take out of the sign-up table: the password hash and the terms version. */
+export const COLUMNS_THE_NOTES_REMOVE: readonly string[] = [
+  "password_hash",
+  "consent_version",
+];
+
+function withoutTheRemovedColumns(
   privileges: ReadonlyMap<Privilege, readonly string[]>,
 ): Map<Privilege, readonly string[]> {
   return new Map(
     [...privileges].map(([privilege, columns]) => [
       privilege,
-      columns.filter((column) => column !== "password_hash"),
+      columns.filter((column) => !COLUMNS_THE_NOTES_REMOVE.includes(column)),
     ]),
   );
 }

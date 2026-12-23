@@ -76,6 +76,41 @@ export class LastPasswordWinsStore extends FakeProvisioningStore {
   }
 }
 
+/** A second submit of a consumed link writes its terms version over the administrator's. */
+export class LastVersionWinsStore extends FakeProvisioningStore {
+  override async provisionOrganization(
+    request: ProvisioningRequest,
+  ): Promise<ProvisioningOutcome> {
+    const outcome = await super.provisionOrganization(request);
+    const { organizationId } =
+      [...this.database.committed().signUps.values()].find(
+        ({ tokenHash }) => tokenHash === request.tokenHash,
+      ) ?? {};
+    const tables =
+      organizationId === null || organizationId === undefined
+        ? undefined
+        : this.database.committed().organizations.get(organizationId);
+    for (const account of tables?.["accounts"] ?? []) {
+      Object.assign(account, {
+        privacy_notice_version: request.consentVersion,
+      });
+    }
+    return outcome;
+  }
+}
+
+/** A consent version `accounts` would refuse is quietly replaced by a default instead of rejecting the call. */
+export class BadVersionBecomesTheDefaultStore extends FakeProvisioningStore {
+  override provisionOrganization(
+    request: ProvisioningRequest,
+  ): Promise<ProvisioningOutcome> {
+    const isShaped = /^[a-z0-9.-]{1,32}$/.test(request.consentVersion);
+    return super.provisionOrganization(
+      isShaped ? request : { ...request, consentVersion: "2026.1" },
+    );
+  }
+}
+
 /** A refused password hash is settled like a failed batch instead of rejecting the call. */
 export class RefusedHashIsSettledStore extends FakeProvisioningStore {
   override async provisionOrganization(
@@ -279,6 +314,18 @@ export const PLANTED_FAULTS: readonly PlantedFault[] = [
     fault: "a second submit whose password replaces the first",
     parts: { makeStore: (db, o) => new LastPasswordWinsStore(db, o) },
     caughtBy: /a second submit of a consumed link with another password/,
+  },
+  {
+    fault: "a second submit whose terms version replaces the first",
+    parts: { makeStore: (db, o) => new LastVersionWinsStore(db, o) },
+    caughtBy: /a second submit of a consumed link with another password/,
+  },
+  {
+    fault: "a refused consent version replaced by a default",
+    parts: {
+      makeStore: (db, o) => new BadVersionBecomesTheDefaultStore(db, o),
+    },
+    caughtBy: /a consent version that accounts would refuse rejects/,
   },
   {
     fault: "a refused password hash settled as a failed batch",

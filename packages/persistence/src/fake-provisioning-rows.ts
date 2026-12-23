@@ -13,7 +13,6 @@ export interface FakeSignUpSource {
   readonly emailNormalForm: string | null;
   readonly locales: readonly string[];
   readonly defaultLocale: string;
-  readonly consentVersion: string;
 }
 
 export interface RowContext {
@@ -22,6 +21,8 @@ export interface RowContext {
   readonly accountId: string;
   /** The administrator's hash: the call's, or a planted one. */
   readonly passwordHash: string;
+  /** The version of the terms: the committing call's, or a planted one. */
+  readonly consentVersion: string;
   readonly versionId: string;
   readonly tenantApex: string;
   readonly nowMs: number;
@@ -58,6 +59,7 @@ const ROW_OF_STEP: Readonly<
     signUp,
     accountId,
     passwordHash,
+    consentVersion,
     nowMs,
   }) => ({
     organization_id: organizationId,
@@ -68,7 +70,7 @@ const ROW_OF_STEP: Readonly<
     password_hash: passwordHash,
     role: "administrator",
     locale: signUp.defaultLocale,
-    privacy_notice_version: signUp.consentVersion,
+    privacy_notice_version: consentVersion,
   }),
   settings: ({ organizationId, signUp }) => ({
     organization_id: organizationId,
