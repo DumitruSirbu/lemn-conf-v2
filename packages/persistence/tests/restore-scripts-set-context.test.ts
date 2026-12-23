@@ -1,3 +1,4 @@
+import { CURRENT_SCHEMA_VERSION } from "@lemnaria/configurator-domain";
 import { describe, expect, it } from "vitest";
 
 import { recordingNeon } from "./support/recording-neon.js";
@@ -104,12 +105,6 @@ function withContextLast(script: string): string {
   );
 }
 
-function constantLineOf(script: string, name: string): string {
-  const line = new RegExp(`^const ${name} = [^;]+;$`, "m").exec(script)?.[0];
-  if (line === undefined) throw new Error(`The script holds no ${name}`);
-  return line;
-}
-
 type InsertDesign = (
   row: Record<string, unknown>,
   design: unknown,
@@ -117,11 +112,8 @@ type InsertDesign = (
 
 function insertDesignOf(script: string, replies: readonly Reply[]) {
   const driver = recordingNeon(replies);
-  const source = [
-    constantLineOf(script, "CURRENT_SCHEMA_VERSION"),
-    `function build(sql, organization) { ${blockStartingAt(script, "async function insertDesign(")}\nreturn insertDesign; }`,
-  ].join("\n");
-  const build = evaluatedIn(source, "build") as (
+  const source = `function build(sql, organization) { ${blockStartingAt(script, "async function insertDesign(")}\nreturn insertDesign; }`;
+  const build = evaluatedIn(source, "build", { CURRENT_SCHEMA_VERSION }) as (
     sql: unknown,
     organization: string,
   ) => InsertDesign;
@@ -193,6 +185,29 @@ describe.each([
 
     expect(transactions.length).toBeGreaterThan(0);
     expect(script.match(opening) ?? []).toHaveLength(transactions.length);
+  });
+});
+
+describe("the schema version the designs restore stamps (ADR 0013, 2026-12-23)", () => {
+  it("is imported from the domain, with no number of the script's own", () => {
+    expect(designsScript).toMatch(
+      /^import \{[^}]*\bCURRENT_SCHEMA_VERSION\b[^}]*\} from "@lemnaria\/configurator-domain";$/m,
+    );
+    expect(runbook).not.toMatch(/CURRENT_SCHEMA_VERSION\s*=/);
+  });
+
+  it("is the version the row is written with, whatever version the backup line carries", async () => {
+    const { insertDesign, driver } = insertDesignOf(designsScript, [
+      [{ id: "design-1" }],
+    ]);
+
+    await insertDesign({ ...A_DESIGN_LINE, schema_version: 2 }, {});
+
+    expect(driver.transactions[0]?.[1]?.values.slice(0, 3)).toEqual([
+      ORGANIZATION,
+      "design-1",
+      CURRENT_SCHEMA_VERSION,
+    ]);
   });
 });
 
