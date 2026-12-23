@@ -31,6 +31,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   assertSupportedLocale(locale);
+  // Next runs this apart from the layout, and once more for the 404 itself, so the title needs the backstop as well.
+  if (isLocaleRefused(await presentationOfRequest(), locale)) notFound();
 
   const translate = await getTranslations({ locale });
   const brand = translate("brand");
@@ -51,8 +53,8 @@ export default async function LocaleLayout({
   assertSupportedLocale(locale);
   const reading = await presentationOfRequest();
   // The backstop, never a second redirect (D6): the proxy answers `307` for a language the organization dropped, so a
-  // visitor reaches this only when the proxy failed open, and two processes holding different readings must never send
-  // one back and forth. It guards this layout's own answer and not the page's own reads, which Next renders in parallel.
+  // request reaches this only when the proxy failed open, and two processes holding different readings must never send
+  // a browser back and forth. It guards this layout's own answer and not the page's own reads, which Next renders in parallel.
   if (isLocaleRefused(reading, locale)) notFound();
 
   return (

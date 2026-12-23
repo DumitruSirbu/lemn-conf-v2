@@ -48,6 +48,7 @@ export function AccountShell({
 }: AccountShellProps) {
   const copy = useAccountShellCopy();
   const { offeredLocales } = useOrganizationPresentation();
+  const otherLocales = otherLocalesThan(locale, offeredLocales);
   return (
     <div className={styles.screen}>
       <header className={styles.nav}>
@@ -71,9 +72,9 @@ export function AccountShell({
             afterSignOut="leave-for-start"
           />
         ) : null}
-        {page === undefined ? null : (
+        {page === undefined || otherLocales.length === 0 ? null : (
           <nav className={styles.localeNav} aria-label={copy.localeMenu}>
-            {otherLocalesThan(locale, offeredLocales).map((other) => (
+            {otherLocales.map((other) => (
               <LocaleLink key={other} locale={other} page={page} />
             ))}
           </nav>

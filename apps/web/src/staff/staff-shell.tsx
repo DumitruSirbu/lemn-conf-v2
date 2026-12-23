@@ -98,6 +98,7 @@ export function StaffShell({
   const accountShell = useAccountShellCopy();
   const accountControl = useAccountControlCopy();
   const { offeredLocales } = useOrganizationPresentation();
+  const otherLocales = otherLocalesThan(locale, offeredLocales);
   const [open, setOpen] = useState<OpenSurface>("none");
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const signOutHere = useSignOutHere();
@@ -148,20 +149,25 @@ export function StaffShell({
           afterSignOut="leave-for-start"
           staffAreaEntry="omitted"
         />
-        <nav className={styles.localeNav} aria-label={accountShell.localeMenu}>
-          {otherLocalesThan(locale, offeredLocales).map((other) => (
-            <LocaleLink
-              key={other}
-              locale={other}
-              href={languageLinkOf({
-                locale: other,
-                page,
-                kitchenId,
-                kitchen3d,
-              })}
-            />
-          ))}
-        </nav>
+        {otherLocales.length === 0 ? null : (
+          <nav
+            className={styles.localeNav}
+            aria-label={accountShell.localeMenu}
+          >
+            {otherLocales.map((other) => (
+              <LocaleLink
+                key={other}
+                locale={other}
+                href={languageLinkOf({
+                  locale: other,
+                  page,
+                  kitchenId,
+                  kitchen3d,
+                })}
+              />
+            ))}
+          </nav>
+        )}
         {pendingPricesLink === undefined ? null : (
           <a
             className={styles.pendingChip}
