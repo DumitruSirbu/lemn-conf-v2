@@ -216,6 +216,20 @@ Runs on M23's branch after both lanes are merged (W3 first, then W2). The edits 
 | `docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md` | Section `0057`: preflight (§5), apply, grant, verify | Section `0058` |
 | `PER/src/index.ts` | Replace the `export *` with the explicit named list from `organization-settings-exports.ts`; delete that file | The same for `platform-rate-limit-exports.ts` |
 
+**Added to I by S1's QA (2026-12-23; read in the code, not run).**
+
+1. **Break-glass, High.** The runbook's generator compares the row-secured tables with `0054`'s 27 and prints `STOP:` when
+   they differ, so after `0057` it stops on every database; its re-enable pastes only `0054`'s and `0055`'s text. The row
+   above cannot hold as written. I adds `organization_settings` to the disable **and** the re-enable, and leaves it out of
+   `set default 2`, which that table never had. Otherwise a round trip leaves the settings without row security. The
+   `it.fails` test in `qa-m23-w2-s1-cleanup-readers-and-runbook.adversarial.test.ts` then goes red and becomes a plain one.
+2. `qa-m18-w8b-guard-drift-and-break-glass.live.test.ts` carries the old counts (27, 54, 81, 28) and re-enables from
+   `0054` only: re-check it with item 1.
+3. `docs/runbooks/m18-deploy-order.md` says a new tenant table fails the test until it is classified. That is no longer true.
+4. Until `0057` is applied to a test database, every live suite that uses the shared cleanup fails there.
+5. Stale counts in text: `live-suite-census.test.ts` (28 and 27), `test-organization-cleanup.live.test.ts`, and the header of
+   `rls-organization-isolation.application-role.test.ts`.
+
 I's criteria: both suites green offline. W9-4 meets `0058` only in I, in the commit that lists the table. After I a
 planted unlisted table still fails W9-4, and a planted settings statement without a predicate still fails the statement
 rule. I adds no behaviour. Every live file it writes is run later (§12).
