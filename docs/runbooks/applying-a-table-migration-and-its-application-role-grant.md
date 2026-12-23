@@ -3058,7 +3058,7 @@ The files are `migration-0057.live.test.ts`, `neon-organization-settings-store.l
 `organization-settings-backup.live.test.ts`, `migration-0058.live.test.ts`,
 `neon-platform-rate-limit-store.live.test.ts` and `platform-rate-limit-prune.live.test.ts` in
 `packages/persistence/tests`, with the four guarded arms of step 3 in `application-role-privileges.test.ts`. Each is
-**run on `lemn_conf_m23_test`, with one test of `0057`'s file still owed**; the commands, in order, are in
+**run on `lemn_conf_m23_test`, and passed**; the commands, in order, are in
 `docs/milestones/M23-owed-database-checks.md`.
 
 ## For `0059_create_organization_signups.sql` (M23 wave W4, added 2026-12-23)

@@ -12,8 +12,7 @@ beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md
    `lemn_conf_m18_test`.
 2. **Read `0056`, `0057` and `0058`** before they go to preview and production.
 3. **Done on the test database (2026-12-23):** `0001` to `0059` and the grants, read back.
-4. **Done, except one test and the restore drill:** every database test passes but one. That one is a mistake in the
-   test; its fix creates a temporary role and removes it, so rerunning it waits for your yes
+4. **Done, except the settings restore drill:** every database test M23 owes passes there
    ([`M23-owed-database-checks.md`](M23-owed-database-checks.md)).
 5. **Create the role `app_provisioning`** and its grants (E3), and set its variable `PROVISIONING_DATABASE_URL`.
 6. **Run the probes P0 to P8** (E7). P0 to P5 come before W4 is dispatched; P6 to P8 need the sign-up table.

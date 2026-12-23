@@ -2,7 +2,7 @@
 
 **`0001` to `0059` are applied on `lemn_conf_m23_test`, and steps 1 to 6 have run there** (2026-12-23 and 2026-12-24, by
 the coordinator, with the owner's direct word for this one database; PostgreSQL 18.7). Results are in the two sections
-below. **Still owed:** one test of `0057`'s live file, and steps 7 to 10. Never use `lemn_conf_m18_test`, which M18's CI
+below. **Still owed:** steps 7 to 10. Never use `lemn_conf_m18_test`, which M18's CI
 uses. `0059`'s bytes are frozen from commit `37942d45` on.
 
 ## Results of 2026-12-24, at version 59
@@ -14,7 +14,8 @@ checks and 16 constraints, `SELECT` on three columns, `INSERT` on nine, `UPDATE`
 
 [run] **Every file of steps 5 and 6 but `migration-0057.live` ran again: 25 files, 705 passed, 0 failed, 0 skipped.**
 `migration-0059.live` 79, `application-role-privileges` 108; every other file has the count of the table below.
-`migration-0057.live` was left out because one of its tests creates a role. The section *What `0059`'s live file is owed* is
+`migration-0057.live` was left out because one of its tests creates a role; with the owner's yes it ran after them, and
+**37 of 37 passed**. No role was left behind [run]. The section *What `0059`'s live file is owed* is
 met by this run, except where it names a file that did not run.
 
 ## Results of 2026-12-23, at version 58
@@ -40,7 +41,7 @@ two settings rows (Lemnaria's three flags true, organization 1's false), two org
 
 - **The failure is in the test, not in `0057`:** it creates a role inside a transaction it rolls back and then becomes it,
   which PostgreSQL 16 and later refuse without a grant (`permission denied to set role`). The missing grant is written and
-  **not rerun**: the test creates a role, which waits for the owner's word. No role was left behind [run].
+  rerun on 2026-12-24 with the owner's yes: passed. No role was left behind [run].
 - `qa-m18-w1-organization-tables` first failed, because its list of indexes lacked `organization_settings_pkey`; it passed
   once the list named it. `no-default.live` first lost its connection midway (11 failed) and passed whole when run again;
   the cause of the drop is not known.
