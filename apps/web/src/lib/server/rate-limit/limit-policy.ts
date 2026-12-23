@@ -31,6 +31,8 @@ export interface LimitPolicy {
   /** The most hits one bucket may count in its window; a hit that brings the count above it is refused. */
   readonly figure: number;
   readonly window: WindowRule;
+  /** Absent: an organization's policy is not a platform ceiling, whatever else it shares with one. */
+  readonly scope?: undefined;
 }
 
 const CHISINAU_DAY: WindowRule = Object.freeze({ kind: "chisinau-day" });
@@ -1073,4 +1075,226 @@ function isFlagSet(environment: NetworkEnvironment): boolean {
     environment[E2E_RATE_LIMIT_POLICY_FLAG] ===
       E2E_RATE_LIMIT_POLICY_FLAG_ENABLED
   );
+}
+
+/**
+ * What a platform ceiling counts, apart from any organization: a network block, an e-mail address in its counted form,
+ * or the whole platform in one bucket. A ceiling accepts a subject of its own kind alone.
+ */
+export type CeilingSubject = "network-block" | "address" | "whole-platform";
+
+/**
+ * A limit on a resource every organization shares (one mail sender, one sign-up form), counted once for the whole
+ * platform and beside each organization's own limits, never instead of them (ADR 0197 decision 13). It is not a
+ * `LimitPolicy`: it has no organization, no override applies to its figure, and `scope` keeps the two apart by type as
+ * `isOwnCeiling` and `isOwnPolicy` keep them apart at run time.
+ */
+export interface PlatformCeiling {
+  readonly scope: "platform";
+  readonly name: string;
+  /** The most hits the platform's one bucket per subject may count in its window; read by `platformCeilingFigureOf`. */
+  readonly figure: number;
+  readonly window: WindowRule;
+  readonly countedPer: CeilingSubject;
+}
+
+function ceilingOf(
+  stem: string,
+  {
+    figure,
+    window,
+    countedPer,
+  }: Pick<PlatformCeiling, "figure" | "window" | "countedPer">,
+): PlatformCeiling {
+  return Object.freeze({
+    scope: "platform",
+    name: `${stem}-per-${labelOf(window)}`,
+    figure,
+    window,
+    countedPer,
+  });
+}
+
+/**
+ * PROVISIONAL, and the owner has not ruled: M18 Q7 recommends 5 sign-up submissions a Chișinău day for each network
+ * block and 3 for each address, and 60 availability checks an hour for each network block. Q7 gives no figure for the
+ * verify, page and directory-miss ceilings: 20, 300 and 60 an hour for each network block are the engineer's proposal
+ * (M23 W3 plan section 4.1). The owner's answer changes these constants and no code.
+ */
+const PLATFORM_HOUR_MINUTES = 60;
+const PLATFORM_DAY_MINUTES = 1440;
+export const PLATFORM_SIGNUP_SUBMIT_PER_BLOCK_DAY_FIGURE = 5;
+export const PLATFORM_SIGNUP_SUBMIT_PER_ADDRESS_DAY_FIGURE = 3;
+export const PLATFORM_SIGNUP_AVAILABILITY_PER_BLOCK_HOUR_FIGURE = 60;
+export const PLATFORM_SIGNUP_VERIFY_PER_BLOCK_HOUR_FIGURE = 20;
+export const PLATFORM_SIGNUP_PAGE_PER_BLOCK_HOUR_FIGURE = 300;
+export const PLATFORM_DIRECTORY_MISS_PER_BLOCK_HOUR_FIGURE = 60;
+
+/**
+ * PROVISIONAL, and the owner has not ruled: the mail the whole platform may send in a UTC day through its one sender.
+ * 400 is the engineer's proposal, below the sender's own limit of about 500 recipients a day (ADR 0164 decision 8,
+ * itself an inference); Q7's "ten times the per-organization figure" has no figure to multiply. The e2e twin is three
+ * orders above what one run sends, so a misplaced flag bounds the mail and does not lift it. The owner's answer changes
+ * these constants and no code.
+ */
+export const PLATFORM_MAIL_PER_DAY_FIGURE = 400;
+export const E2E_PLATFORM_MAIL_PER_DAY_FIGURE = 10_000;
+
+export const SIGNUP_SUBMIT_BY_BLOCK_CEILING = ceilingOf(
+  "platform-signup-submit-by-block",
+  {
+    figure: PLATFORM_SIGNUP_SUBMIT_PER_BLOCK_DAY_FIGURE,
+    window: CHISINAU_DAY,
+    countedPer: "network-block",
+  },
+);
+
+export const SIGNUP_SUBMIT_BY_ADDRESS_CEILING = ceilingOf(
+  "platform-signup-submit-by-address",
+  {
+    figure: PLATFORM_SIGNUP_SUBMIT_PER_ADDRESS_DAY_FIGURE,
+    window: CHISINAU_DAY,
+    countedPer: "address",
+  },
+);
+
+export const SIGNUP_AVAILABILITY_BY_BLOCK_CEILING = ceilingOf(
+  "platform-signup-availability-by-block",
+  {
+    figure: PLATFORM_SIGNUP_AVAILABILITY_PER_BLOCK_HOUR_FIGURE,
+    window: utcMinutes(PLATFORM_HOUR_MINUTES),
+    countedPer: "network-block",
+  },
+);
+
+export const SIGNUP_VERIFY_BY_BLOCK_CEILING = ceilingOf(
+  "platform-signup-verify-by-block",
+  {
+    figure: PLATFORM_SIGNUP_VERIFY_PER_BLOCK_HOUR_FIGURE,
+    window: utcMinutes(PLATFORM_HOUR_MINUTES),
+    countedPer: "network-block",
+  },
+);
+
+export const SIGNUP_PAGE_BY_BLOCK_CEILING = ceilingOf(
+  "platform-signup-page-by-block",
+  {
+    figure: PLATFORM_SIGNUP_PAGE_PER_BLOCK_HOUR_FIGURE,
+    window: utcMinutes(PLATFORM_HOUR_MINUTES),
+    countedPer: "network-block",
+  },
+);
+
+export const DIRECTORY_MISS_BY_BLOCK_CEILING = ceilingOf(
+  "platform-directory-miss-by-block",
+  {
+    figure: PLATFORM_DIRECTORY_MISS_PER_BLOCK_HOUR_FIGURE,
+    window: utcMinutes(PLATFORM_HOUR_MINUTES),
+    countedPer: "network-block",
+  },
+);
+
+export const MAIL_SENT_CEILING = ceilingOf("platform-mail-sent", {
+  figure: PLATFORM_MAIL_PER_DAY_FIGURE,
+  window: utcMinutes(PLATFORM_DAY_MINUTES),
+  countedPer: "whole-platform",
+});
+
+export const E2E_MAIL_SENT_CEILING = ceilingOf("platform-mail-sent-e2e", {
+  figure: E2E_PLATFORM_MAIL_PER_DAY_FIGURE,
+  window: utcMinutes(PLATFORM_DAY_MINUTES),
+  countedPer: "whole-platform",
+});
+
+/** What a platform ceiling is asked for: only these seven, and a name outside them is no ceiling. */
+export type PlatformCeilingPurpose =
+  | "signup-submit-by-block"
+  | "signup-submit-by-address"
+  | "signup-availability-by-block"
+  | "signup-verify-by-block"
+  | "signup-page-by-block"
+  | "directory-miss-by-block"
+  | "mail-sent";
+
+interface CeilingTwins {
+  readonly production: PlatformCeiling;
+  readonly e2e: PlatformCeiling;
+}
+
+function sameCeilingInProduction(ceiling: PlatformCeiling): CeilingTwins {
+  return { production: ceiling, e2e: ceiling };
+}
+
+const CEILING_TWINS_OF_PURPOSE: Readonly<
+  Record<PlatformCeilingPurpose, CeilingTwins>
+> = {
+  "signup-submit-by-block": sameCeilingInProduction(
+    SIGNUP_SUBMIT_BY_BLOCK_CEILING,
+  ),
+  "signup-submit-by-address": sameCeilingInProduction(
+    SIGNUP_SUBMIT_BY_ADDRESS_CEILING,
+  ),
+  "signup-availability-by-block": sameCeilingInProduction(
+    SIGNUP_AVAILABILITY_BY_BLOCK_CEILING,
+  ),
+  "signup-verify-by-block": sameCeilingInProduction(
+    SIGNUP_VERIFY_BY_BLOCK_CEILING,
+  ),
+  "signup-page-by-block": sameCeilingInProduction(SIGNUP_PAGE_BY_BLOCK_CEILING),
+  "directory-miss-by-block": sameCeilingInProduction(
+    DIRECTORY_MISS_BY_BLOCK_CEILING,
+  ),
+  "mail-sent": { production: MAIL_SENT_CEILING, e2e: E2E_MAIL_SENT_CEILING },
+};
+
+/** Every platform ceiling once: a set of its own, apart from `ALL_LIMIT_POLICIES`, so the figure census stays whole. */
+export const PLATFORM_CEILINGS: readonly PlatformCeiling[] = Object.freeze([
+  ...new Set(
+    Object.values(CEILING_TWINS_OF_PURPOSE).flatMap(({ production, e2e }) => [
+      production,
+      e2e,
+    ]),
+  ),
+]);
+
+/** Whether `candidate` is one of the platform ceilings, by identity: an object with the same name and figure is not,
+ *  and neither is a `LimitPolicy`. */
+export function isOwnCeiling(candidate: unknown): candidate is PlatformCeiling {
+  return PLATFORM_CEILINGS.some((ceiling) => ceiling === candidate);
+}
+
+/** The most hits one subject's bucket of `ceiling` may count in its window. No organization's override applies: the
+ *  ceiling is what every organization shares. The one place a judge reads a ceiling's figure. */
+export function platformCeilingFigureOf(ceiling: PlatformCeiling): number {
+  return ceiling.figure;
+}
+
+export type PlatformCeilingChoice =
+  | { readonly status: "chosen"; readonly ceiling: PlatformCeiling }
+  | {
+      readonly status: "unavailable";
+      /** The variable that made the choice impossible, or nothing when no variable did. */
+      readonly variable: typeof E2E_RATE_LIMIT_POLICY_FLAG | undefined;
+    };
+
+/**
+ * Pure, and `choosePolicy`'s rule for the ceilings: the production ceiling of the purpose is the default, exactly the
+ * flag `1` chooses the e2e twin of a purpose that has one, and the flag beside `CLIENT_NETWORK_SOURCE` is a
+ * misconfiguration, so nothing is chosen. A purpose outside the list is answered so and not by a throw.
+ */
+export function choosePlatformCeiling(
+  environment: NetworkEnvironment,
+  purpose: PlatformCeilingPurpose,
+): PlatformCeilingChoice {
+  if (!Object.hasOwn(CEILING_TWINS_OF_PURPOSE, purpose)) {
+    return { status: "unavailable", variable: undefined };
+  }
+  const { production, e2e } = CEILING_TWINS_OF_PURPOSE[purpose];
+  if (!isFlagSet(environment)) {
+    return { status: "chosen", ceiling: production };
+  }
+  if (Object.hasOwn(environment, CLIENT_NETWORK_SOURCE_VARIABLE)) {
+    return { status: "unavailable", variable: E2E_RATE_LIMIT_POLICY_FLAG };
+  }
+  return { status: "chosen", ceiling: e2e };
 }

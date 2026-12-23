@@ -556,7 +556,7 @@ describe("bucket-subject.ts", () => {
     );
   }
 
-  it("reads source: exports the six constructors and the question of what they made, and no seventh maker", () => {
+  it("reads source: exports the seven constructors and the question of what they made, and no eighth maker", () => {
     const exportedFunctions = [
       ...readSource(SOURCE_FILE).matchAll(/^export function (\w+)\(/gm),
     ].map((match) => match[1]);
@@ -568,6 +568,7 @@ describe("bucket-subject.ts", () => {
       "subjectOfAddress",
       "subjectOfStoredRequest",
       "subjectOfAccountId",
+      "subjectOfWholePlatform",
       "isMadeSubject",
     ]);
   });

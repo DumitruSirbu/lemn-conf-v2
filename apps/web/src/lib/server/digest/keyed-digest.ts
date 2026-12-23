@@ -11,6 +11,9 @@ const PURPOSE_FIELDS = {
     "subjectKind",
     "subject",
   ],
+  /** A platform ceiling's bucket. It has no organization field: the closed list refuses one, so a ceiling's key cannot
+   *  hold an organization even by mistake (ADR 0197 decision 13). */
+  "platform-rate-limit-bucket": ["policyName", "subjectKind", "subject"],
   "contact-payload": PAYLOAD_DIGEST_FIELDS,
   "csp-report-writer": ["table"],
 } as const;

@@ -86,7 +86,7 @@ export interface WriteJudgement {
   readonly policy: PolicyChoice;
 }
 
-type Step<Value> =
+export type Step<Value> =
   | { readonly ok: true; readonly value: Value }
   | { readonly ok: false; readonly cause: UnavailableCause };
 
@@ -148,7 +148,7 @@ function isOrganizationId(candidate: unknown): candidate is OrganizationId {
   return Number.isSafeInteger(candidate) && (candidate as number) >= 1;
 }
 
-function isUsableDeadline(deadlineMs: number): boolean {
+export function isUsableDeadline(deadlineMs: number): boolean {
   return (
     Number.isInteger(deadlineMs) &&
     deadlineMs >= 1 &&
@@ -156,7 +156,10 @@ function isUsableDeadline(deadlineMs: number): boolean {
   );
 }
 
-function windowOf(rule: WindowRule, instant: Date): Step<RateLimitWindow> {
+export function windowOf(
+  rule: WindowRule,
+  instant: Date,
+): Step<RateLimitWindow> {
   try {
     return { ok: true, value: windowOfRule(rule, instant) };
   } catch {
@@ -196,7 +199,7 @@ function keyOf({
  * The store's late answer or rejection is handled where it is made, so a deadline that has passed leaves nothing
  * unhandled behind. A synchronous throw from the store is a rejection too.
  */
-async function recordWithinDeadline({
+export async function recordWithinDeadline({
   store,
   buckets,
   deadlineMs,
@@ -220,7 +223,7 @@ async function recordWithinDeadline({
   }
 }
 
-interface Hits {
+export interface Hits {
   readonly store: Pick<RateLimitStore, "recordHits">;
   readonly buckets: readonly RateLimitBucket[];
   readonly deadlineMs: number;
@@ -235,7 +238,7 @@ interface Judgement {
 }
 
 /** What the port promises of a count; the store is a boundary, so the shape is still read as if it were not. */
-type RecordedCounts = Awaited<ReturnType<RateLimitStore["recordHits"]>>;
+export type RecordedCounts = Awaited<ReturnType<RateLimitStore["recordHits"]>>;
 
 function judge({
   counts,
@@ -254,18 +257,18 @@ function judge({
 }
 
 /** The port promises a count that includes this hit, so nought, a fraction or a negative is no count. */
-function isCountOfAtLeastOne(count: unknown): count is number {
+export function isCountOfAtLeastOne(count: unknown): count is number {
   return typeof count === "number" && Number.isInteger(count) && count >= 1;
 }
 
-function failed(cause: UnavailableCause): {
+export function failed(cause: UnavailableCause): {
   ok: false;
   cause: UnavailableCause;
 } {
   return { ok: false, cause };
 }
 
-function unavailable(cause: UnavailableCause): RateLimitDecision {
+export function unavailable(cause: UnavailableCause): RateLimitDecision {
   return { kind: "unavailable", cause };
 }
 
