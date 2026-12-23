@@ -230,16 +230,18 @@ describe("the price dashboard backup's statement list", () => {
     "catalogue_availability_head",
     "kitchen_defaults",
     "translation_draft",
+    "organization_settings",
   ];
   const EXPECTED_BATCHES = {
-    [String(ACME.id)]: 7,
-    [String(BETA.id)]: 7,
+    [String(ACME.id)]: 8,
+    [String(BETA.id)]: 8,
   };
   const EVERY_TABLE_AND_THE_AUDIT_JOIN = [
     "audit-join",
     "catalogue_availability_changes",
     "catalogue_availability_head",
     "kitchen_defaults",
+    "organization_settings",
     "price_book_versions",
     "translation_draft",
     "translation_versions",

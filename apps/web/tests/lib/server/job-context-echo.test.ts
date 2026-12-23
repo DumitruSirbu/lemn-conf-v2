@@ -56,8 +56,9 @@ const PLANTED_RECORDS_BY_TABLE = {
   kitchen_defaults: 1,
   translation_draft: 1,
   translation_versions: 1,
+  organization_settings: 1,
 };
-const PLANTED_RECORD_COUNT = 7;
+const PLANTED_RECORD_COUNT = 8;
 
 let wire: JobWire;
 let errorLines: string[];
@@ -113,6 +114,7 @@ function priceDashboardRowSourceOver(
     fetchKitchenDefaults: () => read({ revision: "1" }),
     fetchTranslationDraft: () => read({ revision: "0" }),
     fetchTranslationVersionPage: () => read([{ sequence_number: "1" }]),
+    fetchOrganizationSettings: () => read({ locales: ["ro"] }),
     findUnauditedTranslationVersions: () => read([]),
   };
   // The export serialises each row as it is given, so a fixture holds only a key and no more of the table's columns.

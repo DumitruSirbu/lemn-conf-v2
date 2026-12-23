@@ -562,12 +562,13 @@ versions are not in the nightly export; that is stale. Write the steps and drill
 relying on it. **The restore must run as the owner role, not `app_designs`** [security review of S6/S6b, source-verified]:
 `published_at` and `changed_at` are not in the application role's INSERT grants (`0023`, `0025`), the head and the defaults
 are UPDATE-only, and nothing has DELETE (`0029`). `price_book_draft` is deliberately not in the export. The export holds
-staff account ids (`published_by`, `changed_by`, `saved_by`), no names or e-mails.
+staff account ids (`published_by`, `changed_by`, `saved_by`) and, since M23 W2 S8 (below), one e-mail address per
+organization (`organization_settings.notification_address`); it holds no names.
 
 **M14 wave W2 (written 2026-11-30; nothing here was executed): the same export now carries two more tables**, so a database
 without `0034`, `0035` and their `SELECT` grants makes the **whole** export fail (`export-failed`, HTTP 503), the price-book
 tables included: apply the migrations and the grants (see `applying-a-table-migration-and-its-application-role-grant.md`)
-**before the code that contains W2 is deployed**, production included. It holds six tables, in this order: price-book versions, availability log, availability head, kitchen defaults, **`translation_draft`,
+**before the code that contains W2 is deployed**, production included. It holds six tables (seven since M23 W2 S8, below), in this order: price-book versions, availability log, availability head, kitchen defaults, **`translation_draft`,
 `translation_versions`** (no sixth cron). The translation draft **is** exported, unlike `price_book_draft`: it holds the
 administrators' unpublished wording and who wrote it. Restore notes for the two tables, to be drilled with the rest:
 - **Run as the owner role**, as above: `published_at` is not in the application role's `INSERT` grant (`0034`) and the draft
@@ -605,6 +606,49 @@ BLOB_READ_WRITE_TOKEN="$BLOB_READ_WRITE_TOKEN" vercel blob list --prefix backups
   `catalogue_availability_head`, `kitchen_defaults` and `translation_draft` hold one row for Lemnaria today; the export
   throws on any organization whose count is not exactly one, and a second organization can hold one only after W8a's
   migration `0049` [doc: W7 plan §9.2]. The "update the seeded singleton" notes above are read as that organization's row.
+
+**M23 wave W2 S8 (written 2026-12-23; nothing here was executed): the export now carries a seventh table, `organization_settings`,
+last in the file, after `translation_versions`.** It is the organization's one settings row (languages, default language,
+display name, notification address and three flags; migration `0057`), read like the other singletons: a row count other
+than one fails the export, naming the table.
+
+- **Deploy order: migration `0057` and the application role's `SELECT` grant on `organization_settings` first, then the
+  code.** A database without the table (`42P01`) or without the grant (`42501`) makes the **whole** export fail for every
+  organization (`export-failed`, HTTP 503, rotation skipped), the price-book tables included, exactly as the M14 W2
+  note above says for `0034` and `0035`. The cron never skips the table and never writes a file without it, so a night
+  run before `0057` is a night without a recovery point; the previous files stay for their 14 days.
+- **A file written before this change has no `organization_settings` record.** Restoring it leaves the settings row as
+  it is on the target; do not synthesise a record.
+- **The notification address is personal data.** At provisioning it is the administrator's own e-mail address (M23), so a
+  file of this export now holds an address that can name a person. It sits under the handling the export already has: Blob
+  stores it with `access: "private"`, and the rotation keeps a file 14 days (at most 30). Read the personal-data
+  paragraph of the designs restore ("The export file is personal data", Path 2 step 4) as applying here too: download
+  with `--access private` to a path you control, never paste a row or an address into a report, and remember that an
+  address an administrator later changes or removes stays in the older files until they rotate out.
+- **Restore step for the settings (to be drilled with the rest).** Run as the owner role. It names the organization
+  twice, as the argument of the restore and in the `where`; refuse the **whole file** first when the record's
+  `organization_id` differs from it, as the paragraph above requires. The row exists already (`0057` seeds Lemnaria's, the
+  provisioning transaction inserts the others), so the step updates it, and takes `locales` from the file as a JSON array:
+
+<!-- begin settings-restore -->
+```sql
+-- restore-organization-settings.sql, run as the owner role, once per organization
+update organization_settings
+set locales = array(select jsonb_array_elements_text('<locales, the JSON array of the record>'::jsonb)),
+    default_locale = '<default_locale>',
+    display_name = '<display_name>',
+    notification_address = <'notification_address' or null>,
+    uses_deployment_notification_address = <true or false>,
+    uses_deployment_shop_phone = <true or false>,
+    uses_deployment_origin = <true or false>
+where organization_id = <organization id>;
+```
+<!-- end settings-restore -->
+
+  Double every single quote inside a value (a display name may hold one). The statement must report exactly one row updated; zero means the organization has no settings row on this target, and
+  the restore stops there: the `organizations` row and its settings are created by provisioning and are in no export.
+  Check afterwards that `select count(*) from organization_settings where organization_id = <organization id>` is 1 and
+  that no other organization's row changed.
 
 **Files written before M18 sit flat in `backups/price-dashboard/`** (and the presets' in `backups/presets/`). The M18 jobs
 write, list and delete only under `backups/organizations/`, so no M18 run touches them (decision D5 of the W7 plan).

@@ -311,6 +311,7 @@ function honestPriceDashboard(): PriceDashboardRowSource {
     fetchKitchenDefaults: singleton,
     fetchTranslationDraft: singleton,
     fetchTranslationVersionPage: () => Promise.resolve([]),
+    fetchOrganizationSettings: singleton,
     findUnauditedTranslationVersions: () => Promise.resolve([]),
   } as unknown as PriceDashboardRowSource;
 }
@@ -654,6 +655,7 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
     "catalogue_availability_head",
     "kitchen_defaults",
     "translation_draft",
+    "organization_settings",
   ];
   const TOTALS = rowsOf(
     [

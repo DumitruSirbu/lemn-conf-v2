@@ -39,14 +39,16 @@ const TABLES: readonly PriceDashboardTable[] = [
   "kitchen_defaults",
   "translation_draft",
   "translation_versions",
+  "organization_settings",
 ];
 const SINGLETON_TABLES: readonly PriceDashboardTable[] = [
   "catalogue_availability_head",
   "kitchen_defaults",
   "translation_draft",
+  "organization_settings",
 ];
 
-/** How many rows each paged table of one organization holds; the three singletons hold one each. */
+/** How many rows each paged table of one organization holds; the four singletons hold one each. */
 interface PagedTableSizes {
   readonly versions: number;
   readonly changes: number;
@@ -63,6 +65,7 @@ function oracleOf(sizes: PagedTableSizes): RowCountByTable {
     kitchen_defaults: 1,
     translation_draft: 1,
     translation_versions: sizes.translationVersions,
+    organization_settings: 1,
   };
 }
 
@@ -154,6 +157,7 @@ function honestSourceOf(
           pageSize,
         ),
       ),
+    fetchOrganizationSettings: singleton,
     findUnauditedTranslationVersions: () => Promise.resolve([] as string[]),
   };
   // The export serialises a row as it is given, so a fixture holds a key and a marker and none of the table's columns.
@@ -246,6 +250,7 @@ function countsByTableOf(
     kitchen_defaults: 0,
     translation_draft: 0,
     translation_versions: 0,
+    organization_settings: 0,
   };
   for (const { table } of records) counts[table] += 1;
   return counts;
