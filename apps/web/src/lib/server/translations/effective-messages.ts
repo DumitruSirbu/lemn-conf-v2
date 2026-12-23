@@ -16,7 +16,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import type { AppLocale } from "@/i18n/routing";
-import type { UsableMailDisplayName } from "@/lib/server/mail/mail-identity";
+import type { UsableMailDisplayName } from "@/mail/usable-mail-display-name";
 import {
   UNRESOLVED_ORGANIZATION,
   type LineOrganization,

@@ -1,22 +1,20 @@
 import { judgeSubdomain } from "@lemnaria/configurator-domain";
+import type { SubdomainRefusalCode } from "@lemnaria/configurator-domain";
 
-// The sign-up form's availability answer, over ports (pure; nothing is read from the environment or the network here).
-// The shape and the reserved words are `judgeSubdomain`'s; this adds the three things that need a store.
+import type { SignUpAvailability } from "@/signup/signup-availability-answer";
+
+// The sign-up form's availability answer over ports: pure, nothing is read from the environment or the network here.
 
 /**
- * The directory's two questions about a name. Each answers whether it is in use, or rejects. A name is in use by every
- * organization, a suspended one included: the answer must not depend on an organization's status.
+ * The directory's two questions, both live reads of the table and never the 30 s snapshot, since the snapshot lags a
+ * name that is being created. A name is in use by every organization, a suspended one included.
  */
 export interface SignUpDirectoryPort {
   hasOrganizationWithSlug(slug: string): Promise<boolean>;
   hasMappedHost(host: string): Promise<boolean>;
 }
 
-/**
- * The sign-up rows' one question about a name: whether a live, unconsumed row holds it. An expired row does not: the
- * store answers by its clock, and this module never reads one. (Persistence's own store is not exported to the web
- * application, so the question is declared here, with the shape of its `isNameHeld`.)
- */
+/** Whether a live, unconsumed sign-up row holds the name; an expired row does not, by the store's clock. */
 export interface SignUpNameStorePort {
   isNameHeld(slug: string): Promise<boolean>;
 }
@@ -33,26 +31,9 @@ export interface SignUpHosts {
 }
 
 /**
- * `unanswerable`: a port failed and no other answered `taken`. It is an outcome of its own and is never read as
- * `available`: the caller says the name could not be checked.
- * The answer says nothing of which port failed: the caller holds the ports, so it is the one who can log which.
- */
-export type SignUpAvailability =
-  | { readonly kind: "available" }
-  | { readonly kind: "taken" }
-  | { readonly kind: "reserved" }
-  | { readonly kind: "invalid" }
-  | { readonly kind: "unanswerable" };
-
-/**
- * Whether a name may be taken as a new organization's subdomain, judged exactly as typed.
- *
- * - `invalid` and `reserved` are answered by `judgeSubdomain`, with no port asked. So is `reserved` for the name whose
- *   whole host, `<name>.<tenantApex>`, is the sign-up host: whole hosts are compared, never labels.
- * - `taken`: an organization has the slug, a host is mapped as `<name>.<tenantApex>`, or an unexpired sign-up holds the
- *   name. One `true` is enough, whatever another port did.
- * - `unanswerable`: no port said `true` and one failed (rejected, or answered something that is not a boolean).
- * - `available`: every port said `false`, an expired sign-up's name included.
+ * Judged exactly as typed: `invalid` or `reserved` by the domain's rule or when the whole host is the sign-up host,
+ * `taken` on any `true`, `unanswerable` when none said `true` and one failed, otherwise `available`.
+ * The store is asked first and the directory after it, so a name being created is never found in neither.
  */
 export async function judgeSignUpAvailability(
   candidate: unknown,
@@ -60,25 +41,42 @@ export async function judgeSignUpAvailability(
   ports: SignUpAvailabilityPorts,
 ): Promise<SignUpAvailability> {
   const judgement = judgeSubdomain(candidate);
-  if (!judgement.ok) return { kind: judgement.code };
+  if (!judgement.ok) return refusalAnswerOf(judgement.code);
   const { slug } = judgement;
   const host = `${slug}.${hosts.tenantApex}`;
   if (host === hosts.platformSignupHost) return { kind: "reserved" };
 
-  const answers = await Promise.allSettled([
-    ask(() => ports.directory.hasOrganizationWithSlug(slug)),
-    ask(() => ports.directory.hasMappedHost(host)),
-    ask(() => ports.signUps.isNameHeld(slug)),
+  const held = await settle(() => ports.signUps.isNameHeld(slug));
+  const inDirectory = await Promise.all([
+    settle(() => ports.directory.hasOrganizationWithSlug(slug)),
+    settle(() => ports.directory.hasMappedHost(host)),
   ]);
+  const answers = [held, ...inDirectory];
   if (answers.some(isTrue)) return { kind: "taken" };
   return answers.every(isFalse)
     ? { kind: "available" }
     : { kind: "unanswerable" };
 }
 
-/** Starts a question inside an async function, so a port that throws before it returns a promise fails like one that rejects. */
-async function ask(question: () => Promise<boolean>): Promise<boolean> {
-  return question();
+/** Each domain code is mapped by name, so a code added there does not compile here until it is given an answer. */
+function refusalAnswerOf(code: SubdomainRefusalCode): SignUpAvailability {
+  switch (code) {
+    case "reserved":
+      return { kind: "reserved" };
+    case "invalid":
+      return { kind: "invalid" };
+  }
+}
+
+/** Asks inside the try, so a port that throws before it returns a promise fails like one that rejects. */
+async function settle(
+  question: () => Promise<boolean>,
+): Promise<PromiseSettledResult<boolean>> {
+  try {
+    return { status: "fulfilled", value: await question() };
+  } catch (reason) {
+    return { status: "rejected", reason };
+  }
 }
 
 function isTrue(answer: PromiseSettledResult<boolean>): boolean {

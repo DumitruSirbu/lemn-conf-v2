@@ -11,12 +11,14 @@ import { localeOfferOf, type LocaleOffer } from "@/i18n/locale-offer";
 import {
   DEPLOYMENT_MAIL_IDENTITY,
   DEPLOYMENT_SHOP_ADDRESSING,
-  isUsableMailDisplayName,
   type MailRecipient,
   type MailSenderIdentity,
   type ShopMailAddressing,
-  type UsableMailDisplayName,
 } from "@/lib/server/mail/mail-identity";
+import {
+  isUsableMailDisplayName,
+  type UsableMailDisplayName,
+} from "@/mail/usable-mail-display-name";
 import { asciiMailboxOf } from "@/lib/server/mail/plain-mailbox";
 import { writeFirstOrganizationLine } from "@/lib/server/organization/organization-first-line";
 import type { LineOrganization } from "@/lib/server/organization/log-organization";

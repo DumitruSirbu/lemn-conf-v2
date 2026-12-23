@@ -8,7 +8,7 @@ import {
 } from "@/lib/server/mail/gmail-mail-sender";
 import type { MailConfiguration } from "@/lib/server/mail/mail-configuration";
 import type { MailSenderIdentity } from "@/lib/server/mail/mail-identity";
-import { isUsableMailDisplayName } from "@/lib/server/mail/mail-identity";
+import { isUsableMailDisplayName } from "@/mail/usable-mail-display-name";
 import type { MailMessage, MailOutcome } from "@/lib/server/mail/mail-sender";
 
 import {

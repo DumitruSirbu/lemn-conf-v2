@@ -1,7 +1,7 @@
 import { fc } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
-import { isUsableMailDisplayName } from "@/lib/server/mail/mail-identity";
+import { isUsableMailDisplayName } from "@/mail/usable-mail-display-name";
 
 /**
  * M23 W2b S3b, adversarial: what the name rule lets through that a reader may show as something it refuses (an encoded

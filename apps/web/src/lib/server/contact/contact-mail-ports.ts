@@ -10,10 +10,8 @@ import {
   type MailSenderCreation,
 } from "@/lib/server/mail/create-mail-sender";
 import type { MailEnvironment } from "@/lib/server/mail/mail-configuration";
-import type {
-  ShopMailAddressing,
-  UsableMailDisplayName,
-} from "@/lib/server/mail/mail-identity";
+import type { ShopMailAddressing } from "@/lib/server/mail/mail-identity";
+import type { UsableMailDisplayName } from "@/mail/usable-mail-display-name";
 import type { MailIdentityOutcome } from "@/lib/server/organization/organization-mail-identity";
 import {
   PUBLIC_ORIGIN_VARIABLE,

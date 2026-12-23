@@ -36,7 +36,7 @@ import { getSentMarkStore } from "@/lib/server/contact/sent-mark-store-instance"
 import type { SubmitContactPorts } from "@/lib/server/contact/submit-contact";
 import { readDigester } from "@/lib/server/digest/digest-secret";
 import { loadOwnedDesign } from "@/lib/server/load-owned-design";
-import type { UsableMailDisplayName } from "@/lib/server/mail/mail-identity";
+import type { UsableMailDisplayName } from "@/mail/usable-mail-display-name";
 import {
   readMailIdentity,
   type MailIdentityOutcome,

@@ -1,10 +1,10 @@
 import type { KitchenChangeStore, OrganizationId } from "@lemnaria/persistence";
 
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 import {
-  DEPLOYMENT_SHOP_ADDRESSING,
   isUsableMailDisplayName,
   type UsableMailDisplayName,
-} from "@/lib/server/mail/mail-identity";
+} from "@/mail/usable-mail-display-name";
 import type { MailSender } from "@/lib/server/mail/mail-sender";
 import { staffChangeDigestCopy } from "@/lib/server/mail/staff-change-digest";
 import type {

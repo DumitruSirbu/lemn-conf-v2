@@ -8,7 +8,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { routing } from "@/i18n/routing";
-import { isUsableMailDisplayName } from "@/lib/server/mail/mail-identity";
+import { isUsableMailDisplayName } from "@/mail/usable-mail-display-name";
 import { judgeSignUp, showSubdomainAsTyped } from "@/signup/signup-form-model";
 import type { SignUpFields, SignUpIssue } from "@/signup/signup-form-model";
 
@@ -493,12 +493,12 @@ describe("the module", () => {
     const source = readSource("signup/signup-form-model.ts");
 
     expect(source).toContain('from "@lemnaria/configurator-domain"');
-    expect(source).toContain('from "@/lib/server/mail/mail-identity"');
+    expect(source).toContain('from "@/mail/usable-mail-display-name"');
     expect(source).not.toMatch(
       /new RegExp|\/\^|\.test\(|server-only|process\.env/,
     );
     expect(source).not.toMatch(/\b(?:12|40|63|120|128|254)\b/);
-    expect(readSource("lib/server/mail/mail-identity.ts")).not.toContain(
+    expect(readSource("mail/usable-mail-display-name.ts")).not.toContain(
       '"server-only"',
     );
   });

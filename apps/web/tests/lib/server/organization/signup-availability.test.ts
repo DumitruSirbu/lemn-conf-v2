@@ -110,6 +110,65 @@ describe("the answers", () => {
   });
 });
 
+describe("the order of the questions", () => {
+  it("asks the name store first, and the directory only after the store has answered", async () => {
+    const events: string[] = [];
+    let answerHeld: (held: boolean) => void = () => undefined;
+    const ports = {
+      signUps: {
+        isNameHeld: () => {
+          events.push("store asked");
+          return new Promise<boolean>((resolve) => {
+            answerHeld = (held) => {
+              events.push("store answered");
+              resolve(held);
+            };
+          });
+        },
+      },
+      directory: {
+        hasOrganizationWithSlug: () => {
+          events.push("directory asked by slug");
+          return Promise.resolve(false);
+        },
+        hasMappedHost: () => {
+          events.push("directory asked by host");
+          return Promise.resolve(false);
+        },
+      },
+    };
+
+    const pending = judgeSignUpAvailability("acme", HOSTS, ports);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(events).toEqual(["store asked"]);
+
+    answerHeld(false);
+
+    await expect(pending).resolves.toEqual({ kind: "available" });
+    expect(events).toEqual([
+      "store asked",
+      "store answered",
+      "directory asked by slug",
+      "directory asked by host",
+    ]);
+  });
+
+  it("is taken by the directory when the store failed first, and by the store when the directory failed after it", async () => {
+    const storeFailed = fakeSignUpPorts({ organizationSlugs: ["acme"] });
+    storeFailed.setBehaviour("held", "rejects");
+    const directoryFailed = fakeSignUpPorts({
+      signUps: [
+        { slug: "acme", expiresAtMs: NOW_MS + HOURS, isConsumed: false },
+      ],
+    });
+    directoryFailed.setBehaviour("slug", "rejects");
+    directoryFailed.setBehaviour("host", "throws");
+
+    expect(await answer("acme", storeFailed)).toEqual({ kind: "taken" });
+    expect(await answer("acme", directoryFailed)).toEqual({ kind: "taken" });
+  });
+});
+
 describe("a port that fails", () => {
   const PORTS = ["slug", "host", "held"] as const;
   const FAILURES = ["rejects", "throws", "answers-nonsense"] as const;

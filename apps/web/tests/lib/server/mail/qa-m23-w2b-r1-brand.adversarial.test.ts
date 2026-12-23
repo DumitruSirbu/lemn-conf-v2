@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   isUsableMailDisplayName,
   type UsableMailDisplayName,
-} from "@/lib/server/mail/mail-identity";
+} from "@/mail/usable-mail-display-name";
 import {
   loadJobMailMessages,
   loadMailMessages,
@@ -85,15 +85,15 @@ describe("the production source never makes one by a cast", () => {
       "lib/server/account/queue-account-mail.ts",
       "lib/server/contact/contact-mail-ports.ts",
       "lib/server/contact/contact-production-ports.ts",
-      "lib/server/mail/mail-identity.ts",
       "lib/server/organization/organization-mail-identity.ts",
       "lib/server/translations/effective-messages.ts",
       "lib/server/translations/translation-mail-preview.ts",
+      "mail/usable-mail-display-name.ts",
     ]);
   });
 
   it("keeps the brand's symbol private to its module: declared there, never exported, never named elsewhere", () => {
-    const source = readSource("lib/server/mail/mail-identity.ts");
+    const source = readSource("mail/usable-mail-display-name.ts");
 
     expect(source).toMatch(
       /declare const usableMailDisplayNameBrand: unique symbol;/,
@@ -102,7 +102,7 @@ describe("the production source never makes one by a cast", () => {
       /export\s+(?:declare\s+)?const\s+usableMailDisplayNameBrand/,
     );
     expect(sourceFilesMatching(/usableMailDisplayNameBrand/)).toEqual([
-      "lib/server/mail/mail-identity.ts",
+      "mail/usable-mail-display-name.ts",
     ]);
   });
 
@@ -111,7 +111,7 @@ describe("the production source never makes one by a cast", () => {
       sourceFilesMatching(
         /\bname is UsableMailDisplayName\b|\bis UsableMailDisplayName\b/,
       ),
-    ).toEqual(["lib/server/mail/mail-identity.ts"]);
+    ).toEqual(["mail/usable-mail-display-name.ts"]);
   });
 });
 

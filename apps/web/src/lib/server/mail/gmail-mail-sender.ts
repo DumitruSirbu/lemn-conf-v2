@@ -10,11 +10,11 @@ import {
 } from "@/lib/server/mail/customer-mail";
 import type { MailConfiguration } from "@/lib/server/mail/mail-configuration";
 import {
-  isUsableMailDisplayName,
   type DeliverableMailRecipient,
   type MailSenderIdentity,
   type ShopMailAddressing,
 } from "@/lib/server/mail/mail-identity";
+import { isUsableMailDisplayName } from "@/mail/usable-mail-display-name";
 import {
   sendableCopyOf,
   type MailMessage,

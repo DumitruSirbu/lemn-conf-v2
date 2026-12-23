@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   DEPLOYMENT_MAIL_IDENTITY,
   DEPLOYMENT_SHOP_ADDRESSING,
-  isUsableMailDisplayName,
 } from "@/lib/server/mail/mail-identity";
+import { isUsableMailDisplayName } from "@/mail/usable-mail-display-name";
 
 /** One witness list per refused class, so each class keeps at least one case of its own. */
 const REFUSED_CHARACTERS = {

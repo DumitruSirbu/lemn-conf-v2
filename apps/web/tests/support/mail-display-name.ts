@@ -1,7 +1,7 @@
 import {
   isUsableMailDisplayName,
   type UsableMailDisplayName,
-} from "@/lib/server/mail/mail-identity";
+} from "@/mail/usable-mail-display-name";
 
 /** A name that passes the sender's rule, as the type a loader asks for; a name that does not is the test's own mistake. */
 export function usableNameForTest(text: string): UsableMailDisplayName {

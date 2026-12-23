@@ -1,11 +1,8 @@
-import type { SignUpAvailability } from "@/lib/server/organization/signup-availability";
-
+import type { SignUpAvailability } from "./signup-availability-answer";
 import type { OwnFieldReason } from "./signup-form-model";
 
-// Which message tells each refusal and each availability answer. Keys only: the proposed words are in
-// `signup-message-proposals.json`, which nothing but a test reads, and which holds each as `unapproved` until the owner
-// approves it and it moves into the message catalogue. The address and the password refuse with the account forms' own
-// issues, so their messages are the existing `accountFieldErrors.*`.
+// Which message tells each refusal and each availability answer: keys only, the proposed words are in
+// `signup-message-proposals.json`. The address and the password use the account forms' `accountFieldErrors.*`.
 
 /** The key of the message each field's reason is told by. Exhaustive: a reason added to the model does not compile here. */
 export const SIGN_UP_ERROR_KEYS: Readonly<{

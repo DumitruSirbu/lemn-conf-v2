@@ -733,7 +733,7 @@ describe("the apex, at the edge of what a host column holds", () => {
     ).rejects.toThrow();
   });
 
-  it("is a bound the environment reader shares: an apex it calls configured is one the batch can build on (the reader's own limit is 253 characters for any host)", () => {
+  it("is a bound the environment reader shares: an apex it calls configured is one the batch can build on (the reader's own limit for an apex is the batch's)", () => {
     const reader = readFileSync(
       join(
         import.meta.dirname,
@@ -750,7 +750,7 @@ describe("the apex, at the edge of what a host column holds", () => {
       ),
       "utf8",
     );
-    const found = /LONGEST_HOST_LENGTH\s*=\s*(\d+)/.exec(reader);
+    const found = /LONGEST_TENANT_APEX_LENGTH\s*=\s*(\d+)/.exec(reader);
 
     expect(found?.[1]).toBeDefined();
     expect(Number(found?.[1])).toBeLessThanOrEqual(LONGEST_TENANT_APEX);

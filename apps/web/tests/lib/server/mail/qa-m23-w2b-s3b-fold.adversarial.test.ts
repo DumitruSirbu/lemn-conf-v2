@@ -3,10 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createGmailMailSender } from "@/lib/server/mail/gmail-mail-sender";
 import type { MailConfiguration } from "@/lib/server/mail/mail-configuration";
-import {
-  DEPLOYMENT_SHOP_ADDRESSING,
-  isUsableMailDisplayName,
-} from "@/lib/server/mail/mail-identity";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
+import { isUsableMailDisplayName } from "@/mail/usable-mail-display-name";
 
 import {
   forbidFetch,

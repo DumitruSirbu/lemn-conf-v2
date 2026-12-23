@@ -5,7 +5,7 @@ import {
   type AccountMailKind,
   type AccountMailRequest,
 } from "@/lib/server/mail/account-mail-messages";
-import type { UsableMailDisplayName } from "@/lib/server/mail/mail-identity";
+import type { UsableMailDisplayName } from "@/mail/usable-mail-display-name";
 import type { PublicOrigin } from "@/lib/server/public-origin";
 import { ACCOUNT_MAIL_FAMILIES } from "@/translations/catalogue-groups";
 import {

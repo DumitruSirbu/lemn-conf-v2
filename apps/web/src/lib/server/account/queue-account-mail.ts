@@ -9,7 +9,7 @@ import type { AppLocale } from "@/i18n/routing";
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { createCustomerMailSender } from "@/lib/server/mail/create-customer-mail-sender";
 import type { CustomerMailSender } from "@/lib/server/mail/customer-mail";
-import type { UsableMailDisplayName } from "@/lib/server/mail/mail-identity";
+import type { UsableMailDisplayName } from "@/mail/usable-mail-display-name";
 import {
   accountMailKey,
   buildAccountMail,

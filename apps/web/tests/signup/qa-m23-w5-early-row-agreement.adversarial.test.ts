@@ -8,7 +8,9 @@ import type { AcceptedSignUp, SignUpFields } from "@/signup/signup-form-model";
 // eslint-disable-next-line no-restricted-imports -- the rules are persistence's, not exported from its entry point; this test holds the form to them.
 import {
   SIGN_UP_ROW_RULES,
+  processRulesBrokenBy,
   rulesBrokenBy,
+  tableRulesBrokenBy,
 } from "../../../../packages/persistence/src/sign-up-row-rules";
 // eslint-disable-next-line no-restricted-imports -- the settings reader's own rule, not exported from persistence's entry point.
 import { readableSettingsOf } from "../../../../packages/persistence/src/organization-settings";
@@ -32,18 +34,23 @@ const VALID: SignUpFields = {
 };
 
 const ID = "abcdefghijklmnopqrstu";
+// The shapes the row's rules now ask: a token hash is 64 lower-case hex characters, a password hash is a PHC string whose
+// salt and hash are each at least 16 characters.
+const TOKEN_HASH = "0123456789abcdef".repeat(4);
+const PHC_PASSWORD_HASH =
+  "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaA";
 
 function rowOf(accepted: AcceptedSignUp): NewSignUp {
   const email = judgeAccountEmail(accepted.email);
   if (!email.ok) throw new Error("an accepted address is an address");
   return {
     id: ID,
-    tokenHash: "token-hash",
+    tokenHash: TOKEN_HASH,
     slug: accepted.subdomain,
     displayName: accepted.companyName,
     email: email.email,
     emailNormalForm: email.emailNormalForm,
-    passwordHash: "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA",
+    passwordHash: PHC_PASSWORD_HASH,
     locales: accepted.languages,
     defaultLocale: accepted.defaultLanguage,
     consentVersion: "1.0",
@@ -172,12 +179,17 @@ describe("a form the model accepts, as a sign-up row", () => {
   it("meets the row's rules as a whole: the rules are the ones listed, so a rule added to the row is run here too", () => {
     expect(SIGN_UP_ROW_RULES.map(({ source }) => source)).toEqual([
       "the id the process mints: 21 URL-safe characters",
+      "the token hash: 64 lower-case hex characters",
+      "the sign-up form's slug rule (`judgeSubdomain`)",
+      "every text a column of the row holds: no NUL and no half of a surrogate pair",
+      "each language named once (the settings reader refuses a repeat)",
       "organizations_slug_is_a_dns_label",
       "organizations_display_name_length",
       "organization_settings_display_name_length",
       "accounts_email_length",
       "accounts_email_normal_form_length",
       "organization_settings_notification_address_length",
+      "accounts_password_hash_is_phc",
       "accounts_locale_shape",
       "accounts_privacy_notice_version_shape",
       "organization_settings_locales_shape",
@@ -253,7 +265,12 @@ describe("a value the table accepts and the form refuses (the form is the strict
       hasConsented: true,
     });
 
-    expect(rulesBrokenBy(row)).toEqual([]);
+    expect(tableRulesBrokenBy(row)).toEqual([]);
+    expect(processRulesBrokenBy(row)).toEqual(
+      expected.startsWith("subdomain:")
+        ? ["the sign-up form's slug rule (`judgeSubdomain`)"]
+        : [],
+    );
     expect(judgement.kind).toBe("refused");
     const first =
       judgement.kind === "refused" ? judgement.issues[0] : undefined;
@@ -291,12 +308,16 @@ describe("text with half a surrogate pair, which no table can hold", () => {
     },
   );
 
-  it("breaks the row's two display-name rules too, though it is within their length: the form and the row agree", () => {
+  it("breaks the row's two display-name rules and the storable-text rule too, though it is within their length: the form and the row agree", () => {
     const wellFormed = rulesBrokenBy(asRow({ displayName: "Acme" }));
     const broken = rulesBrokenBy(asRow({ displayName: "Acme\ud800" }));
 
     expect(wellFormed).toEqual([]);
-    expect(broken).toHaveLength(2);
+    expect(broken).toEqual([
+      "every text a column of the row holds: no NUL and no half of a surrogate pair",
+      "organizations_display_name_length",
+      "organization_settings_display_name_length",
+    ]);
   });
 
   it("an address with half a surrogate pair is refused, which is how the account forms keep text well-formed", () => {

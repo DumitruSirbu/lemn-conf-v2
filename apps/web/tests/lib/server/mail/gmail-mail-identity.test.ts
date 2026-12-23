@@ -14,11 +14,11 @@ import type { MailConfiguration } from "@/lib/server/mail/mail-configuration";
 import {
   DEPLOYMENT_MAIL_IDENTITY,
   DEPLOYMENT_SHOP_ADDRESSING,
-  isUsableMailDisplayName,
   type DeliverableMailRecipient,
   type MailSenderIdentity,
   type ShopMailAddressing,
 } from "@/lib/server/mail/mail-identity";
+import { isUsableMailDisplayName } from "@/mail/usable-mail-display-name";
 import {
   MAIL_REFUSED_UNSENT,
   type MailMessage,

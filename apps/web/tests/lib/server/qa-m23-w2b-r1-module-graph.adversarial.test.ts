@@ -87,12 +87,12 @@ describe("what a browser bundle can reach", () => {
     expect(leaks).toEqual([]);
   });
 
-  it("keeps `mail-identity.ts`, which a browser form asks for the name rule, free of any server module and of `server-only`", () => {
+  it("keeps `usable-mail-display-name.ts`, which a browser form asks for the name rule, free of any server module and of `server-only`", () => {
     const reached = [
-      ...closureOf(["lib/server/mail/mail-identity.ts"]).keys(),
-    ].filter((file) => file !== "lib/server/mail/mail-identity.ts");
+      ...closureOf(["mail/usable-mail-display-name.ts"]).keys(),
+    ].filter((file) => file !== "mail/usable-mail-display-name.ts");
 
-    expect(readSource("lib/server/mail/mail-identity.ts")).not.toMatch(
+    expect(readSource("mail/usable-mail-display-name.ts")).not.toMatch(
       /^\s*import\s+["']server-only["']/m,
     );
     expect(reached.filter((file) => file.startsWith("lib/server/"))).toEqual(

@@ -9,6 +9,11 @@ import {
   type PlatformHostEnvironment,
 } from "@/lib/server/organization/platform-host-variables";
 
+// eslint-disable-next-line no-restricted-imports -- the batch's apex rule is persistence's and not exported from its entry point; this test holds the reader to it.
+import {
+  LONGEST_TENANT_APEX,
+  requireTenantApexShape,
+} from "../../../../../../packages/persistence/src/tenant-apex-shape";
 import { readSource, sourceFilesMatching } from "../server-source-support";
 
 // The two owner variables of the sign-up wave (parent plan 5.1): `TENANT_APEX`, absent meaning provisioning refuses, and
@@ -57,7 +62,6 @@ describe.each(READERS)("the reader of %s", (name, variable, read) => {
   it.each([
     "sirbu.xyz",
     "signup.sirbu.xyz",
-    "localhost",
     "xn--bcher-kva.example",
     "a-b.c-d.example",
     "a1.example",
@@ -156,6 +160,74 @@ describe.each(READERS)("the reader of %s", (name, variable, read) => {
     );
   });
 });
+
+describe("the tenant apex is the host the provisioning batch accepts", () => {
+  const readApex = (value: string) =>
+    readTenantApex({ [TENANT_APEX_VARIABLE]: value }).kind;
+
+  it("is refused as one label, which `<slug>.<apex>` would make a host of the wrong depth", () => {
+    expect(readApex("localhost")).toBe("malformed");
+    expect(readApex("lemnaria.localhost")).toBe("configured");
+  });
+
+  it("is a host of at most as many characters as the batch allows, and of at least two labels", () => {
+    const longest = hostOfLength(LONGEST_TENANT_APEX);
+
+    expect(longest.length).toBe(LONGEST_TENANT_APEX);
+    expect(readApex(longest)).toBe("configured");
+    expect(readApex(hostOfLength(LONGEST_TENANT_APEX + 1))).toBe("malformed");
+  });
+
+  it("is accepted by the reader exactly when the batch accepts it, over names near both bounds", () => {
+    const candidates = [
+      "localhost",
+      "a.b",
+      "sirbu.xyz",
+      hostOfLength(LONGEST_TENANT_APEX - 1),
+      hostOfLength(LONGEST_TENANT_APEX),
+      hostOfLength(LONGEST_TENANT_APEX + 1),
+    ];
+
+    for (const candidate of candidates) {
+      const isAcceptedByBatch = doesNotThrow(() => {
+        requireTenantApexShape(candidate);
+      });
+
+      expect(readApex(candidate) === "configured", candidate).toBe(
+        isAcceptedByBatch,
+      );
+    }
+  });
+
+  it("leaves the sign-up host's reader as it was: one label is a host there, and so is a name of 253 characters", () => {
+    const read = (value: string) =>
+      readPlatformSignupHost({ [PLATFORM_SIGNUP_HOST_VARIABLE]: value }).kind;
+
+    expect(read("localhost")).toBe("configured");
+    expect(read(hostOfLength(253))).toBe("configured");
+  });
+});
+
+/** Labels of 60 letters, then a short last one, so the whole name is exactly `length` characters. */
+function hostOfLength(length: number): string {
+  const labels: string[] = [];
+  let remaining = length;
+  while (remaining > 61) {
+    labels.push("a".repeat(60));
+    remaining -= 61;
+  }
+  labels.push("a".repeat(Math.max(1, remaining)));
+  return labels.join(".");
+}
+
+function doesNotThrow(attempt: () => void): boolean {
+  try {
+    attempt();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 describe("the two readers together", () => {
   it("read their own variable alone: one set and the other not, or both set to different hosts", () => {

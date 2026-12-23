@@ -9,7 +9,7 @@ import {
 import {
   isUsableMailDisplayName,
   type UsableMailDisplayName,
-} from "@/lib/server/mail/mail-identity";
+} from "@/mail/usable-mail-display-name";
 
 import {
   ACME,

@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { judgeSignUpAvailability } from "@/lib/server/organization/signup-availability";
 import type {
-  SignUpAvailability,
   SignUpAvailabilityPorts,
   SignUpHosts,
 } from "@/lib/server/organization/signup-availability";
+import type { SignUpAvailability } from "@/signup/signup-availability-answer";
 
 import { fakeSignUpPorts } from "../../../support/fake-signup-availability-ports";
 
@@ -542,9 +542,9 @@ describe("the name as it is written", () => {
           } else {
             expect(result).toEqual({ kind: "available" });
             expect(ports.asked).toEqual([
+              `held: ${rule.slug}`,
               `slug: ${rule.slug}`,
               `host: ${rule.slug}.${HOSTS.tenantApex}`,
-              `held: ${rule.slug}`,
             ]);
           }
         },
@@ -553,15 +553,15 @@ describe("the name as it is written", () => {
     );
   });
 
-  it("asks the sign-up rows about the name as the slug and the directory about the whole host, never the other way round", async () => {
+  it("asks the sign-up rows first, about the name as the slug, then the directory, about the slug and the whole host, never the other way round", async () => {
     const ports = fakeSignUpPorts();
 
     await answer("acme-kitchens", ports);
 
     expect(ports.asked).toEqual([
+      "held: acme-kitchens",
       "slug: acme-kitchens",
       "host: acme-kitchens.tenants.example.test",
-      "held: acme-kitchens",
     ]);
   });
 });
@@ -610,8 +610,11 @@ describe("the sign-up host", () => {
 
 describe("what the answer and its timing tell", () => {
   const LATENCIES: Record<Port, number> = { slug: 10, host: 20, held: 30 };
+  // The store is asked first and the directory after it has settled, so the wait is the store's and then the slower of
+  // the directory's two questions, and every one of them is asked whatever the first said.
+  const WAIT_IN_MS = LATENCIES.held + Math.max(LATENCIES.slug, LATENCIES.host);
 
-  it("takes as long for a taken name as for a free one, and as long for each source of `taken`: the slowest of the three, always", async () => {
+  it("takes as long for a taken name as for a free one, and as long for each source of `taken`: the store's wait and then the directory's slower question, always", async () => {
     for (let truths = 0; truths < 8; truths += 1) {
       vi.useFakeTimers();
       const ports = portsWith(
@@ -632,26 +635,34 @@ describe("what the answer and its timing tell", () => {
         settledAt = Date.now() - started;
       });
 
-      await vi.advanceTimersByTimeAsync(29);
-      expect(settledAt, `truths ${String(truths)} at 29`).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(WAIT_IN_MS - 1);
+      expect(settledAt, `truths ${String(truths)} early`).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
 
-      expect(settledAt, `truths ${String(truths)}`).toBe(30);
+      expect(settledAt, `truths ${String(truths)}`).toBe(WAIT_IN_MS);
       vi.useRealTimers();
     }
   });
 
-  it("starts all three questions in the same turn, so no answer waits for another", async () => {
+  it("starts the store's question alone in the first turn, and the directory's two together once the store has settled", async () => {
     const starts: string[] = [];
+    let answerHeld: (value: boolean) => void = () => undefined;
     const ports = portsWith((which) => () => {
       starts.push(which);
-      return Promise.resolve(false);
+      return which === "held"
+        ? new Promise<boolean>((resolve) => {
+            answerHeld = resolve;
+          })
+        : Promise.resolve(false);
     });
 
     const pending = answer("acme", ports);
+    await Promise.resolve();
 
-    expect(starts).toEqual(["slug", "host", "held"]);
+    expect(starts).toEqual(["held"]);
+    answerHeld(false);
     await pending;
+    expect(starts).toEqual(["held", "slug", "host"]);
   });
 
   it("answers with its kind and nothing else, for every kind", async () => {
