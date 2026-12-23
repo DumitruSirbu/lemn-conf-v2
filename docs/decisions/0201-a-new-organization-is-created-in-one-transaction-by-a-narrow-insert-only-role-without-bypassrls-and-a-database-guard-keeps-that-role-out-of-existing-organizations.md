@@ -232,6 +232,12 @@ So the submit deletes an expired, unconsumed row with the same slug in the same 
   database without the role, it breaks the "exactly one canonical policy" checks, and `organization_domains` has no
   row security to attach it to.
 - **Comparing `xmin` with the current transaction.** Rejected. `created_at` says the same with an ordinary column.
+  *Dated note, 2026-12-23 (scribe, from the review of W4's early parts; the ADR stays Proposed; recommended, owner has
+  not ruled):* that sentence is wrong, and so is decision 5's use of `created_at = now()` as proof of "this same
+  transaction". `now()` is the transaction's start time, which two transactions can share, so the equality is not unique
+  to one transaction. `xmin` does not say the same: it names the transaction that wrote the row. **Recommended:** guard
+  by transaction id, and test it (P7) with two transactions that start at one instant. The guard is not written yet
+  (no migration from `0056` is applied); decision 5's SQL is to be read with this note.
 - **Letting a missing sign-up row fail through a foreign key.** Works, but gives an error that a real defect could also
   give, and takes no lock first.
 - **Recording the drawn id on the sign-up row before the transaction.** Not needed (decision 4), and it adds a write

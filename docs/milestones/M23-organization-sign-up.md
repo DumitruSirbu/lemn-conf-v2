@@ -258,11 +258,16 @@ which keeps its current values byte for byte.
    - Every explicit DNS name in the apex zone must be in the reserved list (E4).
    W5 adds what needs a store: `reserved` when `<slug>.<TENANT_APEX>` equals `PLATFORM_SIGNUP_HOST`, and `taken` for an
    existing `organizations.slug`, an unexpired sign-up or an existing `organization_domains` host.
+   *Dated note, 2026-12-23:* the endpoint asks "is the name held" before it asks the live directory.
    The availability endpoint answers `available | taken | reserved | invalid`. It is limited per network, because it is
    an oracle for which names exist. **The form** turns auto-capitalisation off, or lower-cases what is typed where the
    visitor can see it, before judging. The `reserved` message suggests adding a word to the name.
 3. **Submit**: Turnstile (expected hostname = `PLATFORM_SIGNUP_HOST`), the platform ceiling (§5.5), the breached-
    password check and an argon2id hash, then one `organization_signups` row:
+   *Dated note, 2026-12-23 (recommended, owner has not ruled):* the order is fixed. Turnstile, the ceilings and a body cap
+   come before the breach check and the hash, and the form's rules and the availability rules run again on the server.
+   Past the per-address ceiling the answer is the same "check your inbox" and nothing is sent. Q15 (§9) would move the
+   password out of this step.
    - id, the e-mail and its normal form, the password hash, slug, display name, locales, default locale, consent
      version, a token hash, `organization_id` (null until consumed), `expires_at` (24 h), `created_at`, `consumed_at`;
    - a partial unique index on the slug among unconsumed rows, so two sign-ups cannot hold one name;
@@ -270,6 +275,11 @@ which keeps its current values byte for byte.
      without this step an expired sign-up would hold its name until the prune. `app_designs` holds the `DELETE`, and may
      read only `slug`, `expires_at` and `consumed_at` (ADR 0201 d6);
    - a mail in the chosen default locale, linking to `https://<PLATFORM_SIGNUP_HOST>/<locale>/signup/verify?token=…`.
+     *Dated note, 2026-12-23 (recommended, owner has not ruled):* the `?token=` link is replaced by the repository's own
+     pattern, the token in the URL **fragment**, posted by the page, with no provisioning on a GET and `no-referrer`
+     (see *W5: what the reviews of the early parts require*). The reason: mail scanners open links, and a GET that
+     provisions would confirm an address nobody confirmed. The mail is sent as the platform's own identity, with no typed
+     company name in it.
    The answer never says whether the e-mail already has a pending sign-up ("check your inbox", as ADR 0172's
    registration does).
 4. **Verify**: the token hash is matched, unexpired and unconsumed → **the provisioning transaction (§5.4)**, which
@@ -280,6 +290,9 @@ which keeps its current values byte for byte.
    - **"This address was taken; start again"** is for one case: the row is live and the slug or host already exists in
      the directory. It consumes nothing. Two live sign-ups cannot hold one slug, so this happens only when a name
      arrived another way (an owner's SQL, for example).
+     *Dated note, 2026-12-23:* the directory is read **live** and **before** the sign-up row, and the provisioning role
+     cannot read it (see *W4: what the reviews require*). A name whose organization came from a consumed sign-up can be
+     held again by another visitor (the hold looks at no directory), and is told "taken" only when its link is followed.
    - **The same link submitted twice** provisions once. The second request waits, finds the row consumed, and gets the
      same redirect. It is never told "taken".
    - **A lost reply** is settled by reading the row (ADR 0201 d4): consumed is success, live is "try again".
@@ -287,6 +300,9 @@ which keeps its current values byte for byte.
      There is no used-link page: a replay and a double submit cannot be told apart.
 5. **Expiry**: an unconsumed row past `expires_at` no longer holds its slug (step 3). The nightly prune deletes expired
    rows, and consumed rows after 7 days, as `app_designs`. The platform command (W6) can do it at once.
+   *Dated note, 2026-12-23 (recommended, owner has not ruled):* the prune's failure must alert. The "about 48 hours" of
+   ADR 0201 d6 holds only while the prune runs, and deleted rows stay in the database's point-in-time history, which the
+   privacy text must say.
 
 **Why verify first** [inf]: nothing half-made exists for an unverified address (no organization, no account, no
 domain), so there is no cleanup state machine. Squatting a name costs one Turnstile pass per 24 hours and is counted
@@ -547,6 +563,50 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 - **W4-5** The new organization's configurator prices a kitchen from the template book on its own host
   (`readActivePriceBook` answers `active`, not `NO_PRICE_BOOK`).
 
+#### W4: what the reviews of the early parts require of the wiring (2026-12-23)
+
+Recommended, built on, owner has not ruled. The early parts (`a9af0924` to `61b54249`: the statements, the sign-up and
+provisioning stores with fakes, and one contract both stores must meet) are built, QA'd, reviewed and **unwired**; no
+migration from `0056` is applied. The reviews' findings are being fixed in code; nothing below is done. QA's lists are
+copied here from reports that sit in a folder that can be cleared.
+- **Migration `0059`, `organization_signups`.** It must hold, as table checks and keys (the fakes enforce them from
+  `sign-up-row-rules.ts`, which a test compares with the migrations' own checks; the table must say the same):
+  - `id` the primary key; `token_hash` unique and `^[0-9a-f]{64}$`; `expires_at not null`, so that an unconsumed row can
+    never be neither live nor deletable;
+  - at most one unconsumed row per slug (a partial unique index);
+  - a two-way check: a consumed row has `organization_id` and none of `email`, `email_normal_form`, `password_hash`; an
+    unconsumed row has the opposite (QA: all three set, no organization);
+  - slug 3 to 40 characters, no `--` at positions 3 and 4, and reserved names refused, besides the organizations table's
+    own shape `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`;
+  - the PHC check on the hash, as `accounts_password_hash_is_phc`: a non-PHC hash would abort every attempt, and the
+    fakes cannot show it;
+  - every check of the target tables that a copied value meets, as strict as the target: display name 1 to 120
+    characters; e-mail and its normal form 3 to 254 (the e-mail becomes the notification address, also 3 to 254);
+    default language `^[a-z]{2}(-[a-z]{2})?$`; consent version `^[a-z0-9.-]{1,32}$`; languages 1 to 8, each two letters
+    (`organization_settings_locales_shape` refuses `ro-md`, no null element, and the default must be among them);
+  - lengths in characters, as `char_length`; a JavaScript `.length` counts UTF-16 units and is wrong outside the basic
+    plane. The retention of a consumed row is counted in hours (`interval '1 hour'`), not in a calendar day.
+  - Types QA pinned: `locales text[]`, `expires_at timestamptz`, `consumed_at timestamptz`, `organization_id bigint`
+    nullable. If row security is enabled on it, policies must allow the role's `SELECT` and its `FOR UPDATE`.
+  - If Q15 is ruled yes, the row holds no password hash before confirmation, and these checks change with it.
+- **The role `app_provisioning`:** `NOBYPASSRLS`, `NOINHERIT`, no memberships, owns nothing. A test connects **as the
+  role itself** and reads these facts. Exactly one module reads its variable (a census).
+- **The guard trigger** compares by transaction id, not `created_at = now()`: see the dated note on ADR 0201's
+  *Alternatives considered* (ADR still Proposed).
+- **Settlement of a link ("taken" or "try again"):** the directory is read **live**, not from the snapshot, and **before**
+  the sign-up row. The provisioning role cannot read `organization_domains` (ADR 0201 d2 grants it `SELECT (id,
+  created_at)` on `organizations` only), so the settlement is handed the ordinary directory, or the grants change.
+- **Gaps QA found that the ADR leaves open** [QA reports, copied]: a hold whose reply is lost reads as "already held" for
+  the visitor's own name, because `app_designs` cannot read `id` or `token_hash` back (an idempotent insert keyed by the
+  id with `SELECT (id)` would need a grant the ADR does not give); the guard's lock is the only barrier after the guard
+  statement, since a copy step does not re-check liveness; `published_by_account_id` and `base_version_id` have no foreign
+  key, so the database will not catch a wrong value or order there; `power(0, -1)` as the abort and the CTE's `FOR UPDATE`
+  not being folded away are for P6 to show (`as materialized` is a cheap way to remove the question). The template book
+  names two real hardware brands, Hettich and Blum, as tier names (Q5 asks the owner to confirm the book).
+- **Operations.** The nightly prune's failure must **alert**. ADR 0201 d6's "about 48 hours" for an unconfirmed sign-up's
+  personal data (line 200) holds only while the prune runs. Deleted rows stay in the database's point-in-time history, and
+  **the privacy text must say so.**
+
 ### W5 Sign-up surface
 
 - **W5-1** (The pure shape and reserved rules are asserted with `4cb7473e`.) The endpoint and the submit answer `taken`
@@ -571,6 +631,26 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 - **W5-5** On the new host, the administrator signs in (Turnstile's expected hostname is that host), reaches
   `/staff/kitchens`, and a session cookie from Lemnaria's host is anonymous there (ADR 0197 d4).
 - **W5-6** Visual: the sign-up form, the inbox page and the verify outcome at 390×844, captured.
+
+#### W5: what the reviews of the early parts require of the wiring (2026-12-23)
+
+Recommended, built on, owner has not ruled. The early parts (`81db25c4`, `61b54249`: the form's rules `judgeSignUp` and the
+availability rules `judgeSignUpAvailability`) are built, QA'd, reviewed and **unwired**. The reviews' findings are being
+fixed in code at the time of writing; nothing below is done.
+- **Submit, in this order.** The check for a person (Turnstile), the ceilings and a body size cap first. Only then the
+  breached-password check and the hash. `judgeSignUp` and the availability rules run again on the server, whatever the
+  form said.
+- **Availability** asks "is the name held" (the sign-up table) before the live directory.
+- **Past the per-address ceiling** the answer is the same "check your inbox" and nothing is sent.
+- **The mail** goes out as the platform's own identity, with no typed company name in it (a stranger's text must not
+  reach a subject or a sender name).
+- **`TENANT_APEX`.** A missing apex, or one with a single label, is refused where the variable is read.
+- **Errors** carry reduced causes only: a code, never a value, an address or a driver message.
+- **Verify** follows the repository's own token pattern: the token travels in the URL **fragment**, the page posts it,
+  a GET never provisions, and the page is served with `no-referrer`. Mail scanners open links; a GET that provisions
+  would confirm an address nobody confirmed. Rate limit per network. The pattern exists for the account tokens
+  (`apps/web/src/account/fragment-token.ts`, the `verify-email` and `reset-password` pages) [src].
+- **Password.** Q15 (§9) moves the password to the confirmation step. If the owner agrees, the form takes none.
 
 ### W6 Platform command and close
 
@@ -622,6 +702,7 @@ default.
 | Q12 | What does a visitor see on a suspended organization's address? W1 answers an empty `503` | A short neutral page in the organization's language, with no reason given. Asked with a picture before W6, when the owner first gets a way to suspend | W6 |
 | Q13 | May W1 put a 5 s limit on the organization lookup in production too? Without a host source, a request whose lookup takes longer fails where today it waits (W1 plan D7; the one exception to M-1, during a database outage only) | Yes. Otherwise a silent database holds requests with no limit | W1 |
 | Q14 (added 2026-12-23, from W1's build) | During a full directory outage, text-only pages show Lemnaria's own texts on every address (the request config falls back to the deploy's files, ADR 0188 D3 step 4). Must other organizations' hosts show an error instead? | No recommendation recorded. Not ruled | Serving a second organization |
+| Q15 (added 2026-12-23, from the reviews of W4's and W5's early parts) | Is the password chosen at the confirmation step and not at sign-up? As §5.3 is written, the form takes the password with the e-mail. Someone can then sign up with another person's address and their own password. If that person clicks the link, the stranger holds an administrator account under an address that is now confirmed | **Yes** (recommended, owner has not ruled). The sign-up row then holds no password hash, the mail link leads to a page where the confirmed address's owner chooses the password, and the provisioning transaction takes the hash from that step. It changes §5.3 steps 1, 3 and 4, ADR 0201 d6's column list, and 0059's checks | W4 (the table's columns) and W5 (the form and the verify page) |
 
 ## 10. Risks
 
