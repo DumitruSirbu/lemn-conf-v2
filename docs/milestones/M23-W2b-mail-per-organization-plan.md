@@ -538,8 +538,10 @@ The labels are prefixed so they cannot be confused with W2 §15's Qa to Qc.
   choose `ru`).
 - **W2b-Q3.** The 5,000 ms mail settings deadline and failing closed for mail during a settings outage (D5), while the
   contact page stays open (D10). *Recommended:* as built.
-- **W2b-Q4.** An account keeps the language it registered with, and its mail is written in it, after the organization
-  drops that language (found by QA of W2 S5). *Recommended:* keep it: the customer chose it, and the texts exist.
+- **W2b-Q4, withdrawn 2026-12-23.** It asked whether an account's mail stays in a language its organization dropped, and
+  recommended yes. That contradicted W2-3 and W2b-2, which already answer: such mail is in the organization's default
+  locale, so its links open in the language it is written in. Until S7b is built the code still writes it in the
+  registered language.
 - Parent Q1 (`lemn_conf_m23_test`) is unanswered and blocks every owed check. Parent Q34 (ADR 0154 d8) stays open.
 
 ## 17. What W4 and W5 can build offline
