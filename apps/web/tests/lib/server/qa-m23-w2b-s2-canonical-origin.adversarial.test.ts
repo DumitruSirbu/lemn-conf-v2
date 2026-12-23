@@ -30,16 +30,18 @@ const PLAN_MIGRATIONS = resolve(
 
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-/** A plain public DNS name as the plan means it: lower-case ASCII labels of 1 to 63, 253 characters at most, the last
- *  starting with a letter (or the standard reads a number), and never the loopback name. */
+/** A plain public DNS name as the plan means it (and the mini-review's ruling): lower-case ASCII labels of 1 to 63, 253
+ *  characters at most, at least two labels, the last starting with a letter (or the standard reads a number), and
+ *  never `localhost` or a name under it. */
 function isPlainPublicName(host: string): boolean {
   const labels = host.split(".");
   return (
     host.length >= 1 &&
     host.length <= 253 &&
+    labels.length >= 2 &&
     labels.every((label) => LABEL.test(label)) &&
     /^[a-z]/.test(labels[labels.length - 1] ?? "") &&
-    host !== "localhost"
+    labels[labels.length - 1] !== "localhost"
   );
 }
 
@@ -185,7 +187,19 @@ describe("the bounds of a DNS name", () => {
     ["a hyphen pair, as in punycode", "xn--bcher-kva.example", true],
     ["a last label that begins with a digit", "shop.1com", false],
     ["a last label of letters and digits", "shop.c0m", true],
-    ["one label", "intranet", true],
+    ["one label (ruling: a single-label host is no origin)", "intranet", false],
+    ["one label of letters", "shop", false],
+    ["two labels, the shortest", "a.b", true],
+    ["a name under localhost, one level", "a.localhost", false],
+    ["a name under localhost, two levels", "a.b.localhost", false],
+    ["a name that only contains localhost", "localhost.example", true],
+    ["a name that ends in localhost without a dot", "xlocalhost", false],
+    ["a name under a label that ends in localhost", "a.xlocalhost", true],
+    [
+      "a name under localhost, with localhost inside",
+      "a.localhost.example",
+      true,
+    ],
   ] as const)("%s", (_name, host, isAccepted) => {
     const origin = publicOriginOfCanonicalHost(host);
 
@@ -296,11 +310,6 @@ describe("what a host the table can hold becomes", () => {
   });
 
   it.each([
-    [
-      "a subdomain of `localhost`, which a browser sends to the visitor's own machine",
-      "a.localhost",
-    ],
-    ["a name with no dot, which only a search domain resolves", "intranet"],
     ["a name under a reserved top-level label", "shop.local"],
     ["a name under `.internal`", "shop.internal"],
     ["a name under `.invalid`", "shop.invalid"],
@@ -323,6 +332,11 @@ describe("what a host the table can hold becomes", () => {
     ["an address", "203.0.113.7"],
     ["a label of 64", `${"a".repeat(64)}.example`],
     ["the loopback name", "localhost"],
+    [
+      "a subdomain of `localhost`, which a browser sends to the visitor's own machine",
+      "a.localhost",
+    ],
+    ["a name with no dot, which only a search domain resolves", "intranet"],
   ])(
     "%s (%s) is a host the table can hold and the maker refuses, so that organization has no origin and no mail",
     (_what, host) => {
@@ -331,9 +345,10 @@ describe("what a host the table can hold becomes", () => {
     },
   );
 
-  it("puts the link of `a.localhost` into a mail as `https://a.localhost/ro/account/verify-email#t=…`, a link no customer's browser opens at the shop", () => {
-    const origin = publicOriginOfCanonicalHost("a.localhost");
-    if (origin === undefined) throw new Error("a.localhost was refused");
+  it("makes no link for `a.localhost`; a name that stays accepted makes one a customer's browser can open at the shop", () => {
+    expect(publicOriginOfCanonicalHost("a.localhost")).toBeUndefined();
+    const origin = publicOriginOfCanonicalHost("shop.acme.example");
+    if (origin === undefined) throw new Error("shop.acme.example was refused");
     const request: AccountMailRequest = {
       kind: "confirm-email",
       locale: "ro",
@@ -343,11 +358,18 @@ describe("what a host the table can hold becomes", () => {
     const mail = buildAccountMail(request, roMessages);
 
     expect(mail.text).toContain(
-      "https://a.localhost/ro/account/verify-email#t=",
+      "https://shop.acme.example/ro/account/verify-email#t=",
     );
-    expect(readPublicOrigin({ LEMNARIA_PUBLIC_ORIGIN: origin }).status).toBe(
-      "configured",
-    );
+  });
+
+  it("leaves `readPublicOrigin` as it was: the deployment's own variable still accepts a name under localhost (the refusal is the canonical host's alone)", () => {
+    expect(
+      readPublicOrigin({ LEMNARIA_PUBLIC_ORIGIN: "https://a.localhost" })
+        .status,
+    ).toBe("configured");
+    expect(
+      readPublicOrigin({ LEMNARIA_PUBLIC_ORIGIN: "https://intranet" }).status,
+    ).toBe("configured");
   });
 });
 
