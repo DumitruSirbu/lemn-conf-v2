@@ -50,6 +50,10 @@ const { createTransportMock } = vi.hoisted(() => ({
 }));
 vi.mock("nodemailer", () => ({ createTransport: createTransportMock }));
 
+/** The digest secret the platform's mail ceiling counts with: a sender without one writes a line, as it must, and the
+ *  cases below are about a sender that writes none. */
+const WORKING_DIGEST_SECRET = "00".repeat(32);
+
 const USABLE_VALUES: Readonly<Record<string, string>> = {
   GOOGLE_EMAIL: FAKE_SENDER,
   GOOGLE_APP_PASSWORD: FAKE_APP_PASSWORD,
@@ -813,7 +817,10 @@ describe("the password, in what the factory hands back", () => {
 
   it("is in no outcome and no line, whatever a failing transport throws back at the factory's sender", async () => {
     const consoleSpies = spyOnEveryConsoleMethod();
-    const creation = createMailSender(USABLE_VALUES);
+    const creation = createMailSender({
+      ...USABLE_VALUES,
+      DIGEST_SECRET: WORKING_DIGEST_SECRET,
+    });
     if (creation.kind !== "sender") throw new Error("expected a sender");
     const outcomes: unknown[] = [];
 
@@ -833,7 +840,10 @@ describe("the password, in what the factory hands back", () => {
 describe("the fake the factory builds", () => {
   it("writes its line when it is built and never when it is used, refused sends included", async () => {
     const consoleSpies = spyOnEveryConsoleMethod();
-    const creation = createMailSender({ [FAKE_MAIL_FLAG]: "1" });
+    const creation = createMailSender({
+      [FAKE_MAIL_FLAG]: "1",
+      DIGEST_SECRET: WORKING_DIGEST_SECRET,
+    });
     if (creation.kind !== "sender") throw new Error("expected a sender");
     const linesAtBuild = consoleCallsOf(consoleSpies).length;
 

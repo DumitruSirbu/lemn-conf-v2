@@ -30,10 +30,15 @@ const FAKE_PASSWORD = "ZxQ8vK3pWmRt5Yn2";
 const FAKE_SENDER = "orders@mail.example.com";
 const FAKE_INBOX = "inbox@example.com";
 
+/** The digest secret the platform's mail ceiling counts with: a provider sender with none writes a line, as it must, and
+ *  these cases are about a sender that writes nothing. */
+const FAKE_DIGEST_SECRET = "00".repeat(32);
+
 const PROVIDER_ENVIRONMENT: MailEnvironment = {
   GOOGLE_EMAIL: FAKE_SENDER,
   GOOGLE_APP_PASSWORD: FAKE_PASSWORD,
   LEAD_NOTIFICATION_ADDRESS: FAKE_INBOX,
+  DIGEST_SECRET: FAKE_DIGEST_SECRET,
 };
 const FAKE_ENVIRONMENT: MailEnvironment = { LEMNARIA_E2E_FAKE_MAIL: "1" };
 

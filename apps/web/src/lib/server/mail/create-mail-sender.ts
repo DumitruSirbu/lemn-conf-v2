@@ -8,6 +8,7 @@ import {
   type MailVariableName,
 } from "@/lib/server/mail/mail-configuration";
 import type { MailSender } from "@/lib/server/mail/mail-sender";
+import { guardedByPlatformMailCeiling } from "@/lib/server/mail/platform-mail-ceiling";
 import {
   FAKE_MAIL_FLAG,
   selectMailSender,
@@ -26,21 +27,30 @@ export type MailSenderCreation =
 /**
  * The only module that imports the fake or the adapter, and the only one that logs: one warning, made
  * of constants, when it builds the fake. The password is read here and handed to the adapter, so no value
- * that holds it is returned.
+ * that holds it is returned. Whichever it builds, the sender it returns counts each send in the platform's mail
+ * ceiling first (`guardedByPlatformMailCeiling`): that ceiling is the sender's, shared by every organization.
  */
 export function createMailSender(
   environment: MailEnvironment,
 ): MailSenderCreation {
   const selection = selectMailSender(environment);
   if (selection.kind === "unavailable") return selection;
-  if (selection.kind === "fake") return buildFake();
+  if (selection.kind === "fake") return buildFake(environment);
   return buildProvider(environment);
 }
 
-function buildFake(): MailSenderCreation {
+function buildFake(environment: MailEnvironment): MailSenderCreation {
   console.warn(FAKE_SENDER_WARNING);
   const fake = createFakeMailSender();
-  return { kind: "sender", sender: { send: (message) => fake.send(message) } };
+  return {
+    kind: "sender",
+    sender: {
+      send: guardedByPlatformMailCeiling(
+        (message) => fake.send(message),
+        environment,
+      ),
+    },
+  };
 }
 
 function buildProvider(environment: MailEnvironment): MailSenderCreation {
@@ -48,8 +58,14 @@ function buildProvider(environment: MailEnvironment): MailSenderCreation {
   if (configured.status === "unavailable") {
     return { kind: "unavailable", variables: configured.variables };
   }
+  const provider = createGmailMailSender(configured.configuration);
   return {
     kind: "sender",
-    sender: createGmailMailSender(configured.configuration),
+    sender: {
+      send: guardedByPlatformMailCeiling(
+        (message) => provider.send(message),
+        environment,
+      ),
+    },
   };
 }

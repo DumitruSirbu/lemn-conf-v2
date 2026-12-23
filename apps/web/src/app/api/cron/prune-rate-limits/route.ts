@@ -8,10 +8,13 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { isAuthorizedCronRequest } from "@/lib/server/cron-auth";
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
+import { getPlatformRateLimitStore } from "@/lib/server/rate-limit/platform-rate-limit-store-instance";
 import {
   pruneEveryOrganization,
   type EveryOrganizationPruneOutcome,
   type OrganizationPruneLine,
+  type PlatformPruneLine,
+  type PruneOutcome,
   type PruneRequest,
 } from "@/lib/server/rate-limit/prune-rate-limits";
 
@@ -43,7 +46,9 @@ interface ContextMismatchLine {
  * own result. The instant is the clock read here and never a value the request carries, and the organizations are
  * never resolved from the request's host. A failed step in any organization is `503` with a code and one line, the
  * other organizations are still pruned, and what the steps before it removed stands; a night that lists no
- * organization is `503` too; the number answered is a lower bound.
+ * organization is `503` too; the number answered is a lower bound. After the organizations the platform's own counter
+ * is pruned with the same cutoffs, whatever they did and whatever it does to them: its failure is `503` with the same
+ * code and one line, and its result is answered beside theirs.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!isAuthorizedCronRequest(request.headers)) {
@@ -59,6 +64,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     storeOf: jobStores.storeOf,
     instant: new Date(),
     report: writeLine,
+    platform: {
+      // Asked for inside each step, so a store that cannot be made fails the platform step and nothing else.
+      store: {
+        pruneExpired: (cutoff) =>
+          getPlatformRateLimitStore().pruneExpired(cutoff),
+      },
+      report: writeLine,
+    },
   });
   const refused = jobStores.organizationsRefused();
   for (const organizationId of refused) {
@@ -125,13 +138,19 @@ function answerOf(
   refused: readonly OrganizationId[],
 ): NextResponse {
   const { removedAtLeast } = outcome;
+  const platform = platformAnswerOf(outcome);
   const organizations = outcome.organizations.map((result) =>
     refused.includes(result.organizationId)
       ? { ...result, failureCause: "context-mismatch" }
       : result,
   );
   if (outcome.status === "pruned") {
-    return NextResponse.json({ status: "ok", removedAtLeast, organizations });
+    return NextResponse.json({
+      status: "ok",
+      removedAtLeast,
+      organizations,
+      ...platform,
+    });
   }
   return NextResponse.json(
     {
@@ -139,13 +158,31 @@ function answerOf(
       errorCode: PRUNE_FAILED_CODE,
       removedAtLeast,
       organizations,
+      ...platform,
     },
     { status: PRUNE_FAILED_STATUS },
   );
 }
 
+/**
+ * The platform step's result, beside the organizations', only when it has news: it removed something or it failed. A
+ * night whose platform step ran clean and removed nothing answers as it did before the step existed, so a monitor that
+ * reads the body sees no new member on an ordinary night.
+ */
+function platformAnswerOf(
+  outcome: EveryOrganizationPruneOutcome,
+): { readonly platform: PruneOutcome } | Record<string, never> {
+  const { platform } = outcome;
+  const hasNews =
+    platform !== undefined &&
+    (platform.status === "failed" || platform.removedAtLeast > 0);
+  return hasNews ? { platform } : {};
+}
+
 /** A diagnostic that can fail must not replace what it reports, so a transport that throws is silent. */
-function writeLine(line: OrganizationPruneLine | ContextMismatchLine): void {
+function writeLine(
+  line: OrganizationPruneLine | ContextMismatchLine | PlatformPruneLine,
+): void {
   const write =
     line.event === "rate-limit-day-totals" ? console.info : console.error;
   try {
