@@ -407,7 +407,8 @@ production-build check (§12 step 3). W1-3 and W1-1's Neon count therefore have 
   `isDirectoryOutage(failure)`: an `OrganizationDirectoryError` whose failure is not `unexpected-answer`
   (`effective-messages.ts:622-629`; `i18n/request.ts` `messagesOfRequest`). `unexpected-answer` (an unreadable row)
   refuses, as do an unmapped host, a suspended organization and a misconfigured source [source-verified].
-- **The layout protects no page.** `app/[locale]/layout.tsx` has no organization read [source-verified: no match]. A
+- **The layout protects no page.** `app/[locale]/layout.tsx` resolves the organization only through
+  `NextIntlClientProvider`, and a refusal there does not hold back the page below it [read in Next's source, not run]. A
   text-only page therefore awaits `requireOrganizationOrOutage()` in its body; it is called by the seven
   `account/*` entry pages (confirm-email, forgot-password, login, register, reset-password, revert-email, verify-email)
   and `configurator/contact/page.tsx` [source-verified, grep]. A new text page that omits it is not caught by the layout.
