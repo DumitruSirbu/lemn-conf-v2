@@ -374,6 +374,9 @@ anyone else. Lemnaria, with no host source, sees exactly what it saw before.*
    included): list Lemnaria's published overrides of the three keys of §8 in the newest `translation_versions` row of
    organization 2 (`texts` paths `submissionResult.whatsappMessageToShop`, `accountKitchens.hideBody`,
    `accountRegister.legal`, in `ro` and `ru`). Empty means go on. Non-empty means stop (D10).
+   **Also list `brand`** (S6's QA): the three sentences used to spell "Lemnaria" and now follow a published `brand`, so
+   an override of it would change them. And check that organization 2's `display_name` is exactly `Lemnaria`: it is what
+   every `{brand}` now reads.
 2. Per slice: paired tests and the affected suites (`cd <package> && pnpm exec vitest run <files>`), run by the
    coordinator and quoted; `apps/web` `tsc --noEmit` after S6 (the declaration file). **Persistence suite runs are
    serialized across lanes** (`agent-coordination.md`: one persistence suite at a time), so the persistence QA of steps

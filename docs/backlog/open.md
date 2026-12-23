@@ -26,6 +26,14 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 415. `qa-m14-c1-admission-and-merge.adversarial.test.ts` failed once in three full runs — RECORDED 2026-12-23 (M23 W2 S6 QA)
+
+**What.** [QA agent, relayed] Seed `-171631228`, counterexample `ru` `staffAudit.detailRows` with `@` inserted at 0. It passes alone; which assertion failed was not captured. S6 did not touch the code under test. **Next step.** Rerun with that seed. **Owner:** unassigned.
+
+## 414. The pseudo-locale breaks on an organization name with a letter before a brace — RECORDED 2026-12-23 (M23 W2 S6 QA)
+
+**What.** [QA agent, ran] With `LEMNARIA_ENABLE_PSEUDO_LOCALE=1` a display name such as `A{b}c` shows the key `brand` and logs a formatting error: the transform does not understand a quoted literal. The flag is refused in production, so no visitor can see it. Ruled a known limit. **Fix direction.** Teach `pseudo-locale.ts` to skip quoted literals. **Owner:** unassigned; low.
+
 ## 413. A forged `x-forwarded-host` reaches the alternates `Link` header on main today — RECORDED 2026-12-23 (M23 W1 close)
 
 **What.** [source-verified on M23's branch: `proxy.ts` now deletes the header in the copy of the request it forwards; the unfixed behaviour on main is from W1 plan D12, [inf] for the exact path] A client's `x-forwarded-host` can write the host of the `Link` alternates header. M23's W1 deletes it (`x-forwarded-proto` stays, because it is probably what makes those links `https`). **Fix direction.** The one-line delete could land on main earlier, alone, without waiting for M23's merge. **Owner:** unassigned; the coordinator decides whether to cherry-pick.
