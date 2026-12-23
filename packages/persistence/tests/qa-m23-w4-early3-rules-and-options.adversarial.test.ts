@@ -19,8 +19,9 @@ import { holdNameStatements } from "../src/provisioning-sign-up-store-statements
 import { SignUpStoreError } from "../src/provisioning-sign-up-store.js";
 import type { NewSignUp } from "../src/provisioning-sign-up-store.js";
 import { PROVISIONING_STEPS } from "../src/provisioning-batch.js";
+import { requirePasswordHashShape } from "../src/password-hash-shape.js";
+import { PROVISION_OPERATION } from "../src/provisioning-store.js";
 import {
-  PASSWORD_HASH_PATTERN,
   processRulesBrokenBy,
   tableRulesBrokenBy,
 } from "../src/sign-up-row-rules.js";
@@ -29,11 +30,7 @@ import {
   VALID_INPUT,
   theBatchFor,
 } from "./support/qa-m23-w4-early-support.js";
-import {
-  PHC_PASSWORD_HASH,
-  tokenHashOf,
-  worldWith,
-} from "./support/qa-m23-w4-early2-support.js";
+import { tokenHashOf, worldWith } from "./support/qa-m23-w4-early2-support.js";
 import {
   recordedStatement,
   statementsBuiltUnder,
@@ -96,7 +93,6 @@ function isStorableRow(row: NewSignUp): boolean {
     row.displayName,
     row.email,
     row.emailNormalForm,
-    row.passwordHash,
     row.defaultLocale,
     row.consentVersion,
     ...row.locales,
@@ -121,7 +117,6 @@ function tablesAccept(row: NewSignUp): boolean {
       row.email,
       rangeOf("organization_settings_notification_address_length"),
     ) &&
-    patternOf("accounts_password_hash_is_phc").test(row.passwordHash) &&
     patternOf("accounts_locale_shape").test(row.defaultLocale) &&
     patternOf("accounts_privacy_notice_version_shape").test(
       row.consentVersion,
@@ -145,7 +140,6 @@ function validRow(overrides: Partial<NewSignUp> = {}): NewSignUp {
     displayName: "Acme Kitchens",
     email: "owner@acme.example.test",
     emailNormalForm: "owner@acme.example.test",
-    passwordHash: PHC_PASSWORD_HASH,
     locales: ["ro", "ru"],
     defaultLocale: "ro",
     consentVersion: "1.0",
@@ -215,17 +209,6 @@ const ADDRESSES = [
   "owner\u0000@acme.example.test",
   "ow\ud800ner@acme.example.test",
 ];
-const HASHES = [
-  PHC_PASSWORD_HASH,
-  "$argon2id$v=19$m=1,t=1,p=1$cWEyc2VudGluZWxzYWx0MDAwMQ$cWEyc2VudGluZWxoYXNoMDAwMDE\n",
-  "$argon2id$v=19$m=1,t=1,p=1\n$cWEyc2VudGluZWxzYWx0MDAwMQ$cWEyc2VudGluZWxoYXNoMDAwMDE",
-  "$argon2id$v=19$m=1,t=1,p=1\u0000$cWEyc2VudGluZWxzYWx0MDAwMQ$cWEyc2VudGluZWxoYXNoMDAwMDE",
-  "$argon2id$v=19$m=1,t=1,p=1\ud800$cWEyc2VudGluZWxzYWx0MDAwMQ$cWEyc2VudGluZWxoYXNoMDAwMDE",
-  "$argon2id$v=19$m=1,t=1,p=1$short$cWEyc2VudGluZWxoYXNoMDAwMDE",
-  "$ARGON2ID$v=19$m=1,t=1,p=1$cWEyc2VudGluZWxzYWx0MDAwMQ$cWEyc2VudGluZWxoYXNoMDAwMDE",
-  "hash",
-  "",
-];
 const LOCALE_LISTS: readonly (readonly [readonly string[], string])[] = [
   [["ro", "ru"], "ro"],
   [["ru"], "ru"],
@@ -270,7 +253,6 @@ const rowArbitrary = fc
     slug: mostlyThePlainOne(SLUGS),
     displayName: mostlyThePlainOne(NAMES),
     email: mostlyThePlainOne(ADDRESSES),
-    passwordHash: mostlyThePlainOne(HASHES),
     locales: mostlyThePlainOne(LOCALE_LISTS),
     consentVersion: mostlyThePlainOne(VERSIONS),
     tokenHash: mostlyThePlainOne(TOKENS),
@@ -349,20 +331,6 @@ describe("a row the hold accepts, against the tables' own checks (read from the 
         emailNormalForm: "ow\ud800ner@acme.example.test",
       },
     ],
-    [
-      "a password hash with a NUL in its parameters",
-      {
-        passwordHash:
-          "$argon2id$v=19$m=1,t=1,p=1\u0000$cWEyc2VudGluZWxzYWx0MDAwMQ$cWEyc2VudGluZWxoYXNoMDAwMDE",
-      },
-    ],
-    [
-      "a password hash with half a surrogate pair in its parameters",
-      {
-        passwordHash:
-          "$argon2id$v=19$m=1,t=1,p=1\ud800$cWEyc2VudGluZWxzYWx0MDAwMQ$cWEyc2VudGluZWxoYXNoMDAwMDE",
-      },
-    ],
   ] as const)(
     "refuses %s, which a text column cannot hold (the documentation: code zero cannot be stored; a lone surrogate has no UTF-8 form)",
     async (_name, overrides) => {
@@ -384,76 +352,93 @@ describe("a row the hold accepts, against the tables' own checks (read from the 
   });
 });
 
-describe("PASSWORD_HASH_PATTERN against the check of the migration, and PostgreSQL's reading of it", () => {
-  const migrationPattern = (() => {
-    const found =
-      /accounts_password_hash_is_phc check \(\s*password_hash ~ '([^']*)'/.exec(
-        MIGRATIONS,
-      );
-    if (found?.[1] === undefined) throw new Error("no hash check");
-    return found[1];
-  })();
+describe("the argon2id gate against the check of the migration", () => {
+  const migrationPattern = patternOf("accounts_password_hash_is_phc");
+  const SALT = "cWEyc2VudGluZWxzYWx0MDAwMQ";
+  const HASH = "cWEyc2VudGluZWxoYXNoMDAwMDE";
+  const gateAccepts = (value: string): boolean => {
+    try {
+      requirePasswordHashShape(value, PROVISION_OPERATION);
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
-  it("is the same text, character for character, as the migration's pattern", () => {
-    expect(PASSWORD_HASH_PATTERN.source).toBe(migrationPattern);
-    expect(PASSWORD_HASH_PATTERN.flags).toBe("");
-  });
+  it("accepts nothing the table's check refuses, over generated hashes, with a floor on each arm", () => {
+    const base64 = fc.oneof(
+      { weight: 4, arbitrary: fc.stringMatching(/^[A-Za-z0-9+/]{16,40}$/) },
+      { weight: 1, arbitrary: fc.stringMatching(/^[A-Za-z0-9+/]{0,40}$/) },
+    );
+    const hashes = fc
+      .record({
+        algorithm: fc.constantFrom(
+          ...Array<string>(6).fill("argon2id"),
+          "argon2i",
+          "ARGON2ID",
+        ),
+        version: fc.constantFrom(...Array<string>(6).fill("v=19"), "v=16", ""),
+        parameters: fc.oneof(
+          {
+            weight: 6,
+            arbitrary: fc
+              .tuple(fc.nat(), fc.nat(), fc.nat())
+              .map(
+                ([m, t, p]) => `m=${String(m)},t=${String(t)},p=${String(p)}`,
+              ),
+          },
+          { weight: 1, arbitrary: fc.constantFrom("", "m=1", "\n", "a$b") },
+        ),
+        salt: fc.oneof(base64, fc.constant(SALT)),
+        hash: fc.oneof(base64, fc.constant(HASH)),
+        tail: fc.constantFrom("", "", "", "\n", "=", "$"),
+      })
+      .map(({ algorithm, version, parameters, salt, hash, tail }) => {
+        const versionPart = version === "" ? "" : `$${version}`;
+        return `$${algorithm}${versionPart}$${parameters}$${salt}$${hash}${tail}`;
+      });
+    let accepted = 0;
+    let refusedByBoth = 0;
 
-  it("reads the cases where JavaScript and PostgreSQL could differ as PostgreSQL's default matching does: `$` is the end of the text only, and a bracket expression with `^` takes a newline", () => {
-    const SALT = "cWEyc2VudGluZWxzYWx0MDAwMQ";
-    const HASH = "cWEyc2VudGluZWxoYXNoMDAwMDE";
-    const accepted = (parameters: string, tail = ""): boolean =>
-      PASSWORD_HASH_PATTERN.test(
-        `$argon2id$v=19$${parameters}$${SALT}$${HASH}${tail}`,
-      );
-
-    expect(accepted("m=1,t=1,p=1")).toBe(true);
-    expect(accepted("m=1,t=1,p=1", "\n")).toBe(false);
-    expect(accepted("m=1,\nt=1,p=1")).toBe(true);
-    expect(accepted("\n")).toBe(true);
-    expect(accepted("")).toBe(false);
-    expect(accepted("a$b")).toBe(false);
-    expect(accepted("m=1,t=1,p=1", "$")).toBe(false);
-  });
-
-  it("holds the salt and the hash to sixteen characters from the base-64 alphabet, and the algorithm to lower case", () => {
-    const base = (salt: string, hash: string, algorithm = "argon2id") =>
-      `$${algorithm}$v=19$m=1,t=1,p=1$${salt}$${hash}`;
-
-    expect(
-      PASSWORD_HASH_PATTERN.test(base("a".repeat(16), "b".repeat(16))),
-    ).toBe(true);
-    expect(
-      PASSWORD_HASH_PATTERN.test(base("a".repeat(15), "b".repeat(16))),
-    ).toBe(false);
-    expect(
-      PASSWORD_HASH_PATTERN.test(base("a".repeat(16), "b".repeat(15))),
-    ).toBe(false);
-    expect(
-      PASSWORD_HASH_PATTERN.test(base("a".repeat(16), "b".repeat(15) + "=")),
-    ).toBe(false);
-    expect(
-      PASSWORD_HASH_PATTERN.test(
-        base("a".repeat(16), "b".repeat(16), "ARGON2ID"),
-      ),
-    ).toBe(false);
-    expect(
-      PASSWORD_HASH_PATTERN.test(
-        base("a".repeat(16), "b".repeat(16), "a".repeat(33)),
-      ),
-    ).toBe(false);
-    expect(
-      PASSWORD_HASH_PATTERN.test(base("\u00e4".repeat(16), "b".repeat(16))),
-    ).toBe(false);
-  });
-
-  it("is checked by the rules module against the same text, so the check the row rules state is the check the table makes", () => {
-    const source = readFileSync(
-      join(import.meta.dirname, "..", "src", "sign-up-row-rules.ts"),
-      "utf8",
+    fc.assert(
+      fc.property(hashes, (value) => {
+        if (gateAccepts(value)) {
+          accepted += 1;
+          expect(migrationPattern.test(value), value).toBe(true);
+        } else if (!migrationPattern.test(value)) {
+          refusedByBoth += 1;
+        }
+      }),
+      { numRuns: 3_000, seed: 20_261_223 },
     );
 
-    expect(source).toContain("accounts_password_hash_is_phc");
+    expect(accepted).toBeGreaterThan(100);
+    expect(refusedByBoth).toBeGreaterThan(100);
+  });
+
+  it("holds the salt and the hash to sixteen characters from the base-64 alphabet, and the algorithm to argon2id", () => {
+    const base = (salt: string, hash: string, algorithm = "argon2id") =>
+      `$${algorithm}$v=19$m=1,t=1,p=1$${salt}$${hash}`;
+    const sixteen = (letter: string) => letter.repeat(16);
+
+    expect(gateAccepts(base(sixteen("a"), sixteen("b")))).toBe(true);
+    expect(gateAccepts(base("a".repeat(15), sixteen("b")))).toBe(false);
+    expect(gateAccepts(base(sixteen("a"), "b".repeat(15)))).toBe(false);
+    expect(gateAccepts(base(sixteen("a"), "b".repeat(15) + "="))).toBe(false);
+    expect(gateAccepts(base(sixteen("a"), sixteen("b"), "ARGON2ID"))).toBe(
+      false,
+    );
+    expect(gateAccepts(base(sixteen("a"), sixteen("b"), "argon2i"))).toBe(
+      false,
+    );
+    expect(gateAccepts(base(sixteen("\u00e4"), sixteen("b")))).toBe(false);
+  });
+
+  it("is narrower than the table where the table is generic: a hash of another scheme the table accepts, the gate refuses", () => {
+    const scrypt = `$scrypt$ln=16,r=8,p=1$${SALT}$${HASH}`;
+
+    expect(migrationPattern.test(scrypt)).toBe(true);
+    expect(gateAccepts(scrypt)).toBe(false);
   });
 });
 

@@ -233,6 +233,9 @@ coordinator's [inf], and decisions 2, 3, 5 and 6 are to be read with them:
   consumed and gets the login redirect of decision 4; its password is not stored.
 - **Decision 5, what remains:** pending sign-ups no longer expose password hashes. Whoever controls the process at the
   moment of a confirmation still sees that password, as at any login.
+- **The link is worth more than before.** For its 24 hours it can set an administrator's password, so it is as powerful as
+  a reset link, which ADR 0172 limits to 30 minutes. Whoever submits first holds the account until the address's owner
+  resets, and a reset does not undo what they did meanwhile. Open with the owner (M23 §9 Q16).
 
 ## Alternatives considered
 

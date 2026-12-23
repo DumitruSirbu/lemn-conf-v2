@@ -6,11 +6,8 @@ import type {
   SettlementReads,
   SignUpRowState,
 } from "../src/provisioning-store.js";
-import {
-  PHC_PASSWORD_HASH,
-  tokenHashOf,
-  worldWith,
-} from "./support/qa-m23-w4-early2-support.js";
+import { provisioningRequestOf } from "./support/provisioning-contract.js";
+import { tokenHashOf, worldWith } from "./support/qa-m23-w4-early2-support.js";
 import type { FakeWorld } from "./support/fake-provisioning-world.js";
 import type { NewSignUp } from "../src/provisioning-sign-up-store.js";
 
@@ -141,7 +138,12 @@ async function settleThrough(
 function rowStateOf(row: RowKind): SignUpRowState {
   switch (row) {
     case "live":
-      return { kind: "live", slug: SLUG };
+      return {
+        kind: "live",
+        slug: SLUG,
+        email: "owner@acme.example.test",
+        displayName: "Acme",
+      };
     case "consumed":
       return { kind: "consumed", slug: SLUG, defaultLocale: "ro" };
     case "expired":
@@ -297,7 +299,6 @@ function signUp(slug: string): NewSignUp {
     displayName: `Display ${slug}`,
     email: "owner@early3.example.test",
     emailNormalForm: "owner@early3.example.test",
-    passwordHash: PHC_PASSWORD_HASH,
     locales: ["ro", "ru"],
     defaultLocale: "ro",
     consentVersion: "1.0",
@@ -318,7 +319,9 @@ describe("the same interleavings, through the fake store and its database", () =
   ): Promise<ProvisioningOutcome> {
     await world.failAtStatement(3, "network");
     world.database.interleaveBetweenSettlementReads(between);
-    return world.provisioning.provisionOrganization(row.tokenHash);
+    return world.provisioning.provisionOrganization(
+      provisioningRequestOf(row.tokenHash),
+    );
   }
 
   it("tells success to a visitor whose own batch lands between the two reads, and the same to a replay", async () => {
@@ -328,9 +331,11 @@ describe("the same interleavings, through the fake store and its database", () =
     await world.dropNextReply();
     await world.commitBetweenSettlementReads?.(row.tokenHash);
 
-    const first = await world.provisioning.provisionOrganization(row.tokenHash);
+    const first = await world.provisioning.provisionOrganization(
+      provisioningRequestOf(row.tokenHash),
+    );
     const replay = await world.provisioning.provisionOrganization(
-      row.tokenHash,
+      provisioningRequestOf(row.tokenHash),
     );
 
     expect(first).toEqual({
@@ -351,7 +356,7 @@ describe("the same interleavings, through the fake store and its database", () =
       await world.plantOrganization(slug);
     });
     const second = await world.provisioning.provisionOrganization(
-      row.tokenHash,
+      provisioningRequestOf(row.tokenHash),
     );
 
     expect(first).toEqual({ kind: "try-again" });
@@ -383,7 +388,7 @@ describe("the same interleavings, through the fake store and its database", () =
       await world.signUps.pruneExpired();
     });
     const outcome = await world.provisioning.provisionOrganization(
-      row.tokenHash,
+      provisioningRequestOf(row.tokenHash),
     );
 
     expect(outcome).toEqual({ kind: "link-expired" });
@@ -394,7 +399,11 @@ describe("the same interleavings, through the fake store and its database", () =
     const world = await worldWith();
     const row = await heldIn(world, world.freshName("replay"));
     expect(
-      (await world.provisioning.provisionOrganization(row.tokenHash)).kind,
+      (
+        await world.provisioning.provisionOrganization(
+          provisioningRequestOf(row.tokenHash),
+        )
+      ).kind,
     ).toBe("go-to-login");
     await world.advanceTimeMs(7 * 24 * 3_600_000 + 1);
 
@@ -402,7 +411,7 @@ describe("the same interleavings, through the fake store and its database", () =
       await world.signUps.pruneExpired();
     });
     const outcome = await world.provisioning.provisionOrganization(
-      row.tokenHash,
+      provisioningRequestOf(row.tokenHash),
     );
 
     expect(outcome).toEqual({ kind: "link-expired" });
@@ -413,7 +422,11 @@ describe("the same interleavings, through the fake store and its database", () =
     const slug = world.freshName("second");
     const first = await heldIn(world, slug);
     expect(
-      (await world.provisioning.provisionOrganization(first.tokenHash)).kind,
+      (
+        await world.provisioning.provisionOrganization(
+          provisioningRequestOf(first.tokenHash),
+        )
+      ).kind,
     ).toBe("go-to-login");
     const second = await heldIn(world, slug);
     const outcomes: ProvisioningOutcome[] = [];
@@ -421,14 +434,16 @@ describe("the same interleavings, through the fake store and its database", () =
     for (const between of [
       () =>
         world.provisioning
-          .provisionOrganization(first.tokenHash)
+          .provisionOrganization(provisioningRequestOf(first.tokenHash))
           .then(() => undefined),
       () => world.signUps.pruneExpired().then(() => undefined),
       () => world.advanceTimeMs(60_000),
     ]) {
       world.database.interleaveBetweenSettlementReads(between);
       outcomes.push(
-        await world.provisioning.provisionOrganization(second.tokenHash),
+        await world.provisioning.provisionOrganization(
+          provisioningRequestOf(second.tokenHash),
+        ),
       );
     }
 
@@ -450,7 +465,7 @@ describe("the same interleavings, through the fake store and its database", () =
       const row = await heldIn(world, slug);
       await world.failAtStatement(index, "network");
       const outcome = await world.provisioning.provisionOrganization(
-        row.tokenHash,
+        provisioningRequestOf(row.tokenHash),
       );
 
       expect(outcome.kind, `statement ${String(index)}`).toBe("try-again");

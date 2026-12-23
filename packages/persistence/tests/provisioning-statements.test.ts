@@ -35,6 +35,8 @@ const ORGANIZATION = parseOrganizationId(424_242);
 const INPUT: ProvisioningInput = {
   signUpId: "signUpIdForTheTest00",
   accountId: "accountIdForTheTest01",
+  passwordHash:
+    "$argon2id$v=19$m=1,t=1,p=1$c2VudGluZWxzYWx0c2VudGluZWw$c2VudGluZWxoYXNoc2VudGluZWw",
   versionId: "versionIdForTheTest01",
   tenantApex: "tenants.example.test",
 };

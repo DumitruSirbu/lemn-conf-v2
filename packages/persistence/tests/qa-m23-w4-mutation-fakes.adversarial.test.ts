@@ -11,12 +11,13 @@ import {
   CONSUMED_SIGN_UP_KEPT_HOURS,
   SIGN_UP_LIFETIME_HOURS,
 } from "../src/provisioning-sign-up-store.js";
+import {
+  PASSWORD_HASH,
+  provisioningRequestOf,
+} from "./support/provisioning-contract.js";
 import { fakeProvisioningWorld } from "./support/fake-provisioning-world.js";
 import type { FakeWorld } from "./support/fake-provisioning-world.js";
-import {
-  PHC_PASSWORD_HASH,
-  tokenHashOf,
-} from "./support/qa-m23-w4-early2-support.js";
+import { tokenHashOf } from "./support/qa-m23-w4-early2-support.js";
 
 /**
  * Mutation holes of the W4 early sweep, in the fakes the contract runs on. The fakes stand in for a database that does
@@ -38,7 +39,6 @@ function signUpOf(slug: string, overrides: Partial<NewSignUp> = {}): NewSignUp {
     displayName: `Display ${slug}`,
     email: "owner@acme.example.test",
     emailNormalForm: "owner@acme.example.test",
-    passwordHash: PHC_PASSWORD_HASH,
     locales: ["ro", "ru"],
     defaultLocale: "ro",
     consentVersion: "1.0",
@@ -64,7 +64,7 @@ describe("only the platform's own sign-up host is refused to an organization", (
     await world.signUps.holdName(row);
 
     const outcome = await world.provisioning.provisionOrganization(
-      row.tokenHash,
+      provisioningRequestOf(row.tokenHash),
     );
 
     expect(outcome).toEqual({
@@ -80,7 +80,7 @@ describe("only the platform's own sign-up host is refused to an organization", (
     await world.signUps.holdName(row);
 
     const outcome = await world.provisioning.provisionOrganization(
-      row.tokenHash,
+      provisioningRequestOf(row.tokenHash),
     );
 
     expect(outcome).toEqual({
@@ -96,7 +96,7 @@ describe("only the platform's own sign-up host is refused to an organization", (
     await world.signUps.holdName(row);
 
     const outcome = await world.provisioning.provisionOrganization(
-      row.tokenHash,
+      provisioningRequestOf(row.tokenHash),
     );
 
     expect(outcome).toEqual({ kind: "address-taken" });
@@ -109,7 +109,9 @@ describe("what a provisioned organization is made of", () => {
     const world = await fakeProvisioningWorld();
     const row = signUpOf(world.freshName("made"));
     await world.signUps.holdName(row);
-    await world.provisioning.provisionOrganization(row.tokenHash);
+    await world.provisioning.provisionOrganization(
+      provisioningRequestOf(row.tokenHash),
+    );
 
     const [organizationId] = await world.organizationIds();
     const rows = await world.rowsOf(organizationId ?? -1);
@@ -130,7 +132,7 @@ describe("what a provisioned organization is made of", () => {
     await world.signUps.holdName(row);
 
     const outcome = await world.provisioning.provisionOrganization(
-      row.tokenHash,
+      provisioningRequestOf(row.tokenHash),
     );
 
     expect(outcome).toEqual({ kind: "address-taken" });
@@ -143,7 +145,9 @@ describe("what a provisioned organization is made of", () => {
     await world.signUps.holdName(row);
     locales.push("xx");
 
-    await world.provisioning.provisionOrganization(row.tokenHash);
+    await world.provisioning.provisionOrganization(
+      provisioningRequestOf(row.tokenHash),
+    );
 
     const [organizationId] = await world.organizationIds();
     const settings = (await world.rowsOf(organizationId ?? -1))[
@@ -167,7 +171,7 @@ describe("a provisioned organization carries each field of its sign-up in the co
     await world.signUps.holdName(row);
 
     const outcome = await world.provisioning.provisionOrganization(
-      row.tokenHash,
+      provisioningRequestOf(row.tokenHash),
     );
     const [organizationId] = await world.organizationIds();
     const rows = await world.rowsOf(organizationId ?? -1);
@@ -187,7 +191,7 @@ describe("a provisioned organization carries each field of its sign-up in the co
     expect(rows["accounts"]?.[0]).toMatchObject({
       email: "Mixed.Case@Example.Test",
       email_normal_form: "mixed.case@example.test",
-      password_hash: PHC_PASSWORD_HASH,
+      password_hash: PASSWORD_HASH,
       locale: "ru",
       privacy_notice_version: "2.3",
     });
@@ -220,14 +224,18 @@ describe("the clock's edges, to the millisecond", () => {
     const slug = world.freshName("kept");
     const first = signUpOf(slug);
     await world.signUps.holdName(first);
-    await world.provisioning.provisionOrganization(first.tokenHash);
+    await world.provisioning.provisionOrganization(
+      provisioningRequestOf(first.tokenHash),
+    );
 
     await world.advanceTimeMs((SIGN_UP_LIFETIME_HOURS + 1) * HOUR_MS);
     expect(await world.signUps.holdName(signUpOf(slug))).toBe("held");
 
     expect(await world.signUpRowsOfSlug(slug)).toBe(2);
     expect(
-      await world.provisioning.provisionOrganization(first.tokenHash),
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(first.tokenHash),
+      ),
     ).toMatchObject({
       kind: "go-to-login",
     });
@@ -237,7 +245,9 @@ describe("the clock's edges, to the millisecond", () => {
     const world = await fakeProvisioningWorld();
     const row = signUpOf(world.freshName("prune"));
     await world.signUps.holdName(row);
-    await world.provisioning.provisionOrganization(row.tokenHash);
+    await world.provisioning.provisionOrganization(
+      provisioningRequestOf(row.tokenHash),
+    );
 
     await world.advanceTimeMs(CONSUMED_SIGN_UP_KEPT_HOURS * HOUR_MS - 1);
     expect(await world.signUps.pruneExpired()).toBe(0);

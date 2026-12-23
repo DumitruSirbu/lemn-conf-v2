@@ -34,11 +34,8 @@ const VALID: SignUpFields = {
 };
 
 const ID = "abcdefghijklmnopqrstu";
-// The shapes the row's rules now ask: a token hash is 64 lower-case hex characters, a password hash is a PHC string whose
-// salt and hash are each at least 16 characters.
+// The shape the row's rules now ask of a token hash: 64 lower-case hex characters. The row holds no password hash.
 const TOKEN_HASH = "0123456789abcdef".repeat(4);
-const PHC_PASSWORD_HASH =
-  "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaA";
 
 function rowOf(accepted: AcceptedSignUp): NewSignUp {
   const email = judgeAccountEmail(accepted.email);
@@ -50,7 +47,6 @@ function rowOf(accepted: AcceptedSignUp): NewSignUp {
     displayName: accepted.companyName,
     email: email.email,
     emailNormalForm: email.emailNormalForm,
-    passwordHash: PHC_PASSWORD_HASH,
     locales: accepted.languages,
     defaultLocale: accepted.defaultLanguage,
     consentVersion: "1.0",
@@ -189,7 +185,6 @@ describe("a form the model accepts, as a sign-up row", () => {
       "accounts_email_length",
       "accounts_email_normal_form_length",
       "organization_settings_notification_address_length",
-      "accounts_password_hash_is_phc",
       "accounts_locale_shape",
       "accounts_privacy_notice_version_shape",
       "organization_settings_locales_shape",

@@ -29,7 +29,9 @@ import {
 } from "./qa-m23-w4-early2-support.js";
 import { settledOutcomeOf } from "../../src/provisioning-store.js";
 import type {
+  LinkReading,
   ProvisioningOutcome,
+  ProvisioningRequest,
   SignUpState,
 } from "../../src/provisioning-store.js";
 
@@ -45,11 +47,94 @@ export class PartlyMadeOrganizationStore extends FakeProvisioningStore {
   }
 }
 
-/** The sign-up row is consumed but keeps its e-mail and its hash. */
-export class ConsumedRowKeepsItsHashStore extends FakeProvisioningStore {
+/** The sign-up row is consumed but keeps its e-mail. */
+export class ConsumedRowKeepsItsAddressStore extends FakeProvisioningStore {
   protected override consume(row: FakeSignUpRow, organizationId: number): void {
     row.consumedAtMs = this.database.nowMs();
     row.organizationId = organizationId;
+  }
+}
+
+/** A second submit of a consumed link writes its password over the administrator's. */
+export class LastPasswordWinsStore extends FakeProvisioningStore {
+  override async provisionOrganization(
+    request: ProvisioningRequest,
+  ): Promise<ProvisioningOutcome> {
+    const outcome = await super.provisionOrganization(request);
+    const { organizationId } =
+      [...this.database.committed().signUps.values()].find(
+        ({ tokenHash }) => tokenHash === request.tokenHash,
+      ) ?? {};
+    const tables =
+      organizationId === null || organizationId === undefined
+        ? undefined
+        : this.database.committed().organizations.get(organizationId);
+    for (const account of tables?.["accounts"] ?? []) {
+      Object.assign(account, { password_hash: request.passwordHash });
+    }
+    return outcome;
+  }
+}
+
+/** A refused password hash is settled like a failed batch instead of rejecting the call. */
+export class RefusedHashIsSettledStore extends FakeProvisioningStore {
+  override async provisionOrganization(
+    request: ProvisioningRequest,
+  ): Promise<ProvisioningOutcome> {
+    try {
+      return await super.provisionOrganization(request);
+    } catch {
+      return this.settle(request.tokenHash);
+    }
+  }
+}
+
+/** A link that is unknown, consumed or expired is settled before the password hash is looked at. */
+export class SettlesBeforeCheckingTheHashStore extends FakeProvisioningStore {
+  override async provisionOrganization(
+    request: ProvisioningRequest,
+  ): Promise<ProvisioningOutcome> {
+    const row = [...this.database.committed().signUps.values()].find(
+      ({ tokenHash }) => tokenHash === request.tokenHash,
+    );
+    if (!this.isLive(row)) return this.settle(request.tokenHash);
+    return super.provisionOrganization(request);
+  }
+}
+
+/** A link whose address is taken is read as ready. */
+export class ReadsTakenAsReadyStore extends FakeProvisioningStore {
+  override async readLink(tokenHash: string): Promise<LinkReading> {
+    const reading = await super.readLink(tokenHash);
+    return reading.kind === "address-taken"
+      ? (this.readyReadingOf(tokenHash) ?? reading)
+      : reading;
+  }
+
+  protected readyReadingOf(tokenHash: string): LinkReading | undefined {
+    const row = [...this.database.committed().signUps.values()].find(
+      (candidate) => candidate.tokenHash === tokenHash,
+    );
+    if (row === undefined) return undefined;
+    return {
+      kind: "ready",
+      email: row.email ?? "",
+      displayName: row.displayName,
+      host: `${row.slug}.${this.options.tenantApex}`,
+    };
+  }
+}
+
+/** A link that has expired is read as ready. */
+export class ReadsExpiredAsReadyStore extends ReadsTakenAsReadyStore {
+  override async readLink(tokenHash: string): Promise<LinkReading> {
+    const reading = await FakeProvisioningStore.prototype.readLink.call(
+      this,
+      tokenHash,
+    );
+    return reading.kind === "link-expired"
+      ? (this.readyReadingOf(tokenHash) ?? reading)
+      : reading;
   }
 }
 
@@ -186,9 +271,36 @@ export const PLANTED_FAULTS: readonly PlantedFault[] = [
     caughtBy: /a failure at any statement/,
   },
   {
-    fault: "a consumed row that keeps its hash",
-    parts: { makeStore: (db, o) => new ConsumedRowKeepsItsHashStore(db, o) },
+    fault: "a consumed row that keeps its address",
+    parts: { makeStore: (db, o) => new ConsumedRowKeepsItsAddressStore(db, o) },
     caughtBy: /consumes the row and erases/,
+  },
+  {
+    fault: "a second submit whose password replaces the first",
+    parts: { makeStore: (db, o) => new LastPasswordWinsStore(db, o) },
+    caughtBy: /a second submit of a consumed link with another password/,
+  },
+  {
+    fault: "a refused password hash settled as a failed batch",
+    parts: { makeStore: (db, o) => new RefusedHashIsSettledStore(db, o) },
+    caughtBy: /a password hash that is not an argon2id PHC string rejects/,
+  },
+  {
+    fault: "a link settled before its password hash is checked",
+    parts: {
+      makeStore: (db, o) => new SettlesBeforeCheckingTheHashStore(db, o),
+    },
+    caughtBy: /rejects the call whatever the link's state/,
+  },
+  {
+    fault: "a link whose address is taken read as ready",
+    parts: { makeStore: (db, o) => new ReadsTakenAsReadyStore(db, o) },
+    caughtBy: /reading any other state of a link/,
+  },
+  {
+    fault: "an expired link read as ready",
+    parts: { makeStore: (db, o) => new ReadsExpiredAsReadyStore(db, o) },
+    caughtBy: /reading any other state of a link/,
   },
   {
     fault: "'taken' after a lost reply",

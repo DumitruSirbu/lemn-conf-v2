@@ -54,6 +54,8 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 | Q13 A 5 second limit on the organization lookup | Yes | §9 |
 | Q14 Directory outage: other organizations' pages show Lemnaria's texts | Show a neutral error there instead; only Lemnaria's own address keeps its texts. Not built yet | §9 |
 | Q15 Choose the password at the confirmation step | **Ruled yes** (you, 2026-12-23, "Yes, at confirmation", relayed by the M18 session). ADR 0201 carries a note with what it changes; read that note with the ADR | §9 |
+| **Q16 (new)** How long the confirmation link works, now that it sets the password | Keep 24 hours. A password-reset link lives 30 minutes, but a new organization is empty and people read mail late | §9 |
+| **Q17 (new)** Accept the terms on the sign-up form or at the confirmation | At the confirmation, so nobody accepts for someone else's address. **Decides the sign-up table's columns, so answer it before `0059` is applied**; until then it is written as you accepted it | §9 |
 | W2 Qa, Qb, Qc (which display name is authoritative; the Romanian of two new sentences; the phone hidden when settings cannot be read) | As built | W2 plan §15 |
 | W2b-Q1 Reply-To on every non-Lemnaria mail is the organization's address | Yes | W2b plan §16 |
 | W2b-Q2 Russian notice and digest copy is an unsigned draft | Yes, with your sign-off before the first Russian organization | W2b plan §16 |

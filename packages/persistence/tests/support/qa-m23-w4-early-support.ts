@@ -18,9 +18,14 @@ import type { RecordedStatement } from "./recording-scoped-executor.js";
 
 export const NEW_ORGANIZATION = parseOrganizationId(424_242);
 
+/** In the form `accounts_password_hash_is_phc` accepts: a salt and a hash of at least 16 characters each. */
+export const PASSWORD_HASH =
+  "$argon2id$v=19$m=1,t=1,p=1$c2VudGluZWxzYWx0bmV2ZXJyZXR1cm5lZA$c2VudGluZWxoYXNobmV2ZXJyZXR1cm5lZA";
+
 export const VALID_INPUT: ProvisioningInput = {
   signUpId: "signUpIdForTheTest00",
   accountId: "accountIdForTheTest01",
+  passwordHash: PASSWORD_HASH,
   versionId: "versionIdForTheTest01",
   tenantApex: "tenants.example.test",
 };
@@ -65,7 +70,11 @@ export function adr0201Text(): string {
   return readFileSync(join(DECISIONS_DIRECTORY, fileName), "utf8");
 }
 
-/** The column lists of every `INSERT (...)`, `SELECT (...)` and `UPDATE (...)` of decision 2's table, by table. */
+/**
+ * The column lists of every `INSERT (...)`, `SELECT (...)` and `UPDATE (...)` of decision 2's table, by table, as the
+ * dated note "Q15 is ruled" leaves them: `organization_signups` has no `password_hash`, whatever the table above the
+ * note still lists.
+ */
 export function grantsOfDecisionTwo(adr: string = adr0201Text()): GrantTable {
   const start = adr.indexOf("### 2. Exact grants");
   const end = adr.indexOf("### 3.");
@@ -84,9 +93,25 @@ export function grantsOfDecisionTwo(adr: string = adr0201Text()): GrantTable {
         (found[2] ?? "").split(",").map((column) => column.trim()),
       );
     }
-    table.set(name, privileges);
+    table.set(
+      name,
+      name === "organization_signups"
+        ? withoutPasswordHash(privileges)
+        : privileges,
+    );
   }
   return table;
+}
+
+function withoutPasswordHash(
+  privileges: ReadonlyMap<Privilege, readonly string[]>,
+): Map<Privilege, readonly string[]> {
+  return new Map(
+    [...privileges].map(([privilege, columns]) => [
+      privilege,
+      columns.filter((column) => column !== "password_hash"),
+    ]),
+  );
 }
 
 // --- The batch's statements, taken apart ------------------------------------------------------------------------

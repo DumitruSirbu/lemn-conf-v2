@@ -23,6 +23,8 @@ export interface ProvisioningInput {
   readonly signUpId: string;
   /** The administrator's account id: 21 characters, drawn by the process. */
   readonly accountId: string;
+  /** The hash of the password chosen at confirmation: it reaches the administrator's insert and no other statement. */
+  readonly passwordHash: string;
   /** The first price book version's id: 21 characters, drawn by the process. */
   readonly versionId: string;
   /** `TENANT_APEX`: the canonical host is `<slug>.<tenantApex>`. */
@@ -45,7 +47,7 @@ interface ProvisioningStep {
  * the sign-up is known to be live; then the organization, its host and its administrator; then its settings, the
  * rows a migration seeded for the first shop, and the first price book version with the draft already pointed at it.
  *
- * The step after these, and the last, consumes the sign-up row and erases its address and hash (an `update`, so not a
+ * The step after these, and the last, consumes the sign-up row and erases its address (an `update`, so not a
  * step of this list): `provisioningStatements` appends it, and is the one way these statements are built, so that none
  * is sent without it.
  *
@@ -79,8 +81,12 @@ const STEPS = [
     name: "administrator",
     kind: "insert",
     table: "accounts",
-    build: (scope, { signUpId, accountId }) =>
-      insertAdministratorStatement(scope, { signUpId, accountId }),
+    build: (scope, { signUpId, accountId, passwordHash }) =>
+      insertAdministratorStatement(scope, {
+        signUpId,
+        accountId,
+        passwordHash,
+      }),
   },
   {
     name: "settings",

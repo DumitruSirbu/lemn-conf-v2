@@ -53,8 +53,8 @@ does not repeat it. What changed:
 ## 1. Goal
 
 A manufacturer visits the platform's sign-up page and gets a working configurator on `slug.sirbu.xyz`. They enter the
-company name, the subdomain, their e-mail and a password, and tick which of the platform's languages their customers
-see. They confirm the e-mail. **The organization, its first administrator, its subdomain and every per-organization
+company name, the subdomain and their e-mail, and tick which of the platform's languages their customers
+see. They confirm the e-mail and choose a password there (Q15). **The organization, its first administrator, its subdomain and every per-organization
 row it needs are created together in one transaction.** They then sign in on their own subdomain and land in the staff
 area. Prices come from the platform's template book and they can publish their own right away (M20 makes the
 dashboard comfortable for a new organization). Behind the page: the open sign-up the owner chose (OD-15) is held back
@@ -244,7 +244,7 @@ which keeps its current values byte for byte.
 ### 5.3 Sign-up flow (W5) — verify first, then create
 
 1. **The form** (`/[locale]/signup` on the sign-up host): company name (1–120 characters, the `display_name` check),
-   subdomain, e-mail, password, languages (at least one), and the terms and DPA checkbox (placeholder text and
+   subdomain, e-mail, languages (at least one), and the terms and DPA checkbox (placeholder text and
    version, §2). **Trimmed from the mockup** (§9 Q6, with the picture): country, currency, service area and "14 days
    free".
 2. **Subdomain rules.** The pure half is in code (`4cb7473e`, `afd93ec4`): `judgeSubdomain` in
@@ -260,13 +260,12 @@ which keeps its current values byte for byte.
    The availability endpoint answers `available | taken | reserved | invalid`. It is limited per network, because it is
    an oracle for which names exist. **The form** turns auto-capitalisation off, or lower-cases what is typed where the
    visitor can see it, before judging. The `reserved` message suggests adding a word to the name.
-3. **Submit**: Turnstile (expected hostname = `PLATFORM_SIGNUP_HOST`), the platform ceiling (§5.5), the breached-
-   password check and an argon2id hash, then one `organization_signups` row:
+3. **Submit**: Turnstile (expected hostname = `PLATFORM_SIGNUP_HOST`), the platform ceiling (§5.5), then one
+   `organization_signups` row. No password: it is chosen at step 4 (Q15):
    *Dated note, 2026-12-23 (recommended, owner has not ruled):* the order is fixed. Turnstile, the ceilings and a body cap
-   come before the breach check and the hash, and the form's rules and the availability rules run again on the server.
-   Past the per-address ceiling the answer is the same "check your inbox" and nothing is sent. Q15 (§9), **ruled yes
-   by the owner on 2026-12-23**, moves the breach check, the hash and the password out of this step to the confirmation.
-   - id, the e-mail and its normal form, the password hash, slug, display name, locales, default locale, consent
+   come first, and the form's rules and the availability rules run again on the server.
+   Past the per-address ceiling the answer is the same "check your inbox" and nothing is sent.
+   - id, the e-mail and its normal form, slug, display name, locales, default locale, consent
      version, a token hash, `organization_id` (null until consumed), `expires_at` (24 h), `created_at`, `consumed_at`;
    - a partial unique index on the slug among unconsumed rows, so two sign-ups cannot hold one name;
    - **the same batch first deletes an expired, unconsumed row with that slug.** An index cannot test the clock, so
@@ -281,8 +280,9 @@ which keeps its current values byte for byte.
      company name in it.
    The answer never says whether the e-mail already has a pending sign-up ("check your inbox", as ADR 0172's
    registration does).
-4. **Verify**: the token hash is matched, unexpired and unconsumed → **the provisioning transaction (§5.4)**, which
-   also marks the row consumed and erases its e-mail and hash → a `303` to
+4. **Verify**: the page asks for a new password. The token hash is matched, unexpired and unconsumed; the password is
+   judged and hashed (order in *W5: what the reviews of the early parts require*) → **the provisioning transaction
+   (§5.4)**, which also marks the row consumed and erases its e-mail → a `303` to
    `https://<slug>.<TENANT_APEX>/<default_locale>/account/login` with no token and no e-mail in the URL. The
    administrator signs in once on their own host, where the host-only session is created; the staff area opens because
    the account is an `administrator` with `email_verified_at` set.
@@ -321,8 +321,8 @@ section keeps what W4 builds.
    - `organizations` with the explicit id and `kind = 'manufacturer'`. `status` and the fallback flag are not written:
      the role has no grant on them and their defaults are right;
    - `organization_domains`: the canonical subdomain row. The writer checks the host with `isStoredHostShape`;
-   - `accounts`: the administrator, `role = 'administrator'`, `email_verified_at = now()`, the stored hash, the default
-     locale and the consent version;
+   - `accounts`: the administrator, `role = 'administrator'`, `email_verified_at = now()`, the hash bound from the
+     confirmation call, the default locale and the consent version;
    - `organization_settings`: locales, default locale, display name, `notification_address` = the administrator's e-mail;
    - the six rows a migration seeded for the first shop, with the same literals: `csp_report_cursor` (`0009:52`),
      `catalogue_availability_head` (`0025:76`), `kitchen_defaults` (`0029:68`), `translation_versions`
@@ -549,7 +549,8 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
   insert into a tenant table for an organization created in the same transaction, under another context or none, is
   refused by row security (`42501`, "row-level security"). The test tells the three apart by code and message. (The guard runs first, so row
   security can only be seen on a new organization.)
-- **W4-4** The same link submitted twice at the same time provisions once, and both requests answer the redirect. A live
+- **W4-4** The same link submitted twice at the same time provisions once, and both requests answer the redirect; with
+  two different passwords, the administrator's hash is exactly one of the two. A live
   row whose slug or host already exists answers "taken" and stays unconsumed.
 - **W4-6 (was W1-6).** Across two processes sharing one database (two directory instances in one test, or two
   `next start` servers in e2e): an organization provisioned through process A resolves on process B on the first
@@ -557,7 +558,7 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
   that is no subdomain shape and a host outside the apex cost no query.
 - **W4-7** A commit whose reply is dropped answers success to its own visitor. A transaction that did not commit answers
   "try again". Neither answers "taken" (ADR 0201 d4).
-- **W4-8** A consumed row holds no e-mail and no hash, and the table refuses one that does. `app_designs` cannot read
+- **W4-8** A consumed row holds no e-mail, and the table refuses one that does; the table has no password column. `app_designs` cannot read
   those columns or the token hash. The prune deletes expired rows and consumed rows past their days, and no live one.
 - **W4-5** The new organization's configurator prices a kitchen from the template book on its own host
   (`readActivePriceBook` answers `active`, not `NO_PRICE_BOOK`).
@@ -577,12 +578,12 @@ equivalent, 36 holes closed (`911d152e`).
   - `id` the primary key; `token_hash` unique and `^[0-9a-f]{64}$`; `expires_at not null`, so that an unconsumed row can
     never be neither live nor deletable;
   - at most one unconsumed row per slug (a partial unique index);
-  - a two-way check: a consumed row has `organization_id` and none of `email`, `email_normal_form`, `password_hash`; an
-    unconsumed row has the opposite (QA: all three set, no organization);
+  - a two-way check: a consumed row has `organization_id` and neither `email` nor `email_normal_form`; an unconsumed row
+    has both and no organization;
   - slug 3 to 40 characters, no `--` at positions 3 and 4, and reserved names refused, besides the organizations table's
     own shape `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`;
-  - the PHC check on the hash, as `accounts_password_hash_is_phc`: a non-PHC hash would abort every attempt, and the
-    fakes cannot show it;
+  - **no `password_hash` column and no check for one** (Q15), and neither role holds a grant naming one on this table
+    (ADR 0201 d2 and d6 are read with its Q15 note);
   - every check of the target tables that a copied value meets, as strict as the target: display name 1 to 120
     characters; e-mail and its normal form 3 to 254 (the e-mail becomes the notification address, also 3 to 254);
     default language `^[a-z]{2}(-[a-z]{2})?$`; consent version `^[a-z0-9.-]{1,32}$`; languages 1 to 8, each two letters
@@ -591,21 +592,25 @@ equivalent, 36 holes closed (`911d152e`).
     plane. The retention of a consumed row is counted in hours (`interval '1 hour'`), not in a calendar day.
   - Types QA pinned: `locales text[]`, `expires_at timestamptz`, `consumed_at timestamptz`, `organization_id bigint`
     nullable. If row security is enabled on it, policies must allow the role's `SELECT` and its `FOR UPDATE`.
-  - Q15 is ruled yes (2026-12-23): the row never holds a password hash, and these checks change with it.
 - **The role `app_provisioning`:** `NOBYPASSRLS`, `NOINHERIT`, no memberships, owns nothing. A test connects **as the
   role itself** and reads these facts. Exactly one module reads its variable (a census). `PROVISIONING_DATABASE_URL`
   connects as exactly `app_provisioning` (ADR 0201 d1), and **every host Lemnaria serves under the apex is in
   `organization_domains` before the variable is set** (d5). The Neon store settles through `settleLink` and never builds
   a `SignUpState` itself.
+- **The Neon provisioning store** (Q15's reviews, 2026-12-23): it calls `requirePasswordHashShape` first, before
+  `allocateOrganizationId()` and outside the settlement's `try`, so a malformed hash rejects and is never settled as "try
+  again". It surfaces and logs only `reducedCauseOf` of a driver error: a check violation's detail on `accounts` holds
+  the bound hash and the e-mail. It also gives a read of a link's state by token hash, as `app_provisioning`, so the
+  verify route knows a link is live, and its address, before it hashes anything.
 - **The guard trigger** compares by transaction id, not `created_at = now()`: see the dated note on ADR 0201's
-  *Alternatives considered* (ADR still Proposed).
+  *Alternatives considered*.
 - **Settlement of a link ("taken" or "try again"):** the directory is read **live**, not from the snapshot, and **before**
   the sign-up row. The provisioning role cannot read `organization_domains` (ADR 0201 d2 grants it `SELECT (id,
   created_at)` on `organizations` only), so the settlement is handed the ordinary directory, or the grants change.
 - **Gaps QA found that the ADR leaves open** [QA reports, copied]: a hold whose reply is lost reads as "already held" for
   the visitor's own name, because `app_designs` cannot read `id` or `token_hash` back (an idempotent insert keyed by the
-  id with `SELECT (id)` would need a grant the ADR does not give); the guard's lock is the only barrier after the guard
-  statement, since a copy step does not re-check liveness; `published_by_account_id` and `base_version_id` have no foreign
+  id with `SELECT (id)` would need a grant the ADR does not give); a copy step asks for a live row again, but only the guard aborts
+  the batch; `published_by_account_id` and `base_version_id` have no foreign
   key, so the database will not catch a wrong value or order there; `power(0, -1)` as the abort and the CTE's `FOR UPDATE`
   not being folded away are for P6 to show (`as materialized` is a cheap way to remove the question). The template book
   names two real hardware brands, Hettich and Blum, as tier names (Q5, ruled 2026-12-23: the owner accepts the book).
@@ -647,8 +652,8 @@ nothing from `lib/server`, `readTenantApex` takes at least two labels and at mos
 (`platform-host-variables.ts:27-28,42-45`, [src]), and the hold is asked before the directory. The verification mail
 builder is built and unwired (`51afaadb`, `signup-verification-mail.ts`). **Still not done:** the routes, the verify
 page, the ceilings' wiring and the Turnstile hostname.
-- **Submit, in this order.** The check for a person (Turnstile), the ceilings and a body size cap first. Only then the
-  breached-password check and the hash. `judgeSignUp` and the availability rules run again on the server, whatever the
+- **Submit, in this order.** The check for a person (Turnstile), the ceilings and a body size cap first. Then
+  `judgeSignUp` and the availability rules run again on the server, whatever the
   form said.
 - **Availability** asks "is the name held" (the sign-up table) before the live directory.
 - **Past the per-address ceiling** the answer is the same "check your inbox" and nothing is sent.
@@ -661,9 +666,17 @@ page, the ceilings' wiring and the Turnstile hostname.
   would confirm an address nobody confirmed. Rate limit per network. The pattern exists for the account tokens
   (`apps/web/src/account/fragment-token.ts`, the `verify-email` and `reset-password` pages) [src].
 - **Password.** Q15 (§9), ruled yes on 2026-12-23, moves the password to the confirmation step: the form takes none.
-  **Owed in W4 and W5:** the early, unwired storage code still writes and copies `password_hash` on the sign-up row
-  (`provisioning-sign-up-store*.ts`, `provisioning-sign-up-statements.ts`, `provisioning-consume-statement.ts`,
-  `sign-up-row-rules.ts`, their fakes and tests). It changes as ADR 0201's note on Q15 says.
+  The storage code follows it. **Owed in W5** (Q15's security review, 2026-12-23; recommended, owner has not ruled):
+  - **Verify, in this order:** cross-site refusal and JSON only; a body cap; the per-network limit and the platform
+    ceiling; the token's shape; the read of the link's state. A link that is not live is answered from that read, with
+    nothing judged or hashed: otherwise any made-up token costs an argon2id hash and a breach call. Then the password
+    rules against the row's address, and the breach check (`isBreachedPassword` takes an organization, and none exists
+    yet: it needs a platform bucket); a refusal consumes nothing. Then the hash, from `hashPassword` only, because the
+    storage gate checks the shape and not the cost. Then `provisionOrganization`.
+  - The page posts only when the visitor submits, never on load. Its model is the `reset-password` page.
+  - A submit that finds the link consumed, or whose reply was lost, is never told that its password was saved. The login
+    it leads to offers the reset.
+  - Two questions for the owner came out of it: Q16 and Q17 (§9).
 - **What the caller of the verification mail must do** (`buildSignUpVerificationMail`, `51afaadb`; recommended, owner has
   not ruled):
   - The link is `https://<signUpHost>/<locale>/signup/verify#t=<token>`, the form the account pages read [src,
@@ -727,7 +740,7 @@ default.
 | Q3 | Is a command-line platform administration (suspend, reactivate, expire sign-ups) enough for the tester launch? | Yes. A web super-admin needs MFA and a separate host (ADR 0197 d5, backlog 342), which G2 requires anyway, before the first outside organization goes live | W6 |
 | Q4 | Does production turn the fallback off in M23? | No. Production serves only Lemnaria until G2, so it keeps the fallback. The `sirbu.xyz` deployment runs with `TRUSTED_HOST_SOURCE=host`, no fallback, and Lemnaria's test host mapped | The first deployment with `TRUSTED_HOST_SOURCE`, after W1 |
 | Q5 | What does a new organization start with? | **Ruled 2026-12-23** (the owner, "Yes, use the sample", relayed; told that the figures are invented except the sink cover, 200 lei, and the dish rack, 400 lei, which are their approximate shop prices). Prices: the platform template (`SAMPLE_PRICE_BOOK`), published as its version 1. Never a copy of Lemnaria's book, which would hand Lemnaria's prices to a competitor. Lemnaria's own version 1 is seeded from the same constant. Presets: none (M20 W3 adds the empty state). Kitchen defaults and availability: the migrations' empty seeds (everything offered) | W4 |
-| Q6 | The O1 mockup asks for country, currency, service area and "14 days free". Keep them? (Asked with the picture, `platform/Main.dc.html`, per WORKFLOW's 2026-12-06 rule.) | Trim all four for L2. Currency is fixed at MDL (ADR 0175) until backlog 346; service area belongs to the marketplace (P5); there is no trial before billing (L5). Keep name, subdomain, languages, e-mail, password and the terms checkbox | W5 (asked with the picture) |
+| Q6 | The O1 mockup asks for country, currency, service area and "14 days free". Keep them? (Asked with the picture, `platform/Main.dc.html`, per WORKFLOW's 2026-12-06 rule.) | Trim all four for L2. Currency is fixed at MDL (ADR 0175) until backlog 346; service area belongs to the marketplace (P5); there is no trial before billing (L5). Keep name, subdomain, languages, e-mail and the terms checkbox (the password moved to the confirmation, Q15) | W5 (asked with the picture) |
 | Q7 | The ceiling figures | Sign-up 5 per network and 3 per e-mail a day; availability 60 per network an hour; mail 10× the per-organization figure. Revisit after the first testers | W3 |
 | Q8 | The privacy notice names no controller; it prints the brand. What do other organizations show? | Until G2's texts exist, the privacy-notice page and the consent checkbox on other organizations show a placeholder version that names the organization, and a dated note records it for G2. The launch gate (`gate:launch-placeholders`) checks only the shop phone today and knows no organization, so it cannot hold this | W2 (the privacy page), W5 (the checkbox) |
 | Q9 | May a pending sign-up's slug be reused after 24 hours? | Yes. The next submit for that name removes the expired row (§5.3); the reserved list keeps platform words | W4 |
@@ -737,6 +750,8 @@ default.
 | Q13 | May W1 put a 5 s limit on the organization lookup in production too? Without a host source, a request whose lookup takes longer fails where today it waits (W1 plan D7; the one exception to M-1, during a database outage only) | Yes. Otherwise a silent database holds requests with no limit | W1 |
 | Q14 (added 2026-12-23, from W1's build) | During a full directory outage, text-only pages show Lemnaria's own texts on every address (the request config falls back to the deploy's files, ADR 0188 D3 step 4). Must other organizations' hosts show an error instead? | Yes (coordinator's recommendation, 2026-12-23): in an outage only Lemnaria's own configured address keeps the texts; every other address shows a neutral error. Not built. Not ruled | Serving a second organization |
 | Q15 (added 2026-12-23, from the reviews of W4's and W5's early parts) | Is the password chosen at the confirmation step and not at sign-up? As §5.3 is written, the form takes the password with the e-mail. Someone can then sign up with another person's address and their own password. If that person clicks the link, the stranger holds an administrator account under an address that is now confirmed | **Ruled yes** (the owner, 2026-12-23, "Yes, at confirmation", relayed by the M18 session). The sign-up row then holds no password hash, the mail link leads to a page where the confirmed address's owner chooses the password, and the provisioning transaction takes the hash from that step. It changes §5.3 steps 1, 3 and 4, ADR 0201 d6's column list, and 0059's checks | W4 (the table's columns) and W5 (the form and the verify page) |
+| Q16 (added 2026-12-23, from Q15's security review) | How long is the confirmation link valid, now that it sets an administrator's password? It lives 24 hours; ADR 0172 gives a password-reset link 30 minutes. Whoever submits first (a forwarded mail, a shared mailbox) holds the account until the address's owner resets, and a reset does not undo what they did meanwhile | Keep 24 hours (recommended, owner has not ruled): the organization is new and empty, and a short link loses people who read mail later. Keep it as an accepted risk | W5 |
+| Q17 (added 2026-12-23, from Q15's security review) | Where are the terms accepted? The checkbox is on the sign-up form, so a stranger who types someone else's address accepts them for that person | At the confirmation (recommended, owner has not ruled): the page shows the company name, address and subdomain and carries the checkbox. The accepted version is then an input of provisioning, like the password, and leaves the sign-up row | W4 (the table's columns) and W5 |
 
 ## 10. Risks
 

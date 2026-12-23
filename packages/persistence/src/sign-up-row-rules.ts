@@ -27,9 +27,6 @@ export const LOCALE_PATTERN = /^[a-z]{2}(-[a-z]{2})?$/;
 export const CONSENT_VERSION_PATTERN = /^[a-z0-9.-]{1,32}$/;
 /** `organization_settings_locales_shape`: the languages joined by commas. */
 export const LOCALES_JOINED_PATTERN = /^[a-z]{2}(,[a-z]{2})*$/;
-/** `accounts_password_hash_is_phc`. */
-export const PASSWORD_HASH_PATTERN =
-  /^[$][a-z0-9-]{1,32}([$]v=[0-9]+)?[$][^$]+[$][A-Za-z0-9+/]{16,}[$][A-Za-z0-9+/]{16,}$/;
 /** The hash of a link's token: SHA-256, as 64 lower-case hex characters. */
 export const TOKEN_HASH_PATTERN = /^[0-9a-f]{64}$/;
 
@@ -59,7 +56,6 @@ function textsOf(row: NewSignUp): readonly string[] {
     row.displayName,
     row.email,
     row.emailNormalForm,
-    row.passwordHash,
     row.defaultLocale,
     row.consentVersion,
     ...row.locales,
@@ -117,10 +113,6 @@ export const TABLE_ROW_RULES: readonly SignUpRowRule[] = [
   {
     source: "organization_settings_notification_address_length",
     isMetBy: ({ email }) => isWithin(ADDRESS_LENGTH, charactersIn(email)),
-  },
-  {
-    source: "accounts_password_hash_is_phc",
-    isMetBy: ({ passwordHash }) => PASSWORD_HASH_PATTERN.test(passwordHash),
   },
   {
     source: "accounts_locale_shape",

@@ -3,8 +3,8 @@ import { reducedCauseOf } from "./migration-errors.js";
 /**
  * The public side's view of the sign-up table (`organization_signups`): what the application's own role may do with it.
  * That role can insert a row, read only a row's `slug`, `expires_at` and `consumed_at`, and delete. So nothing in this
- * interface returns an e-mail, a password hash or a token hash: they go in and are never read back by the public side.
- * The provisioning role reads them, inside its own transaction.
+ * interface returns an e-mail or a token hash: they go in and are never read back by the public side. The provisioning
+ * role reads them, inside its own transaction. The row holds no password: its hash is an input of provisioning.
  */
 
 /** A sign-up row lives this long before it stops holding its name and may be deleted. */
@@ -27,7 +27,6 @@ export interface NewSignUp {
   readonly displayName: string;
   readonly email: string;
   readonly emailNormalForm: string;
-  readonly passwordHash: string;
   readonly locales: readonly string[];
   readonly defaultLocale: string;
   readonly consentVersion: string;

@@ -8,9 +8,9 @@ import type {
   SignUpState,
 } from "../src/provisioning-store.js";
 import type { NewSignUp } from "../src/provisioning-sign-up-store.js";
+import { provisioningRequestOf } from "./support/provisioning-contract.js";
 import { grantsOfDecisionTwo } from "./support/qa-m23-w4-early-support.js";
 import {
-  PHC_PASSWORD_HASH,
   ShapedFailureDatabase,
   tokenHashOf,
   worldWith,
@@ -34,7 +34,6 @@ function signUp(slug: string, overrides: Partial<NewSignUp> = {}): NewSignUp {
     displayName: `Display ${slug}`,
     email: "owner@qa2.example.test",
     emailNormalForm: "owner@qa2.example.test",
-    passwordHash: PHC_PASSWORD_HASH,
     locales: ["ro", "ru"],
     defaultLocale: "ro",
     consentVersion: "1.0",
@@ -53,11 +52,23 @@ describe("decision 4's table as a pure function", () => {
         { kind: "go-to-login", host: `acme.${APEX}`, locale: "ru" },
       ],
       [
-        { kind: "live", slug: "acme", nameExistsInDirectory: true },
+        {
+          kind: "live",
+          slug: "acme",
+          email: "owner@acme.example.test",
+          displayName: "Acme",
+          nameExistsInDirectory: true,
+        },
         { kind: "address-taken" },
       ],
       [
-        { kind: "live", slug: "acme", nameExistsInDirectory: false },
+        {
+          kind: "live",
+          slug: "acme",
+          email: "owner@acme.example.test",
+          displayName: "Acme",
+          nameExistsInDirectory: false,
+        },
         { kind: "try-again" },
       ],
     ];
@@ -94,7 +105,13 @@ describe("decision 4's table as a pure function", () => {
           }
           expect(
             settledOutcomeOf(
-              { kind: "live", slug, nameExistsInDirectory: false },
+              {
+                kind: "live",
+                slug,
+                email: "owner@acme.example.test",
+                displayName: "Acme",
+                nameExistsInDirectory: false,
+              },
               apex,
             ).kind,
           ).toBe("try-again");
@@ -185,7 +202,11 @@ async function worldFor(scenario: Scenario) {
   if (scenario === "taken") await world.plantOrganization(slug);
   if (scenario === "consumed") {
     expect(
-      (await world.provisioning.provisionOrganization(row.tokenHash)).kind,
+      (
+        await world.provisioning.provisionOrganization(
+          provisioningRequestOf(row.tokenHash),
+        )
+      ).kind,
     ).toBe("go-to-login");
   }
   if (scenario === "expired") await world.advanceTimeMs(24 * 3_600_000);
@@ -205,7 +226,7 @@ describe("the settlement after a failure of any shape, at any statement, from an
           database.failWithShapeAt(index, shape);
 
           const outcome = await world.provisioning.provisionOrganization(
-            row.tokenHash,
+            provisioningRequestOf(row.tokenHash),
           );
 
           expect(outcome.kind, `${shapeName} at ${String(index)}`).toBe(
@@ -228,10 +249,10 @@ describe("the settlement after a failure of any shape, at any statement, from an
     await world.dropNextReply();
 
     const first = await world.provisioning.provisionOrganization(
-      mine.tokenHash,
+      provisioningRequestOf(mine.tokenHash),
     );
     const replay = await world.provisioning.provisionOrganization(
-      mine.tokenHash,
+      provisioningRequestOf(mine.tokenHash),
     );
     const other = signUp(slug);
     await world.signUps.holdName(other);
@@ -243,10 +264,14 @@ describe("the settlement after a failure of any shape, at any statement, from an
     });
     expect(replay).toEqual(first);
     expect(
-      await world.provisioning.provisionOrganization(mine.tokenHash),
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(mine.tokenHash),
+      ),
     ).toEqual(first);
     expect(
-      await world.provisioning.provisionOrganization(other.tokenHash),
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(other.tokenHash),
+      ),
     ).toEqual({ kind: "address-taken" });
   });
 
@@ -254,19 +279,27 @@ describe("the settlement after a failure of any shape, at any statement, from an
     const world = await worldWith();
     const mine = signUp(world.freshName("replay"));
     await world.signUps.holdName(mine);
-    await world.provisioning.provisionOrganization(mine.tokenHash);
+    await world.provisioning.provisionOrganization(
+      provisioningRequestOf(mine.tokenHash),
+    );
 
     for (const hours of [1, 24, 24 * 5]) {
       await world.advanceTimeMs(hours * 3_600_000);
       await world.signUps.pruneExpired();
       expect(
-        (await world.provisioning.provisionOrganization(mine.tokenHash)).kind,
+        (
+          await world.provisioning.provisionOrganization(
+            provisioningRequestOf(mine.tokenHash),
+          )
+        ).kind,
       ).toBe("go-to-login");
     }
     await world.advanceTimeMs(3 * 24 * 3_600_000);
     await world.signUps.pruneExpired();
     expect(
-      await world.provisioning.provisionOrganization(mine.tokenHash),
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(mine.tokenHash),
+      ),
     ).toEqual({ kind: "link-expired" });
   });
 });
@@ -301,14 +334,18 @@ describe("two visitors who want one name", () => {
     expect(await world.signUps.holdName(second)).toBe("held");
 
     expect(
-      await world.provisioning.provisionOrganization(first.tokenHash),
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(first.tokenHash),
+      ),
     ).toEqual({ kind: "link-expired" });
     expect(await world.signUpOf(second.tokenHash)).toMatchObject({
       isConsumed: false,
       holdsEmail: true,
     });
     expect(
-      await world.provisioning.provisionOrganization(second.tokenHash),
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(second.tokenHash),
+      ),
     ).toMatchObject({ kind: "go-to-login" });
   });
 
@@ -320,7 +357,9 @@ describe("two visitors who want one name", () => {
 
     expect(await world.signUps.holdName(squatter)).toBe("held");
     expect(
-      await world.provisioning.provisionOrganization(squatter.tokenHash),
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(squatter.tokenHash),
+      ),
     ).toEqual({ kind: "address-taken" });
     expect(await world.signUpOf(squatter.tokenHash)).toMatchObject({
       isConsumed: false,
@@ -333,15 +372,21 @@ describe("two visitors who want one name", () => {
     const slug = world.freshName("reheld");
     const first = signUp(slug);
     await world.signUps.holdName(first);
-    await world.provisioning.provisionOrganization(first.tokenHash);
+    await world.provisioning.provisionOrganization(
+      provisioningRequestOf(first.tokenHash),
+    );
     const second = signUp(slug);
 
     expect(await world.signUps.holdName(second)).toBe("held");
     expect(
-      await world.provisioning.provisionOrganization(second.tokenHash),
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(second.tokenHash),
+      ),
     ).toEqual({ kind: "address-taken" });
     expect(
-      await world.provisioning.provisionOrganization(first.tokenHash),
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(first.tokenHash),
+      ),
     ).toMatchObject({ kind: "go-to-login" });
   });
 

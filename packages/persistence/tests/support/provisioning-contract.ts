@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { inspect } from "node:util";
 
 import fc from "fast-check";
 import { expect } from "vitest";
@@ -9,7 +10,10 @@ import type {
   NewSignUp,
   PublicSignUpStore,
 } from "../../src/provisioning-sign-up-store.js";
-import type { ProvisioningStore } from "../../src/provisioning-store.js";
+import type {
+  ProvisioningRequest,
+  ProvisioningStore,
+} from "../../src/provisioning-store.js";
 
 /**
  * One contract for the sign-up store (the public side) and the provisioning store, which any implementation is run
@@ -38,12 +42,11 @@ import type { ProvisioningStore } from "../../src/provisioning-store.js";
 
 export type FailureKind = "guard-abort" | "unique-violation" | "network";
 
-/** A sign-up row as its owner sees it: whether it still holds personal data, never the data itself. */
+/** A sign-up row as its owner sees it: whether it still holds an address, never the address itself. */
 export interface SignUpOwnerView {
   readonly isConsumed: boolean;
   readonly organizationId: number | null;
   readonly holdsEmail: boolean;
-  readonly holdsPasswordHash: boolean;
 }
 
 export type OrganizationRows = Readonly<
@@ -104,8 +107,19 @@ const HOURS_A_ROW_LIVES = 24;
 const DAYS_A_CONSUMED_ROW_IS_KEPT = 7;
 const EMAIL = "owner@acme.example.test";
 /** In the form `accounts_password_hash_is_phc` accepts: a salt and a hash of at least 16 characters each. */
-const PASSWORD_HASH =
+export const PASSWORD_HASH =
   "$argon2id$v=19$m=1,t=1,p=1$c2VudGluZWxzYWx0bmV2ZXJyZXR1cm5lZA$c2VudGluZWxoYXNobmV2ZXJyZXR1cm5lZA";
+/** A second, different hash: what a second submit of one link carries. */
+export const OTHER_PASSWORD_HASH =
+  "$argon2id$v=19$m=1,t=1,p=1$b3RoZXJzYWx0b3RoZXJzYWx0$b3RoZXJoYXNob3RoZXJoYXNob3RoZXI";
+
+/** What one confirmation hands to provisioning. The hash is the one the contract's accounts are expected to get. */
+export function provisioningRequestOf(
+  tokenHash: string,
+  passwordHash: string = PASSWORD_HASH,
+): ProvisioningRequest {
+  return { tokenHash, passwordHash };
+}
 const RUN_TAG = randomBytes(3).toString("hex");
 
 let sequence = 0;
@@ -125,7 +139,6 @@ function signUpOf(slug: string, overrides: Partial<NewSignUp> = {}): NewSignUp {
     displayName: `Display ${slug}`,
     email: EMAIL,
     emailNormalForm: EMAIL,
-    passwordHash: PASSWORD_HASH,
     locales: ["ro", "ru"],
     defaultLocale: "ro",
     consentVersion: "1.0",
@@ -233,7 +246,6 @@ const ROWS_THE_TABLE_REFUSES: readonly (readonly [
   ["a default language in capitals", { defaultLocale: "RO", locales: ["RO"] }],
   ["a consent version with a space", { consentVersion: "version 1" }],
   ["a default language not offered", { locales: ["ru"], defaultLocale: "ro" }],
-  ["a password hash that is not in the PHC form", { passwordHash: "hash" }],
   ["no language at all", { locales: [] }],
   [
     "nine languages",
@@ -241,6 +253,26 @@ const ROWS_THE_TABLE_REFUSES: readonly (readonly [
       locales: ["aa", "ab", "ac", "ad", "ae", "af", "ag", "ah", "ai"],
       defaultLocale: "aa",
     },
+  ],
+];
+
+/** Hashes provisioning refuses before a statement is sent: not argon2id PHC (another scheme the table accepts too). */
+const PASSWORD_HASHES_REFUSED: readonly (readonly [string, string])[] = [
+  ["a hash that is not in the PHC form", "hash-not-in-phc-form"],
+  [
+    "a hash with a short salt",
+    "$argon2id$v=19$m=1,t=1,p=1$c2FsdA$c2VudGluZWxoYXNobmV2ZXJyZXR1cm5lZA",
+  ],
+  ["a NUL in the parameters", PASSWORD_HASH.replace("m=1", "m=1\u0000")],
+  ["half a surrogate pair in the hash", `${PASSWORD_HASH}\ud800`],
+  ["a trailing newline", `${PASSWORD_HASH}\n`],
+  [
+    "a bcrypt-shaped hash",
+    "$2b$12$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ01234",
+  ],
+  [
+    "a scrypt-shaped hash",
+    "$scrypt$ln=16,r=8,p=1$c2VudGluZWxzYWx0bmV2ZXJyZXR1cm5lZA$c2VudGluZWxoYXNobmV2ZXJyZXR1cm5lZA",
   ],
 ];
 
@@ -256,10 +288,6 @@ const ROWS_THE_PROCESS_REFUSES: readonly (readonly [
   [
     "a NUL in the address",
     { email: "ow\u0000ner@acme.test", emailNormalForm: "owner@acme.test" },
-  ],
-  [
-    "half a surrogate pair in the password hash",
-    { passwordHash: `${PASSWORD_HASH}\ud800` },
   ],
   ["a reserved slug", { slug: "admin" }],
   ["a slug of two characters", { slug: "ab" }],
@@ -356,7 +384,9 @@ const publicSide: readonly ContractCheck[] = [
         "fresh",
       ].map((base) => world.freshName(base)) as [string, string, string];
       const consumed = await held(world, consumedSlug);
-      await world.provisioning.provisionOrganization(consumed.tokenHash);
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(consumed.tokenHash),
+      );
       await world.advanceTimeMs(MS_PER_HOUR);
       await held(world, youngSlug);
       expectACount(await world.signUps.pruneExpired());
@@ -391,7 +421,9 @@ const publicSide: readonly ContractCheck[] = [
       const world = await makeWorld();
       const slug = world.freshName("acme");
       const signUp = await held(world, slug);
-      await world.provisioning.provisionOrganization(signUp.tokenHash);
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(signUp.tokenHash),
+      );
 
       expect(await world.signUps.isNameHeld(slug)).toBe(false);
     },
@@ -405,8 +437,12 @@ const publicSide: readonly ContractCheck[] = [
       const answers = [
         await world.signUps.holdName(signUpOf(slug)),
         await world.signUps.isNameHeld(slug),
-        await world.provisioning.provisionOrganization(signUp.tokenHash),
-        await world.provisioning.provisionOrganization(signUp.tokenHash),
+        await world.provisioning.provisionOrganization(
+          provisioningRequestOf(signUp.tokenHash),
+        ),
+        await world.provisioning.provisionOrganization(
+          provisioningRequestOf(signUp.tokenHash),
+        ),
         await world.signUps.pruneExpired(),
       ];
 
@@ -431,7 +467,6 @@ const publicSide: readonly ContractCheck[] = [
           row.slug,
           row.displayName,
           row.email,
-          row.passwordHash,
           row.tokenHash,
           row.consentVersion,
         ]) {
@@ -517,7 +552,7 @@ const provisioningSide: readonly ContractCheck[] = [
       const signUp = await held(world, slug);
 
       const outcome = await world.provisioning.provisionOrganization(
-        signUp.tokenHash,
+        provisioningRequestOf(signUp.tokenHash),
       );
 
       const id = only(await world.organizationIds());
@@ -584,22 +619,268 @@ const provisioningSide: readonly ContractCheck[] = [
     },
   },
   {
-    name: "consumes the row and erases what is personal in it",
+    name: "consumes the row and erases the address in it",
     run: async (makeWorld) => {
       const world = await makeWorld();
       const signUp = await held(world, world.freshName("acme"));
       expect(await world.signUpOf(signUp.tokenHash)).toMatchObject({
         holdsEmail: true,
-        holdsPasswordHash: true,
       });
 
-      await world.provisioning.provisionOrganization(signUp.tokenHash);
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(signUp.tokenHash),
+      );
 
       expect(await world.signUpOf(signUp.tokenHash)).toEqual({
         isConsumed: true,
         organizationId: only(await world.organizationIds()),
         holdsEmail: false,
-        holdsPasswordHash: false,
+      });
+    },
+  },
+  {
+    name: "a password hash that is not an argon2id PHC string rejects the call before any statement is sent, names no value, and leaves the link live",
+    run: async (makeWorld) => {
+      for (const [label, passwordHash] of PASSWORD_HASHES_REFUSED) {
+        const world = await makeWorld();
+        const signUp = await held(world, world.freshName("acme"));
+        const batchesBefore = await world.batchesSent();
+
+        const failure = await world.provisioning
+          .provisionOrganization(
+            provisioningRequestOf(signUp.tokenHash, passwordHash),
+          )
+          .then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+
+        expect(failure, label).toBeInstanceOf(Error);
+        expect(inspect(failure, { depth: 5 }), label).not.toContain(
+          passwordHash,
+        );
+        expect(await world.batchesSent(), label).toBe(batchesBefore);
+        expect(await world.organizationIds(), label).toEqual([]);
+        expect(await world.signUpOf(signUp.tokenHash), label).toMatchObject({
+          isConsumed: false,
+          holdsEmail: true,
+        });
+      }
+    },
+  },
+  {
+    name: "reading a live link whose address is free answers ready with its address, name and host, sends no batch and changes nothing",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const slug = world.freshName("acme");
+      const signUp = await held(world, slug);
+      const batchesBefore = await world.batchesSent();
+      const viewBefore = await ownerViewsOf(world, [signUp]);
+
+      const reading = await world.provisioning.readLink(signUp.tokenHash);
+
+      expect(reading).toEqual({
+        kind: "ready",
+        email: EMAIL,
+        displayName: `Display ${slug}`,
+        host: `${slug}.${world.tenantApex}`,
+      });
+      expect(await world.batchesSent()).toBe(batchesBefore);
+      expect(await world.organizationIds()).toEqual([]);
+      expect(await ownerViewsOf(world, [signUp])).toBe(viewBefore);
+    },
+  },
+  {
+    name: "reading any other state of a link answers exactly what provisioning it would answer, never try-again, and changes nothing",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const expired = await held(world, world.freshName("late"));
+      await world.advanceTimeMs(
+        HOURS_A_ROW_LIVES * MS_PER_HOUR + MS_PER_MINUTE,
+      );
+      const takenSlug = world.freshName("taken");
+      const planted = await world.plantOrganization(takenSlug);
+      const mappedSlug = world.freshName("mapped");
+      await world.plantOrganization(world.freshName("other"), {
+        hostLabel: mappedSlug,
+      });
+      const { platformSignUpHost } = world;
+      const platformSlug = platformSignUpHost.slice(
+        0,
+        -`.${world.tenantApex}`.length,
+      );
+      const consumed = await held(world, world.freshName("done"));
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(consumed.tokenHash),
+      );
+      const links = {
+        "a consumed link": consumed,
+        "a live link whose name exists": await held(world, takenSlug),
+        "a live link whose host is mapped to another organization": await held(
+          world,
+          mappedSlug,
+        ),
+        "a live link on the platform's own sign-up host": await held(
+          world,
+          platformSlug,
+        ),
+        "an expired link": expired,
+      };
+      const tokens: [string, string][] = [
+        ...Object.entries(links).map(
+          ([state, { tokenHash }]): [string, string] => [state, tokenHash],
+        ),
+        ["an unknown link", `no-such-token-${RUN_TAG}`],
+      ];
+      const batchesBefore = await world.batchesSent();
+      const organizationsBefore = await world.organizationIds();
+      const rowsBefore = await rowsOfEach(world, organizationsBefore);
+      const readings = new Map<string, unknown>();
+
+      for (const [state, tokenHash] of tokens) {
+        const reading = await world.provisioning.readLink(tokenHash);
+        expect(reading.kind, state).not.toBe("try-again");
+        expect(reading.kind, state).not.toBe("ready");
+        readings.set(state, reading);
+      }
+
+      expect(await world.batchesSent()).toBe(batchesBefore);
+      expect(await world.organizationIds()).toEqual(organizationsBefore);
+      expect(await rowsOfEach(world, organizationsBefore)).toBe(rowsBefore);
+      expect(organizationsBefore).toContain(planted);
+      // The platform-host link is read against the answer itself: provisioning it is another check's subject.
+      const PLATFORM_HOST_LINK =
+        "a live link on the platform's own sign-up host";
+      expect(readings.get(PLATFORM_HOST_LINK)).toEqual({
+        kind: "address-taken",
+      });
+      for (const [state, tokenHash] of tokens) {
+        if (state === PLATFORM_HOST_LINK) continue;
+        const outcome = await world.provisioning.provisionOrganization(
+          provisioningRequestOf(tokenHash),
+        );
+        expect(readings.get(state), state).toEqual(outcome);
+      }
+      expect(readings.get("a consumed link")).toMatchObject({
+        kind: "go-to-login",
+      });
+    },
+  },
+  {
+    name: "a link read as ready, then committed by another call, is answered go-to-login by provisioning and by a second read",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const slug = world.freshName("acme");
+      const signUp = await held(world, slug);
+      expect((await world.provisioning.readLink(signUp.tokenHash)).kind).toBe(
+        "ready",
+      );
+
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(signUp.tokenHash, OTHER_PASSWORD_HASH),
+      );
+      const answered = await world.provisioning.provisionOrganization(
+        provisioningRequestOf(signUp.tokenHash),
+      );
+      const reread = await world.provisioning.readLink(signUp.tokenHash);
+
+      expect(answered).toEqual({
+        kind: "go-to-login",
+        host: `${slug}.${world.tenantApex}`,
+        locale: "ro",
+      });
+      expect(reread).toEqual(answered);
+      expect(await world.organizationIds()).toHaveLength(1);
+    },
+  },
+  {
+    name: "a refused password hash rejects the call whatever the link's state: unknown, consumed or expired, and nothing changes",
+    run: async (makeWorld) => {
+      const [label, passwordHash] = PASSWORD_HASHES_REFUSED[0] ?? ["", ""];
+      const world = await makeWorld();
+      const consumed = await held(world, world.freshName("done"));
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(consumed.tokenHash),
+      );
+      const expired = await held(world, world.freshName("late"));
+      await world.advanceTimeMs(
+        HOURS_A_ROW_LIVES * MS_PER_HOUR + MS_PER_MINUTE,
+      );
+      const links = [
+        ["an unknown link", `no-such-token-${RUN_TAG}`],
+        ["a consumed link", consumed.tokenHash],
+        ["an expired link", expired.tokenHash],
+      ] as const;
+      const batchesBefore = await world.batchesSent();
+      const organizationId = only(await world.organizationIds());
+      const rowsBefore = await rowsOfEach(world, [organizationId]);
+
+      for (const [state, tokenHash] of links) {
+        const failure = await world.provisioning
+          .provisionOrganization(provisioningRequestOf(tokenHash, passwordHash))
+          .then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+
+        expect(failure, `${state}: ${label}`).toBeInstanceOf(Error);
+        expect(inspect(failure, { depth: 5 }), state).not.toContain(
+          passwordHash,
+        );
+      }
+
+      expect(await world.batchesSent()).toBe(batchesBefore);
+      expect(await world.organizationIds()).toEqual([organizationId]);
+      expect(await rowsOfEach(world, [organizationId])).toBe(rowsBefore);
+      expect(await world.signUpOf(expired.tokenHash)).toMatchObject({
+        isConsumed: false,
+      });
+    },
+  },
+  {
+    name: "a second submit of a consumed link with another password changes nothing, keeps the first password, and is answered like the first",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const slug = world.freshName("acme");
+      const signUp = await held(world, slug);
+      const first = await world.provisioning.provisionOrganization(
+        provisioningRequestOf(signUp.tokenHash, PASSWORD_HASH),
+      );
+      const id = only(await world.organizationIds());
+      const before = await rowsOfEach(world, [id]);
+
+      const second = await world.provisioning.provisionOrganization(
+        provisioningRequestOf(signUp.tokenHash, OTHER_PASSWORD_HASH),
+      );
+
+      expect(first.kind).toBe("go-to-login");
+      expect(second).toEqual(first);
+      expect(await world.organizationIds()).toEqual([id]);
+      expect(await rowsOfEach(world, [id])).toBe(before);
+      expect(only((await world.rowsOf(id))["accounts"] ?? [])).toMatchObject({
+        password_hash: PASSWORD_HASH,
+      });
+    },
+  },
+  {
+    name: "a first attempt that fails stores no password, and the retry's password is the one the account gets",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const signUp = await held(world, world.freshName("acme"));
+      await world.failAtStatement(3, "network");
+
+      const failed = await world.provisioning.provisionOrganization(
+        provisioningRequestOf(signUp.tokenHash, PASSWORD_HASH),
+      );
+      const retried = await world.provisioning.provisionOrganization(
+        provisioningRequestOf(signUp.tokenHash, OTHER_PASSWORD_HASH),
+      );
+
+      expect(failed).toEqual({ kind: "try-again" });
+      expect(retried.kind).toBe("go-to-login");
+      const id = only(await world.organizationIds());
+      expect(only((await world.rowsOf(id))["accounts"] ?? [])).toMatchObject({
+        password_hash: OTHER_PASSWORD_HASH,
       });
     },
   },
@@ -614,11 +895,15 @@ const provisioningSide: readonly ContractCheck[] = [
       // On the fakes the first call runs to its end before the second begins, so this pair is a plain repeat there and
       // proves no more than the replay below it; the contract does not pretend otherwise.
       const [first, again] = await Promise.all([
-        world.provisioning.provisionOrganization(signUp.tokenHash),
-        world.provisioning.provisionOrganization(signUp.tokenHash),
+        world.provisioning.provisionOrganization(
+          provisioningRequestOf(signUp.tokenHash),
+        ),
+        world.provisioning.provisionOrganization(
+          provisioningRequestOf(signUp.tokenHash),
+        ),
       ]);
       const replay = await world.provisioning.provisionOrganization(
-        signUp.tokenHash,
+        provisioningRequestOf(signUp.tokenHash),
       );
 
       expect(await world.organizationIds()).toHaveLength(1);
@@ -626,7 +911,9 @@ const provisioningSide: readonly ContractCheck[] = [
       expect(again).toEqual(first);
       expect(replay).toEqual(first);
       expect(
-        await world.provisioning.provisionOrganization(second.tokenHash),
+        await world.provisioning.provisionOrganization(
+          provisioningRequestOf(second.tokenHash),
+        ),
       ).toMatchObject({
         kind: "go-to-login",
       });
@@ -643,7 +930,7 @@ const provisioningSide: readonly ContractCheck[] = [
       const before = await rowsOfEach(world, [planted]);
 
       const outcome = await world.provisioning.provisionOrganization(
-        signUp.tokenHash,
+        provisioningRequestOf(signUp.tokenHash),
       );
 
       expect(outcome).toEqual({ kind: "address-taken" });
@@ -652,7 +939,6 @@ const provisioningSide: readonly ContractCheck[] = [
       expect(await world.signUpOf(signUp.tokenHash)).toMatchObject({
         isConsumed: false,
         holdsEmail: true,
-        holdsPasswordHash: true,
       });
     },
   },
@@ -667,7 +953,7 @@ const provisioningSide: readonly ContractCheck[] = [
       const signUp = await held(world, slug);
 
       const outcome = await world.provisioning.provisionOrganization(
-        signUp.tokenHash,
+        provisioningRequestOf(signUp.tokenHash),
       );
 
       expect(outcome).toEqual({ kind: "address-taken" });
@@ -688,7 +974,7 @@ const provisioningSide: readonly ContractCheck[] = [
       const signUp = await held(world, slug);
 
       const outcome = await world.provisioning.provisionOrganization(
-        signUp.tokenHash,
+        provisioningRequestOf(signUp.tokenHash),
       );
 
       expect(outcome).toEqual({ kind: "address-taken" });
@@ -696,7 +982,6 @@ const provisioningSide: readonly ContractCheck[] = [
       expect(await world.signUpOf(signUp.tokenHash)).toMatchObject({
         isConsumed: false,
         holdsEmail: true,
-        holdsPasswordHash: true,
       });
     },
   },
@@ -710,13 +995,15 @@ const provisioningSide: readonly ContractCheck[] = [
       );
 
       expect(
-        await world.provisioning.provisionOrganization(signUp.tokenHash),
+        await world.provisioning.provisionOrganization(
+          provisioningRequestOf(signUp.tokenHash),
+        ),
       ).toEqual({
         kind: "link-expired",
       });
       expect(
         await world.provisioning.provisionOrganization(
-          `no-such-token-${RUN_TAG}`,
+          provisioningRequestOf(`no-such-token-${RUN_TAG}`),
         ),
       ).toEqual({
         kind: "link-expired",
@@ -733,7 +1020,9 @@ const provisioningSide: readonly ContractCheck[] = [
       await world.advanceTimeMs(HOURS_A_ROW_LIVES * MS_PER_HOUR);
 
       expect(
-        await world.provisioning.provisionOrganization(signUp.tokenHash),
+        await world.provisioning.provisionOrganization(
+          provisioningRequestOf(signUp.tokenHash),
+        ),
       ).toEqual({ kind: "link-expired" });
       expect(await world.organizationIds()).toEqual([]);
     },
@@ -758,7 +1047,7 @@ const provisioningSide: readonly ContractCheck[] = [
           await world.failAtStatement(index, kind);
 
           const outcome = await world.provisioning.provisionOrganization(
-            signUp.tokenHash,
+            provisioningRequestOf(signUp.tokenHash),
           );
 
           const where = `${kind} at statement ${String(index)}`;
@@ -768,10 +1057,11 @@ const provisioningSide: readonly ContractCheck[] = [
           expect(await world.signUpOf(signUp.tokenHash), where).toMatchObject({
             isConsumed: false,
             holdsEmail: true,
-            holdsPasswordHash: true,
           });
           expect(
-            await world.provisioning.provisionOrganization(signUp.tokenHash),
+            await world.provisioning.provisionOrganization(
+              provisioningRequestOf(signUp.tokenHash),
+            ),
             where,
           ).toMatchObject({ kind: "go-to-login" });
         }
@@ -787,7 +1077,7 @@ const provisioningSide: readonly ContractCheck[] = [
       await world.dropNextReply();
 
       const outcome = await world.provisioning.provisionOrganization(
-        signUp.tokenHash,
+        provisioningRequestOf(signUp.tokenHash),
       );
 
       expect(outcome).toEqual({
@@ -813,7 +1103,7 @@ const provisioningSide: readonly ContractCheck[] = [
       await world.commitBetweenSettlementReads(signUp.tokenHash);
 
       const outcome = await world.provisioning.provisionOrganization(
-        signUp.tokenHash,
+        provisioningRequestOf(signUp.tokenHash),
       );
 
       expect(outcome).toEqual({
@@ -833,9 +1123,13 @@ const provisioningSide: readonly ContractCheck[] = [
       await world.dropNextReply();
 
       const countBefore = await world.batchesSent();
-      await world.provisioning.provisionOrganization(signUp.tokenHash);
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(signUp.tokenHash),
+      );
       expect((await world.batchesSent()) - countBefore).toBe(1);
-      await world.provisioning.provisionOrganization(signUp.tokenHash);
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(signUp.tokenHash),
+      );
       expect((await world.batchesSent()) - countBefore).toBe(2);
     },
   },
@@ -885,7 +1179,9 @@ const provisioningSide: readonly ContractCheck[] = [
           if (failure !== undefined)
             await world.failAtStatement(failure.index, failure.kind);
 
-          await world.provisioning.provisionOrganization(signUp.tokenHash);
+          await world.provisioning.provisionOrganization(
+            provisioningRequestOf(signUp.tokenHash),
+          );
 
           expect(await rowsOfEach(world, others)).toBe(rowsBefore);
           expect(await ownerViewsOf(world, pending)).toBe(pendingBefore);
@@ -919,7 +1215,7 @@ const provisioningSide: readonly ContractCheck[] = [
       });
 
       const outcome = await world.provisioning.provisionOrganization(
-        signUp.tokenHash,
+        provisioningRequestOf(signUp.tokenHash),
       );
 
       expect(outcome).toEqual({
@@ -942,12 +1238,14 @@ const provisioningSide: readonly ContractCheck[] = [
       const slug = world.freshName("twice");
       const first = await held(world, slug);
       expect(
-        await world.provisioning.provisionOrganization(first.tokenHash),
+        await world.provisioning.provisionOrganization(
+          provisioningRequestOf(first.tokenHash),
+        ),
       ).toMatchObject({ kind: "go-to-login" });
 
       const second = await held(world, slug);
       const outcome = await world.provisioning.provisionOrganization(
-        second.tokenHash,
+        provisioningRequestOf(second.tokenHash),
       );
 
       expect(outcome).toEqual({ kind: "address-taken" });
@@ -966,10 +1264,14 @@ const provisioningSide: readonly ContractCheck[] = [
       const signUp = await held(world, world.freshName("later"));
       await world.failAtStatement(2, "network");
       expect(
-        await world.provisioning.provisionOrganization(signUp.tokenHash),
+        await world.provisioning.provisionOrganization(
+          provisioningRequestOf(signUp.tokenHash),
+        ),
       ).toEqual({ kind: "try-again" });
 
-      await world.provisioning.provisionOrganization(signUp.tokenHash);
+      await world.provisioning.provisionOrganization(
+        provisioningRequestOf(signUp.tokenHash),
+      );
 
       const made = (await world.organizationIds()).filter(
         (id) => id !== planted,

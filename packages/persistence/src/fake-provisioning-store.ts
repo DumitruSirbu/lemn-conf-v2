@@ -8,10 +8,18 @@ import { rowOfStep, tableOfStep } from "./fake-provisioning-rows.js";
 import type { InsertStepName } from "./fake-provisioning-rows.js";
 import { PROVISIONING_STEP_ORDER } from "./provisioning-batch.js";
 import { requireProvisioningStoreHosts } from "./tenant-apex-shape.js";
-import { settleLink } from "./provisioning-store.js";
+import { requirePasswordHashShape } from "./password-hash-shape.js";
+import {
+  PROVISION_OPERATION,
+  readingOfLink,
+  settleLink,
+} from "./provisioning-store.js";
 import type {
+  LinkReading,
   ProvisioningOutcome,
+  ProvisioningRequest,
   ProvisioningStore,
+  SettlementReads,
   SignUpRowState,
   SignUpState,
 } from "./provisioning-store.js";
@@ -21,6 +29,12 @@ export const FAKE_BATCH_STATEMENTS = [
   ...PROVISIONING_STEP_ORDER,
   "consume-and-erase",
 ] as const;
+
+/** What one batch is made under: the organization's id, and the hash the committing call carried. */
+interface BatchIdentity {
+  readonly organizationId: number;
+  readonly passwordHash: string;
+}
 
 const GUARD_ABORT_MESSAGE = "zero raised to a negative power is undefined";
 
@@ -48,14 +62,18 @@ export class FakeProvisioningStore implements ProvisioningStore {
     requireProvisioningStoreHosts(options);
   }
 
-  async provisionOrganization(tokenHash: string): Promise<ProvisioningOutcome> {
+  async provisionOrganization({
+    tokenHash,
+    passwordHash,
+  }: ProvisioningRequest): Promise<ProvisioningOutcome> {
+    requirePasswordHashShape(passwordHash, PROVISION_OPERATION);
     const row = this.findByTokenHash(tokenHash);
     if (row === undefined) return this.settle(tokenHash);
     if (this.isLive(row) && this.isPlatformSignUpHost(row.slug)) {
       return this.settle(tokenHash);
     }
     try {
-      this.sendBatch(row);
+      this.sendBatch(row, passwordHash);
     } catch {
       return this.settleAfterFailure(tokenHash);
     }
@@ -91,13 +109,12 @@ export class FakeProvisioningStore implements ProvisioningStore {
     return row.slug;
   }
 
-  /** The last statement: consumed, linked, and the personal data erased. */
+  /** The last statement: consumed, linked, and the address erased. */
   protected consume(row: FakeSignUpRow, organizationId: number): void {
     row.consumedAtMs = this.database.nowMs();
     row.organizationId = organizationId;
     row.email = null;
     row.emailNormalForm = null;
-    row.passwordHash = null;
   }
 
   /** What becomes of the copy when a statement fails: dropped, so nothing of the batch remains. */
@@ -115,12 +132,12 @@ export class FakeProvisioningStore implements ProvisioningStore {
 
   /* eslint-enable @typescript-eslint/no-unused-vars */
 
-  private sendBatch(row: FakeSignUpRow): void {
+  private sendBatch(row: FakeSignUpRow, passwordHash: string): void {
     this.database.recordBatchSent();
     const organizationId = this.database.allocateOrganizationId();
     const transaction = this.database.begin();
     try {
-      this.runStatements(transaction, row, organizationId);
+      this.runStatements(transaction, row, { organizationId, passwordHash });
     } catch (failure) {
       this.finishFailed(transaction);
       throw failure;
@@ -135,7 +152,7 @@ export class FakeProvisioningStore implements ProvisioningStore {
   private runStatements(
     transaction: FakeDatabaseState,
     row: FakeSignUpRow,
-    organizationId: number,
+    { organizationId, passwordHash }: BatchIdentity,
   ): void {
     const inTransaction = transaction.signUps.get(row.id);
     const accountId = this.options.mintId();
@@ -161,6 +178,7 @@ export class FakeProvisioningStore implements ProvisioningStore {
           slug: this.slugOf(inTransaction, organizationId),
         },
         accountId,
+        passwordHash,
         versionId,
       });
     });
@@ -174,6 +192,7 @@ export class FakeProvisioningStore implements ProvisioningStore {
       readonly organizationId: number;
       readonly signUp: FakeSignUpRow;
       readonly accountId: string;
+      readonly passwordHash: string;
       readonly versionId: string;
     },
   ): void {
@@ -194,20 +213,25 @@ export class FakeProvisioningStore implements ProvisioningStore {
     );
   }
 
+  /** Reads a link's state in the settlement's order and with its rules; it sends no batch and writes nothing. */
+  readLink(tokenHash: string): Promise<LinkReading> {
+    return readingOfLink(this.readsOf(tokenHash), this.options.tenantApex);
+  }
+
   /** The settlement: the slug, then the directory, then the row last, in the order `settleLink` makes them. */
   protected settle(tokenHash: string): Promise<ProvisioningOutcome> {
-    return settleLink(
-      {
-        slugOfLink: () =>
-          Promise.resolve(this.findByTokenHash(tokenHash)?.slug),
-        directoryHolds: (slug) => Promise.resolve(this.directoryHolds(slug)),
-        signUpRow: async () => {
-          await this.database.runInterleavedAction();
-          return rowStateOf(this.stateOf(tokenHash));
-        },
+    return settleLink(this.readsOf(tokenHash), this.options.tenantApex);
+  }
+
+  private readsOf(tokenHash: string): SettlementReads {
+    return {
+      slugOfLink: () => Promise.resolve(this.findByTokenHash(tokenHash)?.slug),
+      directoryHolds: (slug) => Promise.resolve(this.directoryHolds(slug)),
+      signUpRow: async () => {
+        await this.database.runInterleavedAction();
+        return rowStateOf(this.stateOf(tokenHash));
       },
-      this.options.tenantApex,
-    );
+    };
   }
 
   /**
@@ -228,6 +252,8 @@ export class FakeProvisioningStore implements ProvisioningStore {
     return {
       kind: "live",
       slug: row.slug,
+      email: liveEmailOf(row),
+      displayName: row.displayName,
       nameExistsInDirectory: this.directoryHolds(row.slug),
     };
   }
@@ -248,7 +274,17 @@ export class FakeProvisioningStore implements ProvisioningStore {
 }
 
 function rowStateOf(state: SignUpState): SignUpRowState {
-  return state.kind === "live" ? { kind: "live", slug: state.slug } : state;
+  if (state.kind !== "live") return state;
+  const { slug, email, displayName } = state;
+  return { kind: "live", slug, email, displayName };
+}
+
+/** A row that is not consumed still holds its address: the consume is what erases it. */
+function liveEmailOf(row: FakeSignUpRow): string {
+  if (row.email === null) {
+    throw new Error("A live sign-up row holds its address.");
+  }
+  return row.email;
 }
 
 /** A name is one organization's: a second organization row or host with the same value is a unique violation. */

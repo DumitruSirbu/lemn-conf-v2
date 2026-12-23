@@ -23,7 +23,7 @@ type SignUpRows = FakeDatabaseState["signUps"];
 
 /**
  * In-memory `PublicSignUpStore` over the shared fake database: the same answers the statements give, and, like the
- * application's role, nothing that reads an e-mail, a hash or a token hash back.
+ * application's role, nothing that reads an e-mail or a token hash back.
  *
  * A hold is one batch, so it runs on a copy of the database and the copy replaces the database only when the insert
  * has not been refused: a refused insert leaves the expired row its delete would have removed. The process's rules refuse
@@ -54,7 +54,6 @@ export class FakeProvisioningSignUpStore implements PublicSignUpStore {
       displayName: signUp.displayName,
       email: signUp.email,
       emailNormalForm: signUp.emailNormalForm,
-      passwordHash: signUp.passwordHash,
       locales: [...signUp.locales],
       defaultLocale: signUp.defaultLocale,
       consentVersion: signUp.consentVersion,

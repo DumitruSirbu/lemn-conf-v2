@@ -35,6 +35,8 @@ import {
 const DISTINCT_INPUT = {
   signUpId: "signUpId_AAAAAAAAAAAA",
   accountId: "accountId_BBBBBBBBBBB",
+  passwordHash:
+    "$argon2id$v=19$m=1,t=1,p=1$ZGlzdGluY3RzYWx0ZGlzdA$ZGlzdGluY3RoYXNoZGlzdGluY3Q",
   versionId: "versionId_CCCCCCCCCCC",
   tenantApex: "tenants.example.test",
 } as const;
@@ -43,13 +45,18 @@ describe("the batch binds each value in the place its column is", () => {
   it("binds, statement by statement and in order, exactly the values the sign-up, the account, the version and the organization name", async () => {
     const batch = await theBatchFor(DISTINCT_INPUT);
     const values = batch.map((statement) => [...statement.values]);
-    const { signUpId, accountId, tenantApex } = DISTINCT_INPUT;
+    const { signUpId, accountId, passwordHash, tenantApex } = DISTINCT_INPUT;
     const organization = NEW_ORGANIZATION as unknown as number;
 
     expect(values[0]).toEqual([signUpId]);
     expect(values[1]).toEqual([organization, signUpId]);
     expect(values[2]).toEqual([tenantApex, organization, signUpId]);
-    expect(values[3]).toEqual([organization, accountId, signUpId]);
+    expect(values[3]).toEqual([
+      organization,
+      accountId,
+      passwordHash,
+      signUpId,
+    ]);
     expect(values[4]).toEqual([organization, signUpId]);
     expect(values[5]).toEqual([organization]);
     expect(values[6]).toEqual([organization]);
@@ -98,6 +105,7 @@ describe("the administrator's own statement refuses an account id that is not an
       insertAdministratorStatement(scope, {
         signUpId: VALID_INPUT.signUpId,
         accountId: badId,
+        passwordHash: VALID_INPUT.passwordHash,
       }),
     ]);
 
@@ -112,8 +120,6 @@ const SIGN_UP: NewSignUp = {
   displayName: "Acme Display Name",
   email: "owner@acme.example.test",
   emailNormalForm: "normal-form@acme.example.test",
-  passwordHash:
-    "$argon2id$v=19$m=1,t=1,p=1$cWEyc2VudGluZWxzYWx0MDAwMQ$cWEyc2VudGluZWxoYXNoMDAwMDE",
   locales: ["ro", "ru"],
   defaultLocale: "ru",
   consentVersion: "1.2",
@@ -129,7 +135,7 @@ describe("a hold binds each field of the row to its own column and its slug to e
     expect(deleteExpired.values).toEqual([SIGN_UP.slug]);
   });
 
-  it("inserts the eleven granted columns in the order its select lists them, and asks for the slug as the last value", () => {
+  it("inserts the ten granted columns in the order its select lists them, and asks for the slug as the last value", () => {
     expect(insert.values).toEqual([
       SIGN_UP.id,
       SIGN_UP.tokenHash,
@@ -137,7 +143,6 @@ describe("a hold binds each field of the row to its own column and its slug to e
       SIGN_UP.displayName,
       SIGN_UP.email,
       SIGN_UP.emailNormalForm,
-      SIGN_UP.passwordHash,
       SIGN_UP.locales,
       SIGN_UP.defaultLocale,
       SIGN_UP.consentVersion,
@@ -159,7 +164,6 @@ describe("a hold binds each field of the row to its own column and its slug to e
       "display_name",
       "email",
       "email_normal_form",
-      "password_hash",
       "locales",
       "default_locale",
       "consent_version",

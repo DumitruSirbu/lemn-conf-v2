@@ -13,7 +13,6 @@ import {
   LOCALE_PATTERN,
   LANGUAGES_ONCE_SOURCE,
   MINTED_ID_SOURCE,
-  PASSWORD_HASH_PATTERN,
   PROCESS_ROW_RULES,
   SIGN_UP_ROW_RULES,
   SLUG_JUDGEMENT_SOURCE,
@@ -64,7 +63,6 @@ const EXPECTED_CHECKS: Readonly<Record<string, string>> = {
     "notification_address",
     ADDRESS_LENGTH,
   ),
-  accounts_password_hash_is_phc: `password_hash ~ '${PASSWORD_HASH_PATTERN.source}'`,
   accounts_locale_shape: `locale ~ '${LOCALE_PATTERN.source}'`,
   accounts_privacy_notice_version_shape: `privacy_notice_version ~ '${CONSENT_VERSION_PATTERN.source}'`,
   organization_settings_locales_shape: [
@@ -115,9 +113,6 @@ describe("the rules are the checks of the tables the batch copies a row into", (
   });
 });
 
-const PHC_HASH =
-  "$argon2id$v=19$m=1,t=1,p=1$c2VudGluZWxzYWx0c2VudGluZWw$c2VudGluZWxoYXNobmV2ZXJyZXR1cm5lZA";
-
 const ACCEPTED: NewSignUp = {
   id: "signUpRowRules0000001",
   tokenHash: "0123456789abcdef".repeat(4),
@@ -125,7 +120,6 @@ const ACCEPTED: NewSignUp = {
   displayName: "Acme",
   email: "owner@acme.example.test",
   emailNormalForm: "owner@acme.example.test",
-  passwordHash: PHC_HASH,
   locales: ["ro", "ru"],
   defaultLocale: "ro",
   consentVersion: "1.0",
@@ -136,6 +130,17 @@ function row(overrides: Partial<NewSignUp>): NewSignUp {
 }
 
 const ofLength = (length: number, character = "a") => character.repeat(length);
+
+describe("the row holds no password", () => {
+  it("has no field for a hash and no rule about one: the hash is an input of provisioning", () => {
+    expect(
+      Object.keys(ACCEPTED).filter((key) => /password/i.test(key)),
+    ).toEqual([]);
+    expect(
+      SIGN_UP_ROW_RULES.filter(({ source }) => /password/i.test(source)),
+    ).toEqual([]);
+  });
+});
 
 describe("the rules refuse what the table would, and nothing it would accept", () => {
   it("accepts a row the table accepts, at the edge of every figure", () => {
@@ -307,19 +312,6 @@ describe("the rules refuse what the table would, and nothing it would accept", (
       { locales: ["ro,ru"], defaultLocale: "ro" },
       "organization_settings_locales_shape",
     ],
-    [
-      "a password hash that is not in the PHC form",
-      { passwordHash: "hash" },
-      "accounts_password_hash_is_phc",
-    ],
-    [
-      "a password hash with a short salt",
-      {
-        passwordHash:
-          "$argon2id$v=19$m=1,t=1,p=1$c2FsdA$c2VudGluZWxoYXNobmV2ZXJyZXR1cm5lZA",
-      },
-      "accounts_password_hash_is_phc",
-    ],
   ];
 
   it.each(REFUSED)("refuses %s", (_name, overrides, source) => {
@@ -381,16 +373,6 @@ describe("the rules refuse what the table would, and nothing it would accept", (
     [
       "half a surrogate pair in the address",
       { email: "ow\ud800ner@acme.example.test" },
-      STORABLE_TEXT_SOURCE,
-    ],
-    [
-      "half a surrogate pair in the password hash",
-      { passwordHash: `${PHC_HASH}\udc00` },
-      STORABLE_TEXT_SOURCE,
-    ],
-    [
-      "a NUL in the password hash",
-      { passwordHash: PHC_HASH.replace("m=1", "m=1\u0000") },
       STORABLE_TEXT_SOURCE,
     ],
     ["a NUL in the language", { locales: ["ro\u0000"] }, STORABLE_TEXT_SOURCE],

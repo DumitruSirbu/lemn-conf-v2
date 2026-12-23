@@ -37,8 +37,6 @@ const SIGN_UP: NewSignUp = {
   displayName: "DISPLAY-SENTINEL",
   email: "email-sentinel@example.test",
   emailNormalForm: "email-normal-sentinel@example.test",
-  passwordHash:
-    "$argon2id$v=19$m=1,t=1,p=1$SALTSENTINELSALTSENTINEL$HASHSENTINELHASHSENTINEL",
   locales: ["ro", "ru"],
   defaultLocale: "ro",
   consentVersion: "CONSENT-SENTINEL",
@@ -78,7 +76,7 @@ describe("the consume-and-erase statement", () => {
     return statement;
   }
 
-  it("sets only the columns the provisioning role may update, and erases what is personal", async () => {
+  it("sets only the columns the provisioning role may update, and erases the address", async () => {
     const text = flat(await consume());
 
     const assigned = [
@@ -89,11 +87,10 @@ describe("the consume-and-erase statement", () => {
       "organization_id",
       "email",
       "email_normal_form",
-      "password_hash",
     ]);
     expect(text).toContain("email = null");
     expect(text).toContain("email_normal_form = null");
-    expect(text).toContain("password_hash = null");
+    expect(text).not.toContain("password_hash");
   });
 
   it("is one update of one row by its id, binds the organization and the row, and returns nothing", async () => {
@@ -210,7 +207,6 @@ describe("the public side's statements on the sign-up table", () => {
       SIGN_UP.displayName,
       SIGN_UP.email,
       SIGN_UP.emailNormalForm,
-      SIGN_UP.passwordHash,
       SIGN_UP.consentVersion,
     ]) {
       expect(bound).toContain(sentinel);
@@ -276,12 +272,24 @@ describe("the answer after an attempt, by what the sign-up row says", () => {
     ],
     [
       "live, and the name exists elsewhere",
-      { kind: "live", slug: "acme", nameExistsInDirectory: true },
+      {
+        kind: "live",
+        slug: "acme",
+        email: "owner@acme.example.test",
+        displayName: "Acme",
+        nameExistsInDirectory: true,
+      },
       { kind: "address-taken" },
     ],
     [
       "live, and it does not",
-      { kind: "live", slug: "acme", nameExistsInDirectory: false },
+      {
+        kind: "live",
+        slug: "acme",
+        email: "owner@acme.example.test",
+        displayName: "Acme",
+        nameExistsInDirectory: false,
+      },
       { kind: "try-again" },
     ],
     ["expired", { kind: "expired" }, { kind: "link-expired" }],

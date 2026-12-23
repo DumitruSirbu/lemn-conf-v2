@@ -9,7 +9,7 @@ import { processRulesBrokenBy } from "./sign-up-row-rules.js";
 /**
  * The public side's statements on `organization_signups`, as text. The application's role holds `INSERT` on the
  * columns of `INSERT_COLUMNS` (not `consumed_at`, `organization_id` or `created_at`), `SELECT` on `slug`, `expires_at`
- * and `consumed_at`, and `DELETE`. Every statement here stays inside that: none names an e-mail, a hash, a token hash or
+ * and `consumed_at`, and `DELETE`. Every statement here stays inside that: none names an e-mail, a token hash or
  * an id outside the insert's column list, and none reads a row back but its slug. The table has no organization, no row
  * security and no context.
  *
@@ -22,7 +22,6 @@ export const INSERT_COLUMNS = [
   "display_name",
   "email",
   "email_normal_form",
-  "password_hash",
   "locales",
   "default_locale",
   "consent_version",
@@ -70,12 +69,12 @@ function insertSignUpStatement<Statement>(
   return sql`
     with stored as (
       insert into organization_signups (
-        id, token_hash, slug, display_name, email, email_normal_form, password_hash, locales, default_locale,
-        consent_version, expires_at
+        id, token_hash, slug, display_name, email, email_normal_form, locales, default_locale, consent_version,
+        expires_at
       )
       select ${signUp.id}::text, ${signUp.tokenHash}::text, ${signUp.slug}::text, ${signUp.displayName}::text,
-        ${signUp.email}::text, ${signUp.emailNormalForm}::text, ${signUp.passwordHash}::text,
-        ${[...signUp.locales]}::text[], ${signUp.defaultLocale}::text, ${signUp.consentVersion}::text,
+        ${signUp.email}::text, ${signUp.emailNormalForm}::text, ${[...signUp.locales]}::text[],
+        ${signUp.defaultLocale}::text, ${signUp.consentVersion}::text,
         now() + (${SIGN_UP_LIFETIME_HOURS}::int * interval '1 hour')
       where not exists (
         select 1 from organization_signups

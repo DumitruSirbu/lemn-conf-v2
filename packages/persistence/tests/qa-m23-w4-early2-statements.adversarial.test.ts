@@ -18,7 +18,6 @@ import type { NewSignUp } from "../src/provisioning-sign-up-store.js";
 import { liveSignUpGuardStatement } from "../src/provisioning-sign-up-statements.js";
 import { grantsOfDecisionTwo } from "./support/qa-m23-w4-early-support.js";
 import {
-  PHC_PASSWORD_HASH,
   REFERENCE_NOW,
   SIGN_UP_COLUMNS,
   flatText,
@@ -46,7 +45,6 @@ const SIGN_UP: NewSignUp = {
   displayName: "Acme",
   email: "owner@acme.example.test",
   emailNormalForm: "owner@acme.example.test",
-  passwordHash: PHC_PASSWORD_HASH,
   locales: ["ro", "ru"],
   defaultLocale: "ro",
   consentVersion: "1.0",
@@ -156,7 +154,6 @@ describe("the public statements against those grants, in every clause", () => {
             displayName: hostile,
             email: hostile,
             emailNormalForm: hostile,
-            passwordHash: hostile,
             consentVersion: hostile,
             defaultLocale: hostile,
             locales: [hostile],
@@ -218,11 +215,12 @@ describe("the consume statement against the provisioning role's grants and decis
     return statement;
   }
 
-  it("sets exactly the five columns decision 2 grants UPDATE on, and reads only granted columns", async () => {
+  it("sets exactly the four columns decision 2 grants UPDATE on, as its dated note leaves them, and reads only granted columns", async () => {
     const statement = await consume();
     const granted = provisioningRow?.get("UPDATE") ?? [];
     const selectable = provisioningRow?.get("SELECT") ?? [];
 
+    expect(granted).toHaveLength(4);
     expect(updatedColumnsOf(statement.text).sort()).toEqual(
       [...granted].sort(),
     );
@@ -233,10 +231,10 @@ describe("the consume statement against the provisioning role's grants and decis
     expect(read.filter((column) => !selectable.includes(column))).toEqual([]);
   });
 
-  it("erases the address, its normal form and the hash to null, and sets the time and the organization", async () => {
+  it("erases the address and its normal form to null, and sets the time and the organization", async () => {
     const text = flatText((await consume()).text);
 
-    for (const column of ["email", "email_normal_form", "password_hash"]) {
+    for (const column of ["email", "email_normal_form"]) {
       expect(text).toContain(`${column} = null`);
     }
     expect(text).toContain("consumed_at = now()");

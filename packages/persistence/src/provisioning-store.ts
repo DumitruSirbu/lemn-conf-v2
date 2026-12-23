@@ -1,5 +1,8 @@
 import type { ExecutionOptions } from "./scoped-executor.js";
 
+/** The operation a refused password hash names when provisioning refuses it. */
+export const PROVISION_OPERATION = "provision an organization";
+
 /**
  * What the visitor who followed a verification link is told. The union is closed and each member is named for the
  * answer, never for how the database got there: no member depends on the name of a violated constraint, and the
@@ -22,11 +25,40 @@ export type ProvisioningOutcome =
   | { readonly kind: "try-again" }
   | { readonly kind: "link-expired" };
 
+/** A live link whose address is free: what the password step needs to know before it hashes anything. */
+export interface ReadyLink {
+  readonly kind: "ready";
+  /** The address the link was sent to, as the sign-up row holds it. */
+  readonly email: string;
+  readonly displayName: string;
+  /** The organization's canonical host, `<slug>.<apex>`. */
+  readonly host: string;
+}
+
+/**
+ * What a link's state says, read without making anything: `ready` for a live link whose address is free, and for every
+ * other state exactly the outcome the settlement gives. Never `try-again`: that answer belongs to a failed attempt.
+ */
+export type LinkReading =
+  | ReadyLink
+  | Exclude<ProvisioningOutcome, { readonly kind: "try-again" }>;
+
+/** What one confirmation hands to provisioning: the link's token hash and the hash of the password chosen with it. */
+export interface ProvisioningRequest {
+  readonly tokenHash: string;
+  /** Stored as the administrator's password only if this call is the one that commits; a later submit's is dropped. */
+  readonly passwordHash: string;
+}
+
 export interface ProvisioningStore {
   /**
    * Makes the organization the sign-up row of this link asks for, in one transaction that also consumes the row, and
    * answers what the visitor is told. A failure of any kind, or a reply that never arrived, is settled by `settleLink`,
    * which reads the directory before the row, so a call never rejects for a reason the visitor could act on.
+   *
+   * A password hash that is not an argon2id PHC string (`requirePasswordHashShape`) rejects the call before any
+   * statement is sent and whatever the link's state; the error names the rule and never the value. A second submit of
+   * a consumed link with another password changes nothing and is answered like the first.
    *
    * The batch is sent at most once per call. A repeat is never needed: the row says whether the first send landed, and a
    * repeat after a commit would only be refused by the guard. A live row whose host `<slug>.<apex>` is the platform's
@@ -36,8 +68,26 @@ export interface ProvisioningStore {
    *
    * A store checks its two hosts when it is made, with `requireProvisioningStoreHosts` (`tenant-apex-shape.ts`): the
    * fake does, and the Neon store must call the same one.
+   *
+   * What the Neon store owes beyond the fake:
+   * - `requirePasswordHashShape(passwordHash, PROVISION_OPERATION)` runs first, before `allocateOrganizationId()` and
+   *   outside the settlement's `try`, so a refused hash is never settled as a failed batch.
+   * - Only `reducedCauseOf` of a driver error is surfaced or logged: the detail of a check violation on `accounts`
+   *   holds the bound hash and the e-mail.
    */
-  provisionOrganization(tokenHash: string): Promise<ProvisioningOutcome>;
+  provisionOrganization(
+    request: ProvisioningRequest,
+  ): Promise<ProvisioningOutcome>;
+
+  /**
+   * Reads a link's state without sending a batch or changing anything, so a caller learns that a link is worth a
+   * password (and which address the password rules need) before it hashes one. It reads in the order of `settleLink`
+   * (directory, then row) and answers with the settlement's own rules: only a live link with a free address is `ready`.
+   *
+   * Advice only: the guard of `provisionOrganization` still decides, so a `ready` can still end as another outcome.
+   * A failed read rejects; it is never answered as a state.
+   */
+  readLink(tokenHash: string): Promise<LinkReading>;
 }
 
 /** The batch is never sent again after a failure: its outcome is read from the sign-up row instead. */
@@ -54,7 +104,12 @@ export type SignUpRowState =
       readonly slug: string;
       readonly defaultLocale: string;
     }
-  | { readonly kind: "live"; readonly slug: string };
+  | {
+      readonly kind: "live";
+      readonly slug: string;
+      readonly email: string;
+      readonly displayName: string;
+    };
 
 /**
  * What the settlement concludes: the row's state and, for a live row, the one fact it cannot say alone, whether the name
@@ -64,11 +119,9 @@ export type SignUpRowState =
  */
 export type SignUpState =
   | Exclude<SignUpRowState, { readonly kind: "live" }>
-  | {
-      readonly kind: "live";
-      readonly slug: string;
+  | (Extract<SignUpRowState, { readonly kind: "live" }> & {
       readonly nameExistsInDirectory: boolean;
-    };
+    });
 
 /**
  * The three reads of a settlement, which `settleLink` makes in the order they are listed here and no other: the slug,
@@ -88,14 +141,45 @@ export async function settleLink(
   reads: SettlementReads,
   tenantApex: string,
 ): Promise<ProvisioningOutcome> {
+  return settledOutcomeOf(await stateOfLink(reads), tenantApex);
+}
+
+/** What `readLink` answers for a link, from the same three reads in the same order as `settleLink`. */
+export async function readingOfLink(
+  reads: SettlementReads,
+  tenantApex: string,
+): Promise<LinkReading> {
+  return readingOfState(await stateOfLink(reads), tenantApex);
+}
+
+async function stateOfLink(reads: SettlementReads): Promise<SignUpState> {
   const slug = await reads.slugOfLink();
-  if (slug === undefined)
-    return settledOutcomeOf({ kind: "absent" }, tenantApex);
+  if (slug === undefined) return { kind: "absent" };
   const nameExistsInDirectory = await reads.directoryHolds(slug);
   const row = await reads.signUpRow();
-  const state: SignUpState =
-    row.kind === "live" ? { ...row, nameExistsInDirectory } : row;
-  return settledOutcomeOf(state, tenantApex);
+  return row.kind === "live" ? { ...row, nameExistsInDirectory } : row;
+}
+
+function readingOfState(state: SignUpState, tenantApex: string): LinkReading {
+  if (state.kind === "live" && !state.nameExistsInDirectory) {
+    return {
+      kind: "ready",
+      email: state.email,
+      displayName: state.displayName,
+      host: hostOf(state.slug, tenantApex),
+    };
+  }
+  const outcome = settledOutcomeOf(state, tenantApex);
+  if (outcome.kind === "try-again") {
+    throw new Error(
+      "Only a live link with a free address settles as try-again.",
+    );
+  }
+  return outcome;
+}
+
+function hostOf(slug: string, tenantApex: string): string {
+  return `${slug}.${tenantApex}`;
 }
 
 /**
@@ -120,7 +204,7 @@ export function settledOutcomeOf(
     case "consumed":
       return {
         kind: "go-to-login",
-        host: `${state.slug}.${tenantApex}`,
+        host: hostOf(state.slug, tenantApex),
         locale: state.defaultLocale,
       };
     case "live":

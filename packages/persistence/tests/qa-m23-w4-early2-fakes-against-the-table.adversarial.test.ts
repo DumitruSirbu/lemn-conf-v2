@@ -6,11 +6,7 @@ import {
   numbersIn,
   shippedMigrationText,
 } from "./support/provisioning-migration-text.js";
-import {
-  PHC_PASSWORD_HASH,
-  tokenHashOf,
-  worldWith,
-} from "./support/qa-m23-w4-early2-support.js";
+import { tokenHashOf, worldWith } from "./support/qa-m23-w4-early2-support.js";
 
 /**
  * M23 W4 early stores, adversarial: where the fakes allow what the table the statements write to would refuse. A fake
@@ -33,7 +29,6 @@ function signUp(slug: string, overrides: Partial<NewSignUp> = {}): NewSignUp {
     displayName: `Display ${slug}`,
     email: "owner@qa2.example.test",
     emailNormalForm: "owner@qa2.example.test",
-    passwordHash: PHC_PASSWORD_HASH,
     locales: ["ro", "ru"],
     defaultLocale: "ro",
     consentVersion: "1.0",

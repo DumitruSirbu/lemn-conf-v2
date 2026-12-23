@@ -13,6 +13,7 @@ import type {
 } from "../../src/provisioning-sign-up-store.js";
 import type {
   ProvisioningOutcome,
+  ProvisioningRequest,
   SignUpState,
 } from "../../src/provisioning-store.js";
 import { fakeProvisioningWorld } from "./fake-provisioning-world.js";
@@ -49,7 +50,8 @@ export function publicGrantsOnSignUps(
     return found[1].split(",").map((column) => column.trim());
   };
   return {
-    insert: listOf("INSERT"),
+    // The dated note "Q15 is ruled" takes `password_hash` out of the table; the grant list above it still names it.
+    insert: listOf("INSERT").filter((column) => column !== "password_hash"),
     select: listOf("SELECT"),
     canDelete: section.includes("- `DELETE`."),
   };
@@ -63,7 +65,6 @@ export const SIGN_UP_COLUMNS = [
   "display_name",
   "email",
   "email_normal_form",
-  "password_hash",
   "locales",
   "default_locale",
   "consent_version",
@@ -286,11 +287,11 @@ export class ReusingIdsDatabase extends FakeProvisioningDatabase {
 /** A failed batch is sent again once, with the same id. */
 export class RetriesOnceStore extends FakeProvisioningStore {
   override async provisionOrganization(
-    tokenHash: string,
+    request: ProvisioningRequest,
   ): Promise<ProvisioningOutcome> {
-    const first = await super.provisionOrganization(tokenHash);
+    const first = await super.provisionOrganization(request);
     return first.kind === "try-again"
-      ? super.provisionOrganization(tokenHash)
+      ? super.provisionOrganization(request)
       : first;
   }
 }

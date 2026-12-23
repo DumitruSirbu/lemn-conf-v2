@@ -45,7 +45,15 @@ function recordedReads(
 
 describe("the order of a settlement's reads", () => {
   it.each<readonly [string, SignUpRowState]>([
-    ["a live row", { kind: "live", slug: "acme" }],
+    [
+      "a live row",
+      {
+        kind: "live",
+        slug: "acme",
+        email: "owner@acme.example.test",
+        displayName: "Acme",
+      },
+    ],
     ["a consumed row", { kind: "consumed", slug: "acme", defaultLocale: "ro" }],
     ["an expired row", { kind: "expired" }],
   ])(
@@ -89,13 +97,23 @@ describe("what a settlement concludes from the reads, in that order", () => {
     [
       "someone else's name: the directory holds it and the row is live",
       true,
-      { kind: "live", slug: "acme" },
+      {
+        kind: "live",
+        slug: "acme",
+        email: "owner@acme.example.test",
+        displayName: "Acme",
+      },
       { kind: "address-taken" },
     ],
     [
       "nothing yet: the directory does not hold the name and the row is live",
       false,
-      { kind: "live", slug: "acme" },
+      {
+        kind: "live",
+        slug: "acme",
+        email: "owner@acme.example.test",
+        displayName: "Acme",
+      },
       { kind: "try-again" },
     ],
     [

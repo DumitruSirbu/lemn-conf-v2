@@ -23,6 +23,8 @@ const ORGANIZATION = parseOrganizationId(424_242);
 const INPUT: ProvisioningInput = {
   signUpId: "signUpIdForTheTest00",
   accountId: "accountIdForTheTest01",
+  passwordHash:
+    "$argon2id$v=19$m=1,t=1,p=1$c2VudGluZWxzYWx0c2VudGluZWw$c2VudGluZWxoYXNoc2VudGluZWw",
   versionId: "versionIdForTheTest01",
   tenantApex: "tenants.example.test",
 };
@@ -33,12 +35,12 @@ const CONTEXT: RowContext = {
     displayName: "Acme",
     email: "owner@acme.example.test",
     emailNormalForm: "owner@acme.example.test",
-    passwordHash: "hash",
     locales: ["ro"],
     defaultLocale: "ro",
     consentVersion: "1.0",
   },
   accountId: INPUT.accountId,
+  passwordHash: INPUT.passwordHash,
   versionId: INPUT.versionId,
   tenantApex: INPUT.tenantApex,
   nowMs: 1_000,

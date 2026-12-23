@@ -26,6 +26,8 @@ const ORGANIZATION = parseOrganizationId(424_242);
 const INPUT: ProvisioningInput = {
   signUpId: "SIGNUP-ID-SENTINEL-01",
   accountId: "ACCOUNT-ID-SENTINEL-1",
+  passwordHash:
+    "$argon2id$v=19$m=1,t=1,p=1$SENTINELSALTSENTINEL$SENTINELHASHSENTINELHASH",
   versionId: "VERSION-ID-SENTINEL-1",
   tenantApex: "apex-sentinel.example.test",
 };
@@ -60,6 +62,12 @@ function statementOf(
 
 function flat(statement: RecordedStatement): string {
   return statement.text.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function writesTheSignUpTable({ text }: RecordedStatement): boolean {
+  return /\b(update|insert into|delete from) organization_signups\b/.test(
+    text.toLowerCase(),
+  );
 }
 
 describe("the order of the batch", () => {
@@ -184,16 +192,37 @@ describe("what varies is bound, and what is written is the new organization's", 
     }
   });
 
-  it("copies the e-mail, the hash and the address from the sign-up row and never binds them", async () => {
+  it("copies the e-mail and the address from the sign-up row and never binds them", async () => {
     const statements = (await theBatch()).slice(0, -1);
-    const fromTheRow = statements.filter(({ text }) =>
-      /password_hash|email/.test(text),
-    );
+    const fromTheRow = statements.filter(({ text }) => text.includes("email"));
 
     expect(fromTheRow.length).toBeGreaterThan(0);
     for (const { text, values } of fromTheRow) {
+      const bound = values.filter((value) => value !== INPUT.passwordHash);
       expect(text).toContain("from organization_signups s");
-      expect(values.map(String).join("\n")).not.toMatch(/\$|@/);
+      expect(bound.map(String).join("\n")).not.toMatch(/\$|@/);
+    }
+  });
+
+  it("binds the password hash once, in the accounts insert, and no statement reads or writes it on the sign-up table", async () => {
+    const statements = await theBatch();
+
+    const bindingTheHash = statements.filter(({ values }) =>
+      values.includes(INPUT.passwordHash),
+    );
+    expect(bindingTheHash.map(flat)).toEqual([
+      expect.stringContaining("insert into accounts"),
+    ]);
+    expect(
+      statements
+        .flatMap(({ values }) => values)
+        .filter((value) => value === INPUT.passwordHash),
+    ).toHaveLength(1);
+    for (const statement of statements) {
+      expect(flat(statement)).not.toContain("s.password_hash");
+    }
+    for (const statement of statements.filter(writesTheSignUpTable)) {
+      expect(flat(statement)).not.toContain("password_hash");
     }
   });
 
@@ -284,6 +313,29 @@ describe("what the builders refuse", () => {
   it.each([
     ["an account id of the wrong shape", { accountId: "short" }],
     ["a version id of the wrong shape", { versionId: "bad id with spaces!" }],
+    ["a password hash that is not in the PHC form", { passwordHash: "hash" }],
+    [
+      "a bcrypt-shaped password hash",
+      {
+        passwordHash:
+          "$2b$12$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ01234",
+      },
+    ],
+    [
+      "a scrypt-shaped password hash",
+      {
+        passwordHash:
+          "$scrypt$ln=16,r=8,p=1$c2VudGluZWxzYWx0bmV2ZXJyZXR1cm5lZA$c2VudGluZWxoYXNobmV2ZXJyZXR1cm5lZA",
+      },
+    ],
+    [
+      "a password hash with a trailing newline",
+      { passwordHash: `${INPUT.passwordHash}\n` },
+    ],
+    [
+      "a password hash with a NUL in it",
+      { passwordHash: INPUT.passwordHash.replace("m=1", "m=1\u0000") },
+    ],
   ])("%s, before any statement is sent", async (_case, change) => {
     await expect(
       statementsBuiltUnder(ORGANIZATION, (scope) => [

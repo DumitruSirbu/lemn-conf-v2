@@ -1,4 +1,6 @@
 import { requireAccountIdShape } from "./account-id-shape.js";
+import { requirePasswordHashShape } from "./password-hash-shape.js";
+import { PROVISION_OPERATION } from "./provisioning-store.js";
 import { requireTenantApexShape } from "./tenant-apex-shape.js";
 import type { StatementScope } from "./scoped-executor.js";
 
@@ -9,10 +11,10 @@ import type { StatementScope } from "./scoped-executor.js";
  * provisioning role is to be granted `SELECT` on, and no migration text can be compared with them until it is written.
  * The statements ask only for those columns, and the columns they copy into must be at least as strict there.
  *
- * The guard locks the sign-up row, and every statement after it copies from that locked row, so the password hash goes
- * from table to table and never passes through the process. It aborts the batch by raising `2201F` through
- * `power(0, -1)`, the repository's existing abort (`price-book-statements.ts`). Each copy also asks for a live row
- * itself, so a batch whose guard was dropped creates nothing.
+ * The guard locks the sign-up row, and every statement after it copies from that locked row. The row holds no password:
+ * the administrator's hash is a bound input of the one statement that writes it. The guard aborts the batch by raising
+ * `2201F` through `power(0, -1)`, the repository's existing abort (`price-book-statements.ts`). Each copy also asks for
+ * a live row itself, so a batch whose guard was dropped creates nothing.
  */
 
 /** Guards and copies read this one row, never a list, so each names the sign-up it is for as a bound value. */
@@ -79,24 +81,28 @@ export function insertCanonicalDomainStatement<Statement>(
 export interface AdministratorInput extends SignUpReference {
   /** The 21 characters an account is given, made by the process: it is also the first price book version's publisher. */
   readonly accountId: string;
+  /** The hash of the password chosen at confirmation: bound here and nowhere else, never read from the sign-up row. */
+  readonly passwordHash: string;
 }
 
 /**
- * The organization's administrator, from the sign-up row: its address as verified now, the stored hash, the default
- * language and the consent version.
+ * The organization's administrator: from the sign-up row its address as verified now, the default language and the
+ * consent version; from the call its password hash. A hash that is not an argon2id PHC string is refused before the
+ * batch is sent (`requirePasswordHashShape`).
  */
 export function insertAdministratorStatement<Statement>(
   scope: StatementScope<Statement>,
-  { signUpId, accountId }: AdministratorInput,
+  { signUpId, accountId, passwordHash }: AdministratorInput,
 ): Statement {
   const { organizationId } = scope;
   requireAccountIdShape(accountId, "insert the administrator");
+  requirePasswordHashShape(passwordHash, PROVISION_OPERATION);
   return scope.sql`
     insert into accounts (
       organization_id, id, email, email_normal_form, email_verified_at, password_hash, role, locale,
       privacy_notice_version
     )
-    select ${organizationId}::bigint, ${accountId}::text, s.email, s.email_normal_form, now(), s.password_hash,
+    select ${organizationId}::bigint, ${accountId}::text, s.email, s.email_normal_form, now(), ${passwordHash}::text,
       'administrator', s.default_locale, s.consent_version
     from organization_signups s
     where s.id = ${signUpId}::text and s.consumed_at is null and s.expires_at > now()

@@ -27,8 +27,6 @@ const VALID: NewSignUp = {
   displayName: "Acme",
   email: "owner@acme.example.test",
   emailNormalForm: "owner@acme.example.test",
-  passwordHash:
-    "$argon2id$v=19$m=1,t=1,p=1$cWEyc2VudGluZWxzYWx0MDAwMQ$cWEyc2VudGluZWxoYXNoMDAwMDE",
   locales: ["ro", "ru"],
   defaultLocale: "ro",
   consentVersion: "1.0",

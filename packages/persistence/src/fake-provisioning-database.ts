@@ -10,7 +10,6 @@ export interface FakeSignUpRow {
   readonly displayName: string;
   email: string | null;
   emailNormalForm: string | null;
-  passwordHash: string | null;
   readonly locales: readonly string[];
   readonly defaultLocale: string;
   readonly consentVersion: string;
@@ -150,6 +149,7 @@ export class FakeProvisioningDatabase {
       organizationId,
       signUp: plantedSignUp(slug),
       accountId: `planted${String(organizationId).padStart(14, "0")}`,
+      passwordHash: PLANTED_PASSWORD_HASH,
       versionId: `plantedVersion${String(organizationId).padStart(7, "0")}`,
       tenantApex,
       nowMs: this.nowMs(),
@@ -173,13 +173,15 @@ const PLANTED_STEPS: readonly InsertStepName[] = PROVISIONING_STEP_ORDER.filter(
   (step): step is InsertStepName => step !== "guard",
 );
 
+const PLANTED_PASSWORD_HASH =
+  "$argon2id$v=19$m=1,t=1,p=1$cGxhbnRlZHNhbHRwbGFudGVk$cGxhbnRlZGhhc2hwbGFudGVk";
+
 function plantedSignUp(slug: string) {
   return {
     slug,
     displayName: `Planted ${slug}`,
     email: `owner@${slug}.example.test`,
     emailNormalForm: `owner@${slug}.example.test`,
-    passwordHash: `planted-hash-of-${slug}`,
     locales: ["ro"],
     defaultLocale: "ro",
     consentVersion: "planted.1",

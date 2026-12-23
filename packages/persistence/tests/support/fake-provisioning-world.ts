@@ -7,6 +7,7 @@ import {
   FakeProvisioningStore,
 } from "../../src/fake-provisioning-store.js";
 import type { FakeProvisioningStoreOptions } from "../../src/fake-provisioning-store.js";
+import { provisioningRequestOf } from "./provisioning-contract.js";
 import type {
   OrganizationRows,
   ProvisioningContractWorld,
@@ -64,7 +65,6 @@ export function fakeProvisioningWorld(
       isConsumed: row.consumedAtMs !== null,
       organizationId: row.organizationId,
       holdsEmail: row.email !== null || row.emailNormalForm !== null,
-      holdsPasswordHash: row.passwordHash !== null,
     };
   };
   const options: FakeProvisioningStoreOptions = {
@@ -126,7 +126,7 @@ export function fakeProvisioningWorld(
     commitBetweenSettlementReads: (tokenHash) => {
       const otherCall = new FakeProvisioningStore(database, options);
       database.interleaveBetweenSettlementReads(async () => {
-        await otherCall.provisionOrganization(tokenHash);
+        await otherCall.provisionOrganization(provisioningRequestOf(tokenHash));
       });
       return Promise.resolve();
     },
