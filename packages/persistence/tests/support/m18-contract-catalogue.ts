@@ -1,7 +1,5 @@
 import type { Client } from "@neondatabase/serverless";
 
-import { TENANT_TABLES } from "./tenant-tables.js";
-
 /**
  * What the M18 contract (migrations 0048 to 0053) leaves in the catalogue of one schema, read as data and judged
  * against lists written out by hand. Parameterised by schema, so the rehearsal reads a scratch schema and the live
@@ -385,21 +383,32 @@ const SINGLETON_COLUMN = "singleton";
 // Findings: each function answers a list of what is wrong, and `[]` when nothing is
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** W8a-6 (W8-1), both directions: tenant tables, their organization foreign keys, and the six composites. */
+/**
+ * W8a-6 (W8-1), both directions: tenant tables, their organization foreign keys, and the six composites. The caller
+ * names the tenant tables the snapshot is meant to hold: a scratch schema stopped at `0053` holds M18's 27, and `public`
+ * holds the live list, so neither list alone is right for both.
+ */
 export function foreignKeyCensusFindings(
   snapshot: CatalogueSnapshot,
+  tenantTables: readonly string[],
 ): string[] {
   const foreignKeys = snapshot.constraints.filter(({ type }) => type === "f");
   return [
-    ...organizationColumnFindings(snapshot.tablesWithOrganizationId),
-    ...organizationForeignKeyFindings(foreignKeys),
-    ...compositeForeignKeyFindings(foreignKeys),
-    ...organizationDomainsFindings(foreignKeys),
+    ...organizationColumnFindings(
+      snapshot.tablesWithOrganizationId,
+      tenantTables,
+    ),
+    ...organizationForeignKeyFindings(foreignKeys, tenantTables),
+    ...compositeForeignKeyFindings(foreignKeys, tenantTables),
+    ...organizationDomainsFindings(foreignKeys, tenantTables),
   ];
 }
 
-function organizationColumnFindings(tables: readonly string[]): string[] {
-  const expected = new Set([...TENANT_TABLES, ORGANIZATION_DOMAINS]);
+function organizationColumnFindings(
+  tables: readonly string[],
+  tenantTables: readonly string[],
+): string[] {
+  const expected = new Set([...tenantTables, ORGANIZATION_DOMAINS]);
   const found = new Set(tables);
   return [
     ...[...found]
@@ -421,8 +430,9 @@ function isOrganizationForeignKey(foreignKey: ConstraintRow): boolean {
 
 function organizationForeignKeyFindings(
   foreignKeys: readonly ConstraintRow[],
+  tenantTables: readonly string[],
 ): string[] {
-  return TENANT_TABLES.flatMap((table) => {
+  return tenantTables.flatMap((table) => {
     const own = foreignKeys.filter(
       (foreignKey) =>
         foreignKey.table === table && isOrganizationForeignKey(foreignKey),
@@ -450,8 +460,9 @@ function organizationForeignKeyFindings(
 
 function compositeForeignKeyFindings(
   foreignKeys: readonly ConstraintRow[],
+  tenantTables: readonly string[],
 ): string[] {
-  const tenant = new Set(TENANT_TABLES);
+  const tenant = new Set(tenantTables);
   const toTenantTables = foreignKeys.filter(
     ({ referencedTable }) =>
       referencedTable !== null && tenant.has(referencedTable),
@@ -502,9 +513,10 @@ function organizationPositionFindings(foreignKey: ConstraintRow): string[] {
 
 function organizationDomainsFindings(
   foreignKeys: readonly ConstraintRow[],
+  tenantTables: readonly string[],
 ): string[] {
   const own = foreignKeys.filter(({ table }) => table === ORGANIZATION_DOMAINS);
-  const tenant = new Set(TENANT_TABLES);
+  const tenant = new Set(tenantTables);
   const outsideTheTwentySeven = foreignKeys.filter(
     (foreignKey) =>
       foreignKey.referencedTable === "organizations" &&

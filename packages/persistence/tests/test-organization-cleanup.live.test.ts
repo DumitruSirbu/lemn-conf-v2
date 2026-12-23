@@ -16,16 +16,16 @@ import {
 } from "./support/cleanup-entry-points.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { EXPECTED_COMPOSITE_FOREIGN_KEYS } from "./support/m18-contract-catalogue.js";
-import {
-  SEEDED_SINGLETON_TABLES,
-  plantOneOrganization,
-} from "./support/m18-rehearsal-plants.js";
+import { plantOneOrganization } from "./support/m18-rehearsal-plants.js";
 import type {
   PlantedOrganization,
   PlantedOrganizations,
 } from "./support/m18-rehearsal-plants.js";
 import { rowsOf } from "./support/m18-rehearsal-session.js";
-import { clonedFromOrganizationTwo } from "./support/m18-singleton-clone.js";
+import {
+  TABLES_CLONED_FROM_ORGANIZATION_TWO,
+  clonedFromOrganizationTwo,
+} from "./support/m18-singleton-clone.js";
 import { removePair } from "./support/planted-organization-pair.js";
 import {
   announceSkippedLiveSuite,
@@ -154,7 +154,7 @@ describe("the cleanup list, against hand-written lists", () => {
     expect(duplicatesOf(ORGANIZATION_CLEANUP_TABLES)).toEqual([]);
   });
 
-  it("is the 27 tenant tables and the platform host map, in both directions", () => {
+  it("is the listed tenant tables and the platform host map, in both directions", () => {
     expect(
       listDisagreements(
         "cleanup",
@@ -616,14 +616,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   /**
-   * `plantOneOrganization` fills 22 of the 28 listed tables. The other six are reached here, so none is left unplanted:
-   * the five singletons are copies of organization 2's seeded row with the organization changed, and the platform host
-   * map gets a host of its own. No listed table is unreachable.
+   * `plantOneOrganization` fills 22 of the 29 listed tables. The other seven are reached here, so none is left unplanted:
+   * the five singletons and `organization_settings` are copies of organization 2's seeded row with the organization
+   * changed, and the platform host map gets a host of its own. No listed table is unreachable.
    */
   async function plantTablesThePlantsLeaveOut(
     organization: PlantedOrganization,
   ): Promise<void> {
-    for (const table of SEEDED_SINGLETON_TABLES) {
+    for (const table of TABLES_CLONED_FROM_ORGANIZATION_TWO) {
       await client.query(clonedFromOrganizationTwo(table, organization.id));
     }
     await client.query(

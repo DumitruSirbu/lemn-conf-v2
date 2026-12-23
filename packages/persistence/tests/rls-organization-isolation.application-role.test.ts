@@ -23,7 +23,10 @@ import {
 } from "./support/tenant-insert-probes.js";
 import { tableGrantsOf } from "./support/tenant-table-grants.js";
 import type { TableGrants } from "./support/tenant-table-grants.js";
-import { TENANT_TABLES } from "./support/tenant-tables.js";
+import {
+  TENANT_TABLES,
+  TENANT_TABLES_ADDED_AFTER_M18,
+} from "./support/tenant-tables.js";
 import { requireTwoRoleConnections } from "./support/two-role-connections.js";
 import type { TwoRoleConnections } from "./support/two-role-connections.js";
 
@@ -51,7 +54,7 @@ interface Coverage {
 const coverage = new Map<string, Coverage>();
 
 describe.skipIf(!hasLiveDatabase)(
-  "row-level security as the application role: two organizations, 27 tables (application database)",
+  "row-level security as the application role: two organizations, every listed tenant table (application database)",
   () => {
     let connections: TwoRoleConnections;
     let pair: PlantedPair;
@@ -77,7 +80,7 @@ describe.skipIf(!hasLiveDatabase)(
     }, SETUP_TIMEOUT_MS);
 
     describe("which tables are covered", () => {
-      it("the catalogue's 27 tables with forced row security are the hand-written list and the tables 0054 forces, in both directions", async () => {
+      it("the catalogue's tables with forced row security are the hand-written list, and the tables 0054 forces and the later tenant tables, in both directions", async () => {
         const rows = (await openDatabase(connections.applicationUrl).query(`
           select c.relname::text as table_name
           from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -85,12 +88,14 @@ describe.skipIf(!hasLiveDatabase)(
           order by 1`)) as { table_name: string }[];
         const forcedInCatalogue = rows.map((row) => row.table_name).sort();
 
-        expect(forcedInCatalogue).toHaveLength(27);
+        expect(forcedInCatalogue).toHaveLength(TENANT_TABLES.length);
         expect(forcedInCatalogue).toEqual([...TENANT_TABLES].sort());
-        expect([...tablesForcedBy0054()].sort()).toEqual(forcedInCatalogue);
+        expect(
+          [...tablesForcedBy0054(), ...TENANT_TABLES_ADDED_AFTER_M18].sort(),
+        ).toEqual(forcedInCatalogue);
       });
 
-      it("has planted a row of A and a row of B in every one of the 27 tables, and ids that are not organization 2", () => {
+      it("has planted a row of A and a row of B in every listed tenant table, and ids that are not organization 2", () => {
         expect(pair.a.id).toBeGreaterThanOrEqual(3);
         expect(pair.b.id).toBeGreaterThanOrEqual(3);
         expect(pair.a.id).not.toBe(pair.b.id);
@@ -135,7 +140,7 @@ describe.skipIf(!hasLiveDatabase)(
           if (!grant.canInsert) {
             expect(
               TABLES_THE_ROLE_CANNOT_INSERT_INTO,
-              `${table}: no INSERT is granted, and it is not one of the five that are read-only to the role`,
+              `${table}: no INSERT is granted, and it is not one of the six that are read-only to the role`,
             ).toContain(table);
             coverageOf(table).notGranted.push("insert");
             return;
@@ -163,7 +168,7 @@ describe.skipIf(!hasLiveDatabase)(
         PER_TABLE_TIMEOUT_MS,
       );
 
-      it("the tables tested and the tables the catalogue says are not insertable are, together, the 27 tables 0054 forces and the 27 hand-written ones", () => {
+      it("the tables tested and the tables the catalogue says are not insertable are, together, the tables 0054 forces and the later tenant tables, and the hand-written list", () => {
         const notInsertable = grants
           .filter(({ canInsert }) => !canInsert)
           .map(({ table }) => table);
@@ -172,7 +177,7 @@ describe.skipIf(!hasLiveDatabase)(
           .map(({ table }) => table);
 
         expect([...insertable, ...notInsertable].sort()).toEqual(
-          [...tablesForcedBy0054()].sort(),
+          [...tablesForcedBy0054(), ...TENANT_TABLES_ADDED_AFTER_M18].sort(),
         );
         expect([...insertable, ...notInsertable].sort()).toEqual(
           [...TENANT_TABLES].sort(),
@@ -209,7 +214,7 @@ describe.skipIf(!hasLiveDatabase)(
     });
 
     describe("the run's coverage", () => {
-      it("reached all 27 tables, and says which operations it did not test for want of a grant", () => {
+      it("reached every listed tenant table, and says which operations it did not test for want of a grant", () => {
         const lines = TENANT_TABLES.map((table) => {
           const reached = coverage.get(table);
           return `${table}: tested [${(reached?.tested ?? []).join(", ")}]; not granted [${(reached?.notGranted ?? []).join(", ")}]`;
@@ -219,7 +224,7 @@ describe.skipIf(!hasLiveDatabase)(
         );
 
         expect([...coverage.keys()].sort()).toEqual([...TENANT_TABLES].sort());
-        expect(coverage.size).toBe(27);
+        expect(coverage.size).toBe(TENANT_TABLES.length);
       });
 
       it("removes the planted organizations and every row of theirs, as the owner, and nothing of organization 2", async () => {

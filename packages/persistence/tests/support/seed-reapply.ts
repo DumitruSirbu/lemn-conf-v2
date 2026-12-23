@@ -3,6 +3,7 @@ import type { NeonQueryFunction } from "@neondatabase/serverless";
 import { readMigrationFiles } from "../../src/migration-files.js";
 import { isContiguousSuffix } from "./ledger-forget-floor.js";
 import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
+import { M18_TENANT_TABLES } from "./m18-tables.js";
 import { PLATFORM_TABLES, TENANT_TABLES } from "./tenant-tables.js";
 
 /**
@@ -51,9 +52,12 @@ export interface ReapplyStatement {
 
 const TABLE_NAME_SHAPE = /^[a-z][a-z0-9_]*$/;
 
-/** The 27 restores, in `TENANT_TABLES`' order: the statement the break-glass runbook's after-`0055` form emits. */
+/**
+ * The 27 restores, in `M18_TENANT_TABLES`' order: the statement the break-glass runbook's after-`0055` form emits. A
+ * table a later migration adds never had the default, so it is not restored.
+ */
 export function restoreDefaultStatements(): ReapplyStatement[] {
-  return TENANT_TABLES.map((table) => ({
+  return M18_TENANT_TABLES.map((table) => ({
     text: restoreDefaultText(table),
     params: [],
   }));
@@ -230,7 +234,7 @@ export interface OrganizationColumnRow {
 /**
  * What is wrong with the `organization_id` defaults, both ways with `TENANT_TABLES`: a tenant table the catalogue lacks,
  * a table with the column that is neither tenant nor platform, and any tenant table that still has a default. A read
- * of the wrong schema or column returns no tables and is reported as 27 missing, never as 27 clean defaults.
+ * of the wrong schema or column returns no tables and is reported as every tenant table missing, never as clean defaults.
  */
 export function organizationDefaultFindings(
   rows: readonly OrganizationColumnRow[],

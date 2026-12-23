@@ -3,8 +3,10 @@
 // lists who keeps rows under which ordinal), ids are 3 or more and never organization 2 (ADR 0151).
 import { openDatabase } from "../../src/open-database.js";
 import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
-import { SINGLETON_TABLES } from "./m18-contract-catalogue.js";
-import { clonedFromOrganizationTwo } from "./m18-singleton-clone.js";
+import {
+  TABLES_CLONED_FROM_ORGANIZATION_TWO,
+  clonedFromOrganizationTwo,
+} from "./m18-singleton-clone.js";
 import { plantStatementsFor } from "./m18-rehearsal-plants.js";
 import type {
   PlantedOrganization,
@@ -53,7 +55,7 @@ export async function plantPropertyPool(
   };
   const statements = pool.flatMap((organization) => [
     ...plantStatementsFor(organization, all),
-    ...SINGLETON_TABLES.map(({ table }) =>
+    ...TABLES_CLONED_FROM_ORGANIZATION_TWO.map((table) =>
       clonedFromOrganizationTwo(table, organization.id),
     ),
   ]);

@@ -124,6 +124,7 @@ export const ORGANIZATION_CLEANUP_TABLES: readonly string[] = [
   "rate_limit_counters",
   "csp_reports",
   "csp_report_cursor",
+  "organization_settings",
   "organization_domains",
 ];
 

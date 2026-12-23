@@ -27,6 +27,7 @@ import type {
   ReapplySql,
   ReapplyStatement,
 } from "./support/seed-reapply.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 
 // Offline on purpose, and it must stay so: the helper's atomicity is shown against a recording driver, never against a
@@ -196,7 +197,7 @@ function transactionContentFindings(
   change: LedgerChange,
 ): string[] {
   const expected: ReapplyStatement[] = [
-    ...TENANT_TABLES.map((table) => ({
+    ...M18_TENANT_TABLES.map((table) => ({
       text: expectedRestoreText(table),
       params: [],
     })),
@@ -533,11 +534,11 @@ describe("a precondition that fails sends no write", () => {
 });
 
 describe("the 27 restores", () => {
-  it("name every tenant table once, in TENANT_TABLES' order, with the break-glass form's statement", () => {
+  it("name every M18 tenant table once, in M18_TENANT_TABLES' order, with the break-glass form's statement", () => {
     expect(
       restoreDefaultStatements().map((statement) => statement.text),
-    ).toEqual(TENANT_TABLES.map(expectedRestoreText));
-    expect(TENANT_TABLES).toHaveLength(27);
+    ).toEqual(M18_TENANT_TABLES.map(expectedRestoreText));
+    expect(M18_TENANT_TABLES).toHaveLength(27);
   });
 
   it("never name organization_domains, a platform table that has no default", () => {
@@ -653,7 +654,7 @@ const CLEAN_COLUMNS: OrganizationColumnRow[] = [
 ];
 
 describe("organizationDefaultFindings", () => {
-  it("finds nothing when the 27 tenant tables carry the column and none has a default", () => {
+  it("finds nothing when the 28 tenant tables carry the column and none has a default", () => {
     expect(organizationDefaultFindings(CLEAN_COLUMNS)).toEqual([]);
   });
 
@@ -667,8 +668,8 @@ describe("organizationDefaultFindings", () => {
     ]);
   });
 
-  it("reports a tenant table the catalogue lacks, so a wrong schema reads as 27 missing rather than 27 clean", () => {
-    expect(organizationDefaultFindings([])).toHaveLength(27);
+  it("reports a tenant table the catalogue lacks, so a wrong schema reads as 28 missing rather than 28 clean", () => {
+    expect(organizationDefaultFindings([])).toHaveLength(28);
     expect(
       organizationDefaultFindings(
         CLEAN_COLUMNS.filter((row) => row.table_name !== "designs"),
@@ -680,10 +681,10 @@ describe("organizationDefaultFindings", () => {
     expect(
       organizationDefaultFindings([
         ...CLEAN_COLUMNS,
-        { table_name: "twenty_eighth", has_default: false },
+        { table_name: "twenty_ninth", has_default: false },
       ]),
     ).toEqual([
-      "twenty_eighth: organization_id on a table that is not a tenant table",
+      "twenty_ninth: organization_id on a table that is not a tenant table",
     ]);
   });
 });

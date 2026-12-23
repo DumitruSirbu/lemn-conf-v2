@@ -19,6 +19,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 import { PLATFORM_TABLES, TENANT_TABLES } from "./support/tenant-tables.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -175,7 +176,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   describe("the catalogue, in both directions", () => {
-    it("holds exactly the 27 tables of section 3 and the three platform tables in public, and nothing else", async () => {
+    it("holds exactly the listed tenant tables and the platform tables in public, and nothing else", async () => {
       const relations = (await sql.query(
         `select c.relname as name
          from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -877,7 +878,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   describe("migrations 0037 to 0042 applied to populated tables (rolled back)", () => {
     async function createPopulatedStubs(client: Client): Promise<void> {
-      for (const table of TENANT_TABLES) {
+      for (const table of M18_TENANT_TABLES) {
         if (table === "csp_reports") {
           await client.query(
             `create table ${table} (slot integer primary key, payload text)`,
@@ -903,7 +904,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     async function censusOf(client: Client): Promise<Row[]> {
       const counts: Row[] = [];
-      for (const table of TENANT_TABLES) {
+      for (const table of M18_TENANT_TABLES) {
         const [row] = await rowsOf(
           client,
           `select count(*)::int as total, count(*) filter (where organization_id = 2)::int as in_two from ${table}`,

@@ -163,6 +163,7 @@ const EXPECTED_CONFLICT_CLAUSES: readonly string[] = [
   "kitchen-change-statements.ts: design_id",
   "kitchen-change-statements.ts: organization_id, day_key",
   "kitchen-change-statements.ts: organization_id, day_key, design_id",
+  "platform-rate-limit-statements.ts: bucket_key, window_start",
   "preset-statements.ts: (none)",
   "price-notice-statements.ts: (none)",
   "price-notice-statements.ts: design_id",

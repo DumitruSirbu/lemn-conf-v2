@@ -20,7 +20,6 @@ import type {
   ExpectedCompositeForeignKey,
 } from "./support/m18-contract-catalogue.js";
 import {
-  SEEDED_SINGLETON_TABLES,
   idOf,
   insertTestOrganization,
   plantOneOrganization,
@@ -34,7 +33,10 @@ import type {
 } from "./support/m18-rehearsal-plants.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { refusalOf, rowsOf } from "./support/m18-rehearsal-session.js";
-import { clonedFromOrganizationTwo } from "./support/m18-singleton-clone.js";
+import {
+  TABLES_CLONED_FROM_ORGANIZATION_TWO,
+  clonedFromOrganizationTwo,
+} from "./support/m18-singleton-clone.js";
 import type { Refusal } from "./support/m18-rehearsal-session.js";
 import {
   announceSkippedLiveSuite,
@@ -100,10 +102,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   describe("the catalogue, against lists written out by hand", () => {
     it("W8a-6: every tenant table has its organization key, the six composites are exactly the expected six, and organization_domains is the one exception", () => {
-      expect(foreignKeyCensusFindings(snapshot)).toEqual([]);
+      expect(foreignKeyCensusFindings(snapshot, TENANT_TABLES)).toEqual([]);
     });
 
-    it("W8a-6: the foreign keys of public are the 27 organization keys, the six composites and organization_domains' own, and no other", () => {
+    it("W8a-6: the foreign keys of public are one organization key per listed tenant table, the six composites and organization_domains' own, and no other", () => {
       expect(foreignKeysOf(snapshot)).toHaveLength(
         TENANT_TABLES.length + EXPECTED_COMPOSITE_FOREIGN_KEYS.length + 1,
       );
@@ -223,7 +225,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
 
     it(
-      "refuses a row of an organization that does not exist, 23503 on the table's own organization key, in every one of the 27 tables",
+      "refuses a row of an organization that does not exist, 23503 on the table's own organization key, in every listed tenant table",
       async () => {
         const outcomes = await inRolledBackTransaction(orphanRefusals);
 
@@ -427,7 +429,7 @@ async function orphanRefusals(client: Client): Promise<TableRefusal[]> {
     );
     const statement =
       own ??
-      (SEEDED_SINGLETON_TABLES.includes(table)
+      (TABLES_CLONED_FROM_ORGANIZATION_TWO.includes(table)
         ? clonedFromOrganizationTwo(table, missing)
         : undefined);
     if (statement === undefined) {

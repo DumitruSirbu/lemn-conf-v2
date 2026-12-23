@@ -36,7 +36,11 @@ import {
   ORGANIZATION_COLUMN_EXCLUSION,
   tenantTableDisagreements,
 } from "./support/tenant-table-agreement.js";
-import { TENANT_TABLES } from "./support/tenant-tables.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
+import {
+  TENANT_TABLES,
+  TENANT_TABLES_ADDED_AFTER_M18,
+} from "./support/tenant-tables.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive: running 0054's text takes an exclusive lock on each of the 27 tables until the transaction ends, even when
@@ -124,14 +128,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(tenantTableDisagreements(rows)).toEqual([]);
     });
 
-    it("the 27 tables 0054 forces, parsed from its text, are the 27 hand-written tenant tables and the 27 tables the catalogue forces", () => {
+    it("the 27 tables 0054 forces, parsed from its text, are the 27 hand-written M18 tenant tables, and the catalogue forces those and the later tenant tables", () => {
       const forcedByFile = tablesForcedBy0054();
       const forcedByCatalogue = found.tables
         .filter((table) => table.isForced)
         .map((table) => table.tableName);
 
       expect(forcedByFile).toHaveLength(27);
-      expect([...forcedByFile].sort()).toEqual([...TENANT_TABLES].sort());
+      expect([...forcedByFile].sort()).toEqual([...M18_TENANT_TABLES].sort());
       expect([...forcedByCatalogue].sort()).toEqual([...TENANT_TABLES].sort());
     });
   });
@@ -142,11 +146,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     });
 
     it("agrees with the list parsed from 0054's own text, so the migration protects what the hand-written list names", () => {
-      expect(rowSecurityDisagreements(found, tablesForcedBy0054())).toEqual([]);
+      expect(
+        rowSecurityDisagreements(found, [
+          ...tablesForcedBy0054(),
+          ...TENANT_TABLES_ADDED_AFTER_M18,
+        ]),
+      ).toEqual([]);
     });
 
-    it("holds 27 policies, all of one name, in the whole of public", () => {
-      expect(found.policies).toHaveLength(27);
+    it("holds one policy per listed tenant table, all of one name, in the whole of public", () => {
+      expect(found.policies).toHaveLength(TENANT_TABLES.length);
       expect(
         new Set(found.policies.map((policy) => policy.policyName)),
       ).toEqual(new Set([POLICY_NAME]));
@@ -154,7 +163,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   describe("W9-3 (M-4, D11): no default on a tenant organization_id, and readers that read the schema they are given", () => {
-    it("after 0055, the 27 tenant organization_id columns of public have no default and are not null, both ways with the hand-written list and the list 0054 forces, and organization_domains has none", async () => {
+    it("after 0055, the tenant organization_id columns of public have no default and are not null, both ways with the hand-written list and the list 0054 forces, and organization_domains has none", async () => {
       const columns = await readOrganizationIdColumns(catalogue, PUBLIC_SCHEMA);
       const tenantColumnNames = columns
         .filter(({ tableName }) => tableName !== ORGANIZATION_COLUMN_EXCLUSION)
@@ -162,7 +171,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         .sort();
 
       expect(tenantColumnNames).toEqual([...TENANT_TABLES].sort());
-      expect(tenantColumnNames).toEqual([...tablesForcedBy0054()].sort());
+      expect(tenantColumnNames).toEqual(
+        [...tablesForcedBy0054(), ...TENANT_TABLES_ADDED_AFTER_M18].sort(),
+      );
       expect(organizationIdColumnDisagreements(columns, TENANT_TABLES)).toEqual(
         [],
       );
@@ -247,7 +258,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           };
         });
 
-        expect(outcome.before).toHaveLength(27);
+        expect(outcome.before).toHaveLength(TENANT_TABLES.length);
         expect(outcome.after).toEqual(outcome.before);
         expect(outcome.flagsAfter.tables).toEqual(outcome.flagsBefore.tables);
       },

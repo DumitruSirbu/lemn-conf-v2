@@ -17,7 +17,7 @@ import type {
   IndexRow,
   NotNullRow,
 } from "./support/m18-contract-catalogue.js";
-import { TENANT_TABLES } from "./support/tenant-tables.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 
 /**
  * The findings functions behind W8a-5, -6, -7 and -10 are pure, so they run over catalogues built in this file, with no
@@ -80,7 +80,7 @@ function uniqueIndex(
 
 /** The catalogue 0048 to 0053 are meant to leave, written out from the plan's lists. */
 function cleanCatalogue(): CatalogueSnapshot {
-  const organizationKeys = TENANT_TABLES.map((table) =>
+  const organizationKeys = M18_TENANT_TABLES.map((table) =>
     foreignKey({
       table,
       name: `${table}_organization_id_fkey`,
@@ -151,7 +151,7 @@ function cleanCatalogue(): CatalogueSnapshot {
       ),
     ],
     notNullColumns: notNull,
-    tablesWithOrganizationId: [...TENANT_TABLES, "organization_domains"],
+    tablesWithOrganizationId: [...M18_TENANT_TABLES, "organization_domains"],
   };
 }
 
@@ -189,7 +189,7 @@ function replacing(
 
 function everyFinding(snapshot: CatalogueSnapshot): string[] {
   return [
-    ...foreignKeyCensusFindings(snapshot),
+    ...foreignKeyCensusFindings(snapshot, M18_TENANT_TABLES),
     ...nameFindings(snapshot),
     ...contractedStateFindings(snapshot),
     ...singletonFindings(snapshot),
@@ -257,9 +257,9 @@ describe("an empty catalogue is not found clean (W8a-6 and W8a-10 cannot pass va
   };
 
   it("names every tenant table that has no organization column and no organization key", () => {
-    const findings = foreignKeyCensusFindings(empty);
+    const findings = foreignKeyCensusFindings(empty, M18_TENANT_TABLES);
 
-    for (const table of TENANT_TABLES) {
+    for (const table of M18_TENANT_TABLES) {
       expect(findings, table).toContain(
         `table ${table} has no organization_id column`,
       );
@@ -324,7 +324,7 @@ describe("W8a-6: the foreign-key census, damaged one way at a time", () => {
       ({ name }) => name === "design_notes_organization_id_fkey",
     );
 
-    expect(foreignKeyCensusFindings(damaged)).toEqual([
+    expect(foreignKeyCensusFindings(damaged, M18_TENANT_TABLES)).toEqual([
       "missing organization foreign key: design_notes has 0, expected exactly 1",
     ]);
   });
@@ -342,7 +342,7 @@ describe("W8a-6: the foreign-key census, damaged one way at a time", () => {
       }),
     );
 
-    expect(foreignKeyCensusFindings(damaged)).toEqual([
+    expect(foreignKeyCensusFindings(damaged, M18_TENANT_TABLES)).toEqual([
       "missing organization foreign key: presets has 2, expected exactly 1",
     ]);
   });
@@ -359,10 +359,10 @@ describe("W8a-6: the foreign-key census, damaged one way at a time", () => {
       { onDelete: "c" },
     );
 
-    expect(foreignKeyCensusFindings(misnamed)).toEqual([
+    expect(foreignKeyCensusFindings(misnamed, M18_TENANT_TABLES)).toEqual([
       "organization foreign key of csp_reports is named csp_reports_org_fkey",
     ]);
-    expect(foreignKeyCensusFindings(cascading)).toEqual([
+    expect(foreignKeyCensusFindings(cascading, M18_TENANT_TABLES)).toEqual([
       "organization foreign key of accounts has on delete c",
     ]);
   });
@@ -380,7 +380,7 @@ describe("W8a-6: the foreign-key census, damaged one way at a time", () => {
       }),
     );
 
-    expect(foreignKeyCensusFindings(damaged)).toEqual([
+    expect(foreignKeyCensusFindings(damaged, M18_TENANT_TABLES)).toEqual([
       "unexpected foreign key to a tenant table: design_notes_design_id_fkey (design_notes design_id -> designs id)",
       "design_notes_design_id_fkey does not pair organization_id with itself",
     ]);
@@ -393,7 +393,7 @@ describe("W8a-6: the foreign-key census, damaged one way at a time", () => {
       { columns: "account_id", referencedColumns: "id" },
     );
 
-    expect(foreignKeyCensusFindings(damaged)).toEqual([
+    expect(foreignKeyCensusFindings(damaged, M18_TENANT_TABLES)).toEqual([
       "unexpected foreign key to a tenant table: account_sessions_organization_account_fkey (account_sessions account_id -> accounts id)",
       "missing composite foreign key account_sessions_organization_account_fkey",
       "account_sessions_organization_account_fkey does not pair organization_id with itself",
@@ -416,7 +416,7 @@ describe("W8a-6: the foreign-key census, damaged one way at a time", () => {
       const name = "design_thumbnails_organization_design_fkey";
       const damaged = replacing(cleanCatalogue(), name, change);
 
-      const findings = foreignKeyCensusFindings(damaged);
+      const findings = foreignKeyCensusFindings(damaged, M18_TENANT_TABLES);
 
       expect(findings).toContain(`missing composite foreign key ${name}`);
       expect(
@@ -438,7 +438,7 @@ describe("W8a-6: the foreign-key census, damaged one way at a time", () => {
       ],
     };
 
-    expect(foreignKeyCensusFindings(damaged)).toEqual([
+    expect(foreignKeyCensusFindings(damaged, M18_TENANT_TABLES)).toEqual([
       "table ghost_table has organization_id and is on no list",
     ]);
   });
@@ -460,10 +460,10 @@ describe("W8a-6: the foreign-key census, damaged one way at a time", () => {
       ({ table }) => table === "organization_domains",
     );
 
-    expect(foreignKeyCensusFindings(extra)).toEqual([
+    expect(foreignKeyCensusFindings(extra, M18_TENANT_TABLES)).toEqual([
       "the foreign keys to organizations outside the tenant tables are organization_domains_organization_id_fkey,platform_notes_organization_id_fkey",
     ]);
-    expect(foreignKeyCensusFindings(noHostMapKey)).toEqual([
+    expect(foreignKeyCensusFindings(noHostMapKey, M18_TENANT_TABLES)).toEqual([
       "organization_domains must have exactly one foreign key, to organizations (id)",
       "the foreign keys to organizations outside the tenant tables are ",
     ]);
