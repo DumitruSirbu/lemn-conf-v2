@@ -84,9 +84,9 @@ price-dashboard backup; the frozen M18 table lists.
 | # | Decision | Why, and what was rejected |
 | --- | --- | --- |
 | D1 | **One row per organization, primary key `organization_id`, read by one statement through the scoped executor.** The store throws `OrganizationSettingsStoreError("no-row" \| "unreadable")`; it never answers null | A tenant store like the others (ADR 0197 d2). Rejected: a column on `organizations`, which `app_designs` cannot read under a tenant policy and W4's grants exclude |
-| D2 | **The reader is per organization, plain data on `globalThis[Symbol.for("lemnaria.organizationSettingsSnapshot")]`.** 30 s lifetime; keys are ids the directory minted; a failed read is not kept; a newer read wins. It answers `{status:"read", settings}` or `{status:"unreadable"}`, and writes **one throttled line per organization and cause** (`organization-settings-unreadable`, naming the organization, never a driver's text) | W1 D4's pattern. Without the line, a missing grant would hide Lemnaria's phone in production with no trace |
+| D2 | **The reader is per organization, plain data on `globalThis[Symbol.for("lemnaria.organizationSettingsSnapshot")]`.** 30 s lifetime; keys are ids the directory minted; a failed read is not kept; a newer read wins. It answers `{status:"read", settings}` or `{status:"unreadable"}`, and writes **one line per organization and cause for the life of the process** (a second outage in one process is silent) (`organization-settings-unreadable`, naming the organization, never a driver's text) | W1 D4's pattern. Without the line, a missing grant would hide Lemnaria's phone in production with no trace |
 | D3 | **Deadlines.** Inside the proxy, the read shares the existing 300 ms pre-check budget with the directory (parent §5.2: one deadline for both). Elsewhere it has 1,000 ms, a named constant | 1,000 ms is the architect's figure [inf]; QA times it. Rejected: W1's 5,000 ms, because a page would wait that long only to show less |
-| D4 | **Unreadable means: locales = `routing.locales` (nothing enforced), phone hidden.** A row is also unreadable when it holds no element of `routing.locales` after dropping the rest, or a `default_locale` outside what remains. **Where the layout or a handler resolves the organization to read settings, a directory failure (`isOrganizationDirectoryFailure`) also counts as unreadable**; `notFound()` and `OrganizationSuspendedError` are rethrown | Parent §5.2 for locales; for the phone, D7. The layout must not turn a directory outage, which `i18n/request.ts` survives today (ADR 0188 R2), into a failed page |
+| D4 | **Unreadable means: locales = `routing.locales` (nothing enforced), phone hidden.** A row is also unreadable when it holds no element of `routing.locales` after dropping the rest, or a `default_locale` outside what remains. **Where the layout or a handler resolves the organization to read settings, a directory outage (`isDirectoryOutage`) also counts as unreadable**; `notFound()`, `OrganizationSuspendedError` and an `unexpected-answer` are rethrown, as `i18n/request.ts` does | Parent §5.2 for locales; for the phone, D7. The layout must not turn a directory outage, which `i18n/request.ts` survives today (ADR 0188 R2), into a failed page |
 | D5 | **The proxy owns the `307`.** It applies to every page path whose first segment is in `routing.locales` (not `/api`, `/internal`, cron) and goes to the same path and query in `default_locale`, built from `request.nextUrl.clone()`, with the page headers. Only then does next-intl run, with the organization's own list (one middleware per distinct list, kept in a map). With no host source the proxy resolves nothing and enforces nothing | Report 02 §2b. Narrowing next-intl also stops its alternates `Link` header advertising locales the organization does not offer |
 | D6 | **The backstop is `notFound()`**, in `[locale]/layout.tsx` and in `visitor-resume.ts` (both `[locale]` handlers re-export it). It applies only when settings were read and the locale is not offered | Parent §5.2. Never a second redirect, because two processes with different snapshots could send a visitor back and forth |
 | D7 | **The phone renders only where settings were read and `uses_deployment_shop_phone` is true.** One client context, provided by `[locale]/layout.tsx`, carries `{offeredLocales, defaultLocale, isShopPhoneShown}` | Unreadable means hidden: this is an M-1 exception during an outage only, and M-3 outranks it, because "shown when unreadable" would show Lemnaria's number on another host. Rejected: a slug check (ADR 0197 d3) |
@@ -246,6 +246,10 @@ Runs on M23's branch after both lanes are merged (W3 first, then W2). The edits 
 10. **From W3-S3. Deploy order:** `0058` and its grant first, then the code. Before that every mail is sent uncounted, with
     an error line each, and the nightly prune answers `503`. Together with item 9: no W2 or W3 code is deployed before
     both migrations and both grants are applied and checked.
+11. **From the logic review. The preflight counts organizations:** `select count(*) from organizations` must be 2.
+    `0057` seeds only the two known ones, and an organization without a settings row makes its whole price-dashboard
+    backup fail. The runbook must also say that a writer refuses duplicate languages, which the table accepts and the
+    store does not read.
 
 I's criteria: both suites green offline. W9-4 meets `0058` only in I, in the commit that lists the table. After I a
 planted unlisted table still fails W9-4, and a planted settings statement without a predicate still fails the statement
@@ -325,7 +329,7 @@ sign-off. Nothing marks it approved.**
 | --- | --- | --- |
 | S1 | A planted 29th table in the live list | Every rule test goes red; no history test does |
 | S1 | `organization_settings` removed from the live list | The statement census stops checking S2's statement, and a test says so |
-| S2 | `locales` `{}`, `{null}`, `{ro,ro}`, `{RO}`, `{ro,xx}`; default `ru` with `{ro}` | The fake refuses the first five shapes as the table would, and duplicates too; the default is refused |
+| S2 | `locales` `{}`, `{null}`, `{ro,ro}`, `{RO}`, `{ro,xx}`; default `ru` with `{ro}` | The fake refuses `{}`, `{null}` and `{RO}` as the table would, and duplicates too; `{ro,xx}` is a valid row and the reader drops `xx`; the default is refused |
 | S2 | Organizations A and B, each with a row | Each store reads only its own; B's store never returns A's row |
 | S3 | `{ru}`: `/ro/plain?a=1&a=2&b=%20x` | `307` to `/ru/plain`, with parsed parameters equal, the repeated one included |
 | S3 | `{ru}`: `/`, with cookie `ro` and `Accept-Language: ro` | Ends on `/ru` in at most two redirects |
@@ -404,7 +408,8 @@ anyone else. Lemnaria, with no host source, sees exactly what it saw before.*
    3. `cd packages/persistence && pnpm exec vitest run tests/migration-0057.live.test.ts tests/neon-organization-settings-store.live.test.ts tests/organization-settings-backup.live.test.ts tests/application-role-privileges.test.ts`
    4. `… vitest run tests/rls-isolation-property.application-role.test.ts tests/rls-organization-isolation.application-role.test.ts tests/no-default.live.test.ts tests/migration-0054-catalogue.live.test.ts` (now covering `organization_settings`; the last runs the table-list agreement on the live catalogue)
    5. `… vitest run tests/migrate.test.ts` (the forget from `0036` re-applies `0057` as a no-op, §5)
-   6. Lemnaria's e2e on M23's dev database, with no host source and no spec edited (M-1).
+   6. Lemnaria's e2e on M23's dev database, with no host source (M-1). One spec was edited, because the message now takes the brand as an argument:
+      `qa-8m-whatsapp.adversarial.e2e.spec.ts`, not run yet.
    7. One production build against the test database with `TRUSTED_HOST_SOURCE=host` in that shell only: a test
       organization (id 3 or more) with `{ru}` redirects `/ro/…` and serves `/ru/…`.
 5. Commits: P0; then per slice, migration-free; then review fixes. I's migrations never share a commit with web code.
@@ -440,6 +445,11 @@ anyone else. Lemnaria, with no host source, sees exactly what it saw before.*
 - **W2-3's mail half, the 18 mail keys and `account-mail-messages.ts:272` move to W2b**, where the mail builders are.
   W2-3 keeps its ID; W2 proves its design half.
 - **The brand comes from `organizations.display_name`** (D8), not from `organization_settings.display_name`.
+- **The brand is put in after the overlay is merged, not beneath it** (D8, S6). The result is the same: an override of
+  `brand` that applies still wins, and a stale one shows the organization's name.
+- **With no host source the proxy enforces no language, but the layout does.** A fallback organization that offered fewer
+  languages than the platform would answer `404` where the proxy should redirect. Harmless while `0057` seeds Lemnaria
+  with both; anyone who narrows that row must set a host source first.
 - **Q8 needs no new string** (§3); the parent and §5.6 assumed it did.
 - **No `ro` fallback changes, and the two client pre-checks stay** (§3). The parent listed `judge-registration.ts`,
   `contact-form-model.ts` and the fallbacks; the server checks and the proxy's `307` cover them.
