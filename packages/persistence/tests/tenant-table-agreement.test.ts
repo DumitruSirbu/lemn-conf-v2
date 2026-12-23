@@ -51,6 +51,7 @@ const CLEAN_PLATFORM_TABLES = [
   "organizations",
   "organization_domains",
   "schema_migrations",
+  "platform_rate_limit_counters",
 ];
 
 function tenantRow(tableName: string): CatalogueTableRow {
@@ -80,10 +81,10 @@ function without(
 }
 
 describe("tenantTableDisagreements", () => {
-  it("reports nothing for the 28 tenant tables and the three platform tables, `organization_domains` carrying the column", () => {
+  it("reports nothing for the 28 tenant tables and the four platform tables, `organization_domains` carrying the column", () => {
     const rows = cleanCatalogue();
 
-    expect(rows).toHaveLength(31);
+    expect(rows).toHaveLength(32);
     expect(tenantTableDisagreements(rows)).toEqual([]);
   });
 
@@ -129,6 +130,33 @@ describe("tenantTableDisagreements", () => {
       ),
     ).toEqual([
       "schema_migrations is a base table in neither the tenant list nor the platform list",
+    ]);
+  });
+
+  it("reports the platform rate-limit counter as unclassified when the platform list does not name it", () => {
+    const listWithoutTheCounter = CLEAN_PLATFORM_TABLES.filter(
+      (table) => table !== "platform_rate_limit_counters",
+    );
+
+    expect(
+      tenantTableDisagreements(
+        cleanCatalogue(),
+        CLEAN_TENANT_TABLES,
+        listWithoutTheCounter,
+      ),
+    ).toEqual([
+      "platform_rate_limit_counters is a base table in neither the tenant list nor the platform list",
+    ]);
+  });
+
+  it("reports the platform rate-limit counter if a migration ever gives it an organization_id column", () => {
+    const rows = [
+      ...without(cleanCatalogue(), "platform_rate_limit_counters"),
+      tenantRow("platform_rate_limit_counters"),
+    ];
+
+    expect(tenantTableDisagreements(rows)).toEqual([
+      "platform_rate_limit_counters has an organization_id column and is not a listed tenant table",
     ]);
   });
 

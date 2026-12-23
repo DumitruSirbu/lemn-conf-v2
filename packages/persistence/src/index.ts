@@ -17,6 +17,7 @@ export type {
   AvailabilityChangePageQuery,
   AvailabilityHeadBackupRow,
   KitchenDefaultsBackupRow,
+  OrganizationSettingsBackupRow,
   PriceBookVersionBackupRow,
   PriceBookVersionPageQuery,
   PriceDashboardRowSource,
@@ -720,5 +721,16 @@ export {
   openJobScopedExecutor,
 } from "./job-scoped-executor.js";
 export type { JobFailureCause } from "./job-scoped-executor.js";
-export * from "./organization-settings-exports.js";
-export * from "./platform-rate-limit-exports.js";
+export {
+  FakeOrganizationSettingsStore,
+  FakeOrganizationSettingsTables,
+} from "./fake-organization-settings-store.js";
+export { NeonOrganizationSettingsStore } from "./neon-organization-settings-store.js";
+export { OrganizationSettingsStoreError } from "./organization-settings.js";
+export type {
+  OrganizationSettings,
+  OrganizationSettingsFailure,
+  OrganizationSettingsStore,
+} from "./organization-settings.js";
+export { FakePlatformRateLimitStore } from "./fake-platform-rate-limit-store.js";
+export { NeonPlatformRateLimitStore } from "./neon-platform-rate-limit-store.js";

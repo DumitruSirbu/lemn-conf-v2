@@ -324,6 +324,8 @@ async function expectDeleteRefusedByCatalogThenByServer(
 }
 
 const CONTACT_SUBMISSIONS = "public.contact_submissions";
+const ORGANIZATION_SETTINGS = "public.organization_settings";
+const PLATFORM_RATE_LIMIT_COUNTERS = "public.platform_rate_limit_counters";
 /** The privileges a column can carry. */
 const COLUMN_PRIVILEGES = ["SELECT", "INSERT", "UPDATE", "REFERENCES"];
 /** An id the column's check cannot hold (it has spaces and a colon), so no row can carry it and a probe that were
@@ -1646,6 +1648,67 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       );
 
       expect(held).toEqual(["DELETE", "INSERT", "SELECT", "UPDATE"]);
+    },
+  );
+
+  // `0057`'s table is read by the application and written by nobody it can name: W4's provisioning role gets its insert
+  // and M20 an update, each by its own grant. Asked of the catalog, so a grant to `PUBLIC` or an inherited role counts.
+  guardedTest(
+    "effectively holds exactly select on public.organization_settings, and no insert, update, delete, truncate, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, ORGANIZATION_SETTINGS);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(await privilegesHeldOn(sql, ORGANIZATION_SETTINGS, known)).toEqual(
+        ["SELECT"],
+      );
+      for (const privilege of ["INSERT", "UPDATE", "REFERENCES"]) {
+        expect(
+          await columnsHolding(sql, ORGANIZATION_SETTINGS, privilege),
+          privilege,
+        ).toEqual([]);
+      }
+      await expectNothingHeldWithGrantOption(sql, ORGANIZATION_SETTINGS, known);
+      expect(await grantsToPublicOn(sql, ORGANIZATION_SETTINGS)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, ORGANIZATION_SETTINGS)).toEqual(
+        [],
+      );
+    },
+  );
+
+  // `0058`'s table is the platform's counter: written by every mail send and deleted from by the prune, so the four table
+  // privileges of `rate_limit_counters` and nothing beyond them.
+  guardedTest(
+    "effectively holds exactly select, insert, update and delete on public.platform_rate_limit_counters, and no truncate, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, PLATFORM_RATE_LIMIT_COUNTERS);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(
+        await privilegesHeldOn(sql, PLATFORM_RATE_LIMIT_COUNTERS, known),
+      ).toEqual(["DELETE", "INSERT", "SELECT", "UPDATE"]);
+      expect(
+        await columnsHolding(sql, PLATFORM_RATE_LIMIT_COUNTERS, "REFERENCES"),
+      ).toEqual([]);
+      await expectNothingHeldWithGrantOption(
+        sql,
+        PLATFORM_RATE_LIMIT_COUNTERS,
+        known,
+      );
+      expect(await grantsToPublicOn(sql, PLATFORM_RATE_LIMIT_COUNTERS)).toBe(0);
+      expect(
+        await columnsGrantedToPublic(sql, PLATFORM_RATE_LIMIT_COUNTERS),
+      ).toEqual([]);
     },
   );
 

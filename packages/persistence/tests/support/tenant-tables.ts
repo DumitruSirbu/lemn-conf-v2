@@ -22,5 +22,11 @@ export const TENANT_TABLES: readonly string[] = Object.values(
 export const TENANT_TABLES_ADDED_AFTER_M18: readonly string[] =
   TENANT_TABLES.filter((table) => !M18_TENANT_TABLES.includes(table));
 
-/** The tables that carry no organization (ADR 0197 decision 9). */
-export const PLATFORM_TABLES: readonly string[] = [...M18_PLATFORM_TABLES];
+/**
+ * The tables that carry no organization (ADR 0197 decisions 9 and 13): the three M18 left, and the platform rate-limit
+ * counter `0058` adds, which no tenant list names and the isolation rule exempts.
+ */
+export const PLATFORM_TABLES: readonly string[] = [
+  ...M18_PLATFORM_TABLES,
+  "platform_rate_limit_counters",
+];

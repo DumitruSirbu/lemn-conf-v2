@@ -195,7 +195,6 @@ const PLATFORM_FILES = [
   "neon-platform-rate-limit-store.ts",
   "fake-platform-rate-limit-store.ts",
   "rate-limit-replies.ts",
-  "platform-rate-limit-exports.ts",
 ];
 
 describe("S1 the package's sources keep the platform's counter apart from every organization's", () => {
@@ -235,18 +234,21 @@ describe("S1 the package's sources keep the platform's counter apart from every 
     expect(importing).toEqual(["neon-platform-rate-limit-store.ts"]);
   });
 
-  it("exports exactly the fake and the Neon store, and the package's index re-exports them", () => {
-    const exportsFile = readFileSync(
-      join(SOURCE_DIRECTORY, "platform-rate-limit-exports.ts"),
-      "utf8",
-    );
+  it("is exported from the package's index by name, the fake and the Neon store and nothing else of the platform's counter", () => {
     const index = readFileSync(join(SOURCE_DIRECTORY, "index.ts"), "utf8");
+    const exportedFromPlatformFiles = [
+      ...index.matchAll(
+        /export \{ (\w+) \} from "\.\/(\w+-platform-rate-limit-store|platform-rate-limit-\w+)\.js";/g,
+      ),
+    ].map((match) => [match[1], match[2]]);
 
-    expect(
-      [...exportsFile.matchAll(/export \{ (\w+) \}/g)].map((match) => match[1]),
-    ).toEqual(["FakePlatformRateLimitStore", "NeonPlatformRateLimitStore"]);
-    expect(index).toContain(
-      'export * from "./platform-rate-limit-exports.js";',
+    expect(exportedFromPlatformFiles).toEqual([
+      ["FakePlatformRateLimitStore", "fake-platform-rate-limit-store"],
+      ["NeonPlatformRateLimitStore", "neon-platform-rate-limit-store"],
+    ]);
+    expect(index).not.toMatch(/platform-rate-limit-exports/);
+    expect(readdirSync(SOURCE_DIRECTORY)).not.toContain(
+      "platform-rate-limit-exports.ts",
     );
   });
 });

@@ -20,6 +20,8 @@ const RULE_READERS = [
   "migration-0051-0052-foreign-keys.application-role.test.ts",
   "migration-0051-0052-foreign-keys.live.test.ts",
   "migration-0054-catalogue.live.test.ts",
+  "migration-0057-text.test.ts",
+  "migration-0058-text.test.ts",
   "migration-ledger-probe.test.ts",
   "no-default-inserts.test.ts",
   "no-default.live.test.ts",

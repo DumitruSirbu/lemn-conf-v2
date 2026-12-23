@@ -17,4 +17,5 @@ export const ATTENDED_MIGRATIONS: readonly string[] = [
   "0053_csp_keys_contract.sql",
   "0054_enable_row_level_security.sql",
   "0055_organization_has_no_default.sql",
+  "0057_create_organization_settings.sql",
 ];
