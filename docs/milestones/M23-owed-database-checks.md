@@ -2,7 +2,7 @@
 
 **`0001` to `0059` are applied on `lemn_conf_m23_test`, and steps 1 to 6 have run there** (2026-12-23 and 2026-12-24, by
 the coordinator, with the owner's direct word for this one database; PostgreSQL 18.7). Results are in the two sections
-below. **Still owed:** steps 7 to 10. Never use `lemn_conf_m18_test`, which M18's CI
+below. **Step 8 has run too.** **Still owed:** steps 7, 9 and 10. Never use `lemn_conf_m18_test`, which M18's CI
 uses. `0059`'s bytes are frozen from commit `37942d45` on.
 
 ## Results of 2026-12-24, at version 59
@@ -21,6 +21,10 @@ met by this run, except where it names a file that did not run.
 [run] **The sign-up store** (`NeonPublicSignUpStore`, unwired), 2026-12-24: `neon-public-sign-up-store.live` 16 passed, 1
 skipped (it needs an exact clock, which a real database does not give); `qa-m23-w4-signup-store.live` 6 passed (competing
 holds, a takeover during a confirmation, prunes at once); `neon-public-sign-up-store.application-role` 4 passed.
+
+[run] **Step 8, the whole browser suite**, 2026-12-24 at `a4821fbd`, on a production build with no host source: **1,675
+passed, 27 skipped, 0 failed, exit 0, 28 minutes**. The server connected as `app_m18`, the fixtures as the owner, the mail
+sender was the fake one. The edited `qa-8m-whatsapp` spec is in it and passed. The translation-override suite: 6 passed.
 
 ## Results of 2026-12-23, at version 58
 
@@ -94,7 +98,7 @@ At merge time, confirm that the file texts of those keys are still the ones the 
    "never run" mark goes.
 8. **The whole e2e run** on M23's own database, no host source, the e2e flag as the suite sets it, from `apps/web`:
    `pnpm run test:e2e`. The edited
-   `qa-8m-whatsapp.adversarial.e2e.spec.ts` has been edited and not run.
+   `qa-8m-whatsapp.adversarial.e2e.spec.ts` ran in it and passed.
 9. **A production build** with `TRUSTED_HOST_SOURCE=host` in that shell and the fake sender: an organization that offers
    only `ru` redirects `/ro/...`; two further organizations with their own settings and canonical host each get only their
    own mail, and Lemnaria's inbox only its own; the 401st mail of a UTC day answers `quota-spent` for both.
