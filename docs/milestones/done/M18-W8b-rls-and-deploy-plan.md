@@ -1,5 +1,8 @@
 # M18 W8b — Policies, break-glass and the deploy blocker (wave plan)
 
+> **Closed 2026-12-24, archived. Do not read this to act.** M18 is merged (PR #28, `71a37d0e`) and live on preview and
+> production. Live knowledge: ADR 0197 and [`STATUS.md`](../../STATUS.md).
+
 > **STATUS (updated 2026-12-15, W8b close): IMPLEMENTED, QA'd and REVIEWED (logic, clean-code, security: no blockers), NOT
 > MERGED; branch `m18-w8b-rls`, HEAD `e7f93f79`.** The close is §16; the rulings after Q7 are in §13; D5, D8, D10 and R1.4
 > carry dated amendments below their rows (§5 end). The paragraph below is the planning-day banner, kept as written.

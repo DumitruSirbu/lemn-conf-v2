@@ -1,5 +1,8 @@
 # M18 W4b — Accounts: wave plan
 
+> **Closed 2026-12-24, archived. Do not read this to act.** M18 is merged (PR #28, `71a37d0e`) and live on preview and
+> production. Live knowledge: ADR 0197 and [`STATUS.md`](../../STATUS.md).
+
 **Status:** Planned, 2026-12-12. Branch `claude/m18-w4b-accounts-7ebeb8`, at `2e4bdf61` (merge of
 `m18-multi-tenant-foundation` carrying the expands commit `4cf9edf7` and the executor `isRetry` commit `d21339a9`).
 **Parent:** [M18 plan](M18-multi-tenant-foundation.md) §6 (W4b row and the 2026-12-12 parallel amendment), §7
@@ -177,7 +180,7 @@ re-read the call sites.]
 - **Also recorded [coord].** `design-reader` and `design-owner` take the organization from their callers, and every
   design route resolves before it reads a credential. This is the "from callers" branch of the § 6 † row, not PD-2.
 - **Where it is also recorded.** `docs/best-practices/documentation.md` names no rule that sends such a ruling to an
-  ADR in place of the plan, so it is recorded here. [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+  ADR in place of the plan, so it is recorded here. [ADR 0197](../../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
   d6 already requires each route or page to call the resolver itself; PD-2 is an application of it, so no ADR 0197
   note was added.
 

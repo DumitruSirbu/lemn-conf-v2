@@ -142,7 +142,7 @@ also in `docs/BACKLOG.md`.
 
 ## Dated note, 2026-12-14 — cron paths are exempt from the host check; `CRON_SECRET` stays their only gate (M18 W7, D6; item 4 above is unchanged)
 
-Recorded by the scribe from the [W7 plan](../milestones/M18-W7-cross-check-plan.md) (§4 D6) and `apps/web/src/proxy.ts` at
+Recorded by the scribe from the [W7 plan](../milestones/done/M18-W7-cross-check-plan.md) (§4 D6) and `apps/web/src/proxy.ts` at
 `17b96777` [src: `proxy()` `:143-152`, `isCronPath` `:161-170`]. Nothing above is edited. The scribe ran no test.
 
 - Under a `TRUSTED_HOST_SOURCE` the proxy resolves the request's host to an organization. The platform's scheduler calls a

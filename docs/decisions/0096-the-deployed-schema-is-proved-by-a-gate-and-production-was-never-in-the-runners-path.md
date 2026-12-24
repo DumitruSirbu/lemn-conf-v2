@@ -483,7 +483,7 @@ pipeline puts them**, not whether to automate.
 
 ## Dated note — 2026-12-15, M18 wave W8a, on decisions 5 and 8: the first attended files, and a deploy blocker (the scribe; the earlier text is not edited)
 
-Recorded from the [W8a plan](../milestones/M18-W8a-contract-plan.md) (D1, §5.1, §13 Q5) and the branch
+Recorded from the [W8a plan](../milestones/done/M18-W8a-contract-plan.md) (D1, §5.1, §13 Q5) and the branch
 `claude/m18-w8a-contract-fks-02c6ac` at `2a3a0a9d`. **The branch is not merged**, and nothing below changes the pipeline.
 This is a note, not an amendment: decision 5's mechanism is unchanged today.
 
@@ -513,7 +513,7 @@ This is a note, not an amendment: decision 5's mechanism is unchanged today.
 
 ## Dated note — 2026-12-15, M18 wave W8b, on decision 5: option (c) ships on a coordinator ruling (the scribe; the earlier text is not edited)
 
-Recorded from [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) (D6, D7, §6, Q8, §16) on
+Recorded from [`M18-W8b-rls-and-deploy-plan.md`](../milestones/done/M18-W8b-rls-and-deploy-plan.md) (D6, D7, §6, Q8, §16) on
 branch `m18-w8b-rls` at `e7f93f79`, **not merged**. This closes the amendment the W8a note above says is owed *"when (c)
 ships"*. Decision 5's text is unchanged; its **mechanism** is amended as follows.
 
@@ -533,7 +533,7 @@ ships"*. Decision 5's text is unchanged; its **mechanism** is amended as follows
 
 ## Dated note — 2026-12-16, M18 wave W9, on decision 5: the attended list grows to eight (the scribe; the earlier text is not edited)
 
-From [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) on branch `claude/m18-w9-no-default-55ed25`,
+From [`M18-W9-no-default-plan.md`](../milestones/done/M18-W9-no-default-plan.md) on branch `claude/m18-w9-no-default-55ed25`,
 **not merged**. `0055_organization_has_no_default.sql` (a dropped column default, which the screen refuses by default)
 joins `ATTENDED_MIGRATIONS`, which now holds **eight attended files, `0048` to `0055`**. On `lemn_conf_m18_w8a` at
 ledger 54, `migrate:attended-pending-check test` exited 1 naming only `0055`; after the apply it exited 0 [coord,

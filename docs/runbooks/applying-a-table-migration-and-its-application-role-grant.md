@@ -2268,7 +2268,7 @@ run only where steps 5 to 7 are run.
 The steps at the top stand; the tables are `organizations` and `organization_domains`, the version is **36**. They are the two
 platform tables of [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 decision 9: they carry no organization and no policy, because they are read before any organization is known. The plan is
-`docs/milestones/M18-multi-tenant-foundation.md`, section 5.1 and wave W1. This section was written by the W1 developer
+`docs/milestones/done/M18-multi-tenant-foundation.md`, section 5.1 and wave W1. This section was written by the W1 developer
 **and has been executed only on M18's own test database, as `app_m18`** [src: W1's report quotes the run]. **Nothing of M18
 reaches preview, staging or production before the merge-time sequence of that plan's section 5.4**: apply `0036` to those
 databases only as part of that sequence, never on its own, and never from this section alone.
@@ -2434,7 +2434,7 @@ into a file.
 ## For M18 W4b: `INSERT (organization_id)` on `accounts` (M18 wave W4b, added 2026-12-13)
 
 The steps at the top stand, with no migration of its own: **this is one grant, owner-run, at step 1b of M18's section 5.4**
-(`docs/milestones/M18-multi-tenant-foundation.md`), **after** step 1 has applied `0044_accounts_keys_expand.sql` and
+(`docs/milestones/done/M18-multi-tenant-foundation.md`), **after** step 1 has applied `0044_accounts_keys_expand.sql` and
 **before** step 2, the merge that deploys M18's code. Its place in the plan is section 7, *Column grants*. It only widens
 `app_designs`, so pre-M18 code is unaffected by it, and M18's code needs it: the account store's insert (A7,
 `createUnverifiedStatement`) names `organization_id` in its column list, and `accounts` is granted `INSERT` by column
@@ -2532,8 +2532,8 @@ database it describes.
 
 The seven statements below are the column grants of M18 wave W5 (contact and staff), after `0045`
 (`0045_contact_and_digest_keys_expand.sql`) and before the merge deploys. The plan is
-`docs/milestones/M18-W5-contact-and-staff.md`, section 4.2; the sequence they belong to is section 5.4 step 1b of
-`docs/milestones/M18-multi-tenant-foundation.md`. No migration carries them: a `GRANT` is not a shape the unattended screen
+`docs/milestones/done/M18-W5-contact-and-staff.md`, section 4.2; the sequence they belong to is section 5.4 step 1b of
+`docs/milestones/done/M18-multi-tenant-foundation.md`. No migration carries them: a `GRANT` is not a shape the unattended screen
 recognises, so the owner issues them by hand, after the expand and before the merge deploys. The converted statements name
 `organization_id` (a filter, a join, an insert column, a conflict target), and the role holds no grant on that column of
 these tables until now. The grant is **by column and add-only**; nothing is revoked, and none of the seven is `UPDATE`.
@@ -2622,10 +2622,10 @@ error:
 
 ## For the price dashboard's `INSERT (organization_id)` grants (M18 wave W6a, added 2026-12-13)
 
-No migration. `0046` already put `organization_id` on these tables; this section is the owner-run **step 1b of `docs/milestones/M18-multi-tenant-foundation.md`
+No migration. `0046` already put `organization_id` on these tables; this section is the owner-run **step 1b of `docs/milestones/done/M18-multi-tenant-foundation.md`
 section 5.4** (after the expand, before the merge deploys). The three tables are granted `INSERT` **by column** (`0023`, `0025`, `0028`),
 so a statement that lists `organization_id` in its column list, as every W6a `insert` now does first, is a 42501 until the column is
-granted. The plan is `docs/milestones/M18-W6a-plan.md` section 7. This section was written by the W6a S4 developer **and has been executed
+granted. The plan is `docs/milestones/done/M18-W6a-plan.md` section 7. This section was written by the W6a S4 developer **and has been executed
 only on M18's own test database, as `app_m18`** [src: S4's report quotes the run]. Apply it to preview, staging and production only as part of
 that sequence, never on its own.
 

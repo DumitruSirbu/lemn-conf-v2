@@ -1,5 +1,8 @@
 # M18 W4a — Designs: wave plan
 
+> **Closed 2026-12-24, archived. Do not read this to act.** M18 is merged (PR #28, `71a37d0e`) and live on preview and
+> production. Live knowledge: ADR 0197 and [`STATUS.md`](../../STATUS.md).
+
 > **STATUS: PLANNED — 2026-12-12.** No code written. Branch `claude/m18-w4a-designs-33b152`, base `6bf9eaee`
 > (`m18-multi-tenant-foundation`). The parent plan is [`M18-multi-tenant-foundation.md`](M18-multi-tenant-foundation.md)
 > (§6 W4a row, §7 *W4a … W6b*). This plan has its own file because five sessions are editing the parent plan and

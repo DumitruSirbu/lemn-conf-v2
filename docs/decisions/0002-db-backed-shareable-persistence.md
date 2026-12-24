@@ -390,7 +390,7 @@ comes with M8's customer profiles.
 
 ## Amendment — 2026-12-13: a token opens only on its own organization's hosts (M18 W4a, decision R8)
 
-Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4) and
+Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/done/M18-W4a-designs-plan.md) §4) and
 the branch `claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge. Nothing above is edited.
 
 - **R8.** A share token and a sent-kitchen view token resolve only under the organization that issued them. A token

@@ -218,7 +218,7 @@ cursor, and the 10,000-row bound holds per organization
 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 d9; its table, row 0162) [doc-quoted].
 
-**W1b, as planned and reported** [doc-quoted: the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §6 W1b item
+**W1b, as planned and reported** [doc-quoted: the [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §6 W1b item
 4 and §7 criterion T-5; §7 *W1b status, 2026-12-12*, commit `cd7fffb1`; the scribe ran nothing, and the close record
 reports the slices and gates, not T-5's individual cases]: the CSP store and route work per organization. The cursor
 read is `where organization_id`, the insert names the organization, and the write is
@@ -237,7 +237,7 @@ superseded.
 ## Amendment — 2026-12-15: the keys after `0053` (M18 W8a; the scribe; the earlier text is not edited)
 
 Recorded from `packages/persistence/src/migrations/0053_csp_keys_contract.sql` [source-verified, read by the scribe at
-`2a3a0a9d`] and the [W8a plan](../milestones/M18-W8a-contract-plan.md) §3.8 and W8a-20 [doc-quoted]. **The branch
+`2a3a0a9d`] and the [W8a plan](../milestones/done/M18-W8a-contract-plan.md) §3.8 and W8a-20 [doc-quoted]. **The branch
 `claude/m18-w8a-contract-fks-02c6ac` is not merged**; the scribe ran no test. `0048` to `0053` were applied on the W8a
 database `lemn_conf_m18_w8a` by the coordinating session [doc-quoted: close brief]; nothing is applied on preview or
 production.

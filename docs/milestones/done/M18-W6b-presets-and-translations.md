@@ -1,5 +1,8 @@
 # M18 W6b — Presets and translations per organization (wave plan)
 
+> **Closed 2026-12-24, archived. Do not read this to act.** M18 is merged (PR #28, `71a37d0e`) and live on preview and
+> production. Live knowledge: ADR 0197 and [`STATUS.md`](../../STATUS.md).
+
 > **STATUS: CLOSED BY THE WAVE — 2026-12-14; merge into `m18-multi-tenant-foundation` pending (coordinator).** Wave plan for M18 wave W6b (`docs/WORKFLOW.md` step 1). The parent plan is
 > [`M18-multi-tenant-foundation.md`](M18-multi-tenant-foundation.md): §5.1 (the `0047` row), §5.2, §5.3, §6 (the W6b row
 > and its 2026-12-12 amendment: family waves run in parallel, expands first, the coordinator owns shared files), §7

@@ -1,7 +1,7 @@
 # Runbook — the M18 deploy order, per environment (M18 wave W8b)
 
 This is the owner's checklist for putting M18 onto **preview** and **production**: parent plan §5.4 steps 0 to 5, with
-its 2026-12-15 amendment (`docs/milestones/M18-multi-tenant-foundation.md`), and W8-3's pre-checks. The decisions behind
+its 2026-12-15 amendment (`docs/milestones/done/M18-multi-tenant-foundation.md`), and W8-3's pre-checks. The decisions behind
 it are ADR 0197 decision 11 (the order of a deploy is part of the design) and ADR 0096 decision 5 (an attended file is
 applied by hand, never by the pipeline). Preview and production receive nothing of M18 until this runs.
 
@@ -245,7 +245,7 @@ the deployment is not *Ready*.
 
 ## Between step 2 and step 3: the window
 
-The text below is W8a plan §5.2, carried here unchanged (`docs/milestones/M18-W8a-contract-plan.md`). It is a copy
+The text below is W8a plan §5.2, carried here unchanged (`docs/milestones/done/M18-W8a-contract-plan.md`). It is a copy
 that `packages/persistence/tests/m18-deploy-order-runbook.test.ts` compares with its own committed copy.
 
 > **Between step 2 and step 3** (M18 code on the expand-only schema, minutes, attended), four same-organization

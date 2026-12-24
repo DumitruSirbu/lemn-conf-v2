@@ -234,7 +234,7 @@ bucket in each organization, and the figure is the global default that an organi
 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 d13; its table of ADRs affected, row 0147) [doc-quoted].
 
-**As built in W1b** [doc-quoted: the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §6 W1b row, §5.2 *Rate
+**As built in W1b** [doc-quoted: the [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §6 W1b row, §5.2 *Rate
 limits* and §7 *W1b status, 2026-12-12*, commit `cd7fffb1`; the scribe ran nothing]: the bucket's digest leads with the
 organization, and the figure reaches the judge through `effectiveFigureOf(policy, organization)`, the seam, which in M18
 answers `policy.figure` for every organization. There is no override table before P2/P3 (backlog 377), so the figure is

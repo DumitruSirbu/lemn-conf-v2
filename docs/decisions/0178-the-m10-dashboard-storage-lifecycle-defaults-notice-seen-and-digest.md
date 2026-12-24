@@ -655,7 +655,7 @@ is the global default an override may replace
 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 d13; table, row 0178 (limiter amendment)) [doc-quoted]. As built: the digest leads with the organization and the figure
 is read through `effectiveFigureOf(policy, organization)` [doc-quoted: [M18
-plan](../milestones/M18-multi-tenant-foundation.md) §5.2, §6 W1b; commit `cd7fffb1`; the scribe ran nothing]. The
+plan](../milestones/done/M18-multi-tenant-foundation.md) §5.2, §6 W1b; commit `cd7fffb1`; the scribe ran nothing]. The
 one-row-per-organization singletons are W6a's amendment on this record.
 
 ## Dated note — 2026-12-13, M18 wave W5 (the scribe; commit `43d770fd`; nothing re-run)

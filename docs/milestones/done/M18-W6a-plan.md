@@ -1,5 +1,8 @@
 # M18 W6a — the price dashboard per organization (wave plan)
 
+> **Closed 2026-12-24, archived. Do not read this to act.** M18 is merged (PR #28, `71a37d0e`) and live on preview and
+> production. Live knowledge: ADR 0197 and [`STATUS.md`](../../STATUS.md).
+
 **Status:** planned 2026-12-12 (architect). This is the step 1 plan (`docs/WORKFLOW.md`) for the W6a row of
 [`M18-multi-tenant-foundation.md`](M18-multi-tenant-foundation.md) §6. It does not amend that plan, `STATUS.md` or any ADR:
 the scribe owns those, and the rulings below that need a dated record are listed in §11.

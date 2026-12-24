@@ -36,7 +36,7 @@ a defect.
 **Numbering, read first.** These names are already taken on other branches, checked against local refs with
 `git log --all` and `git ls-tree`:
 - `m18-multi-tenant-foundation` (on `origin`) and the two branches cut from it (`claude/launch-plans-l2-l3-7c25d4`,
-  `claude/payments-premium-l4-l5-775efe`) hold `docs/milestones/M18-multi-tenant-foundation.md`;
+  `claude/payments-premium-l4-l5-775efe`) hold `docs/milestones/done/M18-multi-tenant-foundation.md`;
 - the same branches hold ADR **0197** (owner-accepted, `a8610a2c`) and ADR **0198**.
 
 So:

@@ -69,7 +69,7 @@ hands over and asserts they remain. A destructive statement whose `where` no lon
 
 `rate_limit_counters` rows carry an `organization_id` from W1b, and the test helpers that touch them
 (`delete-rate-limit-counters-for-tests.ts` and `staff-fixtures-for-tests.ts`) are changed to name the organization, as
-the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §6 W1b item 1 requires [doc-quoted; the scribe did not read
+the [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §6 W1b item 1 requires [doc-quoted; the scribe did not read
 the helpers]. The rule here is unchanged: a test deletes the rows it added, by key, and now also by the test
 organization it owns. The proof that **a planted row of a non-test organization survives** is M18 W9-6
 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
@@ -77,7 +77,7 @@ table, row 0151); it is not claimed by W1b. W1b's commit is `cd7fffb1`.
 
 ## Dated note — 2026-12-16: the survivor proof, and two marker-keyed exceptions (M18 W9-6; the scribe; this record's text is not edited)
 
-From [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) (D14) on branch
+From [`M18-W9-no-default-plan.md`](../milestones/done/M18-W9-no-default-plan.md) (D14) on branch
 `claude/m18-w9-no-default-55ed25`, **not merged**. This is the proof the note above said W9-6 owes.
 
 - **The survivor organization** (slug prefix `w9-survivor-`, id 3 or more, no cleanup's marker) survives every cleanup

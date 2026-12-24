@@ -1,5 +1,8 @@
 # M18 W8a — Contract and foreign keys (wave plan)
 
+> **Closed 2026-12-24, archived. Do not read this to act.** M18 is merged (PR #28, `71a37d0e`) and live on preview and
+> production. Live knowledge: ADR 0197 and [`STATUS.md`](../../STATUS.md).
+
 > **STATUS (amended 2026-12-15): implemented, QA'd and reviewed on branch `claude/m18-w8a-contract-fks-02c6ac` at
 > `422d98d2`; NOT MERGED. Closed: the close gates and W8a-29 have run; see §15.** *(Original banner, kept:)*
 > **PLANNED 2026-12-14, nothing built.** Wave plan for M18 wave W8a (`docs/WORKFLOW.md` step 1). The parent
