@@ -1,9 +1,30 @@
 # M23: the database checks that are owed
 
-**`0001` to `0059` are applied on `lemn_conf_m23_test`, and steps 1 to 6 have run there** (2026-12-23 and 2026-12-24, by
+**`0001` to `0060` are applied on `lemn_conf_m23_test`, and steps 1 to 6 have run there** (2026-12-23 and 2026-12-24, by
 the coordinator, with the owner's direct word for this one database; PostgreSQL 18.7). Results are in the two sections
 below. **Step 8 has run too.** **Still owed:** steps 7, 9 and 10. Never use `lemn_conf_m18_test`, which M18's CI
 uses. `0059`'s bytes are frozen from commit `37942d45` on.
+
+## Results of 2026-12-24 and 25, at version 60
+
+[run] Preflight as the runbook expects (no function, no trigger, 59 and 59, no open transaction). `migrate test` at
+`3fe0445c`: *"applied 0060_guard_provisioning_inserts.sql against lemn_conf_m23_test (59 already applied)"*;
+`migrate:status test`: level. Read back: ten `provisioning_insert_guard` triggers, enabled, type 7; the function `security
+invoker` with an empty `search_path`; no member of `app_provisioning` that inherits. **`0060`'s bytes are frozen from
+`3fe0445c` on.**
+
+[run] **82 files, 2,287 passed, 0 failed, 3 skipped after two reruns**, every live and application-role file but
+`migration-0057.live` (one of its tests creates a role; it needs the owner's yes each time):
+
+- as the provisioning role: `migration-0060` 15, `qa-m23-w4-0060` 15, `qa-m23-w4-provisioning-store` 12,
+  `neon-provisioning-store` 65 and 2 skipped (they need an exact clock);
+- nine application-role files and `neon-platform-rate-limit-store`: 330;
+- 68 files as the owner. Two failed on the first run and pass now. `qa-m18-w1-organization-tables.adversarial` said that no
+  role but the owner may insert into `organizations` or use its sequence; it now admits exactly `app_provisioning`'s
+  `INSERT` and `USAGE`. `neon-catalogue-availability-store.live` (6 of 33) needs free numbers below Lemnaria's availability
+  revision, which this database lacked on that run; it passed unchanged on the next. **On a new database it can fail once.**
+
+Afterwards: organizations 1 and 2 only, no sign-up, account or host left.
 
 ## Results of 2026-12-24, at version 59
 

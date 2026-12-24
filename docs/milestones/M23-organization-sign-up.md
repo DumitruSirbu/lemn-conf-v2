@@ -140,7 +140,7 @@ which keeps its current values byte for byte.
 
 | # | Gate | Blocks | Who |
 | --- | --- | --- | --- |
-| E1 | **M18 merged to main and its §5.4 applied** on every environment M23 deploys to. Seeding a second organization needs W8a's `0049`, `0050` and `0053` (singleton keys dropped). Per-organization e-mail needs W4b and `0048`. Seeds must name the organization because W9's `0055` drops the default. Policies (W8b) are what the provisioning role is checked against | **W1** and everything after it. Unmet on 2026-12-23: M18 is not on main | Coordinator |
+| E1 | **M18 merged to main and its §5.4 applied** on every environment M23 deploys to. Seeding a second organization needs W8a's `0049`, `0050` and `0053` (singleton keys dropped). Per-organization e-mail needs W4b and `0048`. Seeds must name the organization because W9's `0055` drops the default. Policies (W8b) are what the provisioning role is checked against | **W1** and everything after it. M18 is on `main` since 2026-12-24 (`71a37d0e`), and its session reports ledger 55 on preview and production (not checked here) | Coordinator |
 | E2 | **M23's databases.** Recommended: keep using M18's `lemn_conf_m18_test` and `lemn_conf_m18_dev` (inside `lemn-conf-v2-staging`, ADR 0054), reused as "the platform databases" with M18's narrowed `ALLOWED_TEST_DATABASE_NAMES` and CI guard (§9 Q1). Never the shared staging test database (backlog 320). M18's merge undoes that narrowing, and the CI guard goes by M18's branch name, so W1's slice S0 restores both for M23 | **W1** (its migration `0056`) | Owner |
 | E3 | **The provisioning role** (met on `lemn_conf_m23_test`, 2026-12-24; not on preview or production) (ADR 0201 d1, d2): an SQL-created role (ADR 0008) `app_provisioning`, with the grant set of W4's runbook section, on M23's databases first. Its connection string goes in a **new, add-only** variable `PROVISIONING_DATABASE_URL`. **On each deployment, map every host that serves Lemnaria before setting it** (W1's runbook step) | **W4** | Owner |
 | E4 | **A deployment on the test domain**: `sirbu.xyz` behind Cloudflare (OD-4, OD-15 answered). DNS: `signup.sirbu.xyz` as the sign-up host, plus a proxied wildcard `*.sirbu.xyz`. Universal SSL covers the apex and first-level names ([report 02](../research/2026-12-platform/m23-w0/02-cloudflare-and-next-intl.md)); that the certificate names the literal wildcard is [inf], so the owner looks at it in the dashboard. **An explicit DNS record of any type switches the wildcard off for that name. So the owner lists every explicit name in the zone, and each must be in `reserved-subdomains.ts`.** At first deploy, log once which `Host` the origin receives behind the proxy. New add-only variables there only: `TENANT_APEX=sirbu.xyz`, `PLATFORM_SIGNUP_HOST`, and, after W1, `TRUSTED_HOST_SOURCE=host` | **W5's** browser checks. The DNS comparison also comes before W5 item 1 closes | Owner |
@@ -567,11 +567,12 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 
 Recommended, built on, owner has not ruled. The early parts (`a9af0924` to `61b54249`: the statements, the sign-up and
 provisioning stores with fakes, and one contract both stores must meet) are built, QA'd, reviewed and **unwired**;
-migrations `0056` to `0059` are applied on the test database only. *Update, 2026-12-23:* the reviews' code findings are fixed in `ded48663` [git: commit
+migrations `0056` to `0060` are applied on the test database only. *Update, 2026-12-23:* the reviews' code findings are fixed in `ded48663` [git: commit
 subject; the list is the coordinator's]: the settlement order in `settleLink`, one builder that ends in the consume, the
 live predicate in each copy, the process and table row rules, reduced causes, and the stores' host checks. *Update, 2026-12-24:* `0059` is written and
-applied on the test database (`37942d45`), and the sign-up store on Neon is built and unwired. **Still not done:** the
-role, the guard by transaction id, the provisioning store on Neon and the prune's alert. QA's lists
+applied on the test database (`37942d45`), and the sign-up store on Neon is built and unwired. *Update, 2026-12-25:* the
+role, the guard `0060` and the provisioning store on Neon are built, reviewed and pass on the test database (`3fe0445c`),
+unwired. **Still not done:** connecting the stores, the host miss path and the prune's nightly caller and alert. QA's lists
 are copied here from reports that sit in a folder that can be cleared. Their mutation sweep ran: 409 faults, 362 killed, 11
 equivalent, 36 holes closed (`911d152e`).
 - **Migration `0059`, `organization_signups`.** It must hold, as table checks and keys (the fakes enforce them from

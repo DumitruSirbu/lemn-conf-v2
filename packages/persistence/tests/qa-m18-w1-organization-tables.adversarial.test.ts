@@ -14,6 +14,7 @@ import {
   isStoredHostShape,
   parseOrganizationId,
 } from "../src/organization-directory.js";
+import { PROVISIONING_ROLE_NAME } from "../src/provisioning-role.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -326,7 +327,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   describe("the platform tables' surface beyond the application role (role-agnostic)", () => {
-    it("grants no role but the owner anything on the tables themselves, and no column privilege but select, never with grant option, never to PUBLIC", async () => {
+    it("grants no role but the owner anything on the tables themselves, and no column privilege but select, save the insert of app_provisioning, never with grant option, never to PUBLIC", async () => {
       const tableLevel = await sql.query(
         `select c.relname as table_name, a.grantee::regrole::text as grantee, a.privilege_type
          from pg_class c, aclexplode(c.relacl) a
@@ -334,7 +335,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
            and a.grantee <> c.relowner`,
       );
       const columnLevel = (await sql.query(
-        `select c.relname as table_name, a.attname as column_name, g.grantee, g.privilege_type, g.is_grantable
+        `select c.relname as table_name, a.attname as column_name, g.grantee, g.privilege_type, g.is_grantable,
+           pg_get_userbyid(g.grantee)::text as grantee_name
          from pg_attribute a
          join pg_class c on c.oid = a.attrelid, aclexplode(a.attacl) g
          where a.attrelid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)
@@ -345,26 +347,41 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         grantee: number | string;
         privilege_type: string;
         is_grantable: boolean;
+        grantee_name: string;
       }[];
+      const beyondSelect = columnLevel.filter(
+        ({ privilege_type }) => privilege_type !== "SELECT",
+      );
 
       expect(tableLevel).toEqual([]);
-      expect(new Set(columnLevel.map((grant) => grant.privilege_type))).toEqual(
-        new Set(["SELECT"]),
-      );
+      expect(columnLevel.length).toBeGreaterThan(beyondSelect.length);
+      expect(
+        beyondSelect.filter(
+          ({ grantee_name, privilege_type }) =>
+            grantee_name !== PROVISIONING_ROLE_NAME ||
+            privilege_type !== "INSERT",
+        ),
+      ).toEqual([]);
       expect(columnLevel.filter((grant) => grant.is_grantable)).toEqual([]);
       expect(
         columnLevel.filter((grant) => Number(grant.grantee) === 0),
       ).toEqual([]);
     });
 
-    it("lets no role but the owner touch the identity sequence: a USAGE or UPDATE there would let a role move the id past a chosen one", async () => {
+    it("lets no role but the owner touch the identity sequence, save app_provisioning, which may only draw from it: an UPDATE there would let a role move the id past a chosen one", async () => {
       const grants = await sql.query(
         `select a.grantee::regrole::text as grantee, a.privilege_type
          from pg_class c, aclexplode(c.relacl) a
          where c.oid = pg_get_serial_sequence('public.organizations', 'id')::regclass and a.grantee <> c.relowner`,
       );
 
-      expect(grants).toEqual([]);
+      expect(
+        grants.filter(
+          (grant) =>
+            grant["grantee"] !== PROVISIONING_ROLE_NAME ||
+            grant["privilege_type"] !== "USAGE",
+        ),
+      ).toEqual([]);
     });
 
     it("has no schema named app, no function in public but 0060's guard, no row-level security, no policy and no user trigger on either table but 0060's guard on the host map", async () => {

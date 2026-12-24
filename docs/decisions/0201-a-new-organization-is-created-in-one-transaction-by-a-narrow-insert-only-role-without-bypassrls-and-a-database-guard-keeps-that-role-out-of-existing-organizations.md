@@ -6,7 +6,8 @@ them as a separate, limited database login that can add a new organization, can'
 organizations' data, and creates nothing if any step fails. **Not named to them:** the amendments of ADR 0197 d5 and
 d9, ADR 0172 D7 and M18 W3 ruling (h); decision 5's *What remains*, including that the role reads and changes every
 pending sign-up; decision 6's 7 days. The acceptance does not cover creating the role or `PROVISIONING_DATABASE_URL`: the
-owner is asked before either. Not built or applied. Earlier notes below that say "stays Proposed" were true when written.
+owner is asked before either. Built, not connected to the site (`3fe0445c`);
+`0060` and the role exist on M23's test database only. Earlier notes below that say "stays Proposed" were true when written.
 Date: 2026-12-23
 Type: Decision (architect's design for an owner intent)
 Milestone: M23 W4 ([plan](../milestones/M23-organization-sign-up.md) §5.4); consumed by M20 W6 (staff invitations)
@@ -279,6 +280,13 @@ The guard names the role by `current_user`, so **no role is ever made a member o
 grants**: it would insert under its own name and the guard would let it. The measurements are the test session's rolled-back transactions
 on `lemn_conf_m23_test`, recorded only here: `tests/qa-m23-w4-0060*` holds none of these three.
 
+**Dated note, 2026-12-25: P6, P7 and P8 pass on `lemn_conf_m23_test` with `0060` applied** [measured, as the role itself;
+[results](../milestones/M23-owed-database-checks.md)]. P6: the batch makes exactly the rows of W4-1, a failure at any
+statement leaves nothing, and of two submits of one link one commits. P7: the guard refuses all ten tables for an existing
+organization, two transactions that start at one instant included, and accepts a new organization's rows. P8: a commit
+whose reply is lost is answered as success. The role holds exactly decision 2's columns. The store refuses a connection as
+any other role. The table under *What stays an inference* is to be read with this note.
+
 ## Alternatives considered
 
 - **The `BYPASSRLS` role of ADR 0197 d5, loaded by the public process.** Rejected. It would read and write every
@@ -313,7 +321,7 @@ on `lemn_conf_m23_test`, recorded only here: `tests/qa-m23-w4-0060*` holds none 
 
 P0 to P5 **passed on M23's test database on 2026-12-24**
 ([script](../research/2026-12-platform/m23-w0/provisioning-probe.mts),
-[results](../research/2026-12-platform/m23-w0/REPORT.md)). P6 to P8 are owed.
+[results](../research/2026-12-platform/m23-w0/REPORT.md)). P6 to P8: see the dated note of 2026-12-25.
 
 | Claim | Falsified by |
 | --- | --- |

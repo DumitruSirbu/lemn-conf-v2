@@ -3321,9 +3321,8 @@ grant, is **stopped for and reported**: `CREATE ROLE` fails on an existing name,
 
 ## For `0060_guard_provisioning_inserts.sql` (M23 wave W4, added 2026-12-24)
 
-**Not applied on any database yet (2026-12-24).** It is applied to `lemn_conf_m23_test` first, after its reviews, by the
-coordinator; the results then go to `docs/milestones/M23-owed-database-checks.md`, and **preview and production are the
-owner's, later**. The decision is ADR 0201 decision 5 with its dated note on the transaction id; the file's own header says
+**Applied on `lemn_conf_m23_test` only (2026-12-24, at `3fe0445c`, which freezes its bytes)**; the results are in
+`docs/milestones/M23-owed-database-checks.md`. **Preview and production are the owner's, later.** The decision is ADR 0201 decision 5 with its dated note on the transaction id; the file's own header says
 what it does and, in its own paragraph, what it does not protect.
 
 **What the file is.** **Attended**: the repository's first function and first trigger, which the unattended screen does
