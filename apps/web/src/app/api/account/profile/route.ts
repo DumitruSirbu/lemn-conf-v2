@@ -6,6 +6,7 @@ import {
 } from "@/lib/server/account/account-request";
 import { crossSiteResponse } from "@/lib/server/account/account-responses";
 import { sessionThatMayManageOwnAccount } from "@/lib/server/account/own-account-session";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import {
   readOwnProfile,
   saveOwnProfile,
@@ -25,15 +26,27 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteResponse();
-  const limited = await refusalOfNetworkReadBlockUnlessExempt(request);
+  const requested = await readRouteOrganization("profile");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const limited = await refusalOfNetworkReadBlockUnlessExempt(
+    organization,
+    request,
+  );
   if (limited !== undefined) return limited;
-  return answerUnavailableOnFailure("profile", async () => {
-    const own = await sessionThatMayManageOwnAccount({
-      cookies: request.cookies,
-      event: "profile",
-    });
-    return own.kind === "refused" ? own.response : readOwnProfile(own.session);
-  });
+  return answerUnavailableOnFailure(
+    { organization, event: "profile" },
+    async () => {
+      const own = await sessionThatMayManageOwnAccount({
+        organization,
+        cookies: request.cookies,
+        event: "profile",
+      });
+      return own.kind === "refused"
+        ? own.response
+        : readOwnProfile({ organization, session: own.session });
+    },
+  );
 }
 
 /**
@@ -44,16 +57,24 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 export async function PATCH(request: NextRequest): Promise<NextResponse> {
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
-  return answerUnavailableOnFailure("profile", async () => {
-    const own = await sessionThatMayManageOwnAccount({
-      cookies: request.cookies,
-      event: "profile",
-    });
-    if (own.kind === "refused") return own.response;
-    return saveOwnProfile({
-      session: own.session,
-      bodyText: body.text,
-      request,
-    });
-  });
+  const requested = await readRouteOrganization("profile");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  return answerUnavailableOnFailure(
+    { organization, event: "profile" },
+    async () => {
+      const own = await sessionThatMayManageOwnAccount({
+        organization,
+        cookies: request.cookies,
+        event: "profile",
+      });
+      if (own.kind === "refused") return own.response;
+      return saveOwnProfile({
+        organization,
+        session: own.session,
+        bodyText: body.text,
+        request,
+      });
+    },
+  );
 }

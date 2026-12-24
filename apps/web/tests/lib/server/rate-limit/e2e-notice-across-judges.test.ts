@@ -6,6 +6,7 @@ import {
   type PolicyPurpose,
 } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
@@ -26,10 +27,10 @@ async function freshJudges() {
   const { judgeCspReport } = await import("@/lib/server/csp/judge-csp-report");
   const headers = new Headers({ "x-forwarded-for": "192.0.2.77" });
   const askers: Record<PolicyPurpose, () => Promise<unknown>> = {
-    mint: () => judgeMintRequest(headers),
-    "share-write": () => judgeShareWrite(headers),
-    read: () => judgeReadRequest(headers),
-    "csp-report": () => judgeCspReport(headers),
+    mint: () => judgeMintRequest(LEMNARIA_ORGANIZATION, headers),
+    "share-write": () => judgeShareWrite(LEMNARIA_ORGANIZATION, headers),
+    read: () => judgeReadRequest(LEMNARIA_ORGANIZATION, headers),
+    "csp-report": () => judgeCspReport(LEMNARIA_ORGANIZATION, headers),
     "save-by-block": () => Promise.resolve(undefined),
     "save-by-credential": () => Promise.resolve(undefined),
     "preset-creation": () => Promise.resolve(undefined),
@@ -198,6 +199,7 @@ describe("the e2e notice for a subject's bucket, which no policy of a subject ha
     );
     return judgeSubjectBucket(
       {
+        organization: LEMNARIA_ORGANIZATION,
         network: {
           status: "known",
           block: { kind: "shared", subject: "" },
@@ -207,7 +209,7 @@ describe("the e2e notice for a subject's bucket, which no policy of a subject ha
           policy: twinOrProduction === "twin" ? E2E_MINT_POLICY : MINT_POLICY,
         },
         digester: readDigester({ DIGEST_SECRET: FAKE_SECRET }),
-        store: getRateLimitStore(),
+        store: getRateLimitStore(LEMNARIA_ORGANIZATION),
         instant: new Date("2026-07-15T12:20:00Z"),
         deadlineMs: 3000,
       },

@@ -65,6 +65,7 @@ import {
 import {
   discardDraft,
   expectNoSidewaysScroll,
+  expectThePriceCountersWereTheServers,
   priceRateLimitKeysOf,
   test,
 } from "./support/price-dashboard-session";
@@ -83,6 +84,7 @@ import {
   signIn,
   type SignedInAdministrator,
 } from "./support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const DESKTOP = { width: 1440, height: 900 } as const;
 const LOCALES = ["ro", "ru"] as const;
@@ -116,13 +118,13 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   releasePriceDraft();
-  const scope = { rateLimitKeys };
+  const scope = {
+    rateLimitKeys,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+  };
   const removed = await removeStaffFixturesForTests(signedIn.marker, scope);
   const left = await countStaffFixturesForTests(signedIn.marker, scope);
-  expect(
-    removed.rateLimitCounters,
-    "the price routes' counters were found under the keys computed here, so they are the server's",
-  ).toBeGreaterThan(0);
+  expectThePriceCountersWereTheServers(removed.rateLimitCounters);
   expect(left, "rows left behind").toEqual(NOTHING_LEFT);
 });
 

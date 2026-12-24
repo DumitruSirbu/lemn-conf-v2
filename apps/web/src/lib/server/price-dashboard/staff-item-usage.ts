@@ -7,6 +7,7 @@ import {
   type ItemRef,
   type ItemUsage,
 } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import {
   reportUnreadableDesigns,
@@ -16,7 +17,6 @@ import {
   ACCOUNT_RESPONSE_HEADERS,
   rateLimitedResponse,
 } from "@/lib/server/account/account-responses";
-import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { dashboardConflictResponse } from "@/lib/server/price-dashboard/dashboard-responses";
 import {
   accepted,
@@ -132,32 +132,39 @@ const BUSY_RETRY_AFTER_SECONDS = Math.ceil(USAGE_READ_DEADLINE_MS / 1000);
  */
 async function performCount(
   items: readonly ItemRef[],
-  _cookies: SessionCookieReader,
-  { accountId }: StaffAccount,
+  { accountId, organization }: StaffAccount,
 ): Promise<NextResponse> {
   if (ACCOUNTS_COUNTING.has(accountId)) {
     return refused(
-      PRICE_USAGE_EVENT,
+      { organization, event: PRICE_USAGE_EVENT },
       rateLimitedResponse(BUSY_RETRY_AFTER_SECONDS),
     );
   }
   ACCOUNTS_COUNTING.add(accountId);
   try {
-    return await withinUsageDeadline((signal) => countAndAnswer(items, signal));
+    return await withinUsageDeadline((signal) =>
+      countAndAnswer(items, { organization, signal }),
+    );
   } finally {
     ACCOUNTS_COUNTING.delete(accountId);
   }
 }
 
+/** What one count runs under: whose stores it reads, and the deadline that ends it. */
+interface CountScope {
+  readonly organization: OrganizationId;
+  readonly signal: AbortSignal;
+}
+
 async function countAndAnswer(
   items: readonly ItemRef[],
-  signal: AbortSignal,
+  { organization, signal }: CountScope,
 ): Promise<NextResponse> {
-  const stores = await getPriceStores();
-  const book = await readActiveBook(stores);
+  const stores = await getPriceStores(organization);
+  const book = await readActiveBook(stores, organization);
   if (book === undefined) {
     return refused(
-      PRICE_USAGE_EVENT,
+      { organization, event: PRICE_USAGE_EVENT },
       dashboardConflictResponse("no-active-version"),
     );
   }
@@ -168,8 +175,14 @@ async function countAndAnswer(
   });
   // A count that finishes after the deadline is neither logged nor answered.
   signal.throwIfAborted();
-  reportUnreadableDesigns(unreadableDesigns);
-  return succeeded(PRICE_USAGE_EVENT, countsResponse(usage));
+  reportUnreadableDesigns({
+    organizationId: organization,
+    count: unreadableDesigns,
+  });
+  return succeeded(
+    { organization, event: PRICE_USAGE_EVENT },
+    countsResponse(usage),
+  );
 }
 
 /** `200`: each item as the server rebuilt it, with the number of designs that use it. */

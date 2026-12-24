@@ -6,6 +6,7 @@ import {
   isDesignId,
   isPresetThumbnailType,
 } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import {
   reportAccountEvent,
@@ -41,6 +42,7 @@ const IMAGE_EVENT = "staff-preset-image" as const satisfies AccountEvent;
  * `503` and a log line of its own, never part of a list.
  */
 export async function listPresetsForStaff({
+  organization,
   cookies,
   headers,
 }: StaffPresetRequest): Promise<NextResponse> {
@@ -51,12 +53,16 @@ export async function listPresetsForStaff({
   });
   if (admission.kind === "refused") return admission.response;
   const limited = await refusalOfBucket(
+    organization,
     "staff-presets-list",
     admission.session,
     headers,
   );
   if (limited !== undefined) return limited;
-  return answeringStaffPresetStoreErrors(LIST_EVENT, serveList);
+  return answeringStaffPresetStoreErrors(
+    { organization, event: LIST_EVENT },
+    () => serveList(organization),
+  );
 }
 
 /**
@@ -65,6 +71,7 @@ export async function listPresetsForStaff({
  * list get the same `404`.
  */
 export async function loadPresetImageForStaff({
+  organization,
   cookies,
   headers,
   presetId,
@@ -77,35 +84,48 @@ export async function loadPresetImageForStaff({
   if (admission.kind === "refused") return admission.response;
   if (!isDesignId(presetId)) return presetNotFoundResponse();
   const limited = await refusalOfBucket(
+    organization,
     "staff-preset-image",
     admission.session,
     headers,
   );
   if (limited !== undefined) return limited;
-  return answeringStaffPresetStoreErrors(IMAGE_EVENT, () =>
-    serveImage(presetId),
+  return answeringStaffPresetStoreErrors(
+    { organization, event: IMAGE_EVENT },
+    () => serveImage(organization, presetId),
   );
 }
 
-async function serveList(): Promise<NextResponse> {
-  const listing = await getStaffPresetStore().listLive();
+async function serveList(organization: OrganizationId): Promise<NextResponse> {
+  const listing = await getStaffPresetStore(organization).listLive();
   if (listing.kind === "too-many") {
-    reportStaffPresetListTooManyOnce();
-    reportAccountEvent({ event: LIST_EVENT, outcome: "unavailable" });
+    reportStaffPresetListTooManyOnce({ organizationId: organization });
+    reportAccountEvent({
+      organizationId: organization,
+      event: LIST_EVENT,
+      outcome: "unavailable",
+    });
     return unavailableResponse();
   }
   const body: StaffPresetListWire = {
     presets: listing.presets.map(staffPresetWireOf),
   };
-  reportAccountEvent({ event: LIST_EVENT, outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: LIST_EVENT,
+    outcome: "succeeded",
+  });
   return NextResponse.json(body, {
     status: 200,
     headers: ACCOUNT_RESPONSE_HEADERS,
   });
 }
 
-async function serveImage(presetId: string): Promise<NextResponse> {
-  const lookup = await getStaffPresetStore().loadImage(presetId);
+async function serveImage(
+  organization: OrganizationId,
+  presetId: string,
+): Promise<NextResponse> {
+  const lookup = await getStaffPresetStore(organization).loadImage(presetId);
   // A stored type outside the closed list, however it got there, is never sent as another `Content-Type`.
   if (lookup.kind === "none" || !isPresetThumbnailType(lookup.type)) {
     return presetNotFoundResponse();

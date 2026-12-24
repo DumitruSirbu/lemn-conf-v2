@@ -10,10 +10,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardStoreError } from "../src/m10-ports.js";
 import { NeonKitchenChangeStore } from "../src/neon-kitchen-change-store.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { EFFECTIVE_SEEN_REVISION } from "../src/staff-kitchen-statements.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
+  answerTransactionWith,
+  everySentQuery,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
@@ -58,7 +62,16 @@ function codeLinesNamingARevision(file: string): string[] {
 }
 
 function newStore(): NeonKitchenChangeStore {
-  return new NeonKitchenChangeStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonKitchenChangeStore(
+    openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
+/** The one statement of the call's transaction, after the context statement that names the organization. */
+function statementOfTheTransaction(index = 0) {
+  const statement = queryDriver.transactions[index]?.statements[1];
+  if (statement === undefined) throw new Error("no statement was sent");
+  return statement;
 }
 
 beforeEach(resetQueryDriver);
@@ -104,9 +117,7 @@ describe("the digest's bounds come from the domain and are not restated", () => 
   async function sentList() {
     answerQueryWith([]);
     await newStore().listDigestEligible(new Date("2026-11-10T08:00:00.000Z"));
-    const [statement] = queryDriver.statements;
-    if (statement === undefined) throw new Error("no statement was sent");
-    return statement;
+    return statementOfTheTransaction();
   }
 
   it.each(
@@ -121,9 +132,11 @@ describe("the digest's bounds come from the domain and are not restated", () => 
     const { values } = await sentList();
 
     expect(values).toEqual([
+      ...Array.from({ length: 5 }, () => FAKE_ORGANIZATION_A),
       "2026-11-10T08:00:00.000Z",
       DIGEST_WINDOW_MS,
       DIGEST_STOPPING_STATUSES,
+      FAKE_ORGANIZATION_A,
     ]);
     expect(DIGEST_WINDOW_MS).toBe(720 * 3_600_000);
   });
@@ -137,7 +150,7 @@ describe("the digest's bounds come from the domain and are not restated", () => 
       resetQueryDriver();
       answerQueryWith([]);
       await newStore().listDigestEligible(new Date(iso));
-      texts.add(queryDriver.statements[0]?.text ?? "");
+      texts.add(statementOfTheTransaction().text);
     }
 
     expect(texts.size).toBe(1);
@@ -202,7 +215,7 @@ describe("an instant the digest statement cannot cast is refused before it is se
 
       expect(failure).toBeInstanceOf(DashboardStoreError);
       expect((failure as DashboardStoreError).failure).toBe("invalid-request");
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(everySentQuery()).toHaveLength(0);
     },
   );
 
@@ -229,8 +242,8 @@ describe("an instant the digest statement cannot cast is refused before it is se
       const fakeList =
         await newFakeDashboardWorld().changes.listDigestEligible(now);
 
-      expect(queryDriver.statements).toHaveLength(1);
-      expect(queryDriver.statements[0]?.values[0]).toBe(now.toISOString());
+      expect(queryDriver.transactions).toHaveLength(1);
+      expect(statementOfTheTransaction().values).toContain(now.toISOString());
       expect(fakeList).toEqual([]);
     },
   );
@@ -248,7 +261,9 @@ describe("the effective seen revision is one text in the four statements that ju
   }
 
   async function everyStatementThatJudgesIt(): Promise<Record<string, string>> {
-    const reader = new NeonStaffKitchenReader(WELL_FORMED_UNREACHABLE_VALUE);
+    const reader = new NeonStaffKitchenReader(
+      openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
+    );
     answerQueryWith([{ total: 0, changed_count: 0, id: null }]);
     await reader.listPage({
       segment: "sent",
@@ -256,8 +271,7 @@ describe("the effective seen revision is one text in the four statements that ju
       search: null,
       page: 1,
     });
-    answerQueryWith([]);
-    answerQueryWith([]);
+    answerTransactionWith([[], [], []]);
     await reader.readOne(DESIGN_ID);
     answerQueryWith([
       {
@@ -281,8 +295,17 @@ describe("the effective seen revision is one text in the four statements that ju
     await newStore().listDigestEligible(new Date("2026-11-10T08:00:00.000Z"));
     answerQueryWith([{ changed_count: 0 }]);
     await reader.countChanged();
-    const [list, kitchen, , mark, digest, count] = queryDriver.statements.map(
-      (s) => squashed(s.text),
+    const sent = everySentQuery()
+      .map(({ text }) => squashed(text))
+      .filter((text) => !text.startsWith("select set_config"));
+    const statementWith = (fragment: string) =>
+      sent.find((text) => text.includes(fragment));
+    const list = statementWith("matching as (");
+    const kitchen = statementWith("sent_copy");
+    const mark = statementWith("marked as (");
+    const digest = statementWith("staff_change_digest_entries");
+    const count = sent.find((text) =>
+      text.endsWith("select count(*)::int as changed_count from changed"),
     );
     if (
       list === undefined ||

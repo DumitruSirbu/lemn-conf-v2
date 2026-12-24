@@ -25,6 +25,9 @@ export const ALLOWED_TEST_DATABASE_NAMES: readonly string[] = [
   // name it is NOT a staging environment: every live-suite run deletes design rows from it, and allowlisting a name is
   // what authorises deletion there.
   "lemn-conf-v2-staging",
+  // M18's own destructive-test database, which its branch's CI still uses. The archive commit after the merge removes it
+  // (docs/milestones/M18-multi-tenant-foundation.md, section 11).
+  "lemn_conf_m18_test",
 ];
 
 /** The name a test URL derives to when none is supplied. Allowlisted by construction. */

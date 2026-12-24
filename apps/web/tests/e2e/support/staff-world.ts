@@ -33,6 +33,7 @@ import {
   sessionCookieOf,
   sessionTokenHashOf,
 } from "./staff-session";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // A staff scenario on the test database for a spec to sign in to: accounts of each role holding a live session, and the
 // kitchens, requests, statuses, notes and audit rows the staff screens read. Every row is planted and removed by
@@ -135,6 +136,7 @@ async function plantMember(
 ): Promise<WorldMember> {
   const cookieValue = mintSessionValue();
   const { accountId, email } = await plantStaffAccountForTests(marker, {
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     role,
     sessionTokenHash: sessionTokenHashOf(cookieValue),
   });
@@ -180,7 +182,10 @@ export async function removeStaffWorld(world: StaffWorld): Promise<{
   readonly removed: StaffFixtureCounts;
   readonly left: StaffFixtureCounts;
 }> {
-  const scope = { rateLimitKeys: world.rateLimitKeys };
+  const scope = {
+    rateLimitKeys: world.rateLimitKeys,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+  };
   const removed = await removeStaffFixturesForTests(world.marker, scope);
   const left = await countStaffFixturesForTests(world.marker, scope);
   console.log(
@@ -215,6 +220,7 @@ export async function plantSentKitchen(
   spec: SentKitchenSpec,
 ): Promise<string> {
   const designId = await plantStaffDesignForTests(world.marker, {
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     kind: "visible",
     ownerAccountId: world.client.accountId,
     name: spec.name,
@@ -224,6 +230,7 @@ export async function plantSentKitchen(
   }
   if (spec.hasRequest ?? true) {
     await plantStaffRequestForTests(world.marker, {
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       designId,
       ...(spec.sentCopy === undefined
         ? {}
@@ -240,6 +247,7 @@ export async function plantSentKitchen(
   }
   if (spec.status !== undefined) {
     await plantStaffRequestStateForTests(world.marker, {
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       designId,
       status: spec.status,
       changedByAccountId: world.operator.accountId,
@@ -247,6 +255,7 @@ export async function plantSentKitchen(
   }
   for (const body of spec.notes ?? []) {
     await plantStaffNoteForTests(world.marker, {
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       designId,
       authorAccountId: world.operator.accountId,
       body,
@@ -274,6 +283,7 @@ export function plantOtherKitchen(
   name: string,
 ): Promise<string> {
   return plantStaffDesignForTests(world.marker, {
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     kind,
     ...(kind === "visitor-draft"
       ? {}
@@ -294,6 +304,7 @@ export function plantAuditRow(
   },
 ): Promise<string> {
   return plantStaffAuditEventForTests(world.marker, {
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     actorAccountId: spec.actor.accountId,
     action: spec.action,
     ...(spec.designId === undefined ? {} : { designId: spec.designId }),
@@ -306,6 +317,7 @@ export function plantAuditRow(
 export function countOf(world: StaffWorld): Promise<StaffFixtureCounts> {
   return countStaffFixturesForTests(world.marker, {
     rateLimitKeys: world.rateLimitKeys,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
   });
 }
 

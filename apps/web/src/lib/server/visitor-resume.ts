@@ -2,6 +2,7 @@ import "server-only";
 
 import type {
   DesignAccessor,
+  OrganizationId,
   VisitorResumeLookup,
 } from "@lemnaria/persistence";
 import { hasLocale } from "next-intl";
@@ -12,6 +13,10 @@ import { routing, type AppLocale } from "@/i18n/routing";
 
 import { designAccessorOf, readingAccountOf } from "./account/design-reader";
 import { reportDesignFailure } from "./design-failure-log";
+import {
+  readDesignRouteOrganization,
+  TEMPORARY_REDIRECT_STATUS,
+} from "./design-route-organization";
 import { getRepository } from "./repository";
 import {
   clearVisitorCookie,
@@ -26,7 +31,10 @@ interface LocaleRouteParams {
 
 /**
  * The whole of `[locale]/route.ts` and `[locale]/configurator/configure/route.ts`'s `GET`: both re-export this
- * rather than repeating the locale guard. An unsupported locale 404s before `resumeVisitor` reads any cookie.
+ * rather than repeating the locale guard. An unsupported locale 404s before the organization is resolved, and the
+ * organization before `resumeVisitor` reads any cookie. The framework's own answer for a host that resolves to nothing
+ * passes through; any other failure of the resolver is a lookup failure, so it goes to Step 1 and leaves the cookie as
+ * it was (every branch of this route is a redirect, never the `503` the other design routes send).
  */
 export async function resumeVisitorRoute(
   request: NextRequest,
@@ -36,7 +44,9 @@ export async function resumeVisitorRoute(
   if (!hasLocale(routing.locales, locale)) {
     return new NextResponse(null, { status: 404 });
   }
-  return resumeVisitor(request, locale);
+  const requested = await readDesignRouteOrganization("resume");
+  if (requested.kind === "refused") return toRoom(locale);
+  return resumeVisitor(requested.organization, request, locale);
 }
 
 /**
@@ -52,16 +62,17 @@ export async function resumeVisitorRoute(
  * design, since one answer cannot say which of the two matched. Every branch is a redirect.
  */
 export async function resumeVisitor(
+  organization: OrganizationId,
   request: NextRequest,
   locale: AppLocale,
 ): Promise<NextResponse> {
   const carried = readVisitorCookieForResume(request.cookies);
-  const account = await readingAccountOf(request.cookies);
+  const account = await readingAccountOf(organization, request.cookies);
   const accessor = designAccessorOf(visitorHashOf(carried), account);
 
   if (accessor === undefined) return toRoomClearingIfMalformed(locale, carried);
 
-  const lookup = await resumeLookup(accessor);
+  const lookup = await resumeLookup(organization, accessor);
   if (lookup === undefined) return toRoomClearingIfMalformed(locale, carried);
   if (lookup.kind === "found")
     return toDesignClearingIfMalformed(locale, lookup.id, carried);
@@ -75,14 +86,19 @@ function visitorHashOf(carried: CarriedVisitorCookie): string | undefined {
 /** `undefined` on a driver failure, distinct from the repository's own `{ kind: "none" }`: both redirect to
  *  Step 1, but only a real "no row" answer clears a well-formed cookie. */
 async function resumeLookup(
+  organization: OrganizationId,
   accessor: DesignAccessor,
 ): Promise<VisitorResumeLookup | undefined> {
   try {
-    return await getRepository().resume(accessor);
+    return await getRepository(organization).resume(accessor);
   } catch (error) {
-    // Carries no value, hash or id: `reportDesignFailure` is handed only the operation and the thrown value,
+    // Carries no value, hash or id: `reportDesignFailure` is handed only the organization, the operation and the thrown value,
     // the same guarantee `mint`'s failures rely on.
-    reportDesignFailure("resume", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "resume",
+      error,
+    });
     return undefined;
   }
 }
@@ -102,7 +118,9 @@ function toRoomAndClear(locale: AppLocale): NextResponse {
   return response;
 }
 
-/** A malformed cookie is cleared on every path, since no query could ever match it; any other state is left alone. */
+/** The answer when no credential could be asked, or the lookup threw: a malformed cookie is cleared, since no query
+ *  could ever match it, and any other state is left alone. The resolver-failure redirect in `resumeVisitorRoute` does
+ *  not come through here and leaves every cookie untouched (R12). */
 function toRoomClearingIfMalformed(
   locale: AppLocale,
   carried: CarriedVisitorCookie,
@@ -131,7 +149,7 @@ function toDesign(locale: AppLocale, id: string): NextResponse {
  */
 function redirectTo(location: string): NextResponse {
   return new NextResponse(null, {
-    status: 307,
+    status: TEMPORARY_REDIRECT_STATUS,
     headers: { ...RESUME_RESPONSE_HEADERS, Location: location },
   });
 }

@@ -6,6 +6,7 @@ import {
 } from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import {
   consoleCallsOf,
   spyOnEveryConsoleMethod,
@@ -59,7 +60,7 @@ function markingWith(
   log: MarkLog,
 ): NonNullable<HarnessOptions["sentMarks"]> {
   return (kitchens, calls) => {
-    const real = new FakeSentMarkStore(kitchens);
+    const real = new FakeSentMarkStore(LEMNARIA_ORGANIZATION_ID, kitchens);
     return {
       markSent: (designId) => {
         calls.push("mark-sent");
@@ -257,7 +258,11 @@ describe("a mark that fails is never the customer's failure", () => {
     expect(sentAtOf(harness)).toBeUndefined();
     const lines = linesOfEvent("contact-sent-mark-failed");
     expect(lines).toEqual([
-      { event: "contact-sent-mark-failed", reference: body.reference },
+      {
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        event: "contact-sent-mark-failed",
+        reference: body.reference,
+      },
     ]);
   });
 

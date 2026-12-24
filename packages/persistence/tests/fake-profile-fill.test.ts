@@ -1,7 +1,12 @@
 import {
   FakeAccountStore,
+  FakeAccountTables,
   type HeldProfileColumns,
 } from "../src/fake-account-store.js";
+import {
+  FAKE_ORGANIZATION_A,
+  FAKE_ORGANIZATION_B,
+} from "./support/fake-organizations.js";
 import {
   describeProfileFillContract,
   type ProfileFillWorld,
@@ -11,7 +16,11 @@ import {
 const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
 
 function aFakeWorld(): ProfileFillWorld {
-  const store = new FakeAccountStore();
+  const tables = new FakeAccountTables();
+  const store = new FakeAccountStore(FAKE_ORGANIZATION_A, { tables });
+  const otherOrganizationStore = new FakeAccountStore(FAKE_ORGANIZATION_B, {
+    tables,
+  });
   let accountCount = 0;
 
   async function anAccount(seed: ProfileSeed): Promise<string> {
@@ -42,7 +51,7 @@ function aFakeWorld(): ProfileFillWorld {
     return Promise.resolve(held);
   }
 
-  return { store, anAccount, columnsOf };
+  return { store, otherOrganizationStore, anAccount, columnsOf };
 }
 
 describeProfileFillContract("FakeAccountStore.fillProfileBlanks", aFakeWorld);

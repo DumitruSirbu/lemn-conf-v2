@@ -7,9 +7,9 @@ import {
 } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NeonSessionStore } from "../src/neon-session-store.js";
 import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
 import { PresetLibraryFullError } from "../src/preset-repository.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   PRESET_LIBRARY_BOUND,
   PRESET_ORDER_SQL,
@@ -20,7 +20,6 @@ import {
   PRESET_IS_LIVE_SQL,
   STAFF_PRESET_LIST_LIMIT,
 } from "../src/staff-preset-statements.js";
-import type { StatementTag } from "../src/preset-statements.js";
 import {
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
@@ -29,6 +28,7 @@ import {
   planReplacement,
 } from "../src/staff-preset-store.js";
 import type { ReplacePresetContentRequest } from "../src/staff-preset-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { designInRoomOf } from "./support/staff-preset-fixtures.js";
 import {
   WELL_FORMED_UNREACHABLE_VALUE,
@@ -42,7 +42,10 @@ import {
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
+import { recordingScopeOf } from "./support/captured-scope.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
+import { findLiveReference } from "./support/session-liveness-reference.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
 
@@ -91,10 +94,8 @@ function normalised(text: string): string {
   return text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-const recordingTag: StatementTag<SentQuery> = (strings, ...values) => ({
-  text: strings.join("?"),
-  values,
-});
+/** The scope an executor of organization A hands a builder: the statements below are built under it. */
+const SCOPE = await recordingScopeOf(FAKE_ORGANIZATION_A);
 
 const NEW_REVISION = 2;
 
@@ -128,22 +129,22 @@ function aNamelessLinearReplacement(): ReplacePresetContentRequest {
 /** One call of every statement the module exports, by export name: a name missing here fails the census test below. */
 const STATEMENT_CALLS: Readonly<Record<string, () => SentQuery>> = {
   replaceContentStatement: () =>
-    statementModule.replaceContentStatement(recordingTag, {
+    statementModule.replaceContentStatement(SCOPE, {
       plan: planReplacement(aReplacement()),
       audit: {
         eventId: EVENT_ID,
         entry: { action: "preset-edited", detail: { presetId: idOf(1) } },
       },
     }),
-  listLiveStatement: () => statementModule.listLiveStatement(recordingTag),
+  listLiveStatement: () => statementModule.listLiveStatement(SCOPE),
   loadLiveImageStatement: () =>
-    statementModule.loadLiveImageStatement(recordingTag, idOf(1)),
+    statementModule.loadLiveImageStatement(SCOPE, idOf(1)),
   loadLiveContentStatement: () =>
-    statementModule.loadLiveContentStatement(recordingTag, idOf(1)),
+    statementModule.loadLiveContentStatement(SCOPE, idOf(1)),
   lockLivePresetsStatement: () =>
-    statementModule.lockLivePresetsStatement(recordingTag),
+    statementModule.lockLivePresetsStatement(SCOPE),
   setVisibilityStatement: () =>
-    statementModule.setVisibilityStatement(recordingTag, {
+    statementModule.setVisibilityStatement(SCOPE, {
       session: SESSION,
       presetId: idOf(1),
       status: "hidden",
@@ -153,7 +154,7 @@ const STATEMENT_CALLS: Readonly<Record<string, () => SentQuery>> = {
       },
     }),
   moveShiftStatement: () =>
-    statementModule.moveShiftStatement(recordingTag, {
+    statementModule.moveShiftStatement(SCOPE, {
       session: SESSION,
       expectedOrder: ORDER,
       nextOrder: [ORDER[2] ?? "", ORDER[0] ?? "", ORDER[1] ?? ""],
@@ -166,13 +167,13 @@ const STATEMENT_CALLS: Readonly<Record<string, () => SentQuery>> = {
       },
     }),
   moveSettleStatement: () =>
-    statementModule.moveSettleStatement(recordingTag, {
+    statementModule.moveSettleStatement(SCOPE, {
       session: SESSION,
       nextOrder: ORDER,
       eventId: EVENT_ID,
     }),
   deleteAndClearStatement: () =>
-    statementModule.deleteAndClearStatement(recordingTag, {
+    statementModule.deleteAndClearStatement(SCOPE, {
       session: SESSION,
       presetId: idOf(2),
       expectedOrder: ORDER,
@@ -223,7 +224,7 @@ const KITCHEN_PRESET_STATEMENT_CALLS: Readonly<
       preset: aKitchenPreset(),
       kitchen: { designId: DESIGN_ID, subjectAccountId: CLIENT_ID },
     });
-    return statementModule.recordFromKitchenStatement(recordingTag, {
+    return statementModule.recordFromKitchenStatement(SCOPE, {
       session: plan.session,
       presetId: idOf(7),
       preset: plan.preset,
@@ -246,17 +247,27 @@ const KITCHEN_PRESET_STATEMENT_CALLS: Readonly<
 const WORKING_COPY_STATEMENT_CALLS: Readonly<Record<string, () => SentQuery>> =
   {
     bindWorkingCopyStatement: () =>
-      statementModule.bindWorkingCopyStatement(recordingTag, {
+      statementModule.bindWorkingCopyStatement(SCOPE, {
         session: SESSION,
         designId: DESIGN_ID,
         presetId: idOf(1),
       }),
     bindingOfStatement: () =>
-      statementModule.bindingOfStatement(recordingTag, DESIGN_ID),
+      statementModule.bindingOfStatement(SCOPE, DESIGN_ID),
   };
 
 function newStore(): NeonStaffPresetStore {
-  return new NeonStaffPresetStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonStaffPresetStore(
+    openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
+/**
+ * One result per statement of the next transaction, after the context statement the executor sends first
+ * (`set_config('app.org_id', …)`), whose result is empty.
+ */
+function answerBatchWith(results: readonly unknown[]): void {
+  answerTransactionWith([[], ...results]);
 }
 
 function aDriverError(code: string) {
@@ -266,12 +277,15 @@ function aDriverError(code: string) {
   });
 }
 
+/** The one transaction the call sent, without its context statement, which names the organization the call ran under. */
 function onlyBatch() {
   const [batch, ...others] = queryDriver.transactions;
   if (batch === undefined || others.length > 0) {
     throw new Error("the call did not send exactly one batch");
   }
-  return batch;
+  const [context, ...statements] = batch.statements;
+  expect(context?.values).toEqual([FAKE_ORGANIZATION_A]);
+  return { ...batch, statements };
 }
 
 /** The audit entry a statement carries, read by the domain: the one value of its that is a JSON object naming a preset. */
@@ -384,7 +398,7 @@ describe("the statement module", () => {
     },
   );
 
-  it("names the six audit columns the grant gives and never occurred_at", () => {
+  it("names the six audit columns the grant gives, then the organization, and never occurred_at", () => {
     for (const name of [
       "setVisibilityStatement",
       "moveShiftStatement",
@@ -394,7 +408,7 @@ describe("the statement module", () => {
       const text = normalised(STATEMENT_CALLS[name]?.().text ?? "");
 
       expect(text).toContain(
-        "insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)",
+        "insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail, organization_id)",
       );
       expect(text).not.toContain("occurred_at");
     }
@@ -423,13 +437,11 @@ describe("the statement module", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word, in every statement that writes", async () => {
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
+    const { text } = await findLiveReference({
       tokenHash: SESSION_HASH,
       idleLifetimeSeconds: LIFETIMES,
     });
-    const [lone] = queryDriver.statements;
-    const liveness = livenessPredicateOf(lone?.text ?? "");
+    const liveness = livenessPredicateOf(text);
 
     expect(liveness).toContain("s.revoked_at is null");
     for (const name of [
@@ -533,7 +545,7 @@ describe("the statement module", () => {
       "set sort_position = array_position(?::text[], id)",
     );
     expect(settle).toContain(
-      "select exists ( select 1 from staff_audit_events where id = ?::text and xmin = pg_current_xact_id()::xid ) as has_landed",
+      "select exists ( select 1 from staff_audit_events where id = ?::text and xmin = pg_current_xact_id()::xid and organization_id = ?::bigint ) as has_landed",
     );
     expect(settle).toContain("and (select has_landed from first_pass)");
   });
@@ -542,7 +554,7 @@ describe("the statement module", () => {
     expect(
       normalised(STATEMENT_CALLS["lockLivePresetsStatement"]?.().text ?? ""),
     ).toBe(
-      "select id from presets where status in ('published','hidden') order by id for update",
+      "select id from presets where status in ('published','hidden') and organization_id = ?::bigint order by id for update",
     );
   });
 });
@@ -627,7 +639,7 @@ describe("the content replacement statement", () => {
 
   it("sends a null for a cleared name, and for each wall a straight room lacks, for SQL to store or compare as NULL", () => {
     const plan = planReplacement(aNamelessLinearReplacement());
-    const { values } = statementModule.replaceContentStatement(recordingTag, {
+    const { values } = statementModule.replaceContentStatement(SCOPE, {
       plan,
       audit: {
         eventId: EVENT_ID,
@@ -665,7 +677,7 @@ describe("a content replacement", () => {
   const NO_ROW_CHANGED = { ...OK_ROW, changed_count: 0, new_revision: null };
 
   async function replace(reply: unknown = [OK_ROW], request = aReplacement()) {
-    answerTransactionWith([reply]);
+    answerBatchWith([reply]);
     const result = await newStore().replaceContent(request);
     return { result, batch: onlyBatch() };
   }
@@ -754,7 +766,7 @@ describe("a content replacement", () => {
       [{ ...OK_ROW, is_room_the_documents: "t" }],
     ],
   ])("refuses %s as an unexpected answer", async (_name, reply) => {
-    answerTransactionWith([reply]);
+    answerBatchWith([reply]);
 
     const failure = await failureOf(() =>
       newStore().replaceContent(aReplacement()),
@@ -817,7 +829,7 @@ describe("a visibility change", () => {
   };
 
   async function hide(reply: unknown = [OK_ROW]) {
-    answerTransactionWith([reply]);
+    answerBatchWith([reply]);
     const result = await newStore().setVisibility({
       session: SESSION,
       presetId: idOf(1),
@@ -871,7 +883,7 @@ describe("a visibility change", () => {
     ["more than one preset changed", [{ ...OK_ROW, changed_count: 2 }]],
     ["no presence flag", [{ ...OK_ROW, is_present: null }]],
   ])("refuses %s as an unexpected answer", async (_name, reply) => {
-    answerTransactionWith([reply]);
+    answerBatchWith([reply]);
 
     const failure = await failureOf(() =>
       newStore().setVisibility({
@@ -957,7 +969,7 @@ describe("a move", () => {
   }
 
   async function moveThird(reply: unknown[] = replies()) {
-    answerTransactionWith(reply);
+    answerBatchWith(reply);
     const result = await newStore().moveTo({
       session: SESSION,
       presetId: idOf(3),
@@ -1032,7 +1044,7 @@ describe("a move", () => {
     ],
     ["a flag that is not a boolean", { shift: { is_current: 1 } }],
   ])("refuses %s as an unexpected answer", async (_name, overrides) => {
-    answerTransactionWith(replies(overrides));
+    answerBatchWith(replies(overrides));
 
     const failure = await failureOf(() =>
       newStore().moveTo({
@@ -1047,7 +1059,7 @@ describe("a move", () => {
   });
 
   it("refuses a reply of the wrong length as an unexpected answer", async () => {
-    answerTransactionWith(replies().slice(0, 2));
+    answerBatchWith(replies().slice(0, 2));
 
     const failure = await failureOf(() =>
       newStore().moveTo({
@@ -1103,8 +1115,8 @@ describe("a move", () => {
 describe("the delete statement", () => {
   const text = () =>
     normalised(STATEMENT_CALLS["deleteAndClearStatement"]?.().text ?? "");
-  const DELETE_CLAUSE = `delete from presets using verdict v where id = ? and ${PRESET_IS_LIVE_SQL} and v.is_current and exists (select 1 from actor) returning id`;
-  const CLEAR_CLAUSE = `update presets set sort_position = null from verdict v where id = any(?::text[]) and ${PRESET_IS_LIVE_SQL} and v.is_current and exists (select 1 from actor) returning id`;
+  const DELETE_CLAUSE = `delete from presets using verdict v where id = ? and ${PRESET_IS_LIVE_SQL} and organization_id = ?::bigint and v.is_current and exists (select 1 from actor) returning id`;
+  const CLEAR_CLAUSE = `update presets set sort_position = null from verdict v where id = any(?::text[]) and ${PRESET_IS_LIVE_SQL} and organization_id = ?::bigint and v.is_current and exists (select 1 from actor) returning id`;
 
   it("removes one row, named by id and held to the live predicate, and only on a match of the order and for a live session", () => {
     expect(text().match(/delete from/g)).toHaveLength(1);
@@ -1158,7 +1170,7 @@ describe("the delete statement", () => {
   it("answers the order's verdict, the presence as of its start, and the three counts", () => {
     expect(text()).toContain("select v.is_current,");
     expect(text()).toContain(
-      `exists (select 1 from presets where id = ? and ${PRESET_IS_LIVE_SQL}) as is_present`,
+      `exists ( select 1 from presets where id = ? and ${PRESET_IS_LIVE_SQL} and organization_id = ?::bigint ) as is_present`,
     );
     for (const count of ["removed", "cleared", "inserted"]) {
       expect(text()).toContain(
@@ -1236,7 +1248,7 @@ describe("a delete", () => {
     });
 
   async function deleteSecond(reply: unknown[] = replies()) {
-    answerTransactionWith(reply);
+    answerBatchWith(reply);
     const result = await aDeleteOfTheSecond();
     return { result, batch: onlyBatch() };
   }
@@ -1250,7 +1262,7 @@ describe("a delete", () => {
       normalised(text),
     );
     expect(lock).toBe(
-      "select id from presets where status in ('published','hidden') order by id for update",
+      "select id from presets where status in ('published','hidden') and organization_id = ?::bigint order by id for update",
     );
     expect(deletion).toContain("delete from presets using verdict v");
     expect(settle).toContain(
@@ -1280,9 +1292,7 @@ describe("a delete", () => {
   });
 
   it("answers deleted for the only preset, with nothing to clear or place", async () => {
-    answerTransactionWith(
-      replies({ compare: { cleared_count: 0 }, settled: 0 }),
-    );
+    answerBatchWith(replies({ compare: { cleared_count: 0 }, settled: 0 }));
 
     const result = await newStore().deletePreset({
       session: SESSION,
@@ -1356,7 +1366,7 @@ describe("a delete", () => {
     ["a flag that is not a boolean", { compare: { is_current: 1 } }],
     ["a count that is not a number", { compare: { deleted_count: "1" } }],
   ])("refuses %s as an unexpected answer", async (_name, overrides) => {
-    answerTransactionWith(replies(overrides));
+    answerBatchWith(replies(overrides));
 
     const failure = await failureOf(aDeleteOfTheSecond);
 
@@ -1364,7 +1374,7 @@ describe("a delete", () => {
   });
 
   it("refuses a reply of the wrong length as an unexpected answer", async () => {
-    answerTransactionWith(replies().slice(0, 2));
+    answerBatchWith(replies().slice(0, 2));
 
     expect((await failureOf(aDeleteOfTheSecond)).failure).toBe(
       "unexpected-answer",
@@ -1610,7 +1620,7 @@ describe("the reads", () => {
     const listing = await newStore().listLive();
 
     expect(listing.kind).toBe("listed");
-    expect(queryDriver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
   });
 
   it.each([
@@ -1640,7 +1650,7 @@ describe("the reads", () => {
 
   it("sends nothing for a malformed image id", async () => {
     expect(await newStore().loadImage("../x")).toEqual({ kind: "none" });
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(0);
   });
 
   it.each([
@@ -1730,7 +1740,7 @@ describe("loading a live preset's content", () => {
       kind: "found",
       content: { position: 2, contentRevision: 3, design: KITCHEN_L_DESIGN },
     });
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
   });
 
   it("carries a stored name", async () => {
@@ -1747,9 +1757,9 @@ describe("loading a live preset's content", () => {
     answerQueryWith([]);
 
     expect(await newStore().loadLiveContent(idOf(2))).toEqual({ kind: "none" });
-    const sentBefore = queryDriver.statements.length;
+    const sentBefore = queryDriver.transactions.length;
     expect(await newStore().loadLiveContent("../x")).toEqual({ kind: "none" });
-    expect(queryDriver.statements).toHaveLength(sentBefore);
+    expect(queryDriver.transactions).toHaveLength(sentBefore);
   });
 
   it("answers none for a document this build cannot migrate", async () => {
@@ -1817,7 +1827,7 @@ describe("the working-copy statements", () => {
       [...text.matchAll(/insert into ([a-z_]+)/g)].map((match) => match[1]),
     ).toEqual(["preset_working_copies"]);
     expect(text).toContain(
-      "insert into preset_working_copies (design_id, preset_id, created_by_account_id)",
+      "insert into preset_working_copies (organization_id, design_id, preset_id, created_by_account_id)",
     );
     const insert = text.slice(
       text.indexOf("insert into"),
@@ -1835,33 +1845,33 @@ describe("the working-copy statements", () => {
   });
 
   it("takes the account of the binding from the live session's actor, not from a value", () => {
-    expect(bind()).toContain("select ?::text, p.id, a.account_id from actor a");
+    expect(bind()).toContain(
+      "select ?::bigint, ?::text, p.id, a.account_id from actor a",
+    );
   });
 
   it("binds only a live preset, joined where the insert reads it", () => {
     expect(bind()).toContain(
-      "join presets p on p.id = ? and p.status in ('published','hidden')",
+      "join presets p on p.id = ? and p.status in ('published','hidden') and p.organization_id = ?::bigint",
     );
   });
 
   it("leaves a design's first binding alone, with on conflict do nothing and never an update of it", () => {
-    expect(bind()).toContain("on conflict (design_id) do nothing");
+    expect(bind()).toContain("on conflict do nothing");
     expect(bind()).not.toMatch(/do update/);
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word", async () => {
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
+    const { text } = await findLiveReference({
       tokenHash: SESSION_HASH,
       idleLifetimeSeconds: LIFETIMES,
     });
-    const [lone] = queryDriver.statements;
 
     expect(
       livenessPredicateOf(
         WORKING_COPY_STATEMENT_CALLS["bindWorkingCopyStatement"]?.().text ?? "",
       ),
-    ).toBe(livenessPredicateOf(lone?.text ?? ""));
+    ).toBe(livenessPredicateOf(text));
   });
 
   it("raises 22012 when no live session stands behind it, and answers the count written and whether the preset is live", () => {
@@ -1872,13 +1882,13 @@ describe("the working-copy statements", () => {
       "(select count(*) from bound)::int as bound_count",
     );
     expect(bind()).toContain(
-      `exists (select 1 from presets where id = ? and ${PRESET_IS_LIVE_SQL}) as is_preset_live`,
+      `exists ( select 1 from presets where id = ? and ${PRESET_IS_LIVE_SQL} and organization_id = ?::bigint ) as is_preset_live`,
     );
   });
 
   it("reads a binding through the live preset it names, by design id, and selects the preset id alone", () => {
     expect(bindingOf()).toBe(
-      "select b.preset_id from preset_working_copies b join presets p on p.id = b.preset_id and p.status in ('published','hidden') where b.design_id = ?",
+      "select b.preset_id from preset_working_copies b join presets p on p.id = b.preset_id and p.status in ('published','hidden') and p.organization_id = ?::bigint where b.design_id = ? and b.organization_id = ?::bigint",
     );
   });
 });
@@ -1887,7 +1897,7 @@ describe("a working-copy binding", () => {
   const OK_ROW = { bound_count: 1, is_preset_live: true, session_live: 1 };
 
   async function bindOnce(reply: unknown = [OK_ROW]) {
-    answerTransactionWith([reply]);
+    answerBatchWith([reply]);
     const result = await newStore().bindWorkingCopy({
       session: SESSION,
       designId: DESIGN_ID,
@@ -1951,7 +1961,7 @@ describe("a working-copy binding", () => {
     ["more than one row written", [{ ...OK_ROW, bound_count: 2 }]],
     ["no liveness flag", [{ ...OK_ROW, is_preset_live: null }]],
   ])("refuses %s as an unexpected answer", async (_name, reply) => {
-    answerTransactionWith([reply]);
+    answerBatchWith([reply]);
 
     expect((await bindFailure()).failure).toBe("unexpected-answer");
   });
@@ -1991,7 +2001,11 @@ describe("reading a working copy's binding", () => {
       kind: "bound",
       presetId: idOf(1),
     });
-    expect(queryDriver.statements[0]?.values).toEqual([DESIGN_ID]);
+    expect(onlyBatch().statements[0]?.values).toEqual([
+      FAKE_ORGANIZATION_A,
+      DESIGN_ID,
+      FAKE_ORGANIZATION_A,
+    ]);
   });
 
   it("answers none for a design with no binding, or whose preset is gone", async () => {
@@ -2003,7 +2017,7 @@ describe("reading a working copy's binding", () => {
   it("sends nothing for a design id of the wrong shape", async () => {
     expect(await newStore().bindingOf("../x")).toEqual({ kind: "none" });
     expect(await newStore().bindingOf("")).toEqual({ kind: "none" });
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(0);
   });
 
   it("retries a plain read after a transient failure", async () => {
@@ -2011,7 +2025,7 @@ describe("reading a working copy's binding", () => {
     answerQueryWith([{ preset_id: idOf(1) }]);
 
     expect((await newStore().bindingOf(DESIGN_ID)).kind).toBe("bound");
-    expect(queryDriver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
   });
 
   it.each([
@@ -2054,15 +2068,19 @@ describe("the statement of a preset made from a kitchen", () => {
     return statementText.slice(start, statementText.indexOf("),", start) + 1);
   }
 
-  it("counts room in the library in the public insert's own words, against the one bound", () => {
-    const publicInsert = normalised(
-      insertUnlessHeldStatement(recordingTag, {
-        id: idOf(7),
-        preset: aKitchenPreset(),
-        documentJson: "{}",
-        finishJson: null,
-      }).text,
+  it("counts room in the library in the public insert's own words, against the one bound", async () => {
+    const [publicStatement] = await statementsBuiltUnder(
+      FAKE_ORGANIZATION_A,
+      (scope) => [
+        insertUnlessHeldStatement(scope, {
+          id: idOf(7),
+          preset: aKitchenPreset(),
+          documentJson: "{}",
+          finishJson: null,
+        }),
+      ],
     );
+    const publicInsert = normalised(publicStatement?.text ?? "");
 
     expect(roomCteOf(text())).toBe(roomCteOf(publicInsert));
     expect(values()).toContain(PRESET_LIBRARY_BOUND);
@@ -2081,7 +2099,7 @@ describe("the statement of a preset made from a kitchen", () => {
     expect(text()).toContain(
       "where room.has_room and exists (select 1 from actor)",
     );
-    expect(text()).toContain("on conflict (id) do nothing");
+    expect(text()).toContain("on conflict do nothing");
     expect(text()).toContain(
       "from actor a where exists (select 1 from inserted)",
     );
@@ -2101,7 +2119,7 @@ describe("the statement of a preset made from a kitchen", () => {
 
   it("reads a library with no room as full only when the preset is not there, and raises nothing for it", () => {
     expect(text()).toContain(
-      "not (select has_room from room) and not exists (select 1 from presets where id = ?) ) as is_library_full",
+      "not (select has_room from room) and not exists ( select 1 from presets where organization_id = ?::bigint and id = ? ) ) as is_library_full",
     );
   });
 
@@ -2132,7 +2150,7 @@ describe("a preset recorded from a kitchen", () => {
   });
 
   async function recordOnce(reply: unknown = [OK_ROW]) {
-    answerTransactionWith([reply]);
+    answerBatchWith([reply]);
     const recorded = await newStore().recordPresetFromKitchen(request());
     return { recorded, batch: onlyBatch() };
   }
@@ -2151,7 +2169,7 @@ describe("a preset recorded from a kitchen", () => {
   });
 
   it("raises PresetLibraryFullError for a library with no room, and only for that row", async () => {
-    answerTransactionWith([
+    answerBatchWith([
       [
         {
           ...OK_ROW,
@@ -2185,7 +2203,7 @@ describe("a preset recorded from a kitchen", () => {
       [{ ...OK_ROW, is_library_full: true }],
     ],
   ])("refuses %s as an unexpected answer", async (_name, reply) => {
-    answerTransactionWith([reply]);
+    answerBatchWith([reply]);
 
     const failure = await failureOf(() =>
       newStore().recordPresetFromKitchen(request()),

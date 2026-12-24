@@ -12,6 +12,7 @@ import {
   type StaffKitchenQueryIssue,
 } from "@lemnaria/configurator-domain";
 import type {
+  OrganizationId,
   StaffKitchenDetail,
   StaffKitchenPage,
 } from "@lemnaria/persistence";
@@ -22,7 +23,6 @@ import {
 } from "@/lib/server/account/account-log";
 import { answerOfJudgement } from "@/lib/server/account/account-responses";
 import type { SignedInSession } from "@/lib/server/account/current-session";
-import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
 import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
@@ -50,6 +50,7 @@ import { shownDesignOf, type ShownDesign } from "@/staff/shown-design";
 // `503` with no cause and no kitchen data.
 
 interface StaffReadRequest {
+  readonly organization: OrganizationId;
   readonly request: NextRequest;
 }
 
@@ -86,18 +87,19 @@ const ONE_EVENT = "staff-kitchen" as const satisfies AccountEvent;
 export async function listKitchensForStaff(
   staffRequest: StaffListRequest,
 ): Promise<NextResponse> {
-  const { request, searchParams } = staffRequest;
+  const { organization, request, searchParams } = staffRequest;
   const admission = await admitReader(staffRequest, LIST_EVENT);
   if (admission.kind === "refused") return admission.response;
   const reading = readStaffKitchenQuery(queryMembersOf(searchParams));
-  if (!reading.ok) return refusedQuery(reading.issues);
+  if (!reading.ok) return refusedQuery(organization, reading.issues);
   const limited = await refusalOfBucket(
+    organization,
     "staff-kitchens-list",
     admission.session,
     request.headers,
   );
   if (limited !== undefined) return limited;
-  return servePage(request.cookies, reading.query);
+  return servePage(staffRequest, reading.query);
 }
 
 /**
@@ -110,19 +112,20 @@ export async function listKitchensForStaff(
 export async function openKitchenForStaff(
   staffRequest: StaffOpenRequest,
 ): Promise<NextResponse> {
-  const { request, designId } = staffRequest;
+  const { organization, request, designId } = staffRequest;
   const admission = await admitReader(staffRequest, ONE_EVENT);
   if (admission.kind === "refused") return admission.response;
-  if (!isDesignId(designId)) return notFound(designId);
+  if (!isDesignId(designId)) return notFound(organization, designId);
   const limited = await refusalOfBucket(
+    organization,
     "staff-kitchen-open",
     admission.session,
     request.headers,
   );
   if (limited !== undefined) return limited;
-  const reading = await getStaffKitchenReader().readOne(designId);
-  if (reading.kind === "none") return notFound(designId);
-  return serveKitchen(request.cookies, reading.kitchen);
+  const reading = await getStaffKitchenReader(organization).readOne(designId);
+  if (reading.kind === "none") return notFound(organization, designId);
+  return serveKitchen(staffRequest, reading.kitchen);
 }
 
 /**
@@ -134,64 +137,73 @@ export async function openKitchenForStaff(
 export async function openKitchenIn3dForStaff(
   staffRequest: StaffOpen3dRequest,
 ): Promise<NextResponse> {
-  const { request, searchParams, designId } = staffRequest;
+  const { organization, request, searchParams, designId } = staffRequest;
   const admission = await admitReader(staffRequest, ONE_EVENT);
   if (admission.kind === "refused") return admission.response;
   const requested = readRequestedVersion(searchParams);
-  if (!requested.ok) return refusedVersion();
-  if (!isDesignId(designId)) return notFound(designId);
+  if (!requested.ok) return refusedVersion(organization);
+  if (!isDesignId(designId)) return notFound(organization, designId);
   const limited = await refusalOfBucket(
+    organization,
     "staff-kitchen-open",
     admission.session,
     request.headers,
   );
   if (limited !== undefined) return limited;
-  const reading = await getStaffKitchenReader().readOne(designId);
-  if (reading.kind === "none") return notFound(designId);
+  const reading = await getStaffKitchenReader(organization).readOne(designId);
+  if (reading.kind === "none") return notFound(organization, designId);
   const shown = shownDesignOf(reading.kitchen, requested.version);
-  if (shown === undefined) return unreadable();
-  return serveKitchenIn3d(request.cookies, reading.kitchen, shown);
+  if (shown === undefined) return unreadable(organization);
+  return serveKitchenIn3d(staffRequest, reading.kitchen, shown);
 }
 
 async function servePage(
-  cookies: SessionCookieReader,
+  { organization, request }: StaffReadRequest,
   query: StaffKitchenQuery,
 ): Promise<NextResponse> {
-  const page = await getStaffKitchenReader().listPage(query);
+  const page = await getStaffKitchenReader(organization).listPage(query);
   const response = staffKitchenListResponse(page);
-  await commitAuditRow(cookies, {
+  await commitAuditRow(organization, request.cookies, {
     entry: kitchensListedEntryOf(query, page),
     designId: null,
     subjectAccountId: null,
   });
-  reportAccountEvent({ event: LIST_EVENT, outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: LIST_EVENT,
+    outcome: "succeeded",
+  });
   return response;
 }
 
 async function serveKitchen(
-  cookies: SessionCookieReader,
+  { organization, request }: StaffReadRequest,
   kitchen: StaffKitchenDetail,
 ): Promise<NextResponse> {
   const response = staffKitchenResponse(
     kitchen,
     await estimatesOfKitchen(kitchen),
   );
-  await commitAuditRow(cookies, {
+  await commitAuditRow(organization, request.cookies, {
     entry: { action: "kitchen-opened", detail: null },
     designId: kitchen.id,
     subjectAccountId: kitchen.client?.id ?? null,
   });
-  reportAccountEvent({ event: ONE_EVENT, outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: ONE_EVENT,
+    outcome: "succeeded",
+  });
   return response;
 }
 
 async function serveKitchenIn3d(
-  cookies: SessionCookieReader,
+  { organization, request }: StaffReadRequest,
   kitchen: StaffKitchenDetail,
   shown: ShownDesign,
 ): Promise<NextResponse> {
   const response = staffKitchen3dResponse(shown);
-  await commitAuditRow(cookies, {
+  await commitAuditRow(organization, request.cookies, {
     entry: {
       action: "kitchen-viewed-3d",
       detail: { version: VERSION_OF_SOURCE[shown.source] },
@@ -199,7 +211,11 @@ async function serveKitchenIn3d(
     designId: kitchen.id,
     subjectAccountId: kitchen.client?.id ?? null,
   });
-  reportAccountEvent({ event: ONE_EVENT, outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: ONE_EVENT,
+    outcome: "succeeded",
+  });
   return response;
 }
 
@@ -208,10 +224,13 @@ async function serveKitchenIn3d(
  * `design.read.any`.
  */
 async function admitReader(
-  { request }: StaffReadRequest,
+  { organization, request }: StaffReadRequest,
   event: AccountEvent,
 ): Promise<StaffAdmission> {
-  const limited = await refusalOfNetworkReadBlockUnlessExempt(request);
+  const limited = await refusalOfNetworkReadBlockUnlessExempt(
+    organization,
+    request,
+  );
   if (limited !== undefined) return { kind: "refused", response: limited };
   return admitStaff({
     cookies: request.cookies,
@@ -252,12 +271,14 @@ function queryMembersOf(
 /** One request counted in the account's own bucket, once, before the reader is asked. A bucket that cannot be counted is
  *  `503` and serves nothing: these two reads fail closed, where every other read fails open. */
 async function refusalOfBucket(
+  organization: OrganizationId,
   purpose: "staff-kitchens-list" | "staff-kitchen-open",
   session: SignedInSession,
   headers: HeaderReader,
 ): Promise<NextResponse | undefined> {
   return answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose,
       headers,
       accountId: session.accountId,
@@ -282,22 +303,44 @@ function kitchensListedEntryOf(
   };
 }
 
-function refusedQuery(issues: readonly StaffKitchenQueryIssue[]): NextResponse {
-  reportAccountEvent({ event: LIST_EVENT, outcome: "refused" });
+function refusedQuery(
+  organization: OrganizationId,
+  issues: readonly StaffKitchenQueryIssue[],
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: LIST_EVENT,
+    outcome: "refused",
+  });
   return staffInvalidQueryResponse(issues);
 }
 
-function refusedVersion(): NextResponse {
-  reportAccountEvent({ event: ONE_EVENT, outcome: "refused" });
+function refusedVersion(organization: OrganizationId): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: ONE_EVENT,
+    outcome: "refused",
+  });
   return staffInvalidVersionResponse();
 }
 
-function unreadable(): NextResponse {
-  reportAccountEvent({ event: ONE_EVENT, outcome: "refused" });
+function unreadable(organization: OrganizationId): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: ONE_EVENT,
+    outcome: "refused",
+  });
   return staffKitchenUnreadableResponse();
 }
 
-function notFound(designId: string): NextResponse {
-  reportAccountEvent({ event: ONE_EVENT, outcome: "refused" });
+function notFound(
+  organization: OrganizationId,
+  designId: string,
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: ONE_EVENT,
+    outcome: "refused",
+  });
   return designNotFoundResponse(designId);
 }

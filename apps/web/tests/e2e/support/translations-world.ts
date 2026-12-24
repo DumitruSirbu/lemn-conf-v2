@@ -4,14 +4,17 @@ import {
   appendTranslationVersionForTests,
   countStaffFixturesForTests,
   NeonTranslationStore,
+  openScopedExecutor,
   prepareStaffAuditRecord,
   removeStaffFixturesForTests,
   resolveTestDatabaseUrl,
+  type OrganizationId,
   type StaffFixtureCounts,
 } from "@lemnaria/persistence";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { createTranslator, type Messages } from "next-intl";
 
+import { readFallbackOrganizationId } from "../../../scripts/fallback-organization";
 import { ACCOUNT_KIND } from "../../../src/lib/server/rate-limit/bucket-subject";
 import {
   STAFF_TRANSLATION_DRAFT_BY_ACCOUNT_POLICY,
@@ -27,6 +30,7 @@ import {
   type SignedInAdministrator,
   type WorldMember,
 } from "./staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // The scenario the translations specs share: an administrator with a live session on the test database, who edits and
 // publishes through the application's own routes, and the way every such spec **leaves the files live**.
@@ -109,6 +113,41 @@ export async function plantTranslationsWorld(): Promise<TranslationsWorld> {
 }
 
 /**
+ * The translation store of the organization the test database's directory names the fallback of unmapped hosts, which is
+ * the one the servers under test resolve: Lemnaria's draft and versions are the only ones before the contract migration
+ * (M18 W6b D11). The organization is read from the directory, never written as a number here.
+ */
+async function lemnariaTranslationStore(): Promise<{
+  readonly store: NeonTranslationStore;
+  readonly organization: OrganizationId;
+}> {
+  const connectionUrl = resolveTestDatabaseUrl();
+  const organization = await readFallbackOrganizationId(connectionUrl);
+  const store = new NeonTranslationStore(
+    openScopedExecutor(organization, connectionUrl),
+  );
+  return { store, organization };
+}
+
+/**
+ * Appends a published version to the fallback organization's own sequence: its newest number and one more, which the
+ * store tells (a number is per organization, and a test never guesses another's).
+ */
+export async function appendVersionForLemnaria(
+  version: Pick<
+    Parameters<typeof appendTranslationVersionForTests>[1],
+    "texts" | "reviews" | "publishedByAccountId"
+  >,
+): Promise<void> {
+  const { store, organization } = await lemnariaTranslationStore();
+  const newest = await store.readNewestVersionId();
+  await appendTranslationVersionForTests(organization, {
+    ...version,
+    sequenceNumber: newest.sequenceNumber + 1,
+  });
+}
+
+/**
  * Leaves the files live: empties the draft, then appends an empty version. Both go through the test database's own
  * writers and **delete nothing**. The administrator must still hold a live session (the draft write takes its actor from
  * it), so this runs before the person is removed.
@@ -116,7 +155,7 @@ export async function plantTranslationsWorld(): Promise<TranslationsWorld> {
 export async function leaveTheFilesLive(
   world: TranslationsWorld,
 ): Promise<void> {
-  const store = new NeonTranslationStore(resolveTestDatabaseUrl());
+  const { store } = await lemnariaTranslationStore();
   const draft = await store.readDraft();
   const written = await store.writeDraft({
     expectedDraftRevision: draft.draftRevision,
@@ -133,14 +172,18 @@ export async function leaveTheFilesLive(
     }),
   });
   expect(written.kind, "the draft was emptied").toBe("ok");
-  await appendTranslationVersionForTests({}, {}, world.administrator.accountId);
+  await appendVersionForLemnaria({
+    texts: {},
+    reviews: {},
+    publishedByAccountId: world.administrator.accountId,
+  });
 }
 
 /** Empties a draft an earlier run left, before the spec's own edits, so nothing foreign is published or counted. */
 export async function startFromAnEmptyDraft(
   world: TranslationsWorld,
 ): Promise<void> {
-  const store = new NeonTranslationStore(resolveTestDatabaseUrl());
+  const { store } = await lemnariaTranslationStore();
   const draft = await store.readDraft();
   const isEmpty = JSON.stringify(draft.changes) === "{}";
   if (isEmpty) return;
@@ -151,7 +194,10 @@ export async function startFromAnEmptyDraft(
 export async function removeTranslationsWorld(
   world: TranslationsWorld,
 ): Promise<StaffFixtureCounts> {
-  const scope = { rateLimitKeys: world.rateLimitKeys };
+  const scope = {
+    rateLimitKeys: world.rateLimitKeys,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+  };
   await removeStaffFixturesForTests(world.signedIn.marker, scope);
   return countStaffFixturesForTests(world.signedIn.marker, scope);
 }

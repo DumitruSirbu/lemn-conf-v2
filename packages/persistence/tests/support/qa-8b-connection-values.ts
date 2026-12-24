@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 
 import { markersFoundOn } from "./leaked-connection-markers.js";
+import { LISTED_TEST_DATABASE } from "./listed-test-database.js";
 
 /**
  * Fake connection values for the adversarial connection tests. Every host ends in `.invalid` (RFC 6761: never
@@ -13,7 +14,7 @@ export const QA_MARKERS: readonly string[] = [QA_PASSWORD, QA_USER, QA_HOST];
 export const QA_CREDENTIALS = `${QA_USER}:${QA_PASSWORD}`;
 
 export const FAKE_DATABASE = "lemn-fake-db";
-export const ALLOWLISTED_TEST_DATABASE = "lemnaria_test";
+export const ALLOWLISTED_TEST_DATABASE = LISTED_TEST_DATABASE;
 export const OTHER_APPLICATION_URL =
   "postgresql://appuser:apppw@app-host.invalid/appdb";
 

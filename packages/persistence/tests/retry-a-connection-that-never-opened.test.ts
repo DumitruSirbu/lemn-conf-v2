@@ -7,10 +7,12 @@ import { NeonDbError, neon, neonConfig } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonRateLimitStore } from "../src/neon-rate-limit-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   isTransientFailure,
   retryOnTransientFailure,
 } from "../src/retry-on-transient-failure.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 
 /** Never reached over the network: every test that uses it replaces `neonConfig.fetchFunction` first. */
 const TEST_CONNECTION_STRING =
@@ -165,9 +167,13 @@ describe("a query whose connection never opened", () => {
               cause: everyAddressFailedToConnect(),
             }),
           )
-        : Promise.resolve(Response.json(ONE_HIT_REPLY));
+        : Promise.resolve(
+            Response.json({ results: [CONTEXT_REPLY, ONE_HIT_REPLY] }),
+          );
     };
-    const store = new NeonRateLimitStore(TEST_CONNECTION_STRING);
+    const store = new NeonRateLimitStore(
+      openScopedExecutor(parseOrganizationId(3), TEST_CONNECTION_STRING),
+    );
 
     const hits = store.recordHits([{ key: BUCKET_KEY, window: WINDOW }]);
     await vi.advanceTimersByTimeAsync(LONGER_THAN_EVERY_BACKOFF_MS);
@@ -179,6 +185,14 @@ describe("a query whose connection never opened", () => {
 
 const TEXT_TYPE = 25;
 const INTEGER_TYPE = 23;
+/** The executor sends its context statement first, in the same transaction. */
+const CONTEXT_REPLY = {
+  command: "SELECT",
+  rowCount: 0,
+  rowAsArray: true,
+  fields: [],
+  rows: [],
+};
 const ONE_HIT_REPLY = {
   command: "INSERT",
   rowCount: 1,

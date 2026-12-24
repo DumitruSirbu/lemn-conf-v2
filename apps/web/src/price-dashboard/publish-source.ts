@@ -1,5 +1,9 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
+import { requestOrganizationId } from "@/lib/server/price-stores-of-request";
+
 import {
   readAdmitted,
   readDeletionFactsOfPage,
@@ -53,7 +57,10 @@ export async function readPublishPage(): Promise<PublishPageRead> {
     input: {
       state,
       versions: versions.value,
-      cabinetNames: await romanianCabinetNamesOf(state.active.book),
+      cabinetNames: await romanianCabinetNamesOf(
+        await requestOrganizationId(),
+        state.active.book,
+      ),
       deletionFacts: await readDeletionFactsOrNothing(state),
     },
   };
@@ -97,6 +104,7 @@ export async function readVersionDetail(
   return {
     kind: "ready",
     input: await versionDetailInputOf({
+      organization: await requestOrganizationId(),
       version,
       predecessor: predecessor.value,
       state: read.state,
@@ -105,18 +113,22 @@ export async function readVersionDetail(
 }
 
 async function versionDetailInputOf({
+  organization,
   version,
   predecessor,
   state,
 }: {
+  readonly organization: OrganizationId;
   readonly version: PriceVersionWire;
   readonly predecessor: PriceVersionWire | undefined;
   readonly state: DashboardStateWire;
 }): Promise<VersionDetailInput> {
   const [predecessorNames, versionNames, activeNames] = await Promise.all([
-    predecessor === undefined ? {} : romanianCabinetNamesOf(predecessor.book),
-    romanianCabinetNamesOf(version.book),
-    romanianCabinetNamesOf(state.active.book),
+    predecessor === undefined
+      ? {}
+      : romanianCabinetNamesOf(organization, predecessor.book),
+    romanianCabinetNamesOf(organization, version.book),
+    romanianCabinetNamesOf(organization, state.active.book),
   ]);
   return {
     version,

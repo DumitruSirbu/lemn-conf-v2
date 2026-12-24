@@ -1,5 +1,7 @@
 import { type NextRequest, type NextResponse } from "next/server";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import { answerUnavailableOnFailure } from "@/lib/server/account/account-request";
 import {
   answerOfReadJudgement,
@@ -13,6 +15,7 @@ import { listKitchensOf } from "@/lib/server/account/account-kitchens";
 import { readCurrentSessionOrThrow } from "@/lib/server/account/current-session";
 import { readCursorParameter } from "@/lib/server/account/kitchen-cursor";
 import { requireCapability } from "@/lib/server/account/require-capability";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import { judgeReadRequest } from "@/lib/server/rate-limit/judge-read-request";
 
@@ -29,15 +32,26 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteResponse();
+  const requested = await readRouteOrganization("kitchens");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const limited = answerOfReadJudgement(
-    await judgeReadRequest(request.headers),
+    await judgeReadRequest(organization, request.headers),
   );
   if (limited !== undefined) return limited;
-  return answerUnavailableOnFailure("kitchens", () => listForSession(request));
+  return answerUnavailableOnFailure({ organization, event: "kitchens" }, () =>
+    listForSession(organization, request),
+  );
 }
 
-async function listForSession(request: NextRequest): Promise<NextResponse> {
-  const session = await readCurrentSessionOrThrow(request.cookies);
+async function listForSession(
+  organization: OrganizationId,
+  request: NextRequest,
+): Promise<NextResponse> {
+  const session = await readCurrentSessionOrThrow(
+    organization,
+    request.cookies,
+  );
   const check = requireCapability(session, "design.read.own");
   if (check.kind === "refused") {
     return check.refusal === "forbidden"
@@ -49,6 +63,7 @@ async function listForSession(request: NextRequest): Promise<NextResponse> {
   if (cursor.kind === "invalid") return invalidRequestResponse();
   return kitchenListResponse(
     await listKitchensOf({
+      organization,
       accountId: session.accountId,
       after: cursor.kind === "after" ? cursor.cursor : undefined,
     }),

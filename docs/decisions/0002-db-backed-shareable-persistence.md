@@ -387,3 +387,21 @@ where it says sharing *"comes later"*.
 owning browser, and sharing is a **short** (12-character), read-only, password-free, revocable share
 link — *"short link only to share"*; the design's own identifier is unchanged. Cross-device access
 comes with M8's customer profiles.
+
+## Amendment — 2026-12-13: a token opens only on its own organization's hosts (M18 W4a, decision R8)
+
+Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4) and
+the branch `claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge. Nothing above is edited.
+
+- **R8.** A share token and a sent-kitchen view token resolve only under the organization that issued them. A token
+  issued in organization A answers *none* on organization B's host, and the share page renders its existing not-found
+  view, which is indistinguishable from an unknown token. The ungated `load(id)` kept for live suites also names the
+  organization, so it raises `DesignNotFoundError` for another organization's id.
+- **Rejected (R8):** resolving a token across organizations and redirecting to the owning host, which would be a
+  cross-tenant existence oracle.
+- **Mint (R2, as shipped).** The mint's two inserts use a targetless `on conflict do nothing`, followed by a read-back
+  that names the organization and refuses a cross-organization hit. The share-link and sent-kitchen-view inserts keep
+  `on conflict (token_hash) do nothing`, because token hashes keep their global key (ADR 0197 d10). The plan's text for
+  R2 (`on conflict (id)`) is superseded in the plan itself.
+- **Owed to W8a** (composite conflict target, `0051`): share `issue` statement (3) on both arms, the mint's two inserts,
+  the view insert, and thumbnail ruling (e).

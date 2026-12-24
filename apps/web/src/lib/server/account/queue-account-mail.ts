@@ -2,6 +2,8 @@ import "server-only";
 
 import { after } from "next/server";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { createCustomerMailSender } from "@/lib/server/mail/create-customer-mail-sender";
 import type { CustomerMailSender } from "@/lib/server/mail/customer-mail";
@@ -22,10 +24,15 @@ import { loadEffectiveMessages } from "@/lib/server/translations/effective-messa
 // response time. The sender comes from `createCustomerMailSender` alone and the link's origin from `readPublicOrigin`
 // alone: nothing a request carried reaches either.
 
-/** What is needed to write and send an account mail, made before any row is changed. */
+/**
+ * What is needed to write and send an account mail, made before any row is changed. It holds the organization whose
+ * words the mail is written in, taken from the request's own resolution **before** `after()`: the job that runs after the
+ * response never resolves an organization by host (ADR 0197 decision 6).
+ */
 export interface AccountMailReadiness {
   readonly sender: CustomerMailSender;
   readonly origin: PublicOrigin;
+  readonly organization: OrganizationId;
 }
 
 export type AccountMailPreparation =
@@ -66,16 +73,26 @@ export type AccountMailOrder =
  * it could not, the flow answers unavailable before any row changes, since a link that cannot be written is not worth
  * a row. The event is written down by kind and outcome only.
  */
-export function prepareAccountMail(): AccountMailPreparation {
+export function prepareAccountMail(
+  organization: OrganizationId,
+): AccountMailPreparation {
   const origin = readPublicOrigin(process.env);
   const creation = createCustomerMailSender(process.env);
   if (origin.status === "unavailable" || creation.kind === "unavailable") {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
     return { kind: "unavailable" };
   }
   return {
     kind: "ready",
-    readiness: { sender: creation.sender, origin: origin.origin },
+    readiness: {
+      sender: creation.sender,
+      origin: origin.origin,
+      organization,
+    },
   };
 }
 
@@ -90,12 +107,16 @@ export function queueAccountMail(
   try {
     after(() => sendAccountMail(readiness, order));
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: readiness.organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 
 async function sendAccountMail(
-  { sender, origin }: AccountMailReadiness,
+  { sender, origin, organization }: AccountMailReadiness,
   order: AccountMailOrder,
 ): Promise<void> {
   try {
@@ -103,6 +124,7 @@ async function sendAccountMail(
     // The words are loaded here, where I/O belongs: a store that cannot answer gives the files' words (never a failed
     // mail), and `buildAccountMail` stays pure.
     const messages = await loadEffectiveMessages(
+      organization,
       accountMailLocaleOf(order.locale),
     );
     const content = buildAccountMail(request, messages);
@@ -113,13 +135,18 @@ async function sendAccountMail(
       ...content,
     });
     reportAccountEvent({
+      organizationId: organization,
       event: "mail",
       outcome: outcome.ok ? "succeeded" : "unavailable",
     });
   } catch {
     // Every failure of the builders (a malformed origin or token, a missing copy key, a malformed hash) lands here with
     // its message dropped: those messages are ours, but a job that throws would reach the framework's log.
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 

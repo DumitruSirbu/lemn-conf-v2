@@ -210,3 +210,52 @@ nothing]. Nothing above is erased; the sentences these points correct are struck
    never in an `href` or `src`**. Every field is what someone claimed (decision 7).
 9. **`requireValidCspReportPlacement` stays internal.** Kept as an internal function; it and its three QA-owned cases
    could be deleted outright (backlog 231).
+
+## Amendment — 2026-12-12: one ring and one cursor per organization, in two steps (M18 W1b, W8a; the scribe; the earlier text is not edited)
+
+*"One site's CSP ring of at most 10,000 rows and one cursor"* is amended: each organization has its own ring and its own
+cursor, and the 10,000-row bound holds per organization
+([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d9; its table, row 0162) [doc-quoted].
+
+**W1b, as planned and reported** [doc-quoted: the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §6 W1b item
+4 and §7 criterion T-5; §7 *W1b status, 2026-12-12*, commit `cd7fffb1`; the scribe ran nothing, and the close record
+reports the slices and gates, not T-5's individual cases]: the CSP store and route work per organization. The cursor
+read is `where organization_id`, the insert names the organization, and the write is
+`on conflict (organization_id, slot)`. The route resolves the report's host to the organization.
+
+**What W1b did not change, and why it matters:** the cursor **keeps its singleton key until `0053` (W8a)**, and
+organization 2 holds the only cursor row, so on Neon no test organization can own a cursor before W8a. Per T-5, a test
+organization with no cursor stores nothing, and its route answers what a store failure answers today (the write is
+best effort, as this record's title says). After `0053`, W8a's T-5 cases cover two organizations that each own a cursor. A new
+organization's cursor is seeded by the platform path: P2 (backlog 343). A test that writes into organization 2's ring
+removes only its own rows, by writer mark (ADR 0151).
+
+W8a owes its own note on this record for the key after `0053` (plan §6, amendments owed). Nothing else here is
+superseded.
+
+## Amendment — 2026-12-15: the keys after `0053` (M18 W8a; the scribe; the earlier text is not edited)
+
+Recorded from `packages/persistence/src/migrations/0053_csp_keys_contract.sql` [source-verified, read by the scribe at
+`2a3a0a9d`] and the [W8a plan](../milestones/M18-W8a-contract-plan.md) §3.8 and W8a-20 [doc-quoted]. **The branch
+`claude/m18-w8a-contract-fks-02c6ac` is not merged**; the scribe ran no test. `0048` to `0053` were applied on the W8a
+database `lemn_conf_m18_w8a` by the coordinating session [doc-quoted: close brief]; nothing is applied on preview or
+production.
+
+- **The ring's key is `(organization_id, slot)`.** `0053` drops `csp_reports_pkey` and promotes
+  `csp_reports_organization_slot_unique` with `add primary key using index`, naming no constraint, so the primary key
+  keeps that name (`0053:10-16`) [source-verified]. The two checks on `slot` (between 0 and 9 999, and `slot = report_number
+  % 10000`) are not touched by the file, so **each organization's ring holds at most 10,000 rows** [source-verified: no
+  statement on the checks; doc-quoted: the checks, plan §3.8].
+- **The cursor's key is `organization_id`.** `0053` drops `csp_report_cursor_pkey` and promotes
+  `csp_report_cursor_organization_unique` (`0053:17-24`) [source-verified]. The `singleton` column, its default and its
+  `check (singleton)` stay, and the file sets it `not null` explicitly, because a check passes a null (`0053:18`)
+  [source-verified].
+- **Wording this settles.** The earlier text *"the cursor keeps its singleton key until `0053`"* is now past. Two
+  organizations can each hold a cursor and the same slot at once.
+- **Unchanged and still open.** A new organization's cursor row is seeded by the platform path (P2, backlog 343); without
+  one its reports are not stored (best effort, decision 5). Pre-M18 code does not tolerate `0053`: `on conflict (slot)`
+  loses its index.
+- **Evidence not claimed.** The wave's criterion W8a-20 (two organizations, wraparound, the catalogue assertion) is a
+  test arm in S4b. The close evidence the scribe was handed names no result for it, so this amendment states the
+  key from the SQL and asserts nothing about that arm.

@@ -10,12 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usageProbesFor } from "../src/item-usage-probes.js";
 import type { ItemUsageProbe } from "../src/m10-ports.js";
 import { DashboardStoreError } from "../src/m10-ports.js";
-import { NeonKitchenUsageReader } from "../src/neon-kitchen-usage-reader.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
+import { newMockedUsageReader } from "./support/mocked-usage-reader.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import {
   BUILD_IDS_OF_THE_EQUIVALENT_ROW,
@@ -66,10 +65,6 @@ function designsUsing(item: ItemRef): number {
     .length;
 }
 
-function newReader(): NeonKitchenUsageReader {
-  return new NeonKitchenUsageReader(WELL_FORMED_UNREACHABLE_VALUE);
-}
-
 beforeEach(resetQueryDriver);
 afterEach(resetQueryDriver);
 
@@ -103,7 +98,9 @@ describe("the reader's walk, which serves a colour, a handle and a built-in acce
     answerQueryWith(ROWS);
 
     const counts = (
-      await newReader().countEach(usageProbesFor(WALKED_ITEMS, USAGE_BASIS))
+      await newMockedUsageReader().countEach(
+        usageProbesFor(WALKED_ITEMS, USAGE_BASIS),
+      )
     ).counts;
 
     for (const item of WALKED_ITEMS) {
@@ -122,7 +119,9 @@ describe("the reader's walk, which serves a colour, a handle and a built-in acce
     );
 
     const [counted] = (
-      await newReader().countEach(usageProbesFor([stejar], USAGE_BASIS))
+      await newMockedUsageReader().countEach(
+        usageProbesFor([stejar], USAGE_BASIS),
+      )
     ).counts;
 
     expect(documentsNamingIt).toHaveLength(2);
@@ -133,12 +132,14 @@ describe("the reader's walk, which serves a colour, a handle and a built-in acce
   it("is the same walk whatever the order the items are asked in", async () => {
     answerQueryWith(ROWS);
     const forward = (
-      await newReader().countEach(usageProbesFor(WALKED_ITEMS, USAGE_BASIS))
+      await newMockedUsageReader().countEach(
+        usageProbesFor(WALKED_ITEMS, USAGE_BASIS),
+      )
     ).counts;
     answerQueryWith(ROWS);
 
     const backward = (
-      await newReader().countEach(
+      await newMockedUsageReader().countEach(
         usageProbesFor([...WALKED_ITEMS].reverse(), USAGE_BASIS),
       )
     ).counts;
@@ -258,7 +259,7 @@ describe("a stored design the product cannot read", () => {
       },
     ]);
 
-    const result = await newReader().countEach([everyDesignProbe()]);
+    const result = await newMockedUsageReader().countEach([everyDesignProbe()]);
 
     expect(result.counts).toEqual([{ item: COLOUR, designCount: ROWS.length }]);
     expect(result.unreadableDesigns).toBe(1);
@@ -272,7 +273,7 @@ describe("a stored design the product cannot read", () => {
       ...ROWS,
     ]);
 
-    const result = await newReader().countEach([everyDesignProbe()]);
+    const result = await newMockedUsageReader().countEach([everyDesignProbe()]);
 
     expect(result.counts).toEqual([{ item: COLOUR, designCount: ROWS.length }]);
     expect(result.unreadableDesigns).toBe(2);
@@ -284,7 +285,7 @@ describe("a stored design the product cannot read", () => {
       throw new UnknownBodyError("a-body-the-catalogue-lacks");
     };
 
-    const result = await newReader().countEach([
+    const result = await newMockedUsageReader().countEach([
       { via: "migrated-design", item: COLOUR, isUsedBy: placesNoBody },
       {
         via: "migrated-design",
@@ -307,7 +308,9 @@ describe("a stored design the product cannot read", () => {
       },
     };
 
-    const rejection = await rejectionOf(newReader().countEach([probe]));
+    const rejection = await rejectionOf(
+      newMockedUsageReader().countEach([probe]),
+    );
 
     expect(rejection).toBeInstanceOf(DashboardStoreError);
     expect((rejection as DashboardStoreError).failure).toBe(
@@ -320,7 +323,7 @@ describe("a stored design the product cannot read", () => {
   it("reports no unreadable designs for a call that walks nothing", async () => {
     answerQueryWith([{ designs: 1 }]);
 
-    const result = await newReader().countEach(
+    const result = await newMockedUsageReader().countEach(
       usageProbesFor(
         [{ kind: "material", tierId: "material.veneer" }],
         USAGE_BASIS,

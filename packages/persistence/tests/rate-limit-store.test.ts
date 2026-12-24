@@ -4,6 +4,8 @@ import { NeonDbError } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonRateLimitStore } from "../src/neon-rate-limit-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   RateLimitStoreError,
   RateLimitWindowConflictError,
@@ -15,30 +17,19 @@ import {
   WELL_FORMED_UNREACHABLE_VALUE,
   markersFoundOn,
 } from "./support/leaked-connection-markers.js";
+import {
+  answerQueryWith,
+  failQueryWith,
+  queryDriver,
+  resetQueryDriver,
+} from "./support/mocked-neon-query-driver.js";
+import type { SentQuery } from "./support/mocked-neon-query-driver.js";
 
-interface StatementSent {
-  readonly text: string;
-  readonly values: readonly unknown[];
-}
-
-const driver = vi.hoisted(
-  (): {
-    statements: StatementSent[];
-    replies: (() => Promise<unknown>)[];
-  } => ({ statements: [], replies: [] }),
+vi.mock("@neondatabase/serverless", async (importOriginal) =>
+  (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
+    await importOriginal<object>(),
+  ),
 );
-
-vi.mock("@neondatabase/serverless", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  neon:
-    () =>
-    (strings: TemplateStringsArray, ...values: unknown[]) => {
-      driver.statements.push({ text: strings.join("?"), values });
-      const reply = driver.replies.shift();
-      if (reply === undefined) throw new Error("the test queued no reply");
-      return reply();
-    },
-}));
 
 const FIRST_KEY = "a".repeat(64);
 const SECOND_KEY = "b".repeat(64);
@@ -52,12 +43,28 @@ const BUCKETS: readonly RateLimitBucket[] = [
 
 const FIRST_BACKOFF_MS = 500;
 
+const ORGANIZATION = parseOrganizationId(3);
+const SET_CONFIG_TEXT = "select set_config('app.org_id', ?::text, true)";
+
 function answerWith(rows: unknown): void {
-  driver.replies.push(() => Promise.resolve(rows));
+  answerQueryWith(rows);
 }
 
 function failWith(error: unknown): void {
-  driver.replies.push(() => Promise.reject(error as Error));
+  failQueryWith(error);
+}
+
+/** The store's own statement of each transaction a call sent: the one after the executor's context statement. */
+function sentStatements(): SentQuery[] {
+  return queryDriver.transactions.map(({ statements }) => {
+    const [context, statement, ...rest] = statements;
+    expect(context?.text).toBe(SET_CONFIG_TEXT);
+    expect(context?.values).toEqual([ORGANIZATION]);
+    if (statement === undefined || rest.length > 0) {
+      throw new Error("a transaction did not hold a context and one statement");
+    }
+    return statement;
+  });
 }
 
 function hitRow(key: string, hits: unknown): object {
@@ -93,13 +100,12 @@ async function rejectionOf(pending: Promise<unknown>): Promise<unknown> {
 }
 
 function newStore(): NeonRateLimitStore {
-  return new NeonRateLimitStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonRateLimitStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
-beforeEach(() => {
-  driver.statements.length = 0;
-  driver.replies.length = 0;
-});
+beforeEach(resetQueryDriver);
 
 afterEach(() => {
   vi.useRealTimers();
@@ -111,8 +117,9 @@ describe("NeonRateLimitStore.recordHits", () => {
 
     await newStore().recordHits(BUCKETS);
 
-    expect(driver.statements).toHaveLength(1);
-    expect(driver.statements[0]?.values).toEqual([
+    expect(sentStatements()).toHaveLength(1);
+    expect(sentStatements()[0]?.values).toEqual([
+      ORGANIZATION,
       [FIRST_KEY, SECOND_KEY],
       [WINDOW_START.toISOString(), WINDOW_START.toISOString()],
       [WINDOW_END.toISOString(), WINDOW_END.toISOString()],
@@ -145,7 +152,7 @@ describe("NeonRateLimitStore.recordHits", () => {
 
     await newStore().recordHits(BUCKETS);
 
-    const text = driver.statements[0]?.text ?? "";
+    const text = sentStatements()[0]?.text ?? "";
     expect(text).toContain("rate_limit_counters");
     expect(text).not.toMatch(/\bdesigns\b/);
   });
@@ -155,10 +162,25 @@ describe("NeonRateLimitStore.recordHits", () => {
 
     await newStore().recordHits(BUCKETS);
 
-    const text = driver.statements[0]?.text ?? "";
+    const text = sentStatements()[0]?.text ?? "";
     expect(text).toMatch(/order by hit\.bucket_key, hit\.window_start/);
     expect(text).toMatch(/on conflict \(bucket_key, window_start\)/);
     expect(text).toMatch(/hits = counter\.hits \+ 1/);
+  });
+
+  it("names the organization in the column list and guards the update with it, so another organization's row is never counted", async () => {
+    answerWith([hitRow(FIRST_KEY, 1), hitRow(SECOND_KEY, 1)]);
+
+    await newStore().recordHits(BUCKETS);
+
+    const text = (sentStatements()[0]?.text ?? "").replace(/\s+/g, " ");
+    expect(text).toContain(
+      "insert into rate_limit_counters as counter (organization_id, bucket_key, window_start, window_end, hits) select ?::bigint,",
+    );
+    expect(text).toMatch(
+      /end where counter\.organization_id = excluded\.organization_id returning/,
+    );
+    expect(sentStatements()[0]?.values[0]).toBe(ORGANIZATION);
   });
 
   it("refuses an invalid request before any statement is sent", async () => {
@@ -184,7 +206,7 @@ describe("NeonRateLimitStore.recordHits", () => {
       await expect(store.recordHits(request)).rejects.toThrow(/Refusing/);
     }
 
-    expect(driver.statements).toHaveLength(0);
+    expect(sentStatements()).toHaveLength(0);
   });
 });
 
@@ -244,7 +266,7 @@ describe("NeonRateLimitStore.recordHits when the database fails", () => {
 
     await newStore().recordHits(BUCKETS);
 
-    expect(driver.statements[0]?.text).toMatch(
+    expect(sentStatements()[0]?.text).toMatch(
       /when counter\.window_end = excluded\.window_end then counter\.window_end\s+else counter\.window_start/,
     );
   });
@@ -256,7 +278,7 @@ describe("NeonRateLimitStore.recordHits when the database fails", () => {
     const error = await rejectionOf(newStore().recordHits(BUCKETS));
 
     expect(error).toBeInstanceOf(RateLimitStoreError);
-    expect(driver.statements).toHaveLength(1);
+    expect(sentStatements()).toHaveLength(1);
     expect((error as Error).cause).toEqual({ name: "SyntaxError" });
   });
 
@@ -269,7 +291,7 @@ describe("NeonRateLimitStore.recordHits when the database fails", () => {
     await vi.advanceTimersByTimeAsync(FIRST_BACKOFF_MS);
 
     expect(await pending).toEqual([1, 1]);
-    expect(driver.statements).toHaveLength(2);
+    expect(sentStatements()).toHaveLength(2);
   });
 });
 
@@ -281,9 +303,13 @@ describe("NeonRateLimitStore.pruneExpired", () => {
     const removed = await newStore().pruneExpired(now);
 
     expect(removed).toBe(3);
-    expect(driver.statements[0]?.values).toEqual([now.toISOString()]);
-    expect(driver.statements[0]?.text).toContain("rate_limit_counters");
-    expect(driver.statements[0]?.text).not.toMatch(/\bdesigns\b/);
+    expect(sentStatements()[0]?.values).toEqual([
+      ORGANIZATION,
+      now.toISOString(),
+      ORGANIZATION,
+    ]);
+    expect(sentStatements()[0]?.text).toContain("rate_limit_counters");
+    expect(sentStatements()[0]?.text).not.toMatch(/\bdesigns\b/);
   });
 
   it("locks the expired rows by key, then start, as a hit does, and skips none that is locked", async () => {
@@ -291,8 +317,10 @@ describe("NeonRateLimitStore.pruneExpired", () => {
 
     await newStore().pruneExpired(WINDOW_END);
 
-    const text = driver.statements[0]?.text ?? "";
+    const text = sentStatements()[0]?.text ?? "";
     expect(text).toMatch(/order by bucket_key, window_start\s+for update/);
+    expect(text).toMatch(/where organization_id = \?::bigint and window_end/);
+    expect(text).toMatch(/where counter\.organization_id = \?::bigint/);
     expect(text).not.toMatch(/skip locked|nowait/);
   });
 
@@ -305,7 +333,7 @@ describe("NeonRateLimitStore.pruneExpired", () => {
     const runs = [await store.pruneExpired(now), await store.pruneExpired(now)];
 
     expect(runs).toEqual([3, 0]);
-    expect(driver.statements[1]).toEqual(driver.statements[0]);
+    expect(sentStatements()[1]).toEqual(sentStatements()[0]);
   });
 
   it("repeats a prune after an empty reply, because a delete run twice ends the same", async () => {
@@ -317,7 +345,7 @@ describe("NeonRateLimitStore.pruneExpired", () => {
     await vi.advanceTimersByTimeAsync(FIRST_BACKOFF_MS);
 
     expect(await pending).toBe(2);
-    expect(driver.statements).toHaveLength(2);
+    expect(sentStatements()).toHaveLength(2);
   });
 
   it("rejects with the typed error when the database fails, and on a reply that is not a count", async () => {
@@ -346,7 +374,7 @@ describe("NeonRateLimitStore.pruneExpired", () => {
       /Refusing/,
     );
 
-    expect(driver.statements).toHaveLength(0);
+    expect(sentStatements()).toHaveLength(0);
   });
 });
 
@@ -356,7 +384,7 @@ describe("NeonRateLimitStore.totalsOfWindow", () => {
 
   /** The statement with its whitespace gathered, so a change of words fails and a change of layout does not. */
   function sentText(): string {
-    return (driver.statements[0]?.text ?? "").replace(/\s+/g, " ").trim();
+    return (sentStatements()[0]?.text ?? "").replace(/\s+/g, " ").trim();
   }
 
   it("sends one statement, pinned in full, with the figure and the window's two instants its only values", async () => {
@@ -364,16 +392,17 @@ describe("NeonRateLimitStore.totalsOfWindow", () => {
 
     await newStore().totalsOfWindow(WINDOW, FIGURE);
 
-    expect(driver.statements).toHaveLength(1);
+    expect(sentStatements()).toHaveLength(1);
     expect(sentText()).toBe(
       "select count(*)::int as buckets, " +
         "(count(*) filter (where hits > ?))::int as above_figure, " +
         "coalesce(max(hits), 0)::int as largest_count " +
         "from rate_limit_counters " +
-        "where window_start = ?::timestamptz and window_end = ?::timestamptz",
+        "where organization_id = ?::bigint and window_start = ?::timestamptz and window_end = ?::timestamptz",
     );
-    expect(driver.statements[0]?.values).toEqual([
+    expect(sentStatements()[0]?.values).toEqual([
       FIGURE,
+      ORGANIZATION,
       WINDOW_START.toISOString(),
       WINDOW_END.toISOString(),
     ]);
@@ -385,7 +414,7 @@ describe("NeonRateLimitStore.totalsOfWindow", () => {
     await newStore().totalsOfWindow(WINDOW, FIGURE);
 
     expect(sentText()).toMatch(
-      /where window_start = \?::timestamptz and window_end = \?::timestamptz$/,
+      /and window_start = \?::timestamptz and window_end = \?::timestamptz$/,
     );
   });
 
@@ -398,6 +427,7 @@ describe("NeonRateLimitStore.totalsOfWindow", () => {
       /\b(insert|update|delete|truncate|alter|drop|for update|returning)\b/i,
     );
     expect(sentText()).not.toMatch(/\bdesigns\b|bucket_key/);
+    expect(sentText()).toContain("where organization_id = ?::bigint");
     expect(sentText()).toContain("rate_limit_counters");
   });
 
@@ -477,7 +507,7 @@ describe("NeonRateLimitStore.totalsOfWindow", () => {
       aboveFigure: 2,
       largestCount: 31,
     });
-    expect(driver.statements).toHaveLength(2);
+    expect(sentStatements()).toHaveLength(2);
   });
 
   it.each([
@@ -506,7 +536,7 @@ describe("NeonRateLimitStore.totalsOfWindow", () => {
         /Refusing/,
       );
 
-      expect(driver.statements).toHaveLength(0);
+      expect(sentStatements()).toHaveLength(0);
     },
   );
 });

@@ -60,6 +60,9 @@ const STRIP_BAND_AT_BASE_COMMIT_PX = 45;
 
 const SUB_PIXEL_SLACK = 0.5;
 
+/** How many consecutive frames must draw the same row before it is measured. */
+const STILL_FRAMES = 10;
+
 test.beforeEach(async ({ page, seededDesign }) => {
   await openSeededDesign(page, seededDesign);
   await page.waitForTimeout(SCENE_SETTLE_MS);
@@ -78,12 +81,17 @@ test.beforeEach(async ({ page, seededDesign }) => {
  *
  * Two conditions, and neither is one of this file's assertions — waiting for the thing under test to
  * be true and then asserting it proves nothing. The first is that the **document** reports the size
- * that was asked for, which is layout having happened. The second is that the canvas's own height is
- * unchanged across three consecutive animation frames, which is the observer having delivered and
- * the renderer having stopped moving. A canvas that never settles times out here rather than being
- * measured mid-flight.
+ * that was asked for, which is layout having happened. The second is that the canvas's height **and
+ * the bar's own cells** are unchanged across consecutive animation frames: the bar decides what to
+ * draw from a `ResizeObserver` and React commits that decision later (`use-top-bar-fit.ts`), so the
+ * canvas can be still while the pill still draws the previous width's labels. A bar that settles on a
+ * cut label is still, and fails the assertion.
+ *
+ * **The frames are awaited one after another.** Callbacks requested together all run in one frame, so
+ * until 2026-12-23 this wait compared a frame with itself and always passed; CI then caught
+ * `PAL melaminat` cut at 900 x 500.
  */
-async function waitForTheViewportToReachTheCanvas(
+async function waitForTheViewportToSettle(
   page: import("@playwright/test").Page,
   viewport: { readonly width: number; readonly height: number },
 ): Promise<void> {
@@ -93,19 +101,29 @@ async function waitForTheViewportToReachTheCanvas(
       document.documentElement.clientHeight === expected.height,
     viewport,
   );
-  await page.waitForFunction(() => {
-    const canvas = document.querySelector("canvas");
-    if (!canvas) return false;
+  await page.waitForFunction(async (stillFrames) => {
+    const drawnRow = () =>
+      [...document.querySelectorAll("canvas, main header, main [data-testid]")]
+        .map((element) => {
+          const { left, width, height } = element.getBoundingClientRect();
+          return [left, width, height].join(" ");
+        })
+        .join("|");
     const nextFrame = () =>
-      new Promise<number>((resolve) => {
+      new Promise<void>((resolve) => {
         requestAnimationFrame(() => {
-          resolve(canvas.getBoundingClientRect().height);
+          resolve();
         });
       });
-    return Promise.all([nextFrame(), nextFrame(), nextFrame()]).then(
-      ([first, second, third]) => first === second && second === third,
-    );
-  });
+
+    if (!document.querySelector("canvas")) return false;
+    const before = drawnRow();
+    for (let frame = 0; frame < stillFrames; frame += 1) {
+      await nextFrame();
+      if (drawnRow() !== before) return false;
+    }
+    return true;
+  }, STILL_FRAMES);
 }
 
 async function measureScreen(page: import("@playwright/test").Page) {
@@ -153,7 +171,7 @@ for (const viewport of DESKTOP_VIEWPORTS)
       page,
     }) => {
       await page.setViewportSize(viewport);
-      await waitForTheViewportToReachTheCanvas(page, viewport);
+      await waitForTheViewportToSettle(page, viewport);
       const measured = await measureScreen(page);
 
       expect(measured.header).toBe(RULED_BAND_HEIGHT_PX);
@@ -173,7 +191,7 @@ for (const viewport of DESKTOP_VIEWPORTS)
       // measured; the three dividers between them are `::before` pseudo-elements and are asserted by
       // the stylesheet gate rather than here.
       await page.setViewportSize(viewport);
-      await waitForTheViewportToReachTheCanvas(page, viewport);
+      await waitForTheViewportToSettle(page, viewport);
       const measured = await measureScreen(page);
 
       expect(measured.pill.left).toBeLessThan(measured.cta.left);
@@ -187,7 +205,7 @@ for (const viewport of DESKTOP_VIEWPORTS)
       page,
     }) => {
       await page.setViewportSize(viewport);
-      await waitForTheViewportToReachTheCanvas(page, viewport);
+      await waitForTheViewportToSettle(page, viewport);
       const measured = await measureScreen(page);
 
       expect(measured.chip.right).toBeLessThanOrEqual(
@@ -217,7 +235,7 @@ for (const viewport of DESKTOP_VIEWPORTS)
       // either width, and the pill's own label is the one exception the ladder allows and does not
       // need here.
       await page.setViewportSize(viewport);
-      await waitForTheViewportToReachTheCanvas(page, viewport);
+      await waitForTheViewportToSettle(page, viewport);
       const measured = await measureScreen(page);
 
       expect(measured.clippedSpans).toEqual([]);
@@ -227,7 +245,7 @@ for (const viewport of DESKTOP_VIEWPORTS)
       page,
     }) => {
       await page.setViewportSize(viewport);
-      await waitForTheViewportToReachTheCanvas(page, viewport);
+      await waitForTheViewportToSettle(page, viewport);
       const measured = await measureScreen(page);
 
       // **The partition, and it now has two terms.** ADR 0104 decision 2 withdrew the settings
@@ -270,7 +288,7 @@ for (const { viewport, form } of VISITOR_LINK_FORMS)
     page,
   }) => {
     await page.setViewportSize(viewport);
-    await waitForTheViewportToReachTheCanvas(page, viewport);
+    await waitForTheViewportToSettle(page, viewport);
     const link = page.getByTestId("top-bar-account-sign-in");
 
     await expect(link).toHaveAccessibleName(roAccountControl.signIn);
@@ -297,7 +315,7 @@ for (const { viewport, form } of TITLE_FORMS)
     page,
   }) => {
     await page.setViewportSize(viewport);
-    await waitForTheViewportToReachTheCanvas(page, viewport);
+    await waitForTheViewportToSettle(page, viewport);
 
     const title = page.getByTestId("top-bar-title");
     if (form === "dropped") await expect(title).toBeHidden();

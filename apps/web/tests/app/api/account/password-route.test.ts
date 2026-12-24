@@ -32,6 +32,7 @@ import {
   type SeededSession,
   expectAWaitWithinTheWindowOf,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/account-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -694,6 +695,7 @@ describe("a change whose replacing session cannot be started", () => {
     await expectChangedButSignedOut(await change(aChange()));
     expect(console_.everything()).not.toContain(DRIVER_FAILURE_MARKER);
     expect(console_.accountLines()).toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "password-change",
       outcome: "unavailable",
     });

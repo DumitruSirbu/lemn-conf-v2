@@ -7,6 +7,7 @@ import {
 } from "@lemnaria/persistence";
 
 import { aDesignId, currentAccountWorld } from "./account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 
 // The fake staff preset store joined to the account world's sessions: mock the instance module with
 // `staffPresetStoreModule()` and call `freshStaffPresetWorld()` after `freshAccountWorld()`. Port calls are recorded.
@@ -39,7 +40,12 @@ export function freshStaffPresetWorld(
   options: { readonly audit?: FakeStaffAuditStore } = {},
 ): StaffPresetWorld {
   const { sessions, now } = currentAccountWorld();
-  const fake = new FakeStaffPresetStore({ sessions, now, ...options });
+  const fake = new FakeStaffPresetStore({
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+    sessions,
+    now,
+    ...options,
+  });
   const calls: string[] = [];
   const world: StaffPresetWorld = {
     fake,

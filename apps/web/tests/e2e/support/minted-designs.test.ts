@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
+
 const HASH_OF_THE_FIRST = "ab".repeat(32);
 const HASH_OF_THE_SECOND = "cd".repeat(32);
 const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
 const calls = vi.hoisted(() => ({
+  organizationsOfHashReads: [] as unknown[],
+  organizationsOfDeletes: [] as unknown[],
   recorded: [] as number[],
   order: [] as string[],
   keys: [] as (readonly string[])[],
@@ -23,12 +27,23 @@ vi.mock("./mint-ledger", () => ({
   }),
 }));
 
+/** The organization each deletion was made under, in order. */
+const deletedUnder = vi.hoisted(() => [] as unknown[]);
+
 vi.mock("@lemnaria/persistence", () => ({
-  findWriteTokenHashesForTests: (ids: readonly string[]) => {
+  findWriteTokenHashesForTests: (
+    organization: unknown,
+    ids: readonly string[],
+  ) => {
+    calls.organizationsOfHashReads.push(organization);
     calls.order.push(`find-hashes:${ids.join(",")}`);
     return Promise.resolve(calls.hashesToFind);
   },
-  deleteRateLimitCountersForTests: (keys: readonly string[]) => {
+  deleteRateLimitCountersForTests: (
+    organization: unknown,
+    keys: readonly string[],
+  ) => {
+    deletedUnder.push(organization);
     calls.order.push("delete-counters");
     calls.keys.push(keys);
     return Promise.resolve({
@@ -36,7 +51,8 @@ vi.mock("@lemnaria/persistence", () => ({
       counts: keys.map(() => 2),
     });
   },
-  deleteDesignsForTests: (ids: readonly string[]) => {
+  deleteDesignsForTests: (organization: unknown, ids: readonly string[]) => {
+    calls.organizationsOfDeletes.push(organization);
     calls.order.push("delete-designs");
     calls.deletedDesigns.push(ids);
     return Promise.resolve();
@@ -54,6 +70,8 @@ beforeEach(() => {
   calls.recorded.length = 0;
   calls.keys.length = 0;
   calls.deletedDesigns.length = 0;
+  calls.organizationsOfHashReads.length = 0;
+  calls.organizationsOfDeletes.length = 0;
   calls.hashesToFind = [HASH_OF_THE_FIRST, HASH_OF_THE_SECOND];
   vi.stubEnv("TEST_WORKER_INDEX", "1");
   vi.stubEnv("LEMNARIA_E2E_RUN_SECRET", FAKE_SECRET);
@@ -81,6 +99,13 @@ describe("deleteMintedDesigns", () => {
       ],
     ]);
     expect(calls.deletedDesigns).toEqual([["design-one", "design-two"]]);
+  });
+
+  it("names Lemnaria's organization when it reads the hashes and when it deletes the designs", async () => {
+    await deleteMintedDesigns(["design-one"]);
+
+    expect(calls.organizationsOfHashReads).toEqual([LEMNARIA_ORGANIZATION_ID]);
+    expect(calls.organizationsOfDeletes).toEqual([LEMNARIA_ORGANIZATION_ID]);
   });
 
   it("writes the number of designs to the run's mint ledger before anything is read or deleted", async () => {

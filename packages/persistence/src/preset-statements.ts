@@ -4,6 +4,7 @@ import type {
   PresetNeighbourhood,
   PresetToRecord,
 } from "./preset-repository.js";
+import type { StatementScope } from "./scoped-executor.js";
 
 /**
  * A tagged template that turns a statement and its values into whatever the caller runs: the Neon driver's `sql`
@@ -34,11 +35,16 @@ export const PRESET_LIBRARY_BOUND = 200;
  * `is_recorded` wins for a retried save: a row an earlier attempt stored answers recorded even when it filled the
  * library. `not has_room` is in `is_library_full` so an id conflict while the library has room never reads as full.
  * Names `finish` (`0032`): apply that migration before deploying a build that sends this statement.
+ *
+ * The library bound counts this organization's live presets only (ADR 0186 d10). `id` is a global key, so an id another
+ * organization holds conflicts and reads as not recorded: `recorded` and `is_library_full` look only at this
+ * organization's rows, which keeps a row of B's from ever reading as A's.
  */
 export function insertUnlessHeldStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: InsertUnlessHeldStatementInput,
 ): Statement {
+  const { sql, organizationId } = scope;
   const { id, preset, documentJson, finishJson } = input;
   const { shape, walls, heightMm, typedName, thumbnail, thumbnailType } =
     preset;
@@ -49,21 +55,21 @@ export function insertUnlessHeldStatement<Statement>(
     with room as (
       select count(*) < ${PRESET_LIBRARY_BOUND}::integer as has_room
       from presets
-      where status in ('published','hidden')
+      where status in ('published','hidden') and organization_id = ${organizationId}::bigint
     ),
     inserted as (
       insert into presets (
-        id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
+        organization_id, id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
         typed_name, thumbnail, thumbnail_type, finish
       )
       select
-        ${id}, ${shape}, ${walls.aMm}::integer, ${walls.bMm ?? null}::integer, ${walls.cMm ?? null}::integer,
+        ${organizationId}::bigint, ${id}, ${shape}, ${walls.aMm}::integer, ${walls.bMm ?? null}::integer, ${walls.cMm ?? null}::integer,
         ${heightMm}::integer, ${CURRENT_SCHEMA_VERSION}::integer, ${documentJson}::jsonb,
         ${typedName ?? null}::text, decode(${thumbnailHex}::text, 'hex'), ${thumbnailType},
         ${finishJson}::jsonb
       from room
       where room.has_room
-      on conflict (id) do nothing
+      on conflict do nothing
       returning id
     ),
     recorded as (
@@ -71,7 +77,8 @@ export function insertUnlessHeldStatement<Statement>(
         exists (select 1 from inserted)
         or exists (
           select 1 from presets
-          where id = ${id} and shape = ${shape} and design_document = ${documentJson}::jsonb
+          where organization_id = ${organizationId}::bigint
+            and id = ${id} and shape = ${shape} and design_document = ${documentJson}::jsonb
         )
       ) as is_recorded
     )
@@ -80,7 +87,9 @@ export function insertUnlessHeldStatement<Statement>(
       (
         not recorded.is_recorded
         and not room.has_room
-        and not exists (select 1 from presets where id = ${id})
+        and not exists (
+          select 1 from presets where organization_id = ${organizationId}::bigint and id = ${id}
+        )
       ) as is_library_full
     from recorded, room
   `;
@@ -106,15 +115,17 @@ export const PRESET_ORDER_SQL =
  * content the listing describes.
  */
 export function selectPublishedNearStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   { shape, walls, windowMm, limit }: PresetNeighbourhood,
 ): Statement {
+  const { sql, organizationId } = scope;
   return sql`
     select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
       typed_name, thumbnail_type, content_revision
     from presets
     where status = 'published'
       and schema_version <= ${CURRENT_SCHEMA_VERSION}::integer
+      and organization_id = ${organizationId}::bigint
       and shape = ${shape}
       and abs(wall_a_mm - ${walls.aMm}::integer) <= ${windowMm}::integer
       and (
@@ -131,24 +142,28 @@ export function selectPublishedNearStatement<Statement>(
 }
 
 export function selectPublishedStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   id: string,
 ): Statement {
+  const { sql, organizationId } = scope;
   return sql`
     select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
       typed_name, thumbnail_type, content_revision
     from presets
     where id = ${id} and status = 'published' and schema_version <= ${CURRENT_SCHEMA_VERSION}::integer
+      and organization_id = ${organizationId}::bigint
   `;
 }
 
 export function selectPublishedImageStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   id: string,
 ): Statement {
+  const { sql, organizationId } = scope;
   return sql`
     select encode(thumbnail, 'hex') as thumbnail_hex, thumbnail_type
     from presets
     where id = ${id} and status = 'published' and schema_version <= ${CURRENT_SCHEMA_VERSION}::integer
+      and organization_id = ${organizationId}::bigint
   `;
 }

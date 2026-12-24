@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 
 import { isMintedId } from "./dashboard-store-shapes.js";
 import { FakeRevisionHead } from "./fake-dashboard-support.js";
+import type { OrganizationId } from "./organization-directory.js";
 import { SessionStoreError } from "./session-store.js";
 import type { SessionStore } from "./session-store.js";
 import {
@@ -34,11 +35,14 @@ import type {
   TranslationStoreOperation,
   TranslationVersionPage,
   TranslationVersionPageRequest,
+  TranslationVersionSummary,
   WriteTranslationDraftRequest,
   WriteTranslationDraftResult,
 } from "./translation-store.js";
 
-interface HeldVersion {
+/** A row of `translation_versions`, stamped with its organization; the sequence number is the organization's own. */
+export interface HeldTranslationVersion {
+  readonly organizationId: OrganizationId;
   readonly versionId: string;
   readonly sequenceNumber: number;
   readonly texts: unknown;
@@ -56,6 +60,81 @@ export interface HeldTranslationAuditEvent {
   readonly detail: Readonly<Record<string, unknown>>;
 }
 
+/** An audit row as the shared table holds it, which names its organization. */
+export interface StampedTranslationAuditEvent
+  extends HeldTranslationAuditEvent {
+  readonly organizationId: OrganizationId;
+}
+
+/** The one `translation_draft` row an organization holds, once it has one. */
+interface HeldDraft {
+  readonly revision: FakeRevisionHead;
+  changes: unknown;
+  baseSequenceNumber: number | undefined;
+}
+
+/**
+ * `translation_versions`, `translation_draft` and the audit rows a store writes, each row stamped with its organization:
+ * stores over one instance share one database. An organization starts with **no** version and **no** draft, as Postgres
+ * holds them for every organization but Lemnaria's until one is onboarded; a test seeds what it needs.
+ */
+export class FakeTranslationTables {
+  private readonly versions: HeldTranslationVersion[] = [];
+  private readonly draftByOrganization = new Map<OrganizationId, HeldDraft>();
+  private readonly auditEvents: StampedTranslationAuditEvent[] = [];
+
+  /** Version 1 (empty, no publisher) and an empty draft at revision 0, which is what `0034` and `0035` leave Lemnaria. */
+  seedLemnariaLikeOrganization(
+    organizationId: OrganizationId,
+    publishedAt: Date,
+  ): void {
+    this.appendVersion({
+      organizationId,
+      versionId: TRANSLATION_VERSION_ONE_ID,
+      sequenceNumber: 1,
+      texts: {},
+      reviews: {},
+      changeCount: 0,
+      publishedAt,
+      publishedByAccountId: undefined,
+    });
+    this.draftByOrganization.set(organizationId, {
+      revision: new FakeRevisionHead(),
+      changes: {},
+      baseSequenceNumber: undefined,
+    });
+  }
+
+  appendVersion(version: HeldTranslationVersion): void {
+    this.versions.push(version);
+  }
+
+  /** The organization's versions, newest first, by the number each holds and not by the order they were added. */
+  versionsOf(organizationId: OrganizationId): HeldTranslationVersion[] {
+    return this.versions
+      .filter((row) => row.organizationId === organizationId)
+      .sort((first, second) => second.sequenceNumber - first.sequenceNumber);
+  }
+
+  /** The organization's draft row, or none: an organization nobody seeded holds none. */
+  draftOf(organizationId: OrganizationId): HeldDraft | undefined {
+    return this.draftByOrganization.get(organizationId);
+  }
+
+  isAuditIdTaken(id: string): boolean {
+    return this.auditEvents.some((event) => event.id === id);
+  }
+
+  appendAuditEvent(event: StampedTranslationAuditEvent): void {
+    this.auditEvents.push(event);
+  }
+
+  /** Test reading, as the owner credential could read it: every organization's audit rows, oldest first. */
+  rawAuditEvents(): readonly StampedTranslationAuditEvent[] {
+    return this.auditEvents.map((event) => ({ ...event }));
+  }
+}
+
 /** What a read touched, so a test can prove the customer path reads no `reviews`, as the statements' text does. */
 export interface RecordedTranslationRead {
   readonly operation: TranslationStoreOperation;
@@ -65,51 +144,57 @@ export interface RecordedTranslationRead {
 export interface FakeTranslationStoreOptions {
   /** The database's clock, for `published_at`. */
   readonly now?: () => Date;
-  /** The session table the actor is taken from, by the liveness test the real statements repeat. */
+  /** The session table the actor is taken from, by the liveness test the real statements repeat; this organization's. */
   readonly sessions: SessionStore;
+  /** Pass another store's `tables` to be a second organization of the same database. */
+  readonly tables?: FakeTranslationTables;
 }
 
 /**
- * In-memory `TranslationStore` (ADR 0188). It starts as the migrations leave the tables: version 1 (empty, no publisher) and
- * a draft at revision 0 holding nothing. The invariants a reader would not guess: a publish and a restore each name the
- * draft revision they were shown, and a publish or a restore also the newest sequence number, and write nothing when either
- * moved; every write checks that its session is a live administrator's **after** its last await and writes in the same
- * turn, so two concurrent publishes give one version; a write whose audit row cannot be committed (its id is taken) leaves
- * the version and the draft as they were. It keeps its own audit log, because the dashboard ledger reads actions through
- * the domain, which learns the translation actions separately.
+ * In-memory `TranslationStore` for one organization (ADR 0188). It reads and writes only that organization's versions and
+ * draft, and its sequence numbers and revisions count from its own. It starts with **neither**: a test calls
+ * `seedLemnariaLikeOrganization` for the version 1 and the draft at revision 0 that the migrations leave Lemnaria, and
+ * until then it answers what Neon answers for an organization with no rows (`unexpected-answer` for the newest version
+ * and the draft, `changed-meanwhile` for a write whose session is live). A session of another organization is not live
+ * under it, because the `sessions` it is given are that organization's own. The invariants a reader would not guess: a
+ * publish and a restore each name the draft revision they were shown, and a publish or a restore also the newest
+ * sequence number, and write nothing when either moved; every write checks that its session is a live administrator's
+ * **after** its last await and writes in the same turn, so two concurrent publishes give one version; a write whose audit
+ * row cannot be committed (its id is taken) leaves the version and the draft as they were. It keeps its own audit log,
+ * because the dashboard ledger reads actions through the domain, which learns the translation actions separately.
  */
 export class FakeTranslationStore implements TranslationStore {
-  private readonly versions: HeldVersion[];
-  private readonly draftRevision = new FakeRevisionHead();
-  private draftChanges: unknown = {};
-  private draftBaseSequenceNumber: number | undefined;
-  private readonly auditEvents: HeldTranslationAuditEvent[] = [];
+  readonly organizationId: OrganizationId;
+  readonly tables: FakeTranslationTables;
   private readonly reads: RecordedTranslationRead[] = [];
   private readonly now: () => Date;
   private readonly sessions: SessionStore;
 
-  constructor({
-    now = () => new Date(),
-    sessions,
-  }: FakeTranslationStoreOptions) {
+  constructor(
+    organizationId: OrganizationId,
+    {
+      now = () => new Date(),
+      sessions,
+      tables = new FakeTranslationTables(),
+    }: FakeTranslationStoreOptions,
+  ) {
+    this.organizationId = organizationId;
     this.now = now;
     this.sessions = sessions;
-    this.versions = [
-      {
-        versionId: TRANSLATION_VERSION_ONE_ID,
-        sequenceNumber: 1,
-        texts: {},
-        reviews: {},
-        changeCount: 0,
-        publishedAt: now(),
-        publishedByAccountId: undefined,
-      },
-    ];
+    this.tables = tables;
   }
 
-  /** The audit log, oldest first. */
+  /** Gives this organization version 1 and an empty draft, as the migrations leave Lemnaria's. */
+  seedLemnariaLikeOrganization(): void {
+    this.tables.seedLemnariaLikeOrganization(this.organizationId, this.now());
+  }
+
+  /** This organization's audit log, oldest first. */
   heldAuditEvents(): readonly HeldTranslationAuditEvent[] {
-    return this.auditEvents.map((event) => ({ ...event }));
+    return this.tables
+      .rawAuditEvents()
+      .filter((event) => event.organizationId === this.organizationId)
+      .map(heldEventOf);
   }
 
   /** Every read so far, with the columns it selected. */
@@ -159,10 +244,10 @@ export class FakeTranslationStore implements TranslationStore {
           "invalid-request",
         );
       }
-      const newestFirst = [...this.versions].reverse();
+      const newestFirst = this.versions();
       const first = (page - 1) * TRANSLATION_VERSION_PAGE_SIZE;
       return {
-        total: this.versions.length,
+        total: newestFirst.length,
         page,
         pageSize: TRANSLATION_VERSION_PAGE_SIZE,
         versions: newestFirst
@@ -181,13 +266,16 @@ export class FakeTranslationStore implements TranslationStore {
   }
 
   readDraft(): Promise<TranslationDraft> {
-    return this.settled("read the translation draft", () => ({
-      draftRevision: this.draftRevision.current(),
-      changes: structuredClone(this.draftChanges),
-      ...(this.draftBaseSequenceNumber === undefined
-        ? {}
-        : { baseSequenceNumber: this.draftBaseSequenceNumber }),
-    }));
+    return this.settled("read the translation draft", () => {
+      const draft = this.draft("read the translation draft");
+      return {
+        draftRevision: draft.revision.current(),
+        changes: structuredClone(draft.changes),
+        ...(draft.baseSequenceNumber === undefined
+          ? {}
+          : { baseSequenceNumber: draft.baseSequenceNumber }),
+      };
+    });
   }
 
   async writeDraft(
@@ -199,12 +287,16 @@ export class FakeTranslationStore implements TranslationStore {
       operation,
       judged.audit,
     );
-    if (judged.expectedDraftRevision !== this.draftRevision.current()) {
+    const draft = this.tables.draftOf(this.organizationId);
+    if (
+      draft === undefined ||
+      judged.expectedDraftRevision !== draft.revision.current()
+    ) {
       return CHANGED_MEANWHILE;
     }
     this.requireFreeAuditId(operation, judged.audit);
-    this.draftChanges = JSON.parse(judged.changesJson) as unknown;
-    const draftRevision = this.draftRevision.advance();
+    draft.changes = JSON.parse(judged.changesJson) as unknown;
+    const draftRevision = draft.revision.advance();
     this.commitAudit(judged.audit, actorAccountId, {});
     return { kind: "ok", draftRevision };
   }
@@ -218,13 +310,20 @@ export class FakeTranslationStore implements TranslationStore {
       operation,
       judged.audit,
     );
-    const isDraftShown =
-      judged.expectedDraftRevision === this.draftRevision.current();
-    const isNewestShown =
-      judged.expectedSequenceNumber === this.newest().sequenceNumber;
-    if (!isDraftShown || !isNewestShown) return CHANGED_MEANWHILE;
+    const draft = this.tables.draftOf(this.organizationId);
+    if (
+      draft === undefined ||
+      !this.isShown({
+        draft,
+        draftRevision: judged.expectedDraftRevision,
+        newestSequenceNumber: judged.expectedSequenceNumber,
+      })
+    ) {
+      return CHANGED_MEANWHILE;
+    }
     this.requireFreeAuditId(operation, judged.audit);
-    const held: HeldVersion = {
+    const held: HeldTranslationVersion = {
+      organizationId: this.organizationId,
       versionId: nanoid(),
       sequenceNumber: judged.expectedSequenceNumber + 1,
       texts: JSON.parse(judged.textsJson) as unknown,
@@ -233,10 +332,10 @@ export class FakeTranslationStore implements TranslationStore {
       publishedAt: this.now(),
       publishedByAccountId: actorAccountId,
     };
-    this.versions.push(held);
-    this.draftChanges = {};
-    this.draftBaseSequenceNumber = held.sequenceNumber;
-    this.draftRevision.advance();
+    this.tables.appendVersion(held);
+    draft.changes = {};
+    draft.baseSequenceNumber = held.sequenceNumber;
+    draft.revision.advance();
     this.commitAudit(judged.audit, actorAccountId, {
       sequenceNumber: held.sequenceNumber,
       changeCount: held.changeCount,
@@ -257,15 +356,21 @@ export class FakeTranslationStore implements TranslationStore {
       operation,
       judged.audit,
     );
-    const isDraftShown =
-      judged.expectedDraftRevision === this.draftRevision.current();
-    const isNewestShown =
-      judged.expectedNewestSequenceNumber === this.newest().sequenceNumber;
-    if (!isDraftShown || !isNewestShown) return CHANGED_MEANWHILE;
+    const draft = this.tables.draftOf(this.organizationId);
+    if (
+      draft === undefined ||
+      !this.isShown({
+        draft,
+        draftRevision: judged.expectedDraftRevision,
+        newestSequenceNumber: judged.expectedNewestSequenceNumber,
+      })
+    ) {
+      return CHANGED_MEANWHILE;
+    }
     this.requireFreeAuditId(operation, judged.audit);
-    this.draftChanges = JSON.parse(judged.changesJson) as unknown;
-    this.draftBaseSequenceNumber = judged.expectedNewestSequenceNumber;
-    const draftRevision = this.draftRevision.advance();
+    draft.changes = JSON.parse(judged.changesJson) as unknown;
+    draft.baseSequenceNumber = judged.expectedNewestSequenceNumber;
+    const draftRevision = draft.revision.advance();
     this.commitAudit(judged.audit, actorAccountId, {});
     return { kind: "ok", draftRevision };
   }
@@ -294,8 +399,13 @@ export class FakeTranslationStore implements TranslationStore {
     this.reads.push({ operation, columns: [...columns] });
   }
 
-  private newest(): HeldVersion {
-    const newest = this.versions.at(-1);
+  /** This organization's versions, newest first. */
+  private versions(): HeldTranslationVersion[] {
+    return this.tables.versionsOf(this.organizationId);
+  }
+
+  private newest(): HeldTranslationVersion {
+    const [newest] = this.versions();
     if (newest === undefined) {
       throw new TranslationStoreError(
         "read the newest translation version",
@@ -305,12 +415,37 @@ export class FakeTranslationStore implements TranslationStore {
     return newest;
   }
 
-  private find(versionId: string): HeldVersion | undefined {
-    if (!isMintedId(versionId)) return undefined;
-    return this.versions.find((version) => version.versionId === versionId);
+  /** The newest number the organization holds, 0 for none: `coalesce(max(sequence_number), 0)` in the statements. */
+  private newestSequenceNumber(): number {
+    return this.versions()[0]?.sequenceNumber ?? 0;
   }
 
-  private summaryOf(held: HeldVersion) {
+  private draft(operation: TranslationStoreOperation): HeldDraft {
+    const draft = this.tables.draftOf(this.organizationId);
+    if (draft === undefined) {
+      throw new TranslationStoreError(operation, "unexpected-answer");
+    }
+    return draft;
+  }
+
+  /** Whether the draft and the newest version are still the ones the caller was shown. */
+  private isShown(shown: {
+    readonly draft: HeldDraft;
+    readonly draftRevision: string;
+    readonly newestSequenceNumber: number;
+  }): boolean {
+    return (
+      shown.draftRevision === shown.draft.revision.current() &&
+      shown.newestSequenceNumber === this.newestSequenceNumber()
+    );
+  }
+
+  private find(versionId: string): HeldTranslationVersion | undefined {
+    if (!isMintedId(versionId)) return undefined;
+    return this.versions().find((version) => version.versionId === versionId);
+  }
+
+  private summaryOf(held: HeldTranslationVersion): TranslationVersionSummary {
     return {
       versionId: held.versionId,
       sequenceNumber: held.sequenceNumber,
@@ -319,11 +454,13 @@ export class FakeTranslationStore implements TranslationStore {
         ? {}
         : { publishedByAccountId: held.publishedByAccountId }),
       changeCount: held.changeCount,
-      isNewest: held === this.newest(),
+      isNewest: held.sequenceNumber === this.newestSequenceNumber(),
     };
   }
 
-  private storedVersionOf(held: HeldVersion): StoredTranslationVersion {
+  private storedVersionOf(
+    held: HeldTranslationVersion,
+  ): StoredTranslationVersion {
     return {
       ...this.summaryOf(held),
       texts: structuredClone(held.texts),
@@ -367,7 +504,7 @@ export class FakeTranslationStore implements TranslationStore {
     operation: TranslationStoreOperation,
     audit: TranslationAuditRecord,
   ): void {
-    if (this.auditEvents.some((event) => event.id === audit.id)) {
+    if (this.tables.isAuditIdTaken(audit.id)) {
       throw new TranslationStoreError(operation, "database");
     }
   }
@@ -377,11 +514,22 @@ export class FakeTranslationStore implements TranslationStore {
     actorAccountId: string,
     stamped: Readonly<Record<string, unknown>>,
   ): void {
-    this.auditEvents.push({
+    this.tables.appendAuditEvent({
+      organizationId: this.organizationId,
       id: audit.id,
       actorAccountId,
       action: audit.entry.action,
       detail: { ...(audit.entry.detail ?? {}), ...stamped },
     });
   }
+}
+
+/** The event without the organization it was stamped with. */
+function heldEventOf({
+  id,
+  actorAccountId,
+  action,
+  detail,
+}: StampedTranslationAuditEvent): HeldTranslationAuditEvent {
+  return { id, actorAccountId, action, detail };
 }

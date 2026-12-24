@@ -24,6 +24,8 @@ import {
 import type { DigestEligibleKitchen } from "../src/m10-ports.js";
 import { NeonKitchenChangeStore } from "../src/neon-kitchen-change-store.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
+import { ScopedExecutor } from "../src/scoped-executor.js";
+import type { NeonStatement } from "../src/scoped-executor.js";
 import { openDatabaseSession } from "../src/open-database.js";
 import { StaffKitchenReaderError } from "../src/staff-kitchen-reader.js";
 import {
@@ -31,6 +33,7 @@ import {
   auditRecordOf,
 } from "./support/dashboard-contract-support.js";
 import type { DashboardStaffMember } from "./support/dashboard-contract-support.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -106,22 +109,47 @@ function tagOverTransaction(
   ...values: unknown[]
 ): Promise<Row[]> {
   const text = textOf(strings);
-  sentStatements.push(text);
+  if (!isContextStatement(text)) sentStatements.push(text);
   return client
     .query(text, values as never[])
     .then((reply) => reply.rows as Row[]);
 }
 
 function storeOverTransaction(): NeonKitchenChangeStore {
-  const store = new NeonKitchenChangeStore(liveTestDatabaseUrl);
-  Object.assign(store, { sql: tagOverTransaction });
-  return store;
+  return new NeonKitchenChangeStore(
+    EXECUTOR_OVER_TRANSACTION as unknown as ScopedExecutor<NeonStatement>,
+  );
 }
 
+/** The executor's own first statement of every call, which sets the organization and is no statement of the reader. */
+function isContextStatement(text: string): boolean {
+  return text.includes("set_config('app.org_id'");
+}
+
+/**
+ * Organization 2 is what the rows below belong to (each insert names it: the column has no default), and every write of
+ * this file is rolled back, so nothing of it survives in any organization. The change store runs over the same
+ * executor as the reader, bound to the same organization.
+ */
+const ROLLED_BACK_ORGANIZATION = LEMNARIA_ORGANIZATION;
+
+/**
+ * An executor whose statements are the open transaction's: each is sent as it is built, so the driver's `transaction`
+ * only waits for them. The context statement is sent after the builder's own; the owner connection holds no policy to
+ * read it.
+ */
+const EXECUTOR_OVER_TRANSACTION = new ScopedExecutor<Promise<Row[]>>(
+  ROLLED_BACK_ORGANIZATION,
+  {
+    sql: tagOverTransaction,
+    transaction: (statements) => Promise.all(statements),
+  },
+);
+
 function readerOverTransaction(): NeonStaffKitchenReader {
-  const reader = new NeonStaffKitchenReader(liveTestDatabaseUrl);
-  Object.assign(reader, { sql: tagOverTransaction });
-  return reader;
+  return new NeonStaffKitchenReader(
+    EXECUTOR_OVER_TRANSACTION as unknown as ScopedExecutor<NeonStatement>,
+  );
 }
 
 async function run(text: string, values: readonly unknown[] = []) {
@@ -172,9 +200,10 @@ async function anAccount(
   const accountId = nanoid();
   const email = `s4qa-${token}-${accountId.toLowerCase()}@example.invalid`;
   await run(
-    `insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version, name)
-     values ($1, $2, $2, $3, 'client', 'ro', '1', $4)`,
-    [accountId, email, PASSWORD_HASH, name],
+    `insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version, name,
+       organization_id)
+     values ($1, $2, $2, $3, 'client', 'ro', '1', $4, $5::bigint)`,
+    [accountId, email, PASSWORD_HASH, name, ROLLED_BACK_ORGANIZATION],
   );
   return accountId;
 }
@@ -185,15 +214,16 @@ async function aStaffMember(
   const accountId = nanoid();
   const email = `s4qa-staff-${accountId.toLowerCase()}@example.invalid`;
   await run(
-    `insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version)
-     values ($1, $2, $2, $3, $4, 'ro', '1')`,
-    [accountId, email, PASSWORD_HASH, role],
+    `insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version,
+       organization_id)
+     values ($1, $2, $2, $3, $4, 'ro', '1', $5::bigint)`,
+    [accountId, email, PASSWORD_HASH, role, ROLLED_BACK_ORGANIZATION],
   );
   const sessionTokenHash = randomBytes(32).toString("hex");
   await run(
-    `insert into account_sessions (token_hash, account_id, absolute_expires_at)
-     values ($1, $2, now() + interval '30 days')`,
-    [sessionTokenHash, accountId],
+    `insert into account_sessions (token_hash, account_id, absolute_expires_at, organization_id)
+     values ($1, $2, now() + interval '30 days', $3::bigint)`,
+    [sessionTokenHash, accountId, ROLLED_BACK_ORGANIZATION],
   );
   return {
     accountId,
@@ -241,9 +271,9 @@ async function aKitchen(spec: KitchenSpec = {}): Promise<PlantedKitchen> {
       : null;
   await run(
     `insert into designs (id, schema_version, document, account_id, name, sent_at, updated_at, revision,
-       hidden_by_client_at, deleted_by_client_at)
+       hidden_by_client_at, deleted_by_client_at, organization_id)
      values ($1, $2, $3::jsonb, $4, $5, $6::timestamptz, coalesce($6::timestamptz, now()), $7::bigint,
-       case when $8::boolean then now() end, case when $9::boolean then now() end)`,
+       case when $8::boolean then now() end, case when $9::boolean then now() end, $10::bigint)`,
     [
       id,
       CURRENT_SCHEMA_VERSION,
@@ -254,20 +284,23 @@ async function aKitchen(spec: KitchenSpec = {}): Promise<PlantedKitchen> {
       String(revision),
       spec.isHidden ?? false,
       spec.isDeleted ?? false,
+      ROLLED_BACK_ORGANIZATION,
     ],
   );
   const requests = spec.requests ?? (sentAt === null ? [] : [{ revision: 1 }]);
   for (const request of requests) await aRequest(id, request, sentAt);
   if (spec.status !== undefined) {
     await run(
-      `insert into design_request_states (design_id, status, changed_by_account_id) values ($1, $2, $3)`,
-      [id, spec.status, accountId ?? nanoid()],
+      `insert into design_request_states (design_id, status, changed_by_account_id, organization_id)
+       values ($1, $2, $3, $4::bigint)`,
+      [id, spec.status, accountId ?? nanoid(), ROLLED_BACK_ORGANIZATION],
     );
   }
   if (spec.seenRevision !== undefined) {
     await run(
-      `insert into design_staff_seen (design_id, seen_revision, seen_by_account_id) values ($1, $2::bigint, $3)`,
-      [id, String(spec.seenRevision), nanoid()],
+      `insert into design_staff_seen (design_id, seen_revision, seen_by_account_id, organization_id)
+       values ($1, $2::bigint, $3, $4::bigint)`,
+      [id, String(spec.seenRevision), nanoid(), ROLLED_BACK_ORGANIZATION],
     );
   }
   return { id, accountId };
@@ -282,9 +315,9 @@ async function aRequest(
   await run(
     `insert into contact_submissions (client_request_id, reference, design_id, design_revision, payload_digest,
        created_at, name, phone, phone_normal_form, locality, channel, consent_text_version, locale, design_document,
-       priced)
+       priced, organization_id)
      values ($1, $2, $3, $4::bigint, $5, $6::timestamptz, 'Typed Name', '+37360777555', '+37360777555', 'Chisinau',
-       'phone', '1', 'ro', '{}'::jsonb, $7::jsonb)`,
+       'phone', '1', 'ro', '{}'::jsonb, $7::jsonb, $8::bigint)`,
     [
       request.clientRequestId ?? nanoid(),
       request.reference ?? `S4Q-${randomToken().toUpperCase()}`,
@@ -293,6 +326,7 @@ async function aRequest(
       randomBytes(32).toString("hex"),
       createdAt.toISOString(),
       JSON.stringify(request.priced ?? {}),
+      ROLLED_BACK_ORGANIZATION,
     ],
   );
 }
@@ -315,8 +349,9 @@ async function aDayNoRoundHolds(): Promise<string> {
 
 async function aClaimedRound(dayKey: string): Promise<void> {
   await run(
-    `insert into staff_change_digest_rounds (day_key) values ($1) on conflict (day_key) do nothing`,
-    [dayKey],
+    `insert into staff_change_digest_rounds (day_key, organization_id) values ($1, $2::bigint)
+     on conflict (organization_id, day_key) do nothing`,
+    [dayKey, ROLLED_BACK_ORGANIZATION],
   );
 }
 
@@ -326,8 +361,9 @@ async function anEntry(
   revision: number,
 ): Promise<void> {
   await run(
-    `insert into staff_change_digest_entries (day_key, design_id, revision) values ($1, $2, $3::bigint)`,
-    [dayKey, designId, String(revision)],
+    `insert into staff_change_digest_entries (day_key, design_id, revision, organization_id)
+     values ($1, $2, $3::bigint, $4::bigint)`,
+    [dayKey, designId, String(revision), ROLLED_BACK_ORGANIZATION],
   );
 }
 
@@ -934,11 +970,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           const named = await aKitchen({ revision: 3, accountName: "Ana Pop" });
           await markOf(member, nameless.id, 1);
 
-          const rows = await listDigestEligibleStatement(tagOverTransaction, {
-            nowIso: NOW.toISOString(),
-            windowMilliseconds: DIGEST_WINDOW_MS,
-            stoppingStatuses: DIGEST_STOPPING_STATUSES,
-          });
+          const rows = await EXECUTOR_OVER_TRANSACTION.queryOne((scope) =>
+            listDigestEligibleStatement(scope, {
+              nowIso: NOW.toISOString(),
+              windowMilliseconds: DIGEST_WINDOW_MS,
+              stoppingStatuses: DIGEST_STOPPING_STATUSES,
+            }),
+          );
 
           const ids = rows.map((row) => row["design_id"]);
           expect(ids).toContain(named.id);

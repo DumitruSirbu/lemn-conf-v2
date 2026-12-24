@@ -10,6 +10,7 @@ import {
   PresetLibraryFullError,
   PresetRepositoryError,
   StaffPresetStoreError,
+  type OrganizationId,
   type PresetToRecord,
   type ReplacePresetContentRequest,
   type ReplacePresetContentResult,
@@ -26,6 +27,7 @@ import {
   reportDesignRefusal,
 } from "@/lib/server/design-failure-log";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
+import { organizationOfFailedRequest } from "@/lib/server/organization/organization-of-failed-request";
 import { mayAuthorPresets } from "@/lib/server/preset/preset-authoring-policy";
 import {
   checkPresetSubmission,
@@ -52,6 +54,8 @@ import {
   presetTooLargeResponse,
   presetUpdatedResponse,
   presetUpdateRefusedAsNotFound,
+  writesPresetSaveLine,
+  type RefusalWriter,
 } from "@/lib/server/preset/preset-save-responses";
 import {
   judgeUpdateTarget,
@@ -59,13 +63,12 @@ import {
   presetManagerSessionOf,
   type PresetUpdateTarget,
 } from "@/lib/server/preset/preset-update-target";
+import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
 import { refusalOfPresetCreationCap } from "@/lib/server/rate-limit/judge-preset-creation";
 import { refusalOfSaveLimitUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import { presetUnavailableResponse } from "@/lib/server/rate-limit/rate-limited-response";
-import {
-  getAuthorizedDesignRepository,
-  getPresetRepository,
-} from "@/lib/server/repository";
+import { getPresetRepository } from "@/lib/server/preset/preset-repository-instance";
+import { getAuthorizedDesignRepository } from "@/lib/server/repository";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
 import { refusalOfBucket } from "@/lib/server/staff/staff-preset-request";
 import { getStaffPresetStore } from "@/lib/server/staff/staff-preset-store-instance";
@@ -100,25 +103,38 @@ export async function POST(
 ): Promise<NextResponse> {
   const { id } = await params;
   if (isCrossSiteRequest(request)) {
-    reportDesignRefusal("preset-save", PRESET_CROSS_SITE_REFUSED);
+    reportDesignRefusal({
+      organizationId: await organizationOfFailedRequest(),
+      operation: "preset-save",
+      refusal: PRESET_CROSS_SITE_REFUSED,
+    });
     return designNotFoundResponse(id);
   }
+  // Before the authoring policy, which takes the organization resolved here: a host that resolves to nothing is the
+  // framework's `404` and one that cannot be told is `503`, never a save refused as unauthorised.
+  const requested = await readDesignRouteOrganization("preset-save");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const credentials = authorCredentialsFor(request, id);
   if (!credentials) return designNotFoundResponse(id);
-  if (!(await mayAuthorPresets(request))) {
-    reportDesignRefusal("preset-save", PRESET_AUTHORING_REFUSED);
+  if (!(await mayAuthorPresets(request, organization))) {
+    reportDesignRefusal({
+      organizationId: organization,
+      operation: "preset-save",
+      refusal: PRESET_AUTHORING_REFUSED,
+    });
     return designNotFoundResponse(id);
   }
-  const limited = await refusalOfSaveLimitUnlessExempt(request, {
+  const limited = await refusalOfSaveLimitUnlessExempt(organization, request, {
     kind: "write-token",
     hash: credentials.writeTokenHash,
   });
   if (limited) return limited;
 
   try {
-    return await saveAsPreset(request, id, credentials);
+    return await saveAsPreset({ organization, request, id, credentials });
   } catch (error) {
-    return failureResponseFor(error);
+    return failureResponseFor(organization, error);
   }
 }
 
@@ -136,31 +152,42 @@ function authorCredentialsFor(
   return { writeTokenHash, visitorHash };
 }
 
-async function saveAsPreset(
-  request: NextRequest,
-  id: string,
-  credentials: AuthorCredentials,
-): Promise<NextResponse> {
-  const read = await readPresetSaveBody(request);
+interface PresetSave {
+  readonly organization: OrganizationId;
+  readonly request: NextRequest;
+  readonly id: string;
+  readonly credentials: AuthorCredentials;
+}
+
+async function saveAsPreset({
+  organization,
+  request,
+  id,
+  credentials,
+}: PresetSave): Promise<NextResponse> {
+  const write = writesPresetSaveLine(organization);
+  const read = await readPresetSaveBody(organization, request);
   if (!read.ok) return read.response;
 
-  const stored = await getAuthorizedDesignRepository().loadAuthorized({
+  const stored = await getAuthorizedDesignRepository(
+    organization,
+  ).loadAuthorized({
     id,
     ...credentials,
   });
   if (stored.kind === "none") return designNotFoundResponse(id);
-  if (stored.revision !== read.body.revision) return presetStaleResponse();
+  if (stored.revision !== read.body.revision) return presetStaleResponse(write);
 
-  const unkeepable = refusalOfUnkeepableDesign(stored.design);
+  const unkeepable = refusalOfUnkeepableDesign(write, stored.design);
   if (unkeepable) return unkeepable;
 
-  const checked = checkPresetSubmission(read.body);
+  const checked = checkPresetSubmission(organization, read.body);
   if (!checked.ok) return checked.response;
 
-  const capped = await refusalOfPresetCreationCap();
+  const capped = await refusalOfPresetCreationCap(organization);
   if (capped) return capped;
 
-  const recorded = await getPresetRepository().record(
+  const recorded = await getPresetRepository(organization).record(
     presetToRecord(stored.design, checked.submission),
   );
   return presetSavedResponse(recorded.id);
@@ -170,13 +197,18 @@ async function saveAsPreset(
  * The refusals a stored design can earn as a preset, shared by the save and the update (ADR 0112 decision 4 and the size
  * bound): the kitchen is not one the product would propose, or it is larger than a preset may be.
  */
-function refusalOfUnkeepableDesign(design: Design): NextResponse | undefined {
+function refusalOfUnkeepableDesign(
+  write: RefusalWriter,
+  design: Design,
+): NextResponse | undefined {
   const candidateRefusal = refusalOfPresetCandidate(
     design,
     buildKitchenLBodyCatalog(cabinetDepthMmOf(design)),
   );
-  if (candidateRefusal) return presetCandidateRefusedResponse(candidateRefusal);
-  if (!isWithinPresetDesignBound(design)) return presetTooLargeResponse();
+  if (candidateRefusal) {
+    return presetCandidateRefusedResponse(candidateRefusal, write);
+  }
+  if (!isWithinPresetDesignBound(design)) return presetTooLargeResponse(write);
   return undefined;
 }
 
@@ -201,15 +233,26 @@ function presetToRecord(
 /** A library already full is a `409` and nothing was stored; a preset store that gave no trustworthy answer is
  *  unavailable and nothing was stored; a stored design this build cannot read is the load's own answer; anything else is
  *  a defect, logged and rethrown. */
-function failureResponseFor(error: unknown): NextResponse {
+function failureResponseFor(
+  organization: OrganizationId,
+  error: unknown,
+): NextResponse {
   if (error instanceof PresetLibraryFullError) {
-    return presetLibraryFullResponse();
+    return presetLibraryFullResponse(writesPresetSaveLine(organization));
   }
   if (error instanceof PresetRepositoryError) {
-    reportDesignFailure("preset-save", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "preset-save",
+      error,
+    });
     return presetUnavailableResponse();
   }
-  return designErrorResponse("preset-save", error);
+  return designErrorResponse({
+    organizationId: organization,
+    operation: "preset-save",
+    error,
+  });
 }
 
 /**
@@ -224,15 +267,26 @@ export async function PUT(
 ): Promise<NextResponse> {
   const { id } = await params;
   if (isCrossSiteRequest(request)) {
-    return presetUpdateRefusedAsNotFound(id, PRESET_CROSS_SITE_REFUSED);
+    return presetUpdateRefusedAsNotFound(
+      { organizationId: await organizationOfFailedRequest(), id },
+      PRESET_CROSS_SITE_REFUSED,
+    );
   }
+  // Before the session read, which is made under this organization and swallows a store failure as anonymous.
+  const requested = await readDesignRouteOrganization("preset-save");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const credentials = authorCredentialsFor(request, id);
   if (!credentials) return designNotFoundResponse(id);
-  const session = await presetManagerSessionOf(request);
+  const session = await presetManagerSessionOf(request, organization);
   if (session === undefined) {
-    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_NOT_PERMITTED);
+    return presetUpdateRefusedAsNotFound(
+      { organizationId: organization, id },
+      PRESET_UPDATE_NOT_PERMITTED,
+    );
   }
   const limited = await refusalOfBucket(
+    organization,
     "staff-preset-update",
     session,
     request.headers,
@@ -240,51 +294,70 @@ export async function PUT(
   if (limited) return limited;
 
   try {
-    return await updatePreset({ request, id, credentials });
+    return await updatePreset({ organization, request, id, credentials });
   } catch (error) {
-    return updateFailureResponseFor(error, id);
+    return updateFailureResponseFor({ organization, error, id });
   }
 }
 
 interface PresetUpdate {
+  readonly organization: OrganizationId;
   readonly request: NextRequest;
   readonly id: string;
   readonly credentials: AuthorCredentials;
 }
 
 async function updatePreset({
+  organization,
   request,
   id,
   credentials,
 }: PresetUpdate): Promise<NextResponse> {
-  const stored = await getAuthorizedDesignRepository().loadAuthorized({
+  const stored = await getAuthorizedDesignRepository(
+    organization,
+  ).loadAuthorized({
     id,
     ...credentials,
   });
   if (stored.kind === "none") return designNotFoundResponse(id);
-  const presetId = await liveBindingOf(id);
+  const presetId = await liveBindingOf(organization, id);
   if (presetId === undefined) {
-    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_NO_BINDING);
+    return presetUpdateRefusedAsNotFound(
+      { organizationId: organization, id },
+      PRESET_UPDATE_NO_BINDING,
+    );
   }
 
-  const read = await readPresetSaveBody(request);
+  const write = writesPresetSaveLine(organization);
+  const read = await readPresetSaveBody(organization, request);
   if (!read.ok) return read.response;
   const expectedContentRevision = expectedContentRevisionOf(read.body);
   if (expectedContentRevision === undefined) {
-    return presetRequestInvalidResponse();
+    return presetRequestInvalidResponse(write);
   }
   if (stored.revision !== read.body.revision) {
-    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_DESIGN_STALE);
+    return presetUpdateRefusedAsNotFound(
+      { organizationId: organization, id },
+      PRESET_UPDATE_DESIGN_STALE,
+    );
   }
-  const judgement = await judgeUpdateTarget(presetId, stored.design);
+  const judgement = await judgeUpdateTarget(
+    organization,
+    presetId,
+    stored.design,
+  );
   if (judgement.kind === "refused") {
-    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_ROOM_REFUSED);
+    return presetUpdateRefusedAsNotFound(
+      { organizationId: organization, id },
+      PRESET_UPDATE_ROOM_REFUSED,
+    );
   }
   // The caller is authorised here, so a stale edit is a conflict and not a gate refusal.
   if (judgement.target.contentRevision !== expectedContentRevision) {
-    return presetChangedResponse();
+    return presetChangedResponse(write);
   }
   return replaceContentFromStored({
+    organization,
     request,
     id,
     design: stored.design,
@@ -295,6 +368,7 @@ async function updatePreset({
 }
 
 interface StoredContentUpdate {
+  readonly organization: OrganizationId;
   readonly request: NextRequest;
   readonly id: string;
   /** The stored design as read, never the body's. */
@@ -306,6 +380,7 @@ interface StoredContentUpdate {
 }
 
 async function replaceContentFromStored({
+  organization,
   request,
   id,
   design,
@@ -313,12 +388,15 @@ async function replaceContentFromStored({
   body,
   expectedContentRevision,
 }: StoredContentUpdate): Promise<NextResponse> {
-  const unkeepable = refusalOfUnkeepableDesign(design);
+  const unkeepable = refusalOfUnkeepableDesign(
+    writesPresetSaveLine(organization),
+    design,
+  );
   if (unkeepable) return unkeepable;
-  const checked = checkPresetSubmission(body);
+  const checked = checkPresetSubmission(organization, body);
   if (!checked.ok) return checked.response;
 
-  const result = await getStaffPresetStore().replaceContent(
+  const result = await getStaffPresetStore(organization).replaceContent(
     replacementOf({
       session: actingSessionOf(request.cookies),
       target,
@@ -327,7 +405,7 @@ async function replaceContentFromStored({
       submission: checked.submission,
     }),
   );
-  return answerOfReplacement(result, id, target);
+  return answerOfReplacement(result, { organization, id, target });
 }
 
 interface ReplacementInput {
@@ -362,22 +440,33 @@ function replacementOf({
  *  does not exist. */
 function answerOfReplacement(
   result: ReplacePresetContentResult,
-  id: string,
-  target: PresetUpdateTarget,
+  {
+    organization,
+    id,
+    target,
+  }: {
+    organization: OrganizationId;
+    id: string;
+    target: PresetUpdateTarget;
+  },
 ): NextResponse {
   switch (result.kind) {
     case "replaced":
       reportAccountEvent({
+        organizationId: organization,
         event: "staff-preset-update",
         outcome: "succeeded",
       });
       return presetUpdatedResponse(target.presetId, result.revision);
     case "preset-not-found":
-      return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_TARGET_GONE);
+      return presetUpdateRefusedAsNotFound(
+        { organizationId: organization, id },
+        PRESET_UPDATE_TARGET_GONE,
+      );
     case "revision-changed":
-      return presetChangedResponse();
+      return presetChangedResponse(writesPresetSaveLine(organization));
     case "room-differs":
-      return presetRoomDiffersResponse();
+      return presetRoomDiffersResponse(writesPresetSaveLine(organization));
     default:
       return unavailableForUnknownReplacement(result);
   }
@@ -393,15 +482,30 @@ function unavailableForUnknownReplacement(unknownResult: never): NextResponse {
  * What a staff store that failed becomes: no live session behind the call is the third gate's refusal; a content the store
  * will not keep is `400`; every other kind is `503` with no detail. Anything else is the save's own mapping.
  */
-function updateFailureResponseFor(error: unknown, id: string): NextResponse {
+function updateFailureResponseFor({
+  organization,
+  error,
+  id,
+}: {
+  readonly organization: OrganizationId;
+  readonly error: unknown;
+  readonly id: string;
+}): NextResponse {
   if (!(error instanceof StaffPresetStoreError)) {
-    return failureResponseFor(error);
+    return failureResponseFor(organization, error);
   }
   if (error.failure === "not-recorded") {
-    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_NOT_PERMITTED);
+    return presetUpdateRefusedAsNotFound(
+      { organizationId: organization, id },
+      PRESET_UPDATE_NOT_PERMITTED,
+    );
   }
-  reportDesignFailure("preset-save", error);
+  reportDesignFailure({
+    organizationId: organization,
+    operation: "preset-save",
+    error,
+  });
   return error.failure === "invalid-request"
-    ? presetRequestInvalidResponse()
+    ? presetRequestInvalidResponse(writesPresetSaveLine(organization))
     : presetUnavailableResponse();
 }

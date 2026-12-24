@@ -1135,3 +1135,76 @@ G item 5's matching line, except as marked. Earlier text is kept.
 - **O17: «de» from twenty up** ("20 de bucătării"; standard Romanian: «de» when the last two digits are 20-99 or 00).
   This **overrides** the owner's own 2026-09-10 ruling "without «de» on plural" (`docs/i18n/ro-catalogue-notes.md`, dated
   note added there). A developer is implementing it [relayed; not verified].
+
+## Dated note — 2026-12-12: the sign-in, registration and mail buckets count per `(organization, address)` (M18 W1b; the scribe; this record's text is not edited)
+
+D5's limits, amendments A and H included, are unchanged in figure and now count per organization: the digest leads with
+the organization, so an address locked out of sign-in in organization A is not locked out in B. This discharges the
+M18 review's M4 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d13; table, row 0172 (limits)) [doc-quoted]. The figures are read through `effectiveFigureOf(policy, organization)`,
+which answers the default for every organization in M18. The named M4 case is the plan's criterion T-1 [doc-quoted:
+[M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 *W1b*; §7 *W1b status, 2026-12-12*, commit `cd7fffb1`; the
+scribe ran nothing and did not read the test]. In P1 only organization 2 resolves, so no second organization can yet
+exercise it on a live host.
+
+**Not done here:** per-organization e-mail uniqueness, roles and the claimed design's hosts are W4b's amendment to this
+record. The Turnstile hostname check is P2's.
+
+## Amendment — 2026-12-13: accounts, sessions and e-mail tokens are per organization (M18 W4b; the scribe; the earlier text is not edited)
+
+Where this record says an account, a session or an e-mail token is looked up, it is now looked up **within the
+request's organization** ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d4, d7). Evidence tiers: **[coord]** the coordinator's 2026-12-13 hand-off, relayed, which the scribe did not re-run;
+**[src]** read by the scribe at this commit; **[plan]** the [W4b plan](../milestones/M18-W4b-accounts-plan.md).
+
+- **Scope.** Every account, session and e-mail-change statement runs under the scoped executor and names
+  `organization_id` [coord; plan §5]. Sign-in, register, reset, verify, e-mail change and the account's kitchens look up
+  only within the request's organization. This is the application half of backlog 388's second gate [coord].
+- **A session belongs to its organization.** A session cookie from host A is anonymous on host B (F-4; pinned by
+  W4b-12) [coord]. Cookies stay host-only, unchanged.
+- **The liveness clause.** The organization follows the clause's terminator (plan C-1): `… interval '1 second') > now()
+  and s.organization_id = … and a.organization_id = …` [plan §4 C-1]. The canonical text is `liveSessionPredicate` in
+  `packages/persistence/src/session-statements.ts` [src: defined at `:25`, called at `:106` and `:128`].
+- **E-mail uniqueness.** The e-mail is unique per organization once W8a's `0048` drops the old global key. Until then
+  the **expand window** holds, and is accepted: an address another organization holds reads *already registered* on
+  register and *link invalid* on an e-mail change, because the old global key still arbitrates [coord; plan §9]. Both
+  are pinned by `it.fails` tests that W8a must flip [coord]. The same address in two organizations is therefore not yet
+  possible; it is W8a's (F-3).
+- **Security review note (the window).** While the old key stands, registration makes one extra round trip for an
+  address held in another organization. That difference is a **timing oracle** for "this address exists elsewhere"; it
+  closes with `0048` [coord: from the security review]. This supersedes nothing in D5's bucket rules, which still bound
+  the number of attempts per `(organization, address)`.
+- **Grant.** `accounts` takes `INSERT (organization_id)` as a column grant, run by the owner from the runbook section
+  *For M18 W4b: `INSERT (organization_id)` on `accounts`* [src: heading present in
+  `docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md:2378`]. Without it the registration
+  insert is a 42501 [plan §7 W4b-15].
+- **Isolation.** The transactions that relied on `read committed` keep it explicitly through
+  `ExecutionOptions.isolation` [src: `packages/persistence/src/scoped-executor.ts:122-123`, the option's own comment
+  "A store that asked an isolation level before M18 names it here, so moving under the executor keeps it"]. The option
+  was ruled by the M18 coordinator on 2026-12-12, during W4b's implementation, and landed as commit `8dd28173`
+  (merged into W4b as `334d9e59`) [coord]. It supersedes the W4b plan's "no per-call isolation option" (see the plan's
+  *Close*).
+
+**Roles and the claimed design's hosts** (named by the 2026-12-12 note as W4b's). Only what follows by construction is
+stated, and each point is an **inference** (falsified by a role or a session that is read outside the account row's
+organization):
+- A role is a column of the account row, so it is held per organization. A staff role in organization B carries no
+  capability on A's hosts, because B's session is anonymous there (W4b-12, W4b-13).
+- "A claimed design opens on any device" now reads "on any device signed in to the same organization's hosts", because
+  sessions are per organization.
+- The design rows themselves are scoped by W4a, which merges before W4b.
+
+## Dated note, 2026-12-14, on decision 5 — an account line may also carry `organizationId`, or `"unresolved"` (M18 W7, D3; the scribe; the earlier text is not edited)
+
+Recorded from the [W7 plan](../milestones/M18-W7-cross-check-plan.md) (§4 D3) and
+`apps/web/src/lib/server/account/account-log.ts` at `17b96777` [src]. The scribe ran no test.
+
+Decision 5 (and the file's own header, which cites it) bounds what an account line may hold: an event kind, an outcome and
+the name of a limiter policy, so that no line can hold a password, a token, a session value, an e-mail address or a phone
+number. **One value is added: the organization.** `reportAccountEvent` and `reportUnreadableDesigns` now take
+`organizationId` (`AccountEventReport` and `UnreadableDesignsReport` extend `LineOrganization`, `account-log.ts:75`, `:116`),
+and both write it first in the line (`:101`, `:131`). It is **required**, not optional, so a call that names no organization
+does not compile. Its value is an organization id, or `"unresolved"` (`UNRESOLVED_ORGANIZATION`) on the line written
+because the organization could not be told. No other field is added, and the closed lists of events and outcomes and the
+policy-name shape check are unchanged. This is the rule of [ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)'s
+2026-12-14 note (D3); the plan assigned the call sites to its Phase B slices (B4a, B4b).

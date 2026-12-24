@@ -4,17 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DashboardStoreError } from "../src/m10-ports.js";
 import type { ItemUsageProbe } from "../src/m10-ports.js";
-import {
-  NeonKitchenUsageReader,
-  USAGE_DESIGN_PAGE_SIZE,
-} from "../src/neon-kitchen-usage-reader.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import { USAGE_DESIGN_PAGE_SIZE } from "../src/neon-kitchen-usage-reader.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import {
   answerQueryWith,
   failQueryWith,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
+import { newMockedUsageReader } from "./support/mocked-usage-reader.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
@@ -75,8 +73,8 @@ function serveKeysetPagesFrom(
   let pageNumber = 0;
   for (let answer = 0; answer < 40; answer += 1) {
     queryDriver.replies.push(() => {
-      const sent = queryDriver.statements.at(-1);
-      const [afterId, limit] = sent?.values as [string, number];
+      const sent = statementsSentThroughTheExecutor().at(-1);
+      const [, afterId, limit] = sent?.values as [number, string, number];
       const page = table
         .filter(({ id }) => id > afterId)
         .sort((left, right) => (left.id < right.id ? -1 : 1))
@@ -89,11 +87,7 @@ function serveKeysetPagesFrom(
 }
 
 function cursorsSent(): unknown[] {
-  return queryDriver.statements.map(({ values }) => values[0]);
-}
-
-function newReader(): NeonKitchenUsageReader {
-  return new NeonKitchenUsageReader(WELL_FORMED_UNREACHABLE_VALUE);
+  return statementsSentThroughTheExecutor().map(({ values }) => values[1]);
 }
 
 beforeEach(resetQueryDriver);
@@ -105,10 +99,11 @@ describe("the walk over a table that answers by keyset", () => {
     async (designCount) => {
       serveKeysetPagesFrom(readableRows(designCount));
 
-      const [counted] = (await newReader().countEach([EVERY_DESIGN])).counts;
+      const [counted] = (await newMockedUsageReader().countEach([EVERY_DESIGN]))
+        .counts;
 
       expect(counted?.designCount).toBe(designCount);
-      expect(queryDriver.statements).toHaveLength(
+      expect(statementsSentThroughTheExecutor()).toHaveLength(
         Math.floor(designCount / USAGE_DESIGN_PAGE_SIZE) + 1,
       );
     },
@@ -117,7 +112,7 @@ describe("the walk over a table that answers by keyset", () => {
   it("moves the cursor to the last id of each full page and never back", async () => {
     serveKeysetPagesFrom(readableRows(2 * USAGE_DESIGN_PAGE_SIZE + 1));
 
-    await newReader().countEach([EVERY_DESIGN]);
+    await newMockedUsageReader().countEach([EVERY_DESIGN]);
 
     expect(cursorsSent()).toEqual([
       "",
@@ -125,8 +120,8 @@ describe("the walk over a table that answers by keyset", () => {
       idAt(2 * USAGE_DESIGN_PAGE_SIZE - 1),
     ]);
     expect(
-      queryDriver.statements.every(
-        ({ values }) => values[1] === USAGE_DESIGN_PAGE_SIZE,
+      statementsSentThroughTheExecutor().every(
+        ({ values }) => values[2] === USAGE_DESIGN_PAGE_SIZE,
       ),
     ).toBe(true);
   });
@@ -140,11 +135,12 @@ describe("the walk over a table that answers by keyset", () => {
       isUsedBy: () => (asked += 1) % 3 === 0,
     };
 
-    const counts = (await newReader().countEach([EVERY_DESIGN, everyThird]))
-      .counts;
+    const counts = (
+      await newMockedUsageReader().countEach([EVERY_DESIGN, everyThird])
+    ).counts;
 
     expect(counts.map(({ designCount }) => designCount)).toEqual([150, 50]);
-    expect(queryDriver.statements).toHaveLength(2);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(2);
   });
 
   it("counts a design saved during the walk past the cursor, and no design twice", async () => {
@@ -153,7 +149,8 @@ describe("the walk over a table that answers by keyset", () => {
       if (pageNumber === 1) table.push(...readableRows(1, 500));
     });
 
-    const [counted] = (await newReader().countEach([EVERY_DESIGN])).counts;
+    const [counted] = (await newMockedUsageReader().countEach([EVERY_DESIGN]))
+      .counts;
 
     expect(counted?.designCount).toBe(151);
   });
@@ -164,7 +161,8 @@ describe("the walk over a table that answers by keyset", () => {
       if (pageNumber === 1) table.push(...readableRows(1, 0));
     });
 
-    const [counted] = (await newReader().countEach([EVERY_DESIGN])).counts;
+    const [counted] = (await newMockedUsageReader().countEach([EVERY_DESIGN]))
+      .counts;
 
     expect(counted?.designCount).toBe(150);
   });
@@ -175,7 +173,8 @@ describe("the walk over a table that answers by keyset", () => {
     );
     serveKeysetPagesFrom([...unreadable, ...readableRows(5, 1000)]);
 
-    const [counted] = (await newReader().countEach([EVERY_DESIGN])).counts;
+    const [counted] = (await newMockedUsageReader().countEach([EVERY_DESIGN]))
+      .counts;
 
     expect(counted?.designCount).toBe(5);
     expect(cursorsSent()).toEqual(["", idAt(USAGE_DESIGN_PAGE_SIZE - 1)]);
@@ -187,7 +186,8 @@ describe("the walk over a table that answers by keyset", () => {
     });
     serveKeysetPagesFrom([...page, ...readableRows(3, 1000)]);
 
-    const [counted] = (await newReader().countEach([EVERY_DESIGN])).counts;
+    const [counted] = (await newMockedUsageReader().countEach([EVERY_DESIGN]))
+      .counts;
 
     expect(counted?.designCount).toBe(USAGE_DESIGN_PAGE_SIZE - 1 + 3);
     expect(cursorsSent()[1]).toBe(idAt(USAGE_DESIGN_PAGE_SIZE - 1));
@@ -202,7 +202,9 @@ describe("the walk over a table that answers by keyset", () => {
       }),
     );
 
-    const failure = await rejectionOf(newReader().countEach([EVERY_DESIGN]));
+    const failure = await rejectionOf(
+      newMockedUsageReader().countEach([EVERY_DESIGN]),
+    );
 
     expect(failure).toBeInstanceOf(DashboardStoreError);
     expect((failure as DashboardStoreError).failure).toBe("unavailable");
@@ -215,7 +217,9 @@ describe("the walk over a table that answers by keyset", () => {
     answerQueryWith(page);
     answerQueryWith([]);
 
-    const failure = await rejectionOf(newReader().countEach([EVERY_DESIGN]));
+    const failure = await rejectionOf(
+      newMockedUsageReader().countEach([EVERY_DESIGN]),
+    );
 
     expect((failure as DashboardStoreError).failure).toBe("unexpected-answer");
   });
@@ -232,7 +236,7 @@ describe("a call with probes of every way of reading", () => {
     answerQueryWith([{ designs: 2 }]);
 
     const counts = (
-      await newReader().countEach([
+      await newMockedUsageReader().countEach([
         {
           via: "settings-tier",
           item: MATERIAL as ItemUsageProbe["item"] & { kind: "material" },
@@ -275,12 +279,14 @@ describe("a probe that is not one", () => {
     "is turned away as an invalid request, before a statement, for %s",
     async (_name, probes) => {
       const failure = await rejectionOf(
-        newReader().countEach(probes as unknown as readonly ItemUsageProbe[]),
+        newMockedUsageReader().countEach(
+          probes as unknown as readonly ItemUsageProbe[],
+        ),
       );
 
       expect(failure).toBeInstanceOf(DashboardStoreError);
       expect((failure as DashboardStoreError).failure).toBe("invalid-request");
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(statementsSentThroughTheExecutor()).toHaveLength(0);
     },
   );
 });

@@ -10,6 +10,7 @@ import {
   sentCabinetLinesFrom,
   type StaffKitchenSentCabinetLine,
 } from "../src/staff-kitchen-reader.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 
 /**
  * Adversarial QA of M12 wave W6d, the reader's reading of the stored cabinet lines (ADR 0185 decision 4, Security
@@ -25,7 +26,7 @@ const SENT_AT = new Date("2026-11-14T10:00:00.000Z");
 async function readByFake(
   pricedLines: unknown,
 ): Promise<readonly StaffKitchenSentCabinetLine[]> {
-  const reader = new FakeStaffKitchenReader();
+  const reader = new FakeStaffKitchenReader(FAKE_ORGANIZATION_A);
   reader.plantKitchen({
     id: DESIGN_ID,
     name: null,

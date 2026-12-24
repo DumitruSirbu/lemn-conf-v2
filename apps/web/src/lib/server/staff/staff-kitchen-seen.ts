@@ -6,6 +6,7 @@ import { isDesignId } from "@lemnaria/configurator-domain";
 import type {
   DesignRevision,
   MarkKitchenSeenResult,
+  OrganizationId,
 } from "@lemnaria/persistence";
 
 import {
@@ -37,6 +38,8 @@ export const STAFF_SEEN_EVENT = "staff-seen" as const satisfies AccountEvent;
 const SEEN_BODY_MEMBERS = ["displayedRevision"] as const;
 
 export interface StaffSeenRequest {
+  /** The organization of the host, resolved by the route before anything is read. */
+  readonly organization: OrganizationId;
   readonly cookies: SessionCookieReader;
   /** The URL segment as it arrived: its shape is judged here. */
   readonly designId: string;
@@ -47,17 +50,18 @@ export interface StaffSeenRequest {
 export async function markKitchenSeenAsStaff(
   request: StaffSeenRequest,
 ): Promise<NextResponse> {
-  const { cookies, designId, bodyText } = request;
+  const { organization, cookies, designId, bodyText } = request;
   const admission = await admitStaff({
     cookies,
     event: STAFF_SEEN_EVENT,
     capability: "contact.read",
   });
   if (admission.kind === "refused") return admission.response;
-  if (!isDesignId(designId)) return refused(designNotFoundResponse(designId));
+  if (!isDesignId(designId))
+    return refused(organization, designNotFoundResponse(designId));
   const judged = judgedDisplayedRevision(bodyText);
-  if (judged.kind === "refused") return refused(judged.response);
-  const result = await getKitchenChangeStore().markSeen({
+  if (judged.kind === "refused") return refused(organization, judged.response);
+  const result = await getKitchenChangeStore(organization).markSeen({
     designId,
     displayedRevision: judged.value,
     audit: {
@@ -65,7 +69,7 @@ export async function markKitchenSeenAsStaff(
       entry: { action: "kitchen-seen", detail: {} },
     },
   });
-  return answerOfSeen(result, designId);
+  return answerOfSeen(result, { organization, designId });
 }
 
 function judgedDisplayedRevision(bodyText: string): Judged<DesignRevision> {
@@ -81,20 +85,34 @@ function judgedDisplayedRevision(bodyText: string): Judged<DesignRevision> {
 
 function answerOfSeen(
   result: MarkKitchenSeenResult,
-  designId: string,
+  {
+    organization,
+    designId,
+  }: { organization: OrganizationId; designId: string },
 ): NextResponse {
   switch (result.kind) {
     case "ok":
-      reportAccountEvent({ event: STAFF_SEEN_EVENT, outcome: "succeeded" });
+      reportAccountEvent({
+        organizationId: organization,
+        event: STAFF_SEEN_EVENT,
+        outcome: "succeeded",
+      });
       return staffSeenMarkedResponse(result.changedAfterSeen);
     case "not-found":
-      return refused(designNotFoundResponse(designId));
+      return refused(organization, designNotFoundResponse(designId));
     case "displayed-revision-ahead":
-      return refused(staffSeenConflictResponse());
+      return refused(organization, staffSeenConflictResponse());
   }
 }
 
-function refused(response: NextResponse): NextResponse {
-  reportAccountEvent({ event: STAFF_SEEN_EVENT, outcome: "refused" });
+function refused(
+  organization: OrganizationId,
+  response: NextResponse,
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: STAFF_SEEN_EVENT,
+    outcome: "refused",
+  });
   return response;
 }

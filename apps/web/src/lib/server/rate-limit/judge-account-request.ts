@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import {
   reportAccountEvent,
   type AccountEvent,
@@ -55,6 +57,7 @@ export type AddressedPurpose =
   | "mail";
 
 export interface AccountBlockAsk {
+  readonly organization: OrganizationId;
   readonly purpose: AccountBlockPurpose;
   readonly headers: HeaderReader;
 }
@@ -97,11 +100,13 @@ export type AccountKeyedPurpose =
  */
 export type AccountSubjectAsk =
   | {
+      readonly organization: OrganizationId;
       readonly purpose: AddressedPurpose;
       readonly headers: HeaderReader;
       readonly address: string;
     }
   | {
+      readonly organization: OrganizationId;
       readonly purpose: AccountKeyedPurpose;
       readonly headers: HeaderReader;
       readonly accountId: string;
@@ -282,13 +287,14 @@ const UNJUDGED: WriteJudgement = Object.freeze({
  * only a cast reaches, is unavailable and unreported, since the line has no event to name it by.
  */
 export async function judgeAccountBlock({
+  organization,
   purpose,
   headers,
 }: AccountBlockAsk): Promise<WriteJudgement> {
   if (!Object.hasOwn(BLOCK_PLAN_OF_PURPOSE, purpose)) return UNJUDGED;
   const plan = BLOCK_PLAN_OF_PURPOSE[purpose];
-  return judgeStage(plan.event, () => {
-    const requestFor = requestMakerFor(headers);
+  return judgeStage({ organization, event: plan.event }, () => {
+    const requestFor = requestMakerFor(organization, headers);
     return plan.buckets.map((bucket) => blockStep(requestFor(bucket)));
   });
 }
@@ -306,12 +312,15 @@ export async function judgeAccountSubject(
   if (!Object.hasOwn(SUBJECT_PLAN_OF_PURPOSE, ask.purpose)) return UNJUDGED;
   const plan = SUBJECT_PLAN_OF_PURPOSE[ask.purpose];
   const makeSubject = subjectMakerOf(ask);
-  return judgeStage(eventOf(ask, plan), () => {
-    const requestFor = requestMakerFor(ask.headers);
-    return plan.buckets.map((bucket) =>
-      subjectStep(requestFor(bucket), makeSubject),
-    );
-  });
+  return judgeStage(
+    { organization: ask.organization, event: eventOf(ask, plan) },
+    () => {
+      const requestFor = requestMakerFor(ask.organization, ask.headers);
+      return plan.buckets.map((bucket) =>
+        subjectStep(requestFor(bucket), makeSubject),
+      );
+    },
+  );
 }
 
 function eventOf(ask: AccountSubjectAsk, plan: StagePlan): AccountEvent {
@@ -329,12 +338,18 @@ function subjectMakerOf(ask: AccountSubjectAsk): () => BucketSubject {
   return () => subjectOfAddress(address);
 }
 
+/** Where a stage's verdict is written down: the organization it was judged for, and the stage's event. */
+interface StageScope {
+  readonly organization: OrganizationId;
+  readonly event: AccountEvent;
+}
+
 async function judgeStage(
-  event: AccountEvent,
+  scope: StageScope,
   makeSteps: () => PolicyStep[],
 ): Promise<WriteJudgement> {
   const judgement = await judgementOf(makeSteps);
-  reportJudgement(event, judgement);
+  reportJudgement(scope, judgement);
   return judgement;
 }
 
@@ -350,12 +365,14 @@ async function judgementOf(
 
 /** One instant and one environment for every step, so a request judged across a window's turn tells one wait. */
 function requestMakerFor(
+  organization: OrganizationId,
   headers: HeaderReader,
 ): (purpose: PolicyPurpose) => BlockBucketRequest {
   const environment = process.env;
   const instant = new Date();
   return (purpose) =>
     blockBucketRequestFor({
+      organization,
       environment,
       headers,
       purpose,
@@ -365,16 +382,21 @@ function requestMakerFor(
 }
 
 function reportJudgement(
-  event: AccountEvent,
+  { organization, event }: StageScope,
   { decision, policy }: WriteJudgement,
 ): void {
   if (decision.kind === "refuse") {
     reportAccountEvent({
+      organizationId: organization,
       event,
       outcome: "limited",
       policy: policyNameOf(policy),
     });
   } else if (decision.kind === "unavailable") {
-    reportAccountEvent({ event, outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event,
+      outcome: "unavailable",
+    });
   }
 }

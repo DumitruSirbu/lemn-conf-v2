@@ -9,6 +9,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { lemnariaPresetExecutor } from "./support/preset-library-live-library.js";
 import {
   MAX_PRESETS,
   aPresetIn,
@@ -34,12 +35,12 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 /**
  * Step 1's listing against the test database: what the repository answers equals `PRESET_ORDER_SQL` applied by hand,
- * and the table carries the column, check and index `0031` describes. The renumber, the column's boundaries, ties and
+ * and the table carries the column and check `0031` describes and the per-organization index `0047` made and `0050` kept. The renumber, the column's boundaries, ties and
  * the restore recipe are in `neon-preset-order.adversarial.live.test.ts`. Run over the test database's owner
  * credential, which holds every privilege: what the application role may do is the privilege test's, read from the
  * catalog.
  *
- * The unique index covers every row of `presets`, so every position here is a small number plus a private base far
+ * The unique index covers one organization's rows of `presets` (`0050`), and these rows are organization 2's, so every position here is a small number plus a private base far
  * above anything a screen writes, and the room's walls are lengths no other test picks. Rows are deleted by the ids this
  * file made, after every case. `created_at` is set explicitly (the owner may), so the middle key of the order is
  * exercised and a tie on `id` does not decide.
@@ -59,7 +60,7 @@ const PRIVATE_ROOM: Room = {
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const sql = () => neon(liveTestDatabaseUrl);
-  const repository = () => new NeonPresetRepository(liveTestDatabaseUrl);
+  const repository = () => new NeonPresetRepository(lemnariaPresetExecutor());
   const madeIds: string[] = [];
 
   // The column of 0031 must exist: nothing else in a run of this file migrates the test database first.
@@ -152,28 +153,35 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   );
 
   it(
-    "carries the nullable integer column, the positive check and the partial unique index that migration 0031 describes",
+    "carries the nullable integer column and the positive check of 0031, and since 0050 the partial unique index per organization and no global one",
     async () => {
       const [column] = (await sql()`
         select exists (select 1 from information_schema.columns
         where table_schema = 'public' and table_name = 'presets' and column_name = 'sort_position'
           and data_type = 'integer' and is_nullable = 'YES') as found
       `) as { found: boolean }[];
-      const [index] = (await sql()`
+      const [organizationIndex] = (await sql()`
         select exists (select 1 from pg_indexes
-        where schemaname = 'public' and tablename = 'presets' and indexname = 'presets_sort_position_unique'
-          and indexdef like 'CREATE UNIQUE INDEX%' and indexdef like '%WHERE (sort_position IS NOT NULL)') as found
+        where schemaname = 'public' and tablename = 'presets' and indexname = 'presets_organization_sort_position_unique'
+          and indexdef like 'CREATE UNIQUE INDEX%'
+          and indexdef like '%(organization_id, sort_position)%'
+          and indexdef like '%WHERE (sort_position IS NOT NULL)') as found
+      `) as { found: boolean }[];
+      const [globalIndex] = (await sql()`
+        select exists (select 1 from pg_indexes
+        where schemaname = 'public' and tablename = 'presets' and indexname = 'presets_sort_position_unique') as found
       `) as { found: boolean }[];
       const [check] = (await sql()`
         select exists (select 1 from pg_constraint
         where conrelid = 'public.presets'::regclass and conname = 'presets_sort_position_is_positive') as found
       `) as { found: boolean }[];
 
-      expect([column?.found, index?.found, check?.found]).toEqual([
-        true,
-        true,
-        true,
-      ]);
+      expect([
+        column?.found,
+        organizationIndex?.found,
+        globalIndex?.found,
+        check?.found,
+      ]).toEqual([true, true, false, true]);
     },
     TEST_TIMEOUT_MS,
   );

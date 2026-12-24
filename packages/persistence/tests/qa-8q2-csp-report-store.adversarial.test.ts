@@ -18,7 +18,10 @@ import {
   slotOf,
 } from "../src/csp-report-store.js";
 import type { CspReportRow } from "../src/csp-report-store.js";
-import { FakeCspReportStore } from "../src/fake-csp-report-store.js";
+import {
+  FakeCspReportStore,
+  FakeCspReportTables,
+} from "../src/fake-csp-report-store.js";
 import type { MigrationFile } from "../src/migration-files.js";
 import {
   executableStatementsOf,
@@ -26,6 +29,8 @@ import {
   unmodelledConstructsOf,
 } from "../src/migration-safety.js";
 import { NeonCspReportStore } from "../src/neon-csp-report-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   aBareRow,
   aFullRow,
@@ -33,16 +38,15 @@ import {
   validCspReportRow,
 } from "./support/csp-report-fixtures.js";
 import {
-  answerWith,
-  driver,
-  failWith,
-  resetDriver,
-  throwSynchronously,
-} from "./support/mocked-neon-driver.js";
+  answerTransactionWith,
+  failQueryWith,
+  queryDriver,
+  resetQueryDriver,
+} from "./support/mocked-neon-query-driver.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
-  (await import("./support/mocked-neon-driver.js")).withMockedDriver(
+  (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
     await importOriginal<object>(),
   ),
 );
@@ -59,7 +63,29 @@ const MIGRATION_SQL = readFileSync(
 );
 
 function aStore(): NeonCspReportStore {
-  return new NeonCspReportStore(UNREACHED_URL);
+  return new NeonCspReportStore(
+    openScopedExecutor(parseOrganizationId(2), UNREACHED_URL),
+  );
+}
+
+/** The reply of the round trip: an empty result for the context and each limit, then the write's rows. */
+function answerWith(written: unknown): void {
+  answerTransactionWith([[], [], [], written]);
+}
+
+function throwSynchronously(error: unknown): void {
+  queryDriver.replies.push(() => {
+    throw error;
+  });
+}
+
+/** A fake store over its own tables, holding the one organization's cursor, with the ring this capacity. */
+function aFakeStore(capacity: number): FakeCspReportStore {
+  const organizationId = parseOrganizationId(2);
+  return new FakeCspReportStore(
+    organizationId,
+    new FakeCspReportTables({ capacity, cursorsOf: [organizationId] }),
+  );
 }
 
 /** `row` with `field` set to a value the declared type does not allow, as a caller that bypassed the compiler sends. */
@@ -147,7 +173,7 @@ describe("the fake ring, attacked", () => {
           { maxLength: 40 },
         ),
         async (capacity, attempts) => {
-          const store = new FakeCspReportStore(capacity);
+          const store = aFakeStore(capacity);
           let kept = 0;
 
           for (const { row, isValid } of attempts) {
@@ -181,7 +207,7 @@ describe("the fake ring, attacked", () => {
     -0,
     2 ** 60,
   ])("refuses the capacity %s", (capacity) => {
-    expect(() => new FakeCspReportStore(capacity)).toThrow(
+    expect(() => aFakeStore(capacity)).toThrow(
       /capacity must be a whole number of at least 1/,
     );
   });
@@ -191,7 +217,7 @@ describe("the fake ring, attacked", () => {
       fc.asyncProperty(
         fc.array(validCspReportRow, { minLength: 1, maxLength: 30 }),
         async (rows) => {
-          const store = new FakeCspReportStore(1);
+          const store = aFakeStore(1);
           for (const row of rows) await store.recordReport(row);
 
           expect(store.heldReports()).toHaveLength(1);
@@ -338,7 +364,7 @@ describe("a value whose type is not the type the row declares", () => {
 });
 
 describe("NeonCspReportStore under every failure, with the driver replaced", () => {
-  beforeEach(resetDriver);
+  beforeEach(resetQueryDriver);
 
   const LOOKS_TRANSIENT = [
     ["a fetch that failed", new Error("fetch failed")],
@@ -385,7 +411,7 @@ describe("NeonCspReportStore under every failure, with the driver replaced", () 
   it.each(LOOKS_TRANSIENT)(
     "sends one statement and no second for %s, and rejects with a store error",
     async (_label, failure) => {
-      failWith(failure);
+      failQueryWith(failure);
       answerWith([{ report_number: "1" }]);
 
       const rejection = await rejectionOf(
@@ -393,7 +419,7 @@ describe("NeonCspReportStore under every failure, with the driver replaced", () 
       );
 
       expect(rejection).toBeInstanceOf(CspReportStoreError);
-      expect(driver.statements).toHaveLength(1);
+      expect(queryDriver.transactions).toHaveLength(1);
     },
   );
 
@@ -408,7 +434,7 @@ describe("NeonCspReportStore under every failure, with the driver replaced", () 
       );
 
       expect(rejection).toBeInstanceOf(CspReportStoreError);
-      expect(driver.statements).toHaveLength(1);
+      expect(queryDriver.transactions).toHaveLength(1);
     },
   );
 
@@ -418,9 +444,9 @@ describe("NeonCspReportStore under every failure, with the driver replaced", () 
         fc.stringMatching(/^[A-Za-z0-9]{10,24}$/),
         fc.constantFrom("42P01", "42501", "23514", "XX000"),
         async (secret, code) => {
-          resetDriver();
+          resetQueryDriver();
           const planted = `${PLANTED}${secret}`;
-          failWith(
+          failQueryWith(
             Object.assign(
               new Error(
                 `password authentication failed for ${planted} at postgres://u:${planted}@h/db`,
@@ -485,7 +511,7 @@ describe("NeonCspReportStore under every failure, with the driver replaced", () 
     ];
 
     for (const [label, reply, isWritten] of replies) {
-      resetDriver();
+      resetQueryDriver();
       answerWith(reply);
 
       const outcome = await aStore()
@@ -497,7 +523,7 @@ describe("NeonCspReportStore under every failure, with the driver replaced", () 
         );
 
       expect(outcome, label).toBe(isWritten ? "written" : "store error");
-      expect(driver.statements, label).toHaveLength(1);
+      expect(queryDriver.transactions, label).toHaveLength(1);
     }
   });
 
@@ -525,7 +551,7 @@ describe("NeonCspReportStore under every failure, with the driver replaced", () 
           fc.boolean(),
         ),
         async (field, damage) => {
-          resetDriver();
+          resetQueryDriver();
           const damaged = withField(aFullRow(MARK), field, damage);
           const isRefusedByCode = (() => {
             try {
@@ -545,7 +571,9 @@ describe("NeonCspReportStore under every failure, with the driver replaced", () 
             );
 
           expect(outcome).toBe(isRefusedByCode ? "refused" : "written");
-          expect(driver.statements).toHaveLength(isRefusedByCode ? 0 : 1);
+          expect(queryDriver.transactions).toHaveLength(
+            isRefusedByCode ? 0 : 1,
+          );
         },
       ),
       { numRuns: 200 },
@@ -562,8 +590,12 @@ describe("NeonCspReportStore under every failure, with the driver replaced", () 
       status: 100,
     });
 
-    const [statement] = driver.statements;
-    expect(statement?.values).toEqual([
+    const [transaction] = queryDriver.transactions;
+    const write = transaction?.statements[3];
+    expect(write?.values).toEqual([
+      parseOrganizationId(2),
+      parseOrganizationId(2),
+      CSP_REPORT_CAPACITY,
       MARK,
       "other",
       "inline",

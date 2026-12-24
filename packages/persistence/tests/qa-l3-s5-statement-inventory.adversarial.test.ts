@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonStaffKitchenActionsStore } from "../src/neon-staff-kitchen-actions-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
@@ -79,7 +81,9 @@ const DRIVER_FAILURE = Object.assign(new Error("stop"), {
 });
 
 function newStore(): NeonStaffKitchenActionsStore {
-  return new NeonStaffKitchenActionsStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonStaffKitchenActionsStore(
+    openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
 function captured(match: RegExpMatchArray): string {
@@ -164,14 +168,15 @@ function tablesNamedBy(text: string): string[] {
 }
 
 describe("the statements the three writes send", () => {
-  it("are an audit insert and the write in one batch for a note and for an unhide, and a plain read then that batch for a status", async () => {
+  it("are the context statement, an audit insert and the write in one transaction for a note and for an unhide, and a transaction of a plain read then that batch for a status", async () => {
     await sendEachWriteOnce();
 
     expect(
       queryDriver.transactions.map(({ statements }) => statements.length),
-    ).toEqual([2, 2, 2]);
-    expect(queryDriver.statements).toHaveLength(1);
-    expect(normalised(firstOf(queryDriver.statements))).toMatch(
+    ).toEqual([3, 3, 2, 3]);
+    expect(queryDriver.statements).toHaveLength(0);
+    const [, statusRead] = queryDriver.transactions[2]?.statements ?? [];
+    expect(normalised(statusRead ?? { text: "", values: [] })).toMatch(
       /^select exists/,
     );
   });

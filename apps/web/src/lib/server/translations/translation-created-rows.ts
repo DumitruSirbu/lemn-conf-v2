@@ -1,8 +1,9 @@
 import "server-only";
 
-import type { PriceBookStore } from "@lemnaria/persistence";
+import type { OrganizationId, PriceBookStore } from "@lemnaria/persistence";
 
-import { parseStoredBook } from "@/lib/server/active-price-book";
+import { perOrganization } from "@/lib/server/organization/per-organization";
+import { parseStoredBook } from "@/lib/server/stored-price-book";
 import { getPriceStores } from "@/lib/server/price-stores";
 import {
   createdRowsOf,
@@ -28,34 +29,49 @@ const NO_ROWS: ActiveCreatedRows = Object.freeze({
   rows: [],
 });
 
-/** The active book and the one a request that read its id just before a price publish still needs. */
+/** The active book and the one a request that read its id just before a price publish still needs, per organization. */
 const MEMOISED_BOOK_COUNT = 2;
 
-/**
- * The rows parsed out of a book, per price version id, oldest first. A version's book is immutable, so a memoised parse
- * never goes stale, and the whole book is parsed once per version and not once per page.
- */
-const rowsByBookVersionId = new Map<string, ActiveCreatedRows>();
+/** What this module asks of an organization's price stores: the book it reads the active version from. */
+type PriceBookReader = (
+  organization: OrganizationId,
+) => Promise<{ readonly priceBook: Pick<PriceBookStore, "readActive"> }>;
+
+const readPriceBookOfProcess: PriceBookReader = (organization) =>
+  getPriceStores(organization);
 
 /**
- * The created rows of the active price version. Before any version is published there are none. A store that fails, and a
- * stored book that is not one, **throw**: a caller that writes must not read "the store was down" as "no such row", and the
- * loader, which must never fail a page, catches it.
+ * The rows parsed out of each organization's books, per price version id, oldest first. A version's book is immutable, so
+ * a memoised parse never goes stale, and the whole book is parsed once per version and not once per page. Keyed by
+ * organization first, because two organizations' books may carry one version id and hold different rows: an entry is
+ * never read or evicted across organizations (ADR 0197).
+ */
+const rowsOfOrganization = perOrganization(
+  () => new Map<string, ActiveCreatedRows>(),
+);
+
+/**
+ * The created rows of the active price version of `organization`. Before any version is published there are none. A store
+ * that fails, and a stored book that is not one, **throw**: a caller that writes must not read "the store was down" as "no
+ * such row", and the loader, which must never fail a page, catches it.
  */
 export async function readActiveCreatedRows(
-  store?: Pick<PriceBookStore, "readActive">,
+  organization: OrganizationId,
+  priceBookOf: PriceBookReader = readPriceBookOfProcess,
 ): Promise<ActiveCreatedRows> {
-  const priceBook = store ?? (await getPriceStores()).priceBook;
+  const { priceBook } = await priceBookOf(organization);
   const active = await priceBook.readActive();
   if (active.kind !== "found") return NO_ROWS;
-  const memoised = rowsByBookVersionId.get(active.version.versionId);
-  return memoised ?? parsedRowsOf(active.version);
+  const memoised = rowsOfOrganization(organization).get(
+    active.version.versionId,
+  );
+  return memoised ?? parsedRowsOf(organization, active.version);
 }
 
-function parsedRowsOf(version: {
-  readonly versionId: string;
-  readonly book: unknown;
-}): ActiveCreatedRows {
+function parsedRowsOf(
+  organization: OrganizationId,
+  version: { readonly versionId: string; readonly book: unknown },
+): ActiveCreatedRows {
   const book = parseStoredBook(version.book);
   if (book?.version !== version.versionId) {
     throw new Error("The active price book is not readable.");
@@ -64,15 +80,16 @@ function parsedRowsOf(version: {
     bookVersionId: version.versionId,
     rows: createdRowsOf(book),
   };
-  rowsByBookVersionId.set(version.versionId, parsed);
-  evictOldestBooks();
+  const memo = rowsOfOrganization(organization);
+  memo.set(version.versionId, parsed);
+  evictOldestBooks(memo);
   return parsed;
 }
 
-function evictOldestBooks(): void {
-  while (rowsByBookVersionId.size > MEMOISED_BOOK_COUNT) {
-    const [oldest] = rowsByBookVersionId.keys();
+function evictOldestBooks(memo: Map<string, ActiveCreatedRows>): void {
+  while (memo.size > MEMOISED_BOOK_COUNT) {
+    const [oldest] = memo.keys();
     if (oldest === undefined) return;
-    rowsByBookVersionId.delete(oldest);
+    memo.delete(oldest);
   }
 }

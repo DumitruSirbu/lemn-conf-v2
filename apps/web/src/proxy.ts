@@ -3,6 +3,8 @@ import { hasLocale } from "next-intl";
 import { NextRequest, NextResponse } from "next/server";
 
 import { routing } from "@/i18n/routing";
+import { selectHostSource } from "@/lib/server/organization/host-source";
+import { claimFirstLine } from "@/lib/server/organization/first-line-claim";
 import { selectNetworkSource } from "@/lib/server/rate-limit/network-source";
 import {
   ACCOUNT_PAGE_HEADERS,
@@ -76,15 +78,44 @@ const STAFF_CATALOG_SECTIONS: readonly string[] = [
 /** The one status of a response the interceptor passes on to its page: not the locale's redirect and not a `404`. */
 const PASSED_ON_STATUS = 200;
 
+const UNMAPPED_HOST_STATUS = 404;
+const MISCONFIGURED_HOST_STATUS = 503;
+
+interface LineSource {
+  readonly label: string;
+  readonly event: string;
+}
+
 /** Written here and not through the design log, whose module holds the limiter's chain: this file may import none of
  *  that statically, so a limiter that cannot load can still say so. */
-const LIMITER_LOG_LABEL = "[designs]";
-const LIMITER_UNAVAILABLE_EVENT = "design-read-limiter-unavailable";
-const EXEMPTION_LOG_LABEL = "[page-limit-exemption]";
-const EXEMPTION_UNAVAILABLE_EVENT = "page-read-exemption-unavailable";
+const LIMITER_SOURCE: LineSource = {
+  label: "[designs]",
+  event: "design-read-limiter-unavailable",
+};
+const EXEMPTION_SOURCE: LineSource = {
+  label: "[page-limit-exemption]",
+  event: "page-read-exemption-unavailable",
+};
+const HOST_LABEL_AND_EVENT = {
+  label: "[organization]",
+  event: "host-resolution-unavailable",
+} as const;
 
-/** A failure is announced once per event and error name for the life of the process. */
+/** No part of the application reads an organization from a request header (ADR 0197 decision 6), so every header with
+ *  this prefix is removed, whatever its suffix. */
+const ORGANIZATION_HEADER_PREFIX = "x-lemnaria-organization";
+
+/** What a counted page read waits, the organization's resolution and the limiter's judgement together, after which the
+ *  page is served uncounted (ADR 0156 decision 4). Spelled again here because this file may import none of the limiter
+ *  statically; a test holds it equal to `RATE_LIMIT_READ_DEADLINE_MS`. */
+const COUNTED_READ_DEADLINE_MS = 300;
+
+/** A failure is announced once per organization, event and error name for the life of the process, so one
+ *  organization's first failure never hides another's. The host-resolver line is about no organization and is kept
+ *  under `NO_ORGANIZATION_SCOPE`. */
 const announcedFailures = new Set<string>();
+
+const NO_ORGANIZATION_SCOPE = "no-organization";
 
 /**
  * Everything except the immutable build output and static files, which carry no scripts and already receive the static
@@ -105,11 +136,120 @@ export const config = {
 };
 
 /**
+ * Answers the request, after the host's organization is resolved where the owner names a host source. A cron path is
+ * the one exception: it skips that resolution and nothing else: the header strip and the security
+ * headers still run.
+ */
+export function proxy(
+  request: NextRequest,
+): NextResponse | Promise<NextResponse> {
+  const hostSource = selectHostSource(process.env);
+  if (hostSource.kind === "misconfigured") return refusalOfMisconfiguredHost();
+  if (hostSource.kind === "none" || isCronPath(request.nextUrl.pathname)) {
+    return answerRequest(request);
+  }
+  return answerUnlessHostIsRefused(request);
+}
+
+/**
+ * A cron route, `/api/cron/{name}`: the platform's scheduler calls it on the deployment's own host, which no
+ * organization maps, so a host check would answer `404` once the fallback is off. `CRON_SECRET` is the route's only
+ * gate (`cron-auth.ts`) and no cron route resolves by host. Read from the path as the framework normalises it and
+ * never decoded or collapsed: `/API/cron/x`, `/api/%63ron/x`, `//api/cron/x`, `/api//cron/x`, `/ro/api/cron/x`,
+ * `/api/cronx` and a bare `/api/cron` are not one, and keep the host check.
+ */
+function isCronPath(pathname: string): boolean {
+  const [leading, api, cron, name] = pathname.split("/");
+  return (
+    leading === "" &&
+    api === "api" &&
+    cron === "cron" &&
+    name !== undefined &&
+    name !== ""
+  );
+}
+
+/** The resolver runs ahead of the page limiter, so a refused host is answered before any page read is counted. */
+async function answerUnlessHostIsRefused(
+  request: NextRequest,
+): Promise<NextResponse> {
+  const refusal = await refusalOfHostOrNothing(request);
+  return refusal ?? answerRequest(request);
+}
+
+/** The owner's variable is wrong: `503`, as the limiter answers a misconfigured network source. */
+function refusalOfMisconfiguredHost(): NextResponse {
+  return new NextResponse(null, { status: MISCONFIGURED_HOST_STATUS });
+}
+
+/**
+ * The resolver loads by dynamic import, as the limiter does, so its persistence chain loads only under a host source.
+ * A chain that cannot load or run is announced once per error name and the request goes on: the proxy is never the
+ * only check, so each route resolves the organization itself and fails there.
+ */
+async function refusalOfHostOrNothing(
+  request: NextRequest,
+): Promise<NextResponse | undefined> {
+  try {
+    const outcome = await organizationOfProxiedRequest(
+      request,
+      WITHOUT_DEADLINE,
+    );
+    if (outcome.status === "resolved") return undefined;
+    // `proxy` refused a misconfigured source before this ran, so what is left is not-found.
+    return new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
+  } catch (failure) {
+    announceHostUnavailable(failure);
+    return undefined;
+  }
+}
+
+/** The resolver's two modules, imported once per process: a request waits on the import already under way, and a
+ *  failed import is forgotten so that the next request tries again. */
+let resolverModules: ReturnType<typeof importResolverModules> | undefined;
+
+function importResolverModules() {
+  return Promise.all([
+    import("@/lib/server/organization/organization-of-request"),
+    import("@/lib/server/organization/organization-directory-instance"),
+  ]);
+}
+
+function importedResolverModules() {
+  resolverModules ??= importResolverModules().catch((failure: unknown) => {
+    resolverModules = undefined;
+    throw failure;
+  });
+  return resolverModules;
+}
+
+/** Bounds a wait by whatever deadline the caller holds. */
+type Within = <Result>(work: Promise<Result>) => Promise<Result>;
+
+const WITHOUT_DEADLINE: Within = (work) => work;
+
+/** The one ask of the resolver the proxy makes, under whatever source the owner names, `none` included. Only the ask is
+ *  bounded: the resolver's modules load once for a process and are not a wait on anything. */
+async function organizationOfProxiedRequest(
+  request: NextRequest,
+  within: Within,
+) {
+  const [{ resolveOrganizationOfRequest }, { getOrganizationDirectory }] =
+    await importedResolverModules();
+  return within(
+    resolveOrganizationOfRequest(request.headers, {
+      environment: process.env,
+      directory: getOrganizationDirectory(),
+    }),
+  );
+}
+
+/**
  * A request is handed back as the response itself, never as a promise, unless it is a counted page read under a named
  * network source: only that one waits, for the limiter's judgement. Everything else, every request under no source
  * included, answers as it did before pages were counted.
  */
-export function proxy(
+function answerRequest(
   request: NextRequest,
 ): NextResponse | Promise<NextResponse> {
   const nonce = createNonce();
@@ -120,7 +260,11 @@ export function proxy(
       ? TURNSTILE_FRAME_SOURCES
       : [],
   });
-  const requestHeaders = withNonce(request.headers, nonce, policy);
+  const requestHeaders = withNonce(
+    withoutOrganizationHeaders(request.headers),
+    nonce,
+    policy,
+  );
   const securedRequest = new NextRequest(request, { headers: requestHeaders });
 
   const response = hasMisspelledLocalePrefix(request.nextUrl.pathname)
@@ -183,37 +327,173 @@ interface CountedRead {
 }
 
 /**
- * The page's own response unless the limiter refuses the read; whatever goes wrong in the limiter is the page's own
- * response. A refusal is the one moment the exemption is asked (ADR 0187 decision 4): an allowed page performs no
- * session lookup. The hit was already counted; an exempt session only has its refusal lifted.
+ * The page's own response unless the host maps to no organization (`404`, before any limiter hit) or the limiter
+ * refuses the read; whatever goes wrong in the resolver or the limiter is the page's own response. A refusal is the
+ * one moment the exemption is asked (ADR 0187 decision 4): an allowed page performs no session lookup. The hit was
+ * already counted; an exempt session only has its refusal lifted.
  */
 async function answerCountedRead({
   request,
   response,
   policy,
 }: CountedRead): Promise<NextResponse> {
-  const refusal = await refusalOfPageReadOrNothing(request);
-  if (refusal === undefined) return response;
-  if (await isExemptFromThePageLimit(request)) return response;
-  applyPageHeaders(refusal, { pathname: request.nextUrl.pathname, policy });
-  return refusal;
+  const judgement = await judgeCountedRead(request);
+  if (judgement.kind === "serve") return response;
+  const pageHeaders = { pathname: request.nextUrl.pathname, policy };
+  if (judgement.kind === "unmapped") {
+    const unmapped = new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
+    applyPageHeaders(unmapped, pageHeaders);
+    return unmapped;
+  }
+  if (await isExemptFromThePageLimit(request, judgement.organization)) {
+    return response;
+  }
+  applyPageHeaders(judgement.refusal, pageHeaders);
+  return judgement.refusal;
+}
+
+type CountedReadJudgement =
+  | { readonly kind: "serve" }
+  | { readonly kind: "unmapped" }
+  | {
+      readonly kind: "refuse";
+      readonly refusal: NextResponse;
+      readonly organization: OrganizationIdOfRead;
+    };
+
+const SERVE: CountedReadJudgement = Object.freeze({ kind: "serve" });
+const UNMAPPED: CountedReadJudgement = Object.freeze({ kind: "unmapped" });
+
+/**
+ * One deadline for the resolution and the limiter together: the limiter gets what the resolution left. A read that is
+ * not judged in time is served uncounted, as a resolver or a limiter that fails is. The deadline starts once the
+ * modules are loaded: loading is once for a process and no wait on a store, so a cold start is not a late judgement.
+ */
+async function judgeCountedRead(
+  request: NextRequest,
+): Promise<CountedReadJudgement> {
+  await loadModulesOfCountedRead();
+  const deadline = startReadDeadline();
+  try {
+    const organization = await organizationOfCountedRead(
+      request,
+      deadline.within,
+    );
+    if (organization.kind === "unavailable") return SERVE;
+    if (organization.kind === "not-found") return UNMAPPED;
+    const refusal = await refusalOfPageReadOrNothing(
+      { request, organization: organization.id },
+      deadline.within,
+    );
+    return refusal === undefined
+      ? SERVE
+      : { kind: "refuse", refusal, organization: organization.id };
+  } finally {
+    deadline.cancel();
+  }
+}
+
+/** A module that fails to load is left to the step that needs it, which asks again and announces the failure. */
+async function loadModulesOfCountedRead(): Promise<void> {
+  await Promise.allSettled([
+    importedResolverModules(),
+    importedLimiterModule(),
+  ]);
+}
+
+/** Named by what it is in a log line, which carries only an error's name: no host, no message. */
+class ReadDeadlinePassedError extends Error {
+  constructor() {
+    super("A counted page read was not judged within its deadline.");
+    this.name = "ReadDeadlinePassedError";
+  }
+}
+
+interface ReadDeadline {
+  readonly within: Within;
+  readonly cancel: () => void;
+}
+
+/** One timer, started before the first wait and cleared when the judgement ends, so a wait is raced against the time
+ *  that remains and not against a figure computed from a clock. */
+function startReadDeadline(): ReadDeadline {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const passed = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new ReadDeadlinePassedError());
+    }, COUNTED_READ_DEADLINE_MS);
+  });
+  // Handled here, so a deadline that passes while nothing is raced against it is not an unhandled rejection.
+  passed.catch(() => undefined);
+  return {
+    within: (work) => Promise.race([work, passed]),
+    cancel: () => {
+      clearTimeout(timer);
+    },
+  };
+}
+
+/** The organization's id, named through the resolver's own answer: this file imports no type of the persistence package
+ *  either, so what it reaches statically stays what a test holds it to. */
+type OrganizationIdOfRead = Extract<
+  Awaited<ReturnType<typeof organizationOfProxiedRequest>>,
+  { status: "resolved" }
+>["organization"]["id"];
+
+type CountedReadOrganization =
+  | { readonly kind: "resolved"; readonly id: OrganizationIdOfRead }
+  | { readonly kind: "not-found" }
+  | { readonly kind: "unavailable" };
+
+/**
+ * The organization a counted read belongs to, resolved ahead of the limiter under any source (absent: the fallback), so
+ * the limiter counts under it and an unmapped host with no fallback is answered before a hit is written (W1b T-6). A
+ * resolver that cannot answer, or not in time, is one line for a process and an error's name, and the page is served,
+ * as the limiter's own failure is. A misconfigured source was refused by `proxy` before this ran.
+ */
+async function organizationOfCountedRead(
+  request: NextRequest,
+  within: Within,
+): Promise<CountedReadOrganization> {
+  try {
+    const outcome = await organizationOfProxiedRequest(request, within);
+    if (outcome.status === "resolved") {
+      return { kind: "resolved", id: outcome.organization.id };
+    }
+    return outcome.status === "not-found"
+      ? { kind: "not-found" }
+      : { kind: "unavailable" };
+  } catch (failure) {
+    announceHostUnavailable(failure);
+    return { kind: "unavailable" };
+  }
+}
+
+/** The limiter's one module, imported only for a counted read, so nothing of it loads under no network source. */
+function importedLimiterModule() {
+  return import("@/lib/server/rate-limit/page-limit-response");
 }
 
 /**
- * The limiter is reached by one dynamic import, and only from here, so its store, its digest, its `server-only` chain
- * and the message files it reads for a refusal load when a source is named and not before. A chain that cannot load
- * or run is one line for a process and an error's name, and the page is served. Nothing thrown is kept but its name.
+ * The limiter is reached by one dynamic import, and only for a counted read, so its store, its digest, its
+ * `server-only` chain and the message files it reads for a refusal load when a source is named and not before. A chain
+ * that cannot load or run, or does not judge in the time that remains, is one line for a process and an error's name,
+ * and the page is served. Nothing thrown is kept but its name.
  */
 async function refusalOfPageReadOrNothing(
-  request: NextRequest,
+  {
+    request,
+    organization,
+  }: { request: NextRequest; organization: OrganizationIdOfRead },
+  within: Within,
 ): Promise<NextResponse | undefined> {
   try {
-    const { refusalOfPageRead: judge } = await import(
-      "@/lib/server/rate-limit/page-limit-response"
+    const { refusalOfPageRead: judge } = await importedLimiterModule();
+    return await within(
+      judge(organization, request.headers, request.nextUrl.pathname),
     );
-    return await judge(request.headers, request.nextUrl.pathname);
   } catch (failure) {
-    announceUnavailableLimiter(failure);
+    announceUnavailable(organization, LIMITER_SOURCE, failure);
     return undefined;
   }
 }
@@ -223,37 +503,55 @@ async function refusalOfPageReadOrNothing(
  */
 async function isExemptFromThePageLimit(
   request: NextRequest,
+  organization: OrganizationIdOfRead,
 ): Promise<boolean> {
   try {
     const { isExemptFromTheCustomerLimits } = await import(
       "@/lib/server/rate-limit/limits-unless-exempt"
     );
-    return await isExemptFromTheCustomerLimits(request);
+    return await isExemptFromTheCustomerLimits(organization, request);
   } catch (failure) {
-    announceUnavailable(
-      { label: EXEMPTION_LOG_LABEL, event: EXEMPTION_UNAVAILABLE_EVENT },
-      failure,
-    );
+    announceUnavailable(organization, EXEMPTION_SOURCE, failure);
     return false;
   }
 }
 
-function announceUnavailableLimiter(failure: unknown): void {
-  announceUnavailable(
-    { label: LIMITER_LOG_LABEL, event: LIMITER_UNAVAILABLE_EVENT },
-    failure,
-  );
+/**
+ * The host resolver failed, so no organization is held and the line names none: it is the one line of this file the log
+ * census lists as a line of no organization.
+ */
+function announceHostUnavailable(failure: unknown): void {
+  const { label, event } = HOST_LABEL_AND_EVENT;
+  const errorName = errorNameOf(failure);
+  if (
+    !claimFirstLine(
+      announcedFailures,
+      NO_ORGANIZATION_SCOPE,
+      `${event}:${errorName}`,
+    )
+  ) {
+    return;
+  }
+  console.warn(label, { event, errorName });
 }
 
+/** A failure of a step that runs for an organization already held, written with that organization's id. */
 function announceUnavailable(
-  { label, event }: { label: string; event: string },
+  organizationId: OrganizationIdOfRead,
+  { label, event }: LineSource,
   failure: unknown,
 ): void {
-  const errorName = failure instanceof Error ? failure.name : "unknown";
-  const announcement = `${event}:${errorName}`;
-  if (announcedFailures.has(announcement)) return;
-  announcedFailures.add(announcement);
-  console.warn(label, { event, errorName });
+  const errorName = errorNameOf(failure);
+  if (
+    !claimFirstLine(announcedFailures, organizationId, `${event}:${errorName}`)
+  ) {
+    return;
+  }
+  console.warn(label, { event, organizationId, errorName });
+}
+
+function errorNameOf(failure: unknown): string {
+  return failure instanceof Error ? failure.name : "unknown";
 }
 
 /**
@@ -459,6 +757,18 @@ function withNonce(
   const headers = new Headers(requestHeaders);
   headers.set(NONCE_HEADER, nonce);
   headers.set(CSP_ENFORCED_HEADER, policy);
+  return headers;
+}
+
+/** A copy without any `x-lemnaria-organization*` header. Next drops from the forwarded request every header the
+ *  override list lacks, so nothing downstream sees what the client sent. */
+function withoutOrganizationHeaders(requestHeaders: Headers): Headers {
+  const headers = new Headers(requestHeaders);
+  for (const name of [...headers.keys()]) {
+    if (name.toLowerCase().startsWith(ORGANIZATION_HEADER_PREFIX)) {
+      headers.delete(name);
+    }
+  }
   return headers;
 }
 

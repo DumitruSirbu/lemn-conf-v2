@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import { cookies } from "next/headers";
 import { hasLocale } from "next-intl";
 import { redirect } from "next/navigation";
@@ -11,11 +12,18 @@ import { presetUpdateCandidateOf } from "@/lib/server/preset/preset-update-candi
 export async function redirectUpdateCandidateToEditor({
   locale,
   designId,
+  organization,
 }: {
   readonly locale: string;
   readonly designId: string;
+  readonly organization: OrganizationId;
 }): Promise<void> {
-  if (await presetUpdateCandidateOf(designId, await cookies())) {
+  const isCandidate = await presetUpdateCandidateOf({
+    designId,
+    organization,
+    cookies: await cookies(),
+  });
+  if (isCandidate) {
     redirect(editorPathOf(locale, designId));
   }
 }

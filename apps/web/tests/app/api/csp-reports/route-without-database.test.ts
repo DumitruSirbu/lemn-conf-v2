@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 import { CSP_REPORT_PATH } from "@/lib/security-headers";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * The route with the report store's REAL instance, as a deployment before the owner applies `0009` or a host with no
@@ -69,7 +70,11 @@ describe("POST /api/csp-reports with no DATABASE_URL, so that the report store c
     expect(error.mock.calls).toEqual([
       [
         "[csp]",
-        JSON.stringify({ event: "csp-report-unstored", cause: "store-failed" }),
+        JSON.stringify({
+          event: "csp-report-unstored",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          cause: "store-failed",
+        }),
       ],
     ]);
   });

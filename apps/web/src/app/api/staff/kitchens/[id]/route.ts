@@ -2,6 +2,7 @@ import { type NextRequest, type NextResponse } from "next/server";
 
 import { answerUnavailableOnFailure } from "@/lib/server/account/account-request";
 import { crossSiteResponse } from "@/lib/server/account/account-responses";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import { openKitchenForStaff } from "@/lib/server/staff/staff-kitchens";
 import { staffHeadRefusedResponse } from "@/lib/server/staff/staff-responses";
@@ -24,12 +25,18 @@ export async function GET(
   { params }: RouteParams,
 ): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteResponse();
+  const requested = await readRouteOrganization("staff-kitchen");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const { id } = await params;
-  return answerUnavailableOnFailure("staff-kitchen", () =>
-    openKitchenForStaff({
-      request,
-      designId: id,
-    }),
+  return answerUnavailableOnFailure(
+    { organization, event: "staff-kitchen" },
+    () =>
+      openKitchenForStaff({
+        organization,
+        request,
+        designId: id,
+      }),
   );
 }
 

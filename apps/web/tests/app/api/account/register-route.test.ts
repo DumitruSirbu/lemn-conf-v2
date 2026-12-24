@@ -19,6 +19,7 @@ import {
   type AccountWorld,
   type SeededAccount,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/account-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -188,10 +189,12 @@ describe("registering an address that a live undo link of an address change name
     await registrationOf(LEFT_ADDRESS);
 
     expect(capture.accountLines()).toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "register",
       outcome: "refused",
     });
     expect(capture.accountLines()).not.toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "register",
       outcome: "unavailable",
     });

@@ -13,6 +13,7 @@ import roMessages from "@/messages/ro.json";
 import ruMessages from "@/messages/ru.json";
 
 import { readSource } from "../server-source-support";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
@@ -36,29 +37,36 @@ afterEach(() => {
 
 function storeAtItsFigure() {
   return vi
-    .spyOn(getRateLimitStore(), "recordHits")
+    .spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION), "recordHits")
     .mockResolvedValue([READS_PER_BLOCK_FIGURE + 1]);
 }
 
 describe("refusalOfPageRead: nothing for a read that is served", () => {
   it("is nothing for a read within its figure", async () => {
-    expect(await refusalOfPageRead(FROM_192_0_2, "/ro/d/x")).toBeUndefined();
+    expect(
+      await refusalOfPageRead(LEMNARIA_ORGANIZATION, FROM_192_0_2, "/ro/d/x"),
+    ).toBeUndefined();
   });
 
   it("is nothing, and asks nothing of the store, under no network source", async () => {
     vi.stubEnv(CLIENT_NETWORK_SOURCE_VARIABLE, undefined);
     const recorded = storeAtItsFigure();
 
-    expect(await refusalOfPageRead(FROM_192_0_2, "/ro/d/x")).toBeUndefined();
+    expect(
+      await refusalOfPageRead(LEMNARIA_ORGANIZATION, FROM_192_0_2, "/ro/d/x"),
+    ).toBeUndefined();
     expect(recorded).not.toHaveBeenCalled();
   });
 
   it("is nothing when the read cannot be judged", async () => {
-    vi.spyOn(getRateLimitStore(), "recordHits").mockRejectedValue(
-      new Error("down"),
-    );
+    vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION),
+      "recordHits",
+    ).mockRejectedValue(new Error("down"));
 
-    expect(await refusalOfPageRead(FROM_192_0_2, "/ro/d/x")).toBeUndefined();
+    expect(
+      await refusalOfPageRead(LEMNARIA_ORGANIZATION, FROM_192_0_2, "/ro/d/x"),
+    ).toBeUndefined();
   });
 });
 
@@ -66,7 +74,11 @@ describe("refusalOfPageRead: the page a refused read is answered with", () => {
   it("is a 429 with a page, the wait of the hour's end, and no store of it", async () => {
     storeAtItsFigure();
 
-    const response = await refusalOfPageRead(FROM_192_0_2, "/ro/d/x");
+    const response = await refusalOfPageRead(
+      LEMNARIA_ORGANIZATION,
+      FROM_192_0_2,
+      "/ro/d/x",
+    );
 
     expect(response?.status).toBe(429);
     expect(response?.headers.get("content-type")).toBe(
@@ -89,7 +101,9 @@ describe("refusalOfPageRead: the page a refused read is answered with", () => {
     async (path, language, sentence, tryAgain) => {
       storeAtItsFigure();
 
-      const text = await (await refusalOfPageRead(FROM_192_0_2, path))?.text();
+      const text = await (
+        await refusalOfPageRead(LEMNARIA_ORGANIZATION, FROM_192_0_2, path)
+      )?.text();
 
       expect(text).toContain(`<html lang="${language}">`);
       expect(text).toContain(`<p>${sentence}</p>`);
@@ -106,7 +120,9 @@ describe("refusalOfPageRead: the page a refused read is answered with", () => {
   ])("gives %s the default locale's page, Romanian", async (_label, path) => {
     storeAtItsFigure();
 
-    const text = await (await refusalOfPageRead(FROM_192_0_2, path))?.text();
+    const text = await (
+      await refusalOfPageRead(LEMNARIA_ORGANIZATION, FROM_192_0_2, path)
+    )?.text();
 
     expect(text).toContain('<html lang="ro">');
     expect(text).toContain(SENTENCE_OF_RO);
@@ -117,7 +133,9 @@ describe("refusalOfPageRead: the page a refused read is answered with", () => {
 
     for (const path of ["/ro/d/x", "/ru/d/x"]) {
       const text =
-        (await (await refusalOfPageRead(FROM_192_0_2, path))?.text()) ?? "";
+        (await (
+          await refusalOfPageRead(LEMNARIA_ORGANIZATION, FROM_192_0_2, path)
+        )?.text()) ?? "";
 
       expect(text).not.toMatch(
         /<script|<style|<link|<img|<iframe|<form|style=|\son[a-z]+=|src=/i,
@@ -134,7 +152,9 @@ describe("refusalOfPageRead: the page a refused read is answered with", () => {
     storeAtItsFigure();
 
     const text =
-      (await (await refusalOfPageRead(FROM_192_0_2, "/ro/d/x"))?.text()) ?? "";
+      (await (
+        await refusalOfPageRead(LEMNARIA_ORGANIZATION, FROM_192_0_2, "/ro/d/x")
+      )?.text()) ?? "";
 
     expect(text.match(/<p>/g)).toHaveLength(2);
     expect(text.length).toBeLessThan(1000);
@@ -149,7 +169,9 @@ describe("refusalOfPageRead: the page a refused read is answered with", () => {
       "/ro/s/abcdefghijkl#fragment",
     ]) {
       const text =
-        (await (await refusalOfPageRead(FROM_192_0_2, path))?.text()) ?? "";
+        (await (
+          await refusalOfPageRead(LEMNARIA_ORGANIZATION, FROM_192_0_2, path)
+        )?.text()) ?? "";
 
       expect(text).not.toMatch(/evil|script|fragment|a=1/);
       expect(text.match(/<a\b[^>]*>/g)).toEqual(['<a href="">']);
@@ -164,7 +186,9 @@ describe("refusalOfPageRead: the page a refused read is answered with", () => {
     });
 
     const text =
-      (await (await refusalOfPageRead(headers, "/ro/d/x"))?.text()) ?? "";
+      (await (
+        await refusalOfPageRead(LEMNARIA_ORGANIZATION, headers, "/ro/d/x")
+      )?.text()) ?? "";
 
     expect(text).not.toContain("secret-value");
     expect(

@@ -404,7 +404,12 @@ function watchEveryStoreMethod(): Watched {
 }
 
 /** What a fake calls on itself while it answers: not a port method, and not asked by a route. */
-const FAKE_INTERNALS = new Set(["availability.heldDisabled"]);
+const FAKE_INTERNALS = new Set([
+  "availability.heldDisabled",
+  "notices.markerOfThisOrganization",
+  "notices.isHeldByAnotherOrganization",
+  "notices.stamp",
+]);
 
 function portMethodsAsked(asked: readonly string[]): Set<string> {
   return new Set(asked.filter((entry) => !FAKE_INTERNALS.has(entry)));
@@ -475,7 +480,9 @@ describe("what the two routes ask of the stores", () => {
     });
 
     expect(answer.status).toBe(200);
-    expect(asked).toEqual(["notices.recordAcknowledged"]);
+    expect([...portMethodsAsked(asked)]).toEqual([
+      "notices.recordAcknowledged",
+    ]);
   });
 
   it("writes no audit row and moves no availability head, whatever either route does", async () => {

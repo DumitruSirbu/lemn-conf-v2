@@ -18,11 +18,13 @@ import {
   linkedBuildIdOf,
   publishNextVersion,
   publishRequestFor,
+  rivalOf,
 } from "./dashboard-contract-support.js";
 import type {
   DashboardStaffMember,
   DashboardStaffWorld,
   SavedDesignsWorld,
+  SecondOrganizationWorld,
 } from "./dashboard-contract-support.js";
 
 // The publish's guard on a deleted item, run by the fake and by the live store alike. The shared test database keeps every
@@ -32,7 +34,8 @@ import type {
 
 export interface DeletionGuardWorld
   extends DashboardStaffWorld,
-    SavedDesignsWorld {
+    SavedDesignsWorld,
+    SecondOrganizationWorld<DeletionGuardWorld> {
   readonly store: PriceBookStore;
   readonly availability: CatalogueAvailabilityStore;
 }
@@ -129,6 +132,7 @@ export function describeDeletionGuardContract(
   describeTheRequestsItTurnsAway(suiteName, newWorld);
   describeAgreementWithTheCount(suiteName, newWorld);
   describeTheBookThePlanWasBuiltFrom(suiteName, newWorld);
+  describeTwoOrganizations(suiteName, newWorld);
 }
 
 function describeWhatTheGuardRefuses(
@@ -618,5 +622,51 @@ function describeTheBookThePlanWasBuiltFrom(
         expect(await stateOf(world, staff)).toEqual(before);
       },
     );
+  });
+}
+
+/** M18 F-1: a design of organization B's never makes an item "in use" for organization A, and A's never for B. */
+function describeTwoOrganizations(
+  suiteName: string,
+  newWorld: () => Promise<DeletionGuardWorld>,
+): void {
+  describe(`${suiteName}: two organizations (F-1)`, () => {
+    it("counts none of B's designs for A, and lets A delete an item only B's design names", async (context) => {
+      const worldA = await newWorld();
+      const worldB = await rivalOf(worldA, context);
+      const item = aNewItem("material");
+      await worldB.aDesignNaming(item);
+
+      const result = await publishWith(
+        worldA,
+        await worldA.aStaffMember(),
+        deleting([item]),
+      );
+
+      expect(await worldA.countDesignsUsing(item, [])).toBe(0);
+      expect(await worldB.countDesignsUsing(item, [])).toBe(1);
+      expect(result.kind).not.toBe("item-in-use");
+    });
+
+    it("still refuses A's deletion of an item A's design names, and lets B delete it", async (context) => {
+      const worldA = await newWorld();
+      const worldB = await rivalOf(worldA, context);
+      const item = aNewItem("hardware");
+      await worldA.aDesignNaming(item);
+
+      const refusedForA = await publishWith(
+        worldA,
+        await worldA.aStaffMember(),
+        deleting([item]),
+      );
+      const allowedForB = await publishWith(
+        worldB,
+        await worldB.aStaffMember(),
+        deleting([item]),
+      );
+
+      expect(refusedForA).toEqual({ kind: "item-in-use", items: [item] });
+      expect(allowedForB.kind).not.toBe("item-in-use");
+    });
   });
 }

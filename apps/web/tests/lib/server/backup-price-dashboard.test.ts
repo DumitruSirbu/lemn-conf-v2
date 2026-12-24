@@ -19,16 +19,20 @@ import {
   type BackupBlobInfo,
   type PriceDashboardRowSource,
 } from "../../../src/lib/server/backup-price-dashboard";
+import { ACME_ORGANIZATION } from "../../support/test-organizations";
 
 const A_DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-11-11T03:45:00.000Z");
-const PREFIX = "backups/price-dashboard/";
+const PREFIX = "backups/organizations/3/price-dashboard/";
+/** Every row the database exports says whose it is (M18 W7 D4). */
+const ORGANIZATION_ID = String(ACME_ORGANIZATION);
 const SYNTHETIC_SECRET =
   "postgresql://app_user:pA55w0rd-not-real@ep-secret-123.eu-central-1.aws.neon.tech/neondb";
 
 function buildVersion(sequenceNumber: number): PriceBookVersionBackupRow {
   return {
     id: `version-${String(sequenceNumber).padStart(3, "0")}`,
+    organization_id: ORGANIZATION_ID,
     sequence_number: String(sequenceNumber),
     label: `Book ${String(sequenceNumber)}`,
     note: "",
@@ -42,6 +46,7 @@ function buildVersion(sequenceNumber: number): PriceBookVersionBackupRow {
 
 function buildChange(revision: number): AvailabilityChangeBackupRow {
   return {
+    organization_id: ORGANIZATION_ID,
     revision: String(revision),
     item_kind: "front",
     item_id: `item-${String(revision)}`,
@@ -52,6 +57,7 @@ function buildChange(revision: number): AvailabilityChangeBackupRow {
 }
 
 const DEFAULTS: KitchenDefaultsBackupRow = {
+  organization_id: ORGANIZATION_ID,
   revision: "3",
   defaults: { marker: "defaults" },
   saved_at: "2026-11-02T00:00:00.000Z",
@@ -63,6 +69,7 @@ function buildTranslationVersion(
 ): TranslationVersionBackupRow {
   return {
     id: `translation-${String(sequenceNumber).padStart(3, "0")}`,
+    organization_id: ORGANIZATION_ID,
     sequence_number: String(sequenceNumber),
     texts: { ro: { "a.b": { text: "Text", base: "Baza" } } },
     reviews: {},
@@ -73,6 +80,7 @@ function buildTranslationVersion(
 }
 
 const TRANSLATION_DRAFT: TranslationDraftBackupRow = {
+  organization_id: ORGANIZATION_ID,
   revision: "4",
   changes: { texts: { ru: { "a.b": { kind: "set", text: "Текст" } } } },
   base_sequence_number: "2",
@@ -125,7 +133,10 @@ class StubRowSource implements PriceDashboardRowSource {
 
   fetchAvailabilityHead(): Promise<AvailabilityHeadBackupRow> {
     this.record("head");
-    return Promise.resolve({ revision: this.headRevision });
+    return Promise.resolve({
+      organization_id: ORGANIZATION_ID,
+      revision: this.headRevision,
+    });
   }
 
   fetchKitchenDefaults(): Promise<KitchenDefaultsBackupRow> {
@@ -280,6 +291,7 @@ describe("backupPriceDashboard export", () => {
     ];
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient,
       now: NOW,
@@ -298,7 +310,10 @@ describe("backupPriceDashboard export", () => {
       "translation_versions",
     ]);
     expect(records[0]?.row).toEqual(buildVersion(1));
-    expect(records[4]?.row).toEqual({ revision: "9" });
+    expect(records[4]?.row).toEqual({
+      organization_id: ORGANIZATION_ID,
+      revision: "9",
+    });
     expect(records[5]?.row).toEqual(DEFAULTS);
     expect(records[6]?.row).toEqual(TRANSLATION_DRAFT);
     expect(records[7]?.row).toEqual(buildTranslationVersion(1));
@@ -315,7 +330,12 @@ describe("backupPriceDashboard export", () => {
       (_, index) => buildTranslationVersion(index + 1),
     );
 
-    await backupPriceDashboard({ rowSource, blobClient, now: NOW });
+    await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     const records = parseNdjson(blobClient.uploads[0]?.body ?? "");
     expect(
@@ -333,13 +353,14 @@ describe("backupPriceDashboard export", () => {
     const blobClient = new StubBlobClient();
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new StubRowSource(),
       blobClient,
       now: NOW,
     });
 
     expect(result.backupPathname).toMatch(
-      /^backups\/price-dashboard\/2026-11-11T03:45:00\.000Z-[0-9a-f]{8}\.ndjson$/,
+      /^backups\/organizations\/3\/price-dashboard\/2026-11-11T03:45:00\.000Z-[0-9a-f]{8}\.ndjson$/,
     );
     expect(blobClient.uploads[0]?.pathname).toBe(result.backupPathname);
   });
@@ -348,6 +369,7 @@ describe("backupPriceDashboard export", () => {
     const blobClient = new StubBlobClient();
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new StubRowSource(),
       blobClient,
       now: NOW,
@@ -374,7 +396,12 @@ describe("backupPriceDashboard export", () => {
       Array.from({ length: changeCount }, (_, index) => buildChange(index + 1)),
     );
 
-    await backupPriceDashboard({ rowSource, blobClient, now: NOW });
+    await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     const records = parseNdjson(blobClient.uploads[0]?.body ?? "");
     expect(
@@ -393,7 +420,12 @@ describe("backupPriceDashboard export", () => {
       Array.from({ length: 11 }, (_, index) => buildVersion(index + 1)),
     );
 
-    await backupPriceDashboard({ rowSource, blobClient, now: NOW });
+    await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     const sequence = recordsOf(
       "price_book_versions",
@@ -406,6 +438,7 @@ describe("backupPriceDashboard export", () => {
     const rowSource = new StubRowSource([buildVersion(1)], [buildChange(1)]);
 
     await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -427,6 +460,7 @@ describe("backupPriceDashboard export", () => {
     );
 
     await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -458,7 +492,12 @@ describe("backupPriceDashboard export", () => {
       return page;
     };
 
-    await backupPriceDashboard({ rowSource, blobClient, now: NOW });
+    await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     const records = parseNdjson(blobClient.uploads[0]?.body ?? "");
     const head = recordsOf("catalogue_availability_head", records)[0];
@@ -485,6 +524,7 @@ describe("backupPriceDashboard failure", () => {
       );
 
       const result = await backupPriceDashboard({
+        organization: ACME_ORGANIZATION,
         rowSource,
         blobClient,
         now: NOW,
@@ -516,6 +556,7 @@ describe("backupPriceDashboard failure", () => {
     });
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -533,6 +574,7 @@ describe("backupPriceDashboard failure", () => {
         operation: "backup-price-dashboard",
         stage: "export",
         errorName: "NeonDbError",
+        organizationId: ACME_ORGANIZATION,
       }),
     );
   });
@@ -545,6 +587,7 @@ describe("backupPriceDashboard failure", () => {
     error.name = `evil ${SYNTHETIC_SECRET}`;
 
     await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new StubRowSource([], [], { call: "head#1", error }),
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -562,6 +605,7 @@ describe("backupPriceDashboard failure", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new StubRowSource(),
       blobClient: new StubBlobClient([], {
         uploadFailure: new Error(SYNTHETIC_SECRET),
@@ -581,6 +625,7 @@ describe("backupPriceDashboard failure", () => {
     const rowSource = new StubRowSource([buildVersion(1)], [buildChange(1)]);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient,
       now: NOW,
@@ -608,6 +653,7 @@ describe("backupPriceDashboard rotation", () => {
     ]);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new StubRowSource(),
       blobClient,
       now: NOW,
@@ -631,6 +677,7 @@ describe("backupPriceDashboard rotation", () => {
     ]);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new StubRowSource(),
       blobClient,
       now: NOW,
@@ -646,6 +693,7 @@ describe("backupPriceDashboard rotation", () => {
     const blobClient = new StubBlobClient(seeded);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new StubRowSource(),
       blobClient,
       now: NOW,
@@ -665,6 +713,7 @@ describe("backupPriceDashboard rotation", () => {
     );
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new StubRowSource(),
       blobClient: new StubBlobClient(seeded),
       now: NOW,
@@ -680,6 +729,7 @@ describe("backupPriceDashboard rotation", () => {
     });
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new StubRowSource(),
       blobClient,
       now: NOW,
@@ -698,6 +748,7 @@ describe("backupPriceDashboard rotation", () => {
 describe("backupPriceDashboard translation cross-check (M14 A2-9)", () => {
   it("adds no field when every version after the first has its audit row", async () => {
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new StubRowSource(),
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -714,6 +765,7 @@ describe("backupPriceDashboard translation cross-check (M14 A2-9)", () => {
     rowSource.unauditedTranslationVersions = ["2", "5"];
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -729,6 +781,7 @@ describe("backupPriceDashboard translation cross-check (M14 A2-9)", () => {
       operation: "backup-price-dashboard",
       stage: "translation-audit",
       code: "TRANSLATION_AUDIT_MISMATCH",
+      organizationId: ACME_ORGANIZATION,
       mismatchedVersions: 2,
     });
   });
@@ -741,6 +794,7 @@ describe("backupPriceDashboard translation cross-check (M14 A2-9)", () => {
     const blobClient = new StubBlobClient();
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient,
       now: NOW,
@@ -759,7 +813,12 @@ describe("backupPriceDashboard translation cross-check (M14 A2-9)", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const blobClient = new StubBlobClient();
 
-    await backupPriceDashboard({ rowSource, blobClient, now: NOW });
+    await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(rowSource.auditChecks).toBe(1);
     expect(blobClient.uploads[0]?.body).not.toContain("TRANSLATION_AUDIT");

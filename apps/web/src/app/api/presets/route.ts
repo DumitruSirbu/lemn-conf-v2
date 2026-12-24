@@ -1,14 +1,15 @@
-import type { PresetListing } from "@lemnaria/persistence";
+import type { OrganizationId, PresetListing } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
   reportPresetReadFailureOnce,
   reportUnlistedPresetsOnce,
 } from "@/lib/server/design-failure-log";
+import { readPresetRouteOrganization } from "@/lib/server/design-route-organization";
+import { getPresetRepository } from "@/lib/server/preset/preset-repository-instance";
 import { parsePresetListQuery } from "@/lib/server/preset/preset-list-query";
 import { summariesOf } from "@/lib/server/preset/preset-summary";
 import { refusalOfPresetReadLimit } from "@/lib/server/rate-limit/judge-read-request";
-import { getPresetRepository } from "@/lib/server/repository";
 import type { PresetListResponse } from "@/preset/preset-summary-wire";
 import { SERVICE_UNAVAILABLE_STATUS } from "@/preset/preset-wire-contract";
 
@@ -41,25 +42,39 @@ const PRESETS_UNAVAILABLE_CODE = "PRESETS_UNAVAILABLE";
  * list, which Step 1 reads as "no presets" and goes on to composition; it is logged by the error's name alone.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const limited = await refusalOfPresetReadLimit(request.headers);
+  const requested = await readPresetRouteOrganization(
+    "preset-list",
+    unavailableResponse,
+  );
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const limited = await refusalOfPresetReadLimit(organization, request.headers);
   if (limited) return limited;
   const query = parsePresetListQuery(request.nextUrl.searchParams);
   if (query.kind === "invalid") return invalidQueryResponse();
 
   try {
-    const listing = await getPresetRepository().listPublishedNear(
+    const listing = await getPresetRepository(organization).listPublishedNear(
       query.neighbourhood,
     );
-    return listingResponse(listing);
+    return listingResponse(organization, listing);
   } catch (error) {
-    reportPresetReadFailureOnce("preset-list", error);
+    reportPresetReadFailureOnce({
+      organizationId: organization,
+      operation: "preset-list",
+      error,
+    });
     return unavailableResponse();
   }
 }
 
-function listingResponse(listing: PresetListing): NextResponse {
+function listingResponse(
+  organization: OrganizationId,
+  listing: PresetListing,
+): NextResponse {
   const { summaries, oversizedCount } = summariesOf(listing.presets);
   reportUnlistedPresetsOnce({
+    organizationId: organization,
     unreadableCount: listing.unreadableCount,
     oversizedCount,
   });

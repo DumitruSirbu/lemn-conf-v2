@@ -11,7 +11,6 @@ import {
   FakeHeldDesigns,
   FakePriceBookStore,
   FakePriceNoticeStore,
-  FakeRevisionHead,
 } from "@lemnaria/persistence";
 
 import { IDLE_LIFETIME_SECONDS_BY_ROLE } from "@/lib/server/account/session-lifetimes";
@@ -19,6 +18,7 @@ import { stampedWithItsVersionId } from "@/lib/server/price-book-test-seed";
 import type { PriceStores } from "@/lib/server/price-stores";
 
 import { currentAccountWorld } from "./account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 import { signedInAs } from "./staff-world";
 
 // The price dashboard routes' world for a test: the persistence package's fake price-book and availability stores, joined to
@@ -89,19 +89,23 @@ export async function freshPriceDashboardWorld({
   );
   resetNewKitchenDefaultsBoundsForTests();
   const { sessions, now } = currentAccountWorld();
-  const ledger = new FakeDashboardAuditLedger({ sessions, now });
-  const availability = new FakeCatalogueAvailabilityStore({
-    head: new FakeRevisionHead(),
-    ledger,
+  const ledger = new FakeDashboardAuditLedger({
+    sessions,
+    now,
+    organizationOfAccount: () => LEMNARIA_ORGANIZATION_ID,
   });
-  const designs = new FakeHeldDesigns();
-  const priceBook = new FakePriceBookStore({
+  const availability = new FakeCatalogueAvailabilityStore(
+    LEMNARIA_ORGANIZATION_ID,
+    { ledger },
+  );
+  const designs = new FakeHeldDesigns(LEMNARIA_ORGANIZATION_ID);
+  const priceBook = new FakePriceBookStore(LEMNARIA_ORGANIZATION_ID, {
     ledger,
     availability,
     now,
     designs,
   });
-  const defaults = new FakeKitchenDefaultsStore({
+  const defaults = new FakeKitchenDefaultsStore(LEMNARIA_ORGANIZATION_ID, {
     ledger,
     availability,
     now,
@@ -116,7 +120,10 @@ export async function freshPriceDashboardWorld({
       availability,
       defaults,
       usage: defaults,
-      notices: new FakePriceNoticeStore({ priceBook, availability }),
+      notices: new FakePriceNoticeStore(LEMNARIA_ORGANIZATION_ID, {
+        priceBook,
+        availability,
+      }),
     },
     priceBook,
     defaults,

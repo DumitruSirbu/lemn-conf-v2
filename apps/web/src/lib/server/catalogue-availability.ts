@@ -2,6 +2,8 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import {
   CATALOGUE_ACTIVATION_AUDIT_ACTION,
   isItemDisabled,
@@ -37,6 +39,7 @@ import {
   runStaffWrite,
   succeeded,
   type DashboardWriteRequest,
+  type StaffAccount,
   type StaffWrite,
 } from "@/lib/server/price-dashboard/price-dashboard-service";
 import {
@@ -104,14 +107,14 @@ function readAvailabilityRequest(
 
 async function performSetActive(
   request: AvailabilityRequest,
-  cookies: SessionCookieReader,
+  { cookies, organization }: StaffAccount,
 ): Promise<NextResponse> {
-  const stores = await getPriceStores();
+  const stores = await getPriceStores(organization);
   const availability = await readDashboardAvailability(stores);
-  const book = await readActiveBook(stores);
+  const book = await readActiveBook(stores, organization);
   if (book === undefined) {
     return refused(
-      PRICE_DRAFT_EVENT,
+      { organization, event: PRICE_DRAFT_EVENT },
       dashboardConflictResponse("no-active-version"),
     );
   }
@@ -120,12 +123,12 @@ async function performSetActive(
     (await isHeadStill(stores, availability))
   ) {
     return succeeded(
-      PRICE_DRAFT_EVENT,
+      { organization, event: PRICE_DRAFT_EVENT },
       setResponse({ revision: availability.revision }),
     );
   }
   if (availability.revision !== request.expectedRevision) {
-    return changedMeanwhile();
+    return changedMeanwhile(organization);
   }
   const defaults = await defaultsToJudge(stores, request);
   const verdict = judgeAvailabilityChange(request, {
@@ -135,17 +138,23 @@ async function performSetActive(
   });
   if (verdict.kind === "refused") {
     return refused(
-      PRICE_DRAFT_EVENT,
+      { organization, event: PRICE_DRAFT_EVENT },
       refusalResponse(verdict.code, request.item),
     );
   }
-  return writeActivation(stores, request, cookies);
+  return writeActivation(stores, request, { organization, cookies });
 }
 
 async function writeActivation(
   stores: PriceStores,
   request: AvailabilityRequest,
-  cookies: SessionCookieReader,
+  {
+    organization,
+    cookies,
+  }: {
+    organization: OrganizationId;
+    cookies: SessionCookieReader;
+  },
 ): Promise<NextResponse> {
   const result = await stores.availability.setActive({
     item: request.item,
@@ -156,9 +165,10 @@ async function writeActivation(
       entry: activationEntry(request),
     },
   });
-  if (result.kind === "changed-meanwhile") return changedMeanwhile();
+  if (result.kind === "changed-meanwhile")
+    return changedMeanwhile(organization);
   return succeeded(
-    PRICE_DRAFT_EVENT,
+    { organization, event: PRICE_DRAFT_EVENT },
     setResponse({ revision: result.revision }),
   );
 }

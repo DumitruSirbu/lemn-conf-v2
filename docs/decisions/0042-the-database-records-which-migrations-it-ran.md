@@ -260,3 +260,61 @@ every migration added (backlog 307).
 - Evidence: `packages/persistence/tests/migrate.already-applied.test.ts` (21 tests, with six mutations of the fast path
   each failing some of them), and the live `tests/migrate.test.ts`, 27 of 27.
 
+## Dated note — 2026-12-15, M18 wave W8a, on decision 4: two limits on "re-running is safe for this file set" (the scribe; the earlier text is not edited)
+
+Decision 4's claim is about the file set, and the set grew. The attended files `0048` to `0053` were written re-runnable
+(drops are `if exists`; each add and promotion is a `DO` block guarded on `conname` and `conrelid`) so that
+`migrate.test.ts`, which forgets versions 2..N and re-applies every file, keeps working [doc-quoted: W8a plan D3, §3.2;
+source-verified: `0052:12-49`, `0053:10-24`, read at `2a3a0a9d`]. Two limits remain. The branch
+`claude/m18-w8a-contract-fks-02c6ac` is not merged.
+
+1. **Re-running `0031` after `0050`.** `0031` re-creates the global `presets_sort_position_unique`, which `0050` drops.
+   The re-create fails if two organizations hold the same positioned `sort_position`, which `0050` makes legal.
+   - **Measured, as asserted:** the rehearsal test "D3's known limit: two organizations holding one sort position make the
+     re-run fail at 0031 (measured)" plants one shared position for two organizations, re-applies `0001` to `0053` and
+     asserts that the first refusal is file `0031_*` with SQLSTATE 23505
+     (`packages/persistence/tests/migration-0048-0053-rehearsal.live.test.ts:906-922`) [source-verified]. The rehearsal
+     file passed 31 of 31 on `lemn_conf_m18_w8a` [doc-quoted: coordinator-run, relayed]. The scribe did not see the
+     logged output line, so the claim is "the assertion passes", not a quoted message.
+   - On the shared test database the exposure is a leftover test organization's positioned preset: the plan's
+     mitigation is that test organizations are removed after each file, and a cleanup that fails leaves them
+     [doc-quoted: plan §9, R1.5].
+2. **After `0055` drops the default (W9, not yet written).** The seed inserts in `0009`, `0024`, `0025`, `0029`, `0034`
+   and `0035` name no `organization_id`, so a forget-and-reapply fails `not null` at `0009` once the default is gone
+   [doc-quoted: plan §10, R1.10, an M1 review finding]. This is a forward-looking limit, **not measured**, and is handed to
+   W9: it must decide how decision 4's re-run and `migrate.test.ts`'s reapply arm survive `0055` before `0055` lands.
+
+Decision 4's invariant ("every file adopted by re-running is idempotent") is not weakened; its *"no drops"* premise,
+which described the first three files, no longer describes the set.
+
+## Dated note — 2026-12-15, M18 wave W8b, on decision 4: `0054` and the reapply's need for a bypassing owner (the scribe; the earlier text is not edited)
+
+From [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) (D2, §10, §16), branch `m18-w8b-rls` at `e7f93f79`, **not merged**. Figures are [coord, relayed]; the scribe ran nothing.
+
+- **`0054` is re-runnable by a text guard (D2).** A drifted `organization_isolation` policy is dropped and re-created; a
+  policy of any other name on a listed table aborts the file. `migrate.test.ts` forgetting and re-applying every file
+  passed 27/27 on `lemn_conf_m18_w8a`, with the catalogue digest unchanged afterwards.
+- **After `0054`, the reapply needs a bypassing owner.** The seed inserts of `0009`, `0024`, `0025`, `0029`, `0034` and `0035`
+  name no organization context, so a non-bypassing owner would fail `with check` on a reapply [inference, plan §10]. The
+  reapply passes today because the staging owner `staging-boss` holds `BYPASSRLS` [coord, 2026-12-15]. This is the second
+  reapply limit beside `0055`'s (the limit-2 note above), and W9 decides both together.
+
+## Dated note — 2026-12-16, M18 wave W9, on decision 4: it survives `0055`, under two stated preconditions (the scribe; the earlier text is not edited)
+
+From [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) (D4–D6, §12, §14) on branch
+`claude/m18-w9-no-default-55ed25`, **not merged**. Figures are [coord, relayed]; the scribe ran nothing. This closes the
+W8a limit-2 note and the W8b note above, both of which left the decision to W9.
+
+- **The adoption path is unreachable on a ledgered database.** A database that ran `0055` ran it through the runner, so
+  it has a ledger.
+- **A re-run of a seed file needs two preconditions:** a default on the seeded columns, and an owner that bypasses row
+  security. The seed-reapply helper establishes both atomically: 27 `set default 2`, plus `0031`'s preset index when
+  needed, plus the ledger change, in **one transaction**. Two calls would leave a state no run repairs.
+- **Seedless arms forget only from 36, and only as a contiguous suffix.** They re-run no seed, so they need neither
+  precondition.
+- **The D6 arm.** A truncated apply up to `0054` keeps the 27 defaults null; the runner then applies `0055` alone. This
+  shows that re-running `0037`-`0042` does not restore a default, which a full re-run could not show because `0055`
+  runs last.
+- **The owner relies on `BYPASSRLS` after `0054`.** Measured [coord]: row-security `WITH CHECK` fires before `NOT NULL`,
+  so the application role gets 42501 and the bypassing owner gets 23502.
+

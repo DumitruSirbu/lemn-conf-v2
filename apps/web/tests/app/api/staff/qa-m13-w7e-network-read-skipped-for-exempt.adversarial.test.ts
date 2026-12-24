@@ -30,6 +30,7 @@ import {
   type KeptReadCap,
 } from "../../../support/staff-read-routes";
 import { signedInAs } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -243,8 +244,14 @@ describe("the two account-style read helpers", () => {
     spendTheNetworkBlock(STAFF_CHANGED_COUNT_POLICY);
     const visitor = () => staffGet("/api/staff/audit");
 
-    const read = await refusalOfNetworkReadBlockUnlessExempt(visitor());
-    const poll = await refusalOfChangedCountLimitUnlessExempt(visitor());
+    const read = await refusalOfNetworkReadBlockUnlessExempt(
+      LEMNARIA_ORGANIZATION_ID,
+      visitor(),
+    );
+    const poll = await refusalOfChangedCountLimitUnlessExempt(
+      LEMNARIA_ORGANIZATION_ID,
+      visitor(),
+    );
 
     expect([read, poll?.status]).toEqual([undefined, 429]);
   });
@@ -253,6 +260,7 @@ describe("the two account-style read helpers", () => {
     spendTheNetworkBlock(READ_POLICY);
 
     const read = await refusalOfNetworkReadBlockUnlessExempt(
+      LEMNARIA_ORGANIZATION_ID,
       staffGet("/api/staff/audit"),
     );
 

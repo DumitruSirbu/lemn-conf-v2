@@ -124,6 +124,10 @@ describe("the guard admits an allowlisted name exactly, and nothing near one", (
     "lemnaria_test%20",
     "%6Cemnaria_test",
     "lemn-conf-v2",
+    "lemn_conf_m18_dev",
+    "LEMN_CONF_M18_TEST",
+    "lemn_conf_m18_test2",
+    "lemn_conf_m18_test/",
     "",
   ])("refuses the database name %j", (databaseName) => {
     stubTestVariable(urlNaming(databaseName));
@@ -136,7 +140,7 @@ describe("the guard admits an allowlisted name exactly, and nothing near one", (
     );
   });
 
-  it.each(["lemnaria_test", "lemn-conf-v2-staging"])(
+  it.each(["lemnaria_test", "lemn-conf-v2-staging", "lemn_conf_m18_test"])(
     "accepts the allowlisted name %s",
     (databaseName) => {
       stubTestVariable(urlNaming(databaseName));

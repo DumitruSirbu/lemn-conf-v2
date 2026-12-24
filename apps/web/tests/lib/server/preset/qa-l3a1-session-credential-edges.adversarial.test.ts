@@ -5,6 +5,8 @@ import type { PresetAuthoringRequest } from "@/lib/server/preset/preset-authorin
 import { SESSION_COOKIE_NAME } from "@/lib/server/account/session-cookie";
 import { sha256Hex } from "@/lib/server/sha256-hex";
 
+import { ACME } from "../organization/directory-for-tests";
+
 import {
   ADMINISTRATOR_IDLE_LIFETIME_MS,
   MILLISECONDS_PER_DAY,
@@ -30,6 +32,9 @@ const { mayAuthorPresets } = await import(
  * the same test, so a refusal cannot pass because the administrator never was one. Covers other credentials of the
  * session value's shape, a stored hash, cookies of another spelling, and which of two cookies of one name is read.
  */
+
+/** The organization the route resolved and passed down; the world answers for whoever asks, so it names no store. */
+const ORGANIZATION = ACME.id;
 
 let world: PresetAuthorWorld;
 let administrator: SeededPresetSession;
@@ -58,10 +63,10 @@ function carrying(
 }
 
 async function expectControlThenRefusal(refused: PresetAuthoringRequest) {
-  expect(await mayAuthorPresets(requestCarrying(administrator.cookie))).toBe(
-    true,
-  );
-  expect(await mayAuthorPresets(refused)).toBe(false);
+  expect(
+    await mayAuthorPresets(requestCarrying(administrator.cookie), ORGANIZATION),
+  ).toBe(true);
+  expect(await mayAuthorPresets(refused, ORGANIZATION)).toBe(false);
 }
 
 describe("a credential of another purpose presented as the session cookie", () => {
@@ -204,9 +209,13 @@ describe("two session cookies in one request: the one the server reads decides, 
     async (_name, pair) => {
       const [first, second] = pair() as [string, string];
 
-      const answerForPair = await mayAuthorPresets(duplicated(first, second));
+      const answerForPair = await mayAuthorPresets(
+        duplicated(first, second),
+        ORGANIZATION,
+      );
       const answerForLastAlone = await mayAuthorPresets(
         requestCarrying(`${SESSION_COOKIE_NAME}=${second}`),
+        ORGANIZATION,
       );
 
       expect(answerForPair).toBe(answerForLastAlone);
@@ -215,7 +224,10 @@ describe("two session cookies in one request: the one the server reads decides, 
 
   it("a client's cookie never gains the administrator's rights from an administrator cookie beside it that the server does not read", async () => {
     expect(
-      await mayAuthorPresets(duplicated(administratorValue, clientValue)),
+      await mayAuthorPresets(
+        duplicated(administratorValue, clientValue),
+        ORGANIZATION,
+      ),
     ).toBe(false);
   });
 });
@@ -224,9 +236,15 @@ describe("the policy reads the session and writes nothing", () => {
   it("a request that carries no well-formed session value does not ask the store at all", async () => {
     const lookup = vi.spyOn(world.sessions, "findLive");
 
-    await mayAuthorPresets(requestCarrying("lemnaria_write_token_x=y"));
-    await mayAuthorPresets(requestCarrying(`${SESSION_COOKIE_NAME}=short`));
-    await mayAuthorPresets(carrying(`${administratorValue}\n`));
+    await mayAuthorPresets(
+      requestCarrying("lemnaria_write_token_x=y"),
+      ORGANIZATION,
+    );
+    await mayAuthorPresets(
+      requestCarrying(`${SESSION_COOKIE_NAME}=short`),
+      ORGANIZATION,
+    );
+    await mayAuthorPresets(carrying(`${administratorValue}\n`), ORGANIZATION);
 
     expect(lookup).not.toHaveBeenCalled();
   });
@@ -235,7 +253,7 @@ describe("the policy reads the session and writes nothing", () => {
     const lookup = vi.spyOn(world.sessions, "findLive");
     const touch = vi.spyOn(world.sessions, "touch");
 
-    await mayAuthorPresets(requestCarrying(administrator.cookie));
+    await mayAuthorPresets(requestCarrying(administrator.cookie), ORGANIZATION);
 
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(touch).not.toHaveBeenCalled();
@@ -244,25 +262,33 @@ describe("the policy reads the session and writes nothing", () => {
   it("an idle-expired administrator is not revived by being asked, however often", async () => {
     world.advance(ADMINISTRATOR_IDLE_LIFETIME_MS + 1_000);
 
-    expect(await mayAuthorPresets(requestCarrying(administrator.cookie))).toBe(
-      false,
-    );
-    expect(await mayAuthorPresets(requestCarrying(administrator.cookie))).toBe(
-      false,
-    );
+    expect(
+      await mayAuthorPresets(
+        requestCarrying(administrator.cookie),
+        ORGANIZATION,
+      ),
+    ).toBe(false);
+    expect(
+      await mayAuthorPresets(
+        requestCarrying(administrator.cookie),
+        ORGANIZATION,
+      ),
+    ).toBe(false);
   });
 });
 
 describe("an administrator is not lost to a stale answer", () => {
   it("a client promoted to administrator after the session began is an administrator on the next request", async () => {
     const promoted = await world.signIn({ role: "client" });
-    expect(await mayAuthorPresets(requestCarrying(promoted.cookie))).toBe(
-      false,
-    );
+    expect(
+      await mayAuthorPresets(requestCarrying(promoted.cookie), ORGANIZATION),
+    ).toBe(false);
 
     world.accounts.setRoleOf(promoted.accountId, "administrator");
 
-    expect(await mayAuthorPresets(requestCarrying(promoted.cookie))).toBe(true);
+    expect(
+      await mayAuthorPresets(requestCarrying(promoted.cookie), ORGANIZATION),
+    ).toBe(true);
   });
 
   it("a store that failed once answers yes again when it recovers: a failure is not remembered", async () => {
@@ -270,12 +296,18 @@ describe("an administrator is not lost to a stale answer", () => {
       .spyOn(world.sessions, "findLive")
       .mockRejectedValueOnce(new Error("session store is down"));
 
-    expect(await mayAuthorPresets(requestCarrying(administrator.cookie))).toBe(
-      false,
-    );
-    expect(await mayAuthorPresets(requestCarrying(administrator.cookie))).toBe(
-      true,
-    );
+    expect(
+      await mayAuthorPresets(
+        requestCarrying(administrator.cookie),
+        ORGANIZATION,
+      ),
+    ).toBe(false);
+    expect(
+      await mayAuthorPresets(
+        requestCarrying(administrator.cookie),
+        ORGANIZATION,
+      ),
+    ).toBe(true);
     expect(failing).toHaveBeenCalledTimes(2);
   });
 });

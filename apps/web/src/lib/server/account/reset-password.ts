@@ -4,6 +4,7 @@ import { after, type NextResponse } from "next/server";
 
 import { judgeAccountEmail } from "@lemnaria/configurator-domain";
 import type {
+  OrganizationId,
   PasswordResetOutcome,
   StoredAccount,
 } from "@lemnaria/persistence";
@@ -57,31 +58,36 @@ const NEW_PASSWORD_MEMBER = "newPassword";
 const PASSWORD_FIELD = "password";
 
 export interface ResetLinkRequest {
+  readonly organization: OrganizationId;
   readonly bodyText: string;
   readonly headers: HeaderReader;
 }
 
 export interface ResetCompletionRequest {
+  readonly organization: OrganizationId;
   readonly bodyText: string;
 }
 
 export async function requestPasswordReset({
+  organization,
   bodyText,
   headers,
 }: ResetLinkRequest): Promise<NextResponse> {
   const body = parseJsonObject(bodyText);
   if (body === undefined) return invalidRequestResponse();
   const challenged = await refusalOfChallenge({
+    organization,
     body,
     expectedAction: REQUEST_TURNSTILE_ACTION,
   });
   if (challenged !== undefined) return challenged;
   const address = judgeAccountEmail(textMemberOf(body, EMAIL_MEMBER));
   if (!address.ok) return invalidInputResponse([address.issue]);
-  const mail = prepareAccountMail();
+  const mail = prepareAccountMail(organization);
   if (mail.kind === "unavailable") return unavailableResponse();
   const limited = answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "password-reset-request",
       headers,
       address: address.emailNormalForm,
@@ -89,14 +95,20 @@ export async function requestPasswordReset({
   );
   if (limited !== undefined) return limited;
   scheduleResetLink({
+    organization,
     emailNormalForm: address.emailNormalForm,
     readiness: mail.readiness,
   });
-  reportAccountEvent({ event: "password-reset-request", outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: "password-reset-request",
+    outcome: "succeeded",
+  });
   return checkInboxResponse();
 }
 
 interface ResetLinkJob {
+  readonly organization: OrganizationId;
   readonly emailNormalForm: string;
   readonly readiness: AccountMailReadiness;
 }
@@ -106,7 +118,11 @@ function scheduleResetLink(job: ResetLinkJob): void {
   try {
     after(() => sendResetLink(job));
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: job.organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 
@@ -114,11 +130,15 @@ function scheduleResetLink(job: ResetLinkJob): void {
  *  token and a mail; for any other address the job ends after its lookup. The mail goes to the account's own address
  *  and locale, not to what was typed. */
 async function sendResetLink({
+  organization,
   emailNormalForm,
   readiness,
 }: ResetLinkJob): Promise<void> {
   try {
-    const token = await issueResetTokenToVerifiedAccount(emailNormalForm);
+    const token = await issueResetTokenToVerifiedAccount({
+      organization,
+      emailNormalForm,
+    });
     if (token === undefined) return;
     queueAccountMail(readiness, {
       kind: "reset-password",
@@ -127,7 +147,11 @@ async function sendResetLink({
       token: token.value,
     });
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 
@@ -143,11 +167,14 @@ interface IssuedResetToken {
  *  once it has locked the row: a change that committed first leaves nothing issued, and one that commits after the
  *  insert retires the token itself, so a link is never left working for the address an account has just left. Only
  *  the mail of a token that is already retired can still go out. */
-async function issueResetTokenToVerifiedAccount(
-  emailNormalForm: string,
-): Promise<IssuedResetToken | undefined> {
+async function issueResetTokenToVerifiedAccount({
+  organization,
+  emailNormalForm,
+}: Pick<ResetLinkJob, "organization" | "emailNormalForm">): Promise<
+  IssuedResetToken | undefined
+> {
   try {
-    const store = getAccountStore();
+    const store = getAccountStore(organization);
     const lookup = await store.findByNormalForm(emailNormalForm);
     if (lookup.kind !== "found" || !lookup.account.isEmailVerified) return;
     const { account } = lookup;
@@ -164,6 +191,7 @@ async function issueResetTokenToVerifiedAccount(
       : { account, value: token.value };
   } catch {
     reportAccountEvent({
+      organizationId: organization,
       event: "password-reset-request",
       outcome: "unavailable",
     });
@@ -178,6 +206,7 @@ async function issueResetTokenToVerifiedAccount(
  * compute it throws, which the route answers `503`, and the token stays whole.
  */
 export async function completePasswordReset({
+  organization,
   bodyText,
 }: ResetCompletionRequest): Promise<NextResponse> {
   const body = parseJsonObject(bodyText);
@@ -185,9 +214,13 @@ export async function completePasswordReset({
   const token = textMemberOf(body, TOKEN_MEMBER);
   if (!isWellFormedEmailToken(token)) return linkInvalidResponse();
   const tokenHash = sha256Hex(token);
-  const account = await findAccountOfLiveResetToken(tokenHash);
+  const account = await findAccountOfLiveResetToken({
+    organization,
+    tokenHash,
+  });
   if (account === undefined) return linkInvalidResponse();
   const judgement = await judgeNewPassword({
+    organization,
     password: textMemberOf(body, NEW_PASSWORD_MEMBER),
     email: account.email,
     field: PASSWORD_FIELD,
@@ -195,14 +228,16 @@ export async function completePasswordReset({
   if (!judgement.ok) return invalidInputResponse([judgement.issue]);
   const passwordHash = await hashPassword(judgement.password);
   const reset = await completeResetOrRecover({
+    organization,
     account,
     tokenHash,
     passwordHash,
   });
   if (reset.kind === "invalid") return linkInvalidResponse();
-  await endEverySessionBestEffort(account.id);
-  schedulePasswordChangedNotice(account);
+  await endEverySessionBestEffort({ organization, accountId: account.id });
+  schedulePasswordChangedNotice(organization, account);
   reportAccountEvent({
+    organizationId: organization,
     event: "password-reset-complete",
     outcome: "succeeded",
   });
@@ -210,6 +245,7 @@ export async function completePasswordReset({
 }
 
 interface ResetToComplete {
+  readonly organization: OrganizationId;
   readonly account: StoredAccount;
   readonly tokenHash: string;
   readonly passwordHash: string;
@@ -223,14 +259,18 @@ interface ResetToComplete {
  * `503`.
  */
 async function completeResetOrRecover({
+  organization,
   account,
   tokenHash,
   passwordHash,
 }: ResetToComplete): Promise<PasswordResetOutcome> {
   try {
-    return await getAccountStore().completeReset({ tokenHash, passwordHash });
+    return await getAccountStore(organization).completeReset({
+      tokenHash,
+      passwordHash,
+    });
   } catch (failure) {
-    if (await isPasswordHashStored({ account, passwordHash })) {
+    if (await isPasswordHashStored({ organization, account, passwordHash })) {
       return { kind: "password-changed" };
     }
     throw failure;
@@ -238,13 +278,17 @@ async function completeResetOrRecover({
 }
 
 async function isPasswordHashStored({
+  organization,
   account,
   passwordHash,
-}: Pick<ResetToComplete, "account" | "passwordHash">): Promise<boolean> {
+}: Pick<
+  ResetToComplete,
+  "organization" | "account" | "passwordHash"
+>): Promise<boolean> {
   try {
     const address = judgeAccountEmail(account.email);
     if (!address.ok) return false;
-    const lookup = await getAccountStore().findByNormalForm(
+    const lookup = await getAccountStore(organization).findByNormalForm(
       address.emailNormalForm,
     );
     return (
@@ -259,10 +303,13 @@ async function isPasswordHashStored({
 
 /** The account a live reset token names, or nothing for an unknown, used, expired or superseded token and for an
  *  account never confirmed: `completeReset` refuses the last too, and this saves the hashing. */
-async function findAccountOfLiveResetToken(
-  tokenHash: string,
-): Promise<StoredAccount | undefined> {
-  const lookup = await getAccountStore().findByLiveToken({
+async function findAccountOfLiveResetToken({
+  organization,
+  tokenHash,
+}: Pick<ResetToComplete, "organization" | "tokenHash">): Promise<
+  StoredAccount | undefined
+> {
+  const lookup = await getAccountStore(organization).findByLiveToken({
     tokenHash,
     purpose: "reset-password",
   });
@@ -276,10 +323,20 @@ async function findAccountOfLiveResetToken(
  * committed after it. The password is changed either way, so a failure here is written down and does not change the
  * answer: telling the client "unavailable" for a reset that took effect would send it to a link that no longer works.
  */
-async function endEverySessionBestEffort(accountId: string): Promise<void> {
+async function endEverySessionBestEffort({
+  organization,
+  accountId,
+}: {
+  organization: OrganizationId;
+  accountId: string;
+}): Promise<void> {
   try {
-    await getSessionStore().revokeAllForAccount(accountId);
+    await getSessionStore(organization).revokeAllForAccount(accountId);
   } catch {
-    reportAccountEvent({ event: "session-revoke", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "session-revoke",
+      outcome: "unavailable",
+    });
   }
 }

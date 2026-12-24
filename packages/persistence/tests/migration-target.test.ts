@@ -69,6 +69,7 @@ describe("assertDeclaredEnvironmentReaches — a listed environment", () => {
     ["preview", "lemn-conf-v2-preview"],
     ["test", "lemnaria_test"],
     ["test", "lemn-conf-v2-staging"],
+    ["test", "lemn_conf_m18_test"],
   ])("passes %s against its own database %s", (environment, databaseName) => {
     expectPasses(environment, databaseName);
   });
@@ -80,6 +81,7 @@ describe("assertDeclaredEnvironmentReaches — a listed environment", () => {
     ["production", "<unparseable connection string>"],
     ["production", "lemn-conf-v2 "],
     ["production", "LEMN-CONF-V2"],
+    ["test", "lemn_conf_m18_dev"],
   ])(
     "refuses %s against the mismatched or malformed database %s",
     (environment, databaseName) => {
@@ -119,14 +121,17 @@ describe("assertDeclaredEnvironmentReaches — an unlisted label", () => {
     }).toThrow(/production/);
   });
 
-  it("refuses lemn-conf-v2-staging as a label, and names test", () => {
-    expect(() => {
-      assertDeclaredEnvironmentReaches({
-        environment: "lemn-conf-v2-staging",
-        databaseName: "lemn-conf-v2-staging",
-      });
-    }).toThrow(/test/);
-  });
+  it.each(["lemnaria_test", "lemn-conf-v2-staging", "lemn_conf_m18_test"])(
+    "refuses the test database %s as its own label, and says it belongs to test",
+    (name) => {
+      expect(() => {
+        assertDeclaredEnvironmentReaches({
+          environment: name,
+          databaseName: name,
+        });
+      }).toThrow(/belongs to "test"/);
+    },
+  );
 
   it("refuses the deliberately absent staging label, and names test", () => {
     expect(() => {

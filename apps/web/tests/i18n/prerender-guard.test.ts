@@ -38,7 +38,7 @@ describe("the request config opts the route out of prerendering", () => {
     const loader = readSource("lib/server/translations/effective-messages.ts");
 
     expect(loader).toMatch(
-      /export async function loadEffectiveMessagesForRequest[\s\S]*?await connection\(\);[\s\S]*?return loadEffectiveMessages\(locale\)/,
+      /export async function loadEffectiveMessagesForRequest[\s\S]*?await connection\(\);[\s\S]*?return loadEffectiveMessages\(overlayOrganization, locale\)/,
     );
     expect(loader.match(/await connection\(\)/g)).toHaveLength(1);
   });

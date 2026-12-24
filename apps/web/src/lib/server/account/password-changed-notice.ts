@@ -3,7 +3,7 @@ import "server-only";
 import { after } from "next/server";
 
 import { judgeAccountEmail } from "@lemnaria/configurator-domain";
-import type { StoredAccount } from "@lemnaria/persistence";
+import type { OrganizationId, StoredAccount } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import {
@@ -16,30 +16,43 @@ import {
 // current password that the password-check bucket bounds, so the notice counts no bucket of its own (ADR 0172
 // Amendment B, item 2).
 
-/** A thrown value reaches the framework's log and a driver error can quote an address, so nothing is thrown out. */
+/**
+ * A thrown value reaches the framework's log and a driver error can quote an address, so nothing is thrown out. The
+ * organization is the caller's own and is held by the job from here: nothing inside `after()` resolves one.
+ */
 export function schedulePasswordChangedNotice(
+  organization: OrganizationId,
   account: Pick<StoredAccount, "email" | "locale">,
 ): void {
   try {
     after(() => {
-      sendPasswordChangedNotice(account);
+      sendPasswordChangedNotice(organization, account);
     });
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 
 /** A stored address that the policy no longer accepts, an unavailable mailer or a failed send drops the notice and
  *  changes no answer; each is written down, without the address. */
 function sendPasswordChangedNotice(
+  organization: OrganizationId,
   account: Pick<StoredAccount, "email" | "locale">,
 ): void {
   try {
     if (!judgeAccountEmail(account.email).ok) {
-      reportAccountEvent({ event: "mail", outcome: "refused" });
+      reportAccountEvent({
+        organizationId: organization,
+        event: "mail",
+        outcome: "refused",
+      });
       return;
     }
-    const mail = prepareAccountMail();
+    const mail = prepareAccountMail(organization);
     if (mail.kind === "unavailable") return;
     queueAccountMail(mail.readiness, {
       kind: "password-changed",
@@ -47,6 +60,10 @@ function sendPasswordChangedNotice(
       locale: account.locale,
     });
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }

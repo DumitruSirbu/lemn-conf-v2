@@ -58,6 +58,10 @@ function withoutCommentsOf(path: string, text: string): string {
 
 const migrations = readMigrationFiles();
 const workingCopies = migrations.find(({ version }) => version === 33);
+const TENANT_KEY_MIGRATION_VERSION = 41;
+const ORGANIZATION_FOREIGN_KEY_MIGRATION_VERSION = 51;
+const ROW_LEVEL_SECURITY_MIGRATION_VERSION = 54;
+const NO_DEFAULT_MIGRATION_VERSION = 55;
 
 describe("which source names preset_working_copies", () => {
   const namingFiles = sourceRoots()
@@ -68,23 +72,93 @@ describe("which source names preset_working_copies", () => {
     .map((path) => relative(REPOSITORY_ROOT, path))
     .sort();
 
-  it("is the migration that creates it and the staff preset statements, and no other source of any package or app", () => {
+  it("is the migration that creates it, the one that adds its tenant key, its foreign key to the organizations, its row security, its dropped default, and the staff preset statements, and no other source of any package or app", () => {
     expect(namingFiles).toEqual([
       "packages/persistence/src/migrations/0033_create_preset_working_copies.sql",
+      "packages/persistence/src/migrations/0041_add_organization_to_presets_and_translations.sql",
+      "packages/persistence/src/migrations/0051_organization_foreign_keys.sql",
+      "packages/persistence/src/migrations/0054_enable_row_level_security.sql",
+      "packages/persistence/src/migrations/0055_organization_has_no_default.sql",
       "packages/persistence/src/staff-preset-statements.ts",
     ]);
   });
 
-  it("is named by no other migration, in a comment or a statement", () => {
+  it("is named by no other migration but 0041, 0051, 0054 and 0055, in a comment or a statement", () => {
     const others = migrations
       .filter(({ version }) => version !== 33)
+      .filter(({ version }) => version !== TENANT_KEY_MIGRATION_VERSION)
+      .filter(
+        ({ version }) => version !== ORGANIZATION_FOREIGN_KEY_MIGRATION_VERSION,
+      )
+      .filter(({ version }) => version !== ROW_LEVEL_SECURITY_MIGRATION_VERSION)
+      .filter(({ version }) => version !== NO_DEFAULT_MIGRATION_VERSION)
       .filter(({ sql }) => sql.includes(TABLE))
       .map(({ fileName }) => fileName);
 
     expect(others).toEqual([]);
   });
 
-  it("is written by exactly one statement, a three-column insert, and read by exactly one select; no other verb reaches it", () => {
+  it("is named by 0041 only in the one statement that adds organization_id with a constant default", () => {
+    const tenantKey = migrations.find(
+      ({ version }) => version === TENANT_KEY_MIGRATION_VERSION,
+    );
+    const statementsNamingTheTable = executableStatementsOf(
+      tenantKey?.sql ?? "",
+    ).filter((statement) => statement.includes(TABLE));
+
+    expect(tenantKey).toBeDefined();
+    expect(statementsNamingTheTable).toEqual([
+      `alter table ${TABLE} add column if not exists organization_id bigint not null default 2`,
+    ]);
+  });
+
+  it("is named by 0051 only in the one guarded foreign key from its organization_id to organizations", () => {
+    const foreignKeys = migrations.find(
+      ({ version }) => version === ORGANIZATION_FOREIGN_KEY_MIGRATION_VERSION,
+    );
+    const statementsNamingTheTable = executableStatementsOf(
+      foreignKeys?.sql ?? "",
+    ).filter((statement) => statement.includes(TABLE));
+
+    expect(foreignKeys).toBeDefined();
+    expect(statementsNamingTheTable).toEqual([
+      `do $$ begin if not exists (select 1 from pg_constraint where conname = '${TABLE}_organization_id_fkey' and conrelid = '${TABLE}'::regclass) then alter table ${TABLE} add constraint ${TABLE}_organization_id_fkey foreign key (organization_id) references organizations (id); end if; end $$`,
+    ]);
+  });
+
+  it("is named by 0054 only in its guard block, `enable` and `force`, the guard creating the one organization_isolation policy on it", () => {
+    const rowSecurity = migrations.find(
+      ({ version }) => version === ROW_LEVEL_SECURITY_MIGRATION_VERSION,
+    );
+    const [guard = "", ...rest] = executableStatementsOf(
+      rowSecurity?.sql ?? "",
+    ).filter((statement) => statement.includes(TABLE));
+
+    expect(rowSecurity).toBeDefined();
+    expect(guard).toContain(
+      `create policy organization_isolation on ${TABLE} as permissive for all to public`,
+    );
+    expect(rest).toEqual([
+      `alter table ${TABLE} enable row level security`,
+      `alter table ${TABLE} force row level security`,
+    ]);
+  });
+
+  it("is named by 0055 only in the one statement that drops the default of its organization_id", () => {
+    const noDefault = migrations.find(
+      ({ version }) => version === NO_DEFAULT_MIGRATION_VERSION,
+    );
+    const statementsNamingTheTable = executableStatementsOf(
+      noDefault?.sql ?? "",
+    ).filter((statement) => statement.includes(TABLE));
+
+    expect(noDefault).toBeDefined();
+    expect(statementsNamingTheTable).toEqual([
+      `alter table ${TABLE} alter column organization_id drop default`,
+    ]);
+  });
+
+  it("is written by exactly one statement, an insert of the three granted columns and the organization, and read by exactly one select; no other verb reaches it", () => {
     const statements = withoutComments(
       readFileSync(
         join(
@@ -110,7 +184,7 @@ describe("which source names preset_working_copies", () => {
     expect(mentions).toHaveLength(2);
     expect(verbPhrases).toEqual(["insert into", "from"]);
     expect(statements).toContain(
-      `insert into ${TABLE} (design_id, preset_id, created_by_account_id)`,
+      `insert into ${TABLE} (organization_id, design_id, preset_id, created_by_account_id)`,
     );
     expect(statements).not.toMatch(
       new RegExp(`(?:update|delete from|truncate(?: table)?)\\s+${TABLE}`),

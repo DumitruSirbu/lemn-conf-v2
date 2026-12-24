@@ -1,7 +1,6 @@
 import "server-only";
 
 import {
-  parsePriceBook,
   type CatalogueAvailability,
   type PriceBook,
 } from "@lemnaria/configurator-domain";
@@ -9,9 +8,11 @@ import {
   DashboardStoreError,
   type ActivePriceVersion,
   type CatalogueAvailabilityStore,
+  type OrganizationId,
   type PriceBookStore,
 } from "@lemnaria/persistence";
 
+import { requestOrganizationId } from "@/lib/server/price-stores-of-request";
 import {
   reportNoPriceBook,
   type StoreFailureFacts,
@@ -21,10 +22,12 @@ import {
   MAX_DISABLED_ITEMS,
   projectAvailability,
 } from "@/lib/server/project-availability";
-import { projectPriceBook } from "@/lib/server/project-price-book";
+import { parseStoredBook } from "@/lib/server/stored-price-book";
 import { NO_PRICE_BOOK, type PriceBookRoot } from "@/price/price-book-root";
 
 export { MAX_DISABLED_ITEMS };
+
+type BookStores = Pick<PriceStores, "priceBook" | "availability">;
 
 /**
  * The application's one price-book root on the server (ADR 0062 seam 1): the active version, parsed once and projected onto
@@ -37,18 +40,49 @@ export { MAX_DISABLED_ITEMS };
  * writes none. A stored book whose `version` is not its version's id is refused: pricing asks for the book's own version,
  * and the contact request digests the id, so the two must name one identity. Only a defect propagates, after its line.
  *
- * The stores are an argument, with the process's own as the default, so a test of a surface hands in stores it counts.
+ * The stores are an argument, with the stores of the request's organization as the default, so a test of a surface hands
+ * in stores it counts. Stores handed in come with the organization they belong to, which every line this read writes
+ * carries. The default is for a page or a route handler alone: the organization is told from the request's host, before
+ * any `try`, so the framework's `404` for an unmapped host is not written down as a defect. A job never resolves by host
+ * and so hands in the stores of the organization it holds.
  */
+export function readActivePriceBook(): Promise<PriceBookRoot>;
+export function readActivePriceBook(
+  stores: BookStores,
+  organization: OrganizationId,
+): Promise<PriceBookRoot>;
 export async function readActivePriceBook(
-  stores?: Pick<PriceStores, "priceBook" | "availability">,
+  stores?: BookStores,
+  heldOrganization?: OrganizationId,
+): Promise<PriceBookRoot> {
+  if (stores !== undefined) {
+    if (heldOrganization === undefined)
+      throw new StoresWithoutOrganizationError();
+    return readRootFrom(heldOrganization, () => Promise.resolve(stores));
+  }
+  const organization = await requestOrganizationId();
+  return readRootFrom(organization, () => getPriceStores(organization));
+}
+
+/** Stores handed in with no organization: reading them as the request's organization's would be another tenant's book. */
+class StoresWithoutOrganizationError extends Error {
+  constructor() {
+    super("readActivePriceBook was handed stores and no organization.");
+    this.name = "StoresWithoutOrganizationError";
+  }
+}
+
+async function readRootFrom(
+  organization: OrganizationId,
+  obtainStores: () => Promise<BookStores>,
 ): Promise<PriceBookRoot> {
   try {
-    const { priceBook, availability } = stores ?? (await getPriceStores());
-    const version = await readActiveVersion(priceBook);
+    const { priceBook, availability } = await obtainStores();
+    const version = await readActiveVersion(priceBook, organization);
     if (version === undefined) return NO_PRICE_BOOK;
-    const book = readBookOf(version);
+    const book = readBookOf(version, organization);
     if (book === undefined) return NO_PRICE_BOOK;
-    const current = await readCurrentAvailability(availability);
+    const current = await readCurrentAvailability(availability, organization);
     if (current === undefined) return NO_PRICE_BOOK;
     return {
       kind: "active",
@@ -57,46 +91,50 @@ export async function readActivePriceBook(
       availability: current,
     };
   } catch (failure) {
-    reportNoPriceBook("unexpected");
+    reportNoPriceBook({ organizationId: organization, cause: "unexpected" });
     throw failure;
   }
 }
 
 async function readActiveVersion(
   store: PriceBookStore,
+  organization: OrganizationId,
 ): Promise<ActivePriceVersion | undefined> {
   try {
     const active = await store.readActive();
     return active.kind === "found" ? active.version : undefined;
   } catch (failure) {
     if (!(failure instanceof DashboardStoreError)) throw failure;
-    reportNoPriceBook(
-      failure.failure === "unavailable" ? "store-unavailable" : "store-failed",
-      factsOf(failure),
-    );
+    reportNoPriceBook({
+      organizationId: organization,
+      cause:
+        failure.failure === "unavailable"
+          ? "store-unavailable"
+          : "store-failed",
+      store: factsOf(failure),
+    });
     return undefined;
   }
-}
-
-/**
- * A stored book, parsed and projected onto the declared members; `undefined` when it does not parse. This is the one place
- * in the application that parses a book (ADR 0062 seam 1), for the version that prices customers and for an archived one a
- * staff screen reads.
- */
-export function parseStoredBook(stored: unknown): PriceBook | undefined {
-  const parsed = parsePriceBook(stored);
-  return parsed.ok ? projectPriceBook(parsed.book) : undefined;
 }
 
 /** The stored version's book, parsed, checked against its version's id and projected; the cause is logged when it is not. */
-export function readBookOf(version: ActivePriceVersion): PriceBook | undefined {
+export function readBookOf(
+  version: ActivePriceVersion,
+  organization: OrganizationId,
+): PriceBook | undefined {
   const book = parseStoredBook(version.book);
   if (book === undefined) {
-    reportNoPriceBook("book-unparseable");
+    reportNoPriceBook({
+      organizationId: organization,
+      cause: "book-unparseable",
+    });
     return undefined;
   }
   if (book.version !== version.versionId) {
-    reportNoPriceBook("version-mismatch");
+    reportNoPriceBook({
+      organizationId: organization,
+      cause: "version-mismatch",
+    });
     return undefined;
   }
   return book;
@@ -104,19 +142,26 @@ export function readBookOf(version: ActivePriceVersion): PriceBook | undefined {
 
 async function readCurrentAvailability(
   store: CatalogueAvailabilityStore,
+  organization: OrganizationId,
 ): Promise<CatalogueAvailability | undefined> {
   try {
     const projected = projectAvailability(await store.readCurrent());
     if (projected.ok) return projected.availability;
-    reportNoPriceBook(
-      projected.refusal === "too-large"
-        ? "availability-too-large"
-        : "availability-unreadable",
-    );
+    reportNoPriceBook({
+      organizationId: organization,
+      cause:
+        projected.refusal === "too-large"
+          ? "availability-too-large"
+          : "availability-unreadable",
+    });
     return undefined;
   } catch (failure) {
     if (!(failure instanceof DashboardStoreError)) throw failure;
-    reportNoPriceBook("availability-unreadable", factsOf(failure));
+    reportNoPriceBook({
+      organizationId: organization,
+      cause: "availability-unreadable",
+      store: factsOf(failure),
+    });
     return undefined;
   }
 }

@@ -1,13 +1,15 @@
+import { NeonDbError } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NeonSessionStore } from "../src/neon-session-store.js";
 import { NeonStaffKitchenActionsStore } from "../src/neon-staff-kitchen-actions-store.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { STAFF_VISIBLE_PREDICATE } from "../src/staff-kitchen-statements.js";
 import {
   StaffKitchenActionError,
   type StaffKitchenActionFailure,
 } from "../src/staff-kitchen-actions-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import {
   WELL_FORMED_UNREACHABLE_VALUE,
   markersFoundOn,
@@ -21,6 +23,10 @@ import {
   type SentQuery,
 } from "./support/mocked-neon-query-driver.js";
 import { rejectionOf } from "./support/rejection-of.js";
+import {
+  findLiveReference,
+  liveSessionPredicateText,
+} from "./support/session-liveness-reference.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
 
@@ -62,6 +68,15 @@ const VISIBLE_WITHOUT_ALIAS = VISIBLE_TO_STAFF.replace(/\bd\./g, "");
 const VISIBLE_DELETED_TEST = "d.deleted_by_client_at is null";
 const VISIBLE_SENT_OR_OWNED = /\((.*)\)$/.exec(VISIBLE_TO_STAFF)?.[1] ?? "";
 const NOTE_ID = "000000000000000000002";
+const ORGANIZATION = FAKE_ORGANIZATION_A;
+const CONTEXT_STATEMENT = "select set_config('app.org_id', ?::text, true)";
+/** The context statement, the audit insert and the write: what a batch is, as the driver receives it. */
+const BATCH_STATEMENT_COUNT = 3;
+/** The context statement and the one statement of a plain read. */
+const READ_STATEMENT_COUNT = 2;
+/** The organization clause the liveness text ends with: the tail of `liveSessionPredicate`, which `findLive` carries. */
+const RECORDED_ORGANIZATION_TAIL =
+  " and s.organization_id = ?::bigint and a.organization_id = ?::bigint";
 const AUDIT_ONE_ROW = [{ recorded: 1 }];
 const EMPTY_PRESENT_STATUS_ROW = {
   is_session_live: true,
@@ -77,8 +92,23 @@ function normalised(statement: SentQuery): string {
   return statement.text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+function newReader(): NeonStaffKitchenReader {
+  return new NeonStaffKitchenReader(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
 function newStore(): NeonStaffKitchenActionsStore {
-  return new NeonStaffKitchenActionsStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonStaffKitchenActionsStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
+/** The text after the liveness test's terminator: where the organization clause stands, and what follows it. */
+function afterLivenessOf(statement: SentQuery): string {
+  const text = normalised(statement);
+  const terminator = "interval '1 second') > now()";
+  return text.slice(text.indexOf(terminator) + terminator.length);
 }
 
 /** The part of a statement from its session join to the end of the liveness test. */
@@ -116,7 +146,7 @@ function answerBatchWith(
   writeRows: unknown,
   auditRows: unknown = AUDIT_ONE_ROW,
 ) {
-  answerTransactionWith([auditRows, writeRows]);
+  answerTransactionWith([[], auditRows, writeRows]);
 }
 
 function addAHelloNote() {
@@ -127,24 +157,43 @@ function addAHelloNote() {
   });
 }
 
-function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
-  if (statement === undefined || others.length > 0) {
-    throw new Error("the call did not send exactly one lone statement");
-  }
-  return statement;
+/** The transactions of the call that carry a batch: the context statement, the audit insert and the write. */
+function batchesSent() {
+  return queryDriver.transactions.filter(
+    ({ statements }) => statements.length === BATCH_STATEMENT_COUNT,
+  );
 }
 
 function onlyBatch() {
-  const [batch, ...others] = queryDriver.transactions;
+  const [batch, ...others] = batchesSent();
   if (batch === undefined || others.length > 0) {
     throw new Error("the call did not send exactly one batch");
   }
-  const [audit, write, ...rest] = batch.statements;
-  if (audit === undefined || write === undefined || rest.length > 0) {
-    throw new Error("the batch is not an audit statement and one write");
+  const [context, audit, write] = batch.statements;
+  if (
+    context === undefined ||
+    normalised(context) !== CONTEXT_STATEMENT ||
+    audit === undefined ||
+    write === undefined
+  ) {
+    throw new Error(
+      "the batch is not the context, an audit statement and one write",
+    );
   }
-  return { audit, write, options: batch.options };
+  return { context, audit, write, options: batch.options };
+}
+
+/** The status read: the one statement of the call's two-statement transaction, after the context statement. */
+function onlyStatusRead(): SentQuery {
+  const reads = queryDriver.transactions.filter(
+    ({ statements }) => statements.length === READ_STATEMENT_COUNT,
+  );
+  const [read, ...others] = reads;
+  const statement = read?.statements[1];
+  if (statement === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one status read");
+  }
+  return statement;
 }
 
 async function failureOf(
@@ -156,8 +205,7 @@ async function failureOf(
 }
 
 function aDriverError(code: string, extra: Record<string, unknown> = {}) {
-  return Object.assign(new Error(`driver text ${SECRET_NOTE}`), {
-    name: "NeonDbError",
+  return Object.assign(new NeonDbError(`driver text ${SECRET_NOTE}`), {
     code,
     ...extra,
   });
@@ -172,10 +220,7 @@ afterEach(resetQueryDriver);
 describe("a note", () => {
   async function addAndCapture(text = "hello") {
     resetQueryDriver();
-    answerTransactionWith([
-      AUDIT_ONE_ROW,
-      [noteRow({ id: NOTE_ID, body: text })],
-    ]);
+    answerBatchWith([noteRow({ id: NOTE_ID, body: text })]);
     const result = await newStore().addNote({
       session: SESSION,
       designId: DESIGN_ID,
@@ -195,7 +240,7 @@ describe("a note", () => {
 
   it("takes the author from the live session in its own statement, and from no value it was handed", async () => {
     resetQueryDriver();
-    answerTransactionWith([AUDIT_ONE_ROW, [noteRow({ id: NOTE_ID })]]);
+    answerBatchWith([noteRow({ id: NOTE_ID })]);
 
     await newStore().addNote({
       session: SESSION,
@@ -207,37 +252,41 @@ describe("a note", () => {
     const { write } = onlyBatch();
 
     expect(normalised(write)).toContain(
-      "select ?::text, k.id, a.account_id, ?::text from kitchen k cross join actor a",
+      "select ?::text, k.id, a.account_id, ?::text, ?::bigint from kitchen k cross join actor a",
     );
     expect(write.values).not.toContain(ACTOR_ID);
     expect(write.values).toEqual([
       SESSION_HASH,
       JSON.stringify(LIFETIMES),
+      ORGANIZATION,
+      ORGANIZATION,
       DESIGN_ID,
+      ORGANIZATION,
       expect.stringMatching(/^[A-Za-z0-9_-]{21}$/),
       "hello",
+      ORGANIZATION,
+      ORGANIZATION,
     ]);
   });
 
-  it("names exactly the four columns the grant of 0021 gives the application role, never created_at", async () => {
+  it("names exactly the four columns the grant of 0021 gives the application role and the organization, never created_at", async () => {
     const { write } = await addAndCapture();
 
     expect(normalised(write)).toContain(
-      "insert into design_notes (id, design_id, author_account_id, body)",
+      "insert into design_notes (id, design_id, author_account_id, body, organization_id)",
     );
-    expect(normalised(write)).not.toContain(
-      "insert into design_notes (id, design_id, author_account_id, body, created_at",
+    expect(normalised(write)).not.toMatch(
+      /insert into design_notes \([^)]*created_at/,
     );
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word, in the note, the status and the audit statements", async () => {
-    resetQueryDriver();
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
-      tokenHash: SESSION_HASH,
-      idleLifetimeSeconds: LIFETIMES,
-    });
-    const liveness = livenessPredicateOf(loneStatement());
+    const liveness = livenessPredicateOf(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
+    );
     const note = await addAndCapture();
     resetQueryDriver();
     const status = await saveStatusAndCapture("closed", "contacted");
@@ -247,6 +296,29 @@ describe("a note", () => {
     expect(livenessPredicateOf(note.write)).toBe(liveness);
     expect(livenessPredicateOf(status.write)).toBe(liveness);
     expect(livenessPredicateOf(status.read)).toBe(liveness);
+  });
+
+  it("splices liveSessionPredicate itself into the note, the status and the audit statements, as findLive does", async () => {
+    const fragment = liveSessionPredicateText();
+    const reference = normalised(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
+    );
+    const note = await addAndCapture();
+    resetQueryDriver();
+    const status = await saveStatusAndCapture("closed", "contacted");
+
+    expect(reference).toContain(fragment);
+    for (const statement of [
+      note.audit,
+      note.write,
+      status.write,
+      status.read,
+    ]) {
+      expect(normalised(statement)).toContain(fragment);
+    }
   });
 
   it("divides by the session count it finds, and overflows on a kitchen staff cannot see, so the audit row never commits alone", async () => {
@@ -312,7 +384,7 @@ describe("the audit statement's own element of the batch reply", () => {
     "is read for exactly one inserted row, and %s is refused",
     async (_name, auditRows) => {
       resetQueryDriver();
-      answerTransactionWith([auditRows, [noteRow({ id: NOTE_ID })]]);
+      answerBatchWith([noteRow({ id: NOTE_ID })], auditRows);
 
       const failure = await failureOf(addAHelloNote);
 
@@ -322,7 +394,7 @@ describe("the audit statement's own element of the batch reply", () => {
 
   it("is not satisfied by the write's rows when the audit element is empty", async () => {
     resetQueryDriver();
-    answerTransactionWith([[], [{ ...noteRow({ id: NOTE_ID }), recorded: 1 }]]);
+    answerBatchWith([{ ...noteRow({ id: NOTE_ID }), recorded: 1 }], []);
 
     const failure = await failureOf(addAHelloNote);
 
@@ -331,7 +403,7 @@ describe("the audit statement's own element of the batch reply", () => {
 
   it("refuses a reply that is not one result for each of the two statements", async () => {
     resetQueryDriver();
-    answerTransactionWith([AUDIT_ONE_ROW]);
+    answerTransactionWith([[], AUDIT_ONE_ROW]);
 
     const failure = await failureOf(addAHelloNote);
 
@@ -361,9 +433,14 @@ describe("a status", () => {
     expect(write.values).toEqual([
       SESSION_HASH,
       JSON.stringify(LIFETIMES),
+      ORGANIZATION,
+      ORGANIZATION,
       DESIGN_ID,
+      ORGANIZATION,
       "closed",
+      ORGANIZATION,
       null,
+      ORGANIZATION,
     ]);
   });
 
@@ -378,12 +455,12 @@ describe("a status", () => {
     ).toEqual([]);
   });
 
-  it("names exactly the three columns the grant of 0022 lets it insert and the three it lets it update", async () => {
+  it("names exactly the three columns the grant of 0022 lets it insert, the organization, and the three it lets it update", async () => {
     const { write } = await saveStatusAndCapture("closed", "contacted");
 
     const text = normalised(write);
     expect(text).toContain(
-      "insert into design_request_states (design_id, status, changed_by_account_id)",
+      "insert into design_request_states (design_id, status, changed_by_account_id, organization_id)",
     );
     expect(text).toContain(
       "set status = excluded.status, changed_by_account_id = excluded.changed_by_account_id, changed_at = now()",
@@ -425,7 +502,7 @@ describe("a status", () => {
       kind: "unchanged",
       current: { value: "closed" },
     });
-    expect(queryDriver.transactions).toHaveLength(0);
+    expect(batchesSent()).toHaveLength(0);
   });
 
   it("reads the stamp of a saved status clamped to what a Date holds, and tested for null first", async () => {
@@ -484,7 +561,7 @@ describe("a status", () => {
     });
 
     expect(result).toEqual({ kind: "unchanged", current: null });
-    expect(queryDriver.transactions).toHaveLength(0);
+    expect(batchesSent()).toHaveLength(0);
   });
 
   it.each(["new", "closed"] as const)(
@@ -503,7 +580,7 @@ describe("a status", () => {
       });
 
       expect(result).toEqual({ kind: "status-not-recognised" });
-      expect(queryDriver.transactions).toHaveLength(0);
+      expect(batchesSent()).toHaveLength(0);
     },
   );
 
@@ -538,7 +615,7 @@ describe("a status", () => {
       });
 
       expect(result).toEqual({ kind: "changed-meanwhile" });
-      expect(queryDriver.transactions).toHaveLength(0);
+      expect(batchesSent()).toHaveLength(0);
     },
   );
 
@@ -585,7 +662,7 @@ describe("a status", () => {
       { kind: "not-sent" },
       { kind: "kitchen-not-found" },
     ]);
-    expect(queryDriver.transactions).toHaveLength(0);
+    expect(batchesSent()).toHaveLength(0);
   });
 
   it("answers not-recorded, learning nothing of the kitchen, when the read finds no live session", async () => {
@@ -604,7 +681,7 @@ describe("a status", () => {
     );
 
     expect(failure.failure).toBe("not-recorded");
-    expect(queryDriver.transactions).toHaveLength(0);
+    expect(batchesSent()).toHaveLength(0);
   });
 
   it("retries its plain read after a lost acknowledgement, because the read writes nothing", async () => {
@@ -620,7 +697,7 @@ describe("a status", () => {
     });
 
     expect(result.kind).toBe("unchanged");
-    expect(queryDriver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
   });
 
   it.each([
@@ -706,9 +783,7 @@ async function saveStatusAndCapture(
     status,
     seenStatus: stored ?? "new",
   });
-  const [read] = queryDriver.statements;
-  if (read === undefined) throw new Error("the status was not read");
-  return { read, ...onlyBatch() };
+  return { read: onlyStatusRead(), ...onlyBatch() };
 }
 
 describe("an unhide", () => {
@@ -805,26 +880,31 @@ describe("the reader's visibility test, repeated", () => {
 
   it("ends the reader's readOne where clause, and is the other form in its list, so a one-sided change to the reader fails", async () => {
     resetQueryDriver();
-    answerQueryWith([]);
-    answerQueryWith([]);
-    await new NeonStaffKitchenReader(WELL_FORMED_UNREACHABLE_VALUE).readOne(
-      DESIGN_ID,
-    );
-    const [kitchenStatement] = queryDriver.statements;
+    answerTransactionWith([[], [], []]);
+    await newReader().readOne(DESIGN_ID);
+    const [kitchenStatement] = (
+      queryDriver.transactions[0]?.statements ?? []
+    ).slice(1);
     if (kitchenStatement === undefined) throw new Error("no statement sent");
     const readOne = normalised(kitchenStatement);
     resetQueryDriver();
     answerQueryWith([{ total: 0, changed_count: 0, id: null }]);
-    await new NeonStaffKitchenReader(WELL_FORMED_UNREACHABLE_VALUE).listPage({
+    await newReader().listPage({
       segment: "all",
       status: null,
       search: null,
       page: 1,
     });
-    const list = normalised(loneStatement());
+    const [listStatement] = (
+      queryDriver.transactions[0]?.statements ?? []
+    ).slice(1);
+    if (listStatement === undefined) throw new Error("no statement sent");
+    const list = normalised(listStatement);
 
     expect(readOne.endsWith(VISIBLE_TO_STAFF)).toBe(true);
-    expect(list).toContain(`where ${VISIBLE_DELETED_TEST} and (case`);
+    expect(list).toContain(
+      `where d.organization_id = ?::bigint and ${VISIBLE_DELETED_TEST} and (case`,
+    );
     expect(list).toContain(`when 'all' then ${VISIBLE_SENT_OR_OWNED} end)`);
   });
 
@@ -847,7 +927,7 @@ describe("the reader's visibility test, repeated", () => {
 
   async function noteBatch() {
     resetQueryDriver();
-    answerTransactionWith([AUDIT_ONE_ROW, [noteRow({ id: NOTE_ID })]]);
+    answerBatchWith([noteRow({ id: NOTE_ID })]);
     await newStore().addNote({
       session: SESSION,
       designId: DESIGN_ID,
@@ -997,7 +1077,7 @@ describe("the batch is never retried", () => {
     );
 
     expect(failure.failure).toBe("database");
-    expect(queryDriver.transactions).toHaveLength(1);
+    expect(batchesSent()).toHaveLength(1);
   });
 });
 
@@ -1220,4 +1300,155 @@ describe("the store logs nothing, whatever the call comes to", () => {
       expect(written).toEqual([]);
     },
   );
+});
+
+describe("the organization of the scope", () => {
+  async function statusFlow() {
+    return saveStatusAndCapture("closed", "contacted");
+  }
+
+  async function noteFlow() {
+    resetQueryDriver();
+    answerBatchWith([noteRow({ id: NOTE_ID })]);
+    await addAHelloNote();
+    return onlyBatch();
+  }
+
+  async function unhideFlow() {
+    resetQueryDriver();
+    answerBatchWith([{ id: DESIGN_ID }]);
+    await newStore().unhide({ session: SESSION, designId: DESIGN_ID });
+    return onlyBatch();
+  }
+
+  it("sends the context statement first in the batch, in READ COMMITTED, and in the status read without a level", async () => {
+    const { context, options } = await statusFlow();
+
+    expect(normalised(context)).toBe(CONTEXT_STATEMENT);
+    expect(context.values).toEqual([ORGANIZATION]);
+    expect(options).toEqual({ isolationLevel: "ReadCommitted" });
+    const [readTransaction] = queryDriver.transactions;
+    expect(readTransaction?.statements).toHaveLength(READ_STATEMENT_COUNT);
+    expect(readTransaction?.options).toBeUndefined();
+  });
+
+  it.each([
+    ["note", noteFlow],
+    ["status", statusFlow],
+  ])(
+    "ends the %s write's and the audit statement's liveness test with the recorded organization clause, and nothing in it",
+    async (_name, flow) => {
+      const { audit, write } = await flow();
+
+      expect(
+        afterLivenessOf(write).startsWith(RECORDED_ORGANIZATION_TAIL),
+      ).toBe(true);
+      expect(
+        afterLivenessOf(audit).startsWith(RECORDED_ORGANIZATION_TAIL),
+      ).toBe(true);
+    },
+  );
+
+  it("ends the status read's liveness test with the same clause, and still opens the same text as findLive", async () => {
+    const { read } = await statusFlow();
+
+    expect(afterLivenessOf(read).startsWith(RECORDED_ORGANIZATION_TAIL)).toBe(
+      true,
+    );
+  });
+
+  it("names the organization in the where of every kitchen lookup and of the unhide's update", async () => {
+    const lookup =
+      "where d.id = ? and d.organization_id = ?::bigint and d.deleted_by_client_at is null";
+    const note = normalised((await noteFlow()).write);
+    const status = normalised((await statusFlow()).write);
+    const facts = normalised((await statusFlow()).read);
+    const unhide = normalised((await unhideFlow()).write);
+
+    expect(note).toContain(lookup);
+    expect(status).toContain(lookup);
+    expect(facts).toContain(lookup);
+    expect(unhide).toContain(lookup);
+    expect(unhide).toContain(
+      "update designs set hidden_by_client_at = null where id = ? and organization_id = ?::bigint and hidden_by_client_at is not null",
+    );
+  });
+
+  it("names the organization in the on of each left join, so none of them becomes an inner join", async () => {
+    const note = normalised((await noteFlow()).write);
+    const { write, read } = await statusFlow();
+    const status = normalised(write);
+    const facts = normalised(read);
+
+    expect(note).toContain(
+      "left join accounts author on author.id = n.author_account_id and author.organization_id = ?::bigint",
+    );
+    expect(status).toContain(
+      "left join accounts changer on changer.id = u.changed_by_account_id and changer.organization_id = ?::bigint",
+    );
+    expect(facts).toContain(
+      "left join design_request_states s on s.design_id = d.id and s.organization_id = ?::bigint left join accounts changer on changer.id = s.changed_by_account_id and changer.organization_id = ?::bigint where d.id = ?",
+    );
+  });
+
+  it("guards the status upsert's do update with the organization of the row it would rewrite", async () => {
+    const { write } = await statusFlow();
+
+    expect(normalised(write)).toContain(
+      "on conflict (design_id) do update set status = excluded.status, changed_by_account_id = excluded.changed_by_account_id, changed_at = now() where design_request_states.status = ?::text and design_request_states.organization_id = excluded.organization_id returning",
+    );
+  });
+
+  it.each([
+    ["note", noteFlow],
+    ["status", statusFlow],
+    ["unhide", unhideFlow],
+  ])(
+    "binds the scope's organization, and no other value, for every ::bigint of the %s write",
+    async (_name, flow) => {
+      const { write } = await flow();
+
+      const placeholders = normalised(write).match(/\?(::\w+)?/g) ?? [];
+      const boundAsBigint = placeholders.flatMap((placeholder, index) =>
+        placeholder === "?::bigint" ? [write.values[index]] : [],
+      );
+      expect(boundAsBigint.length).toBeGreaterThan(0);
+      expect(new Set(boundAsBigint)).toEqual(new Set([ORGANIZATION]));
+    },
+  );
+
+  it("does not read the unhide's SQLSTATE of a state as an answer to a note, and reads the audit's 22012 as not recorded", async () => {
+    resetQueryDriver();
+    failQueryWith(aDriverError("2201E"));
+    const wrongWrite = await failureOf(addAHelloNote);
+    resetQueryDriver();
+    failQueryWith(aDriverError("22012"));
+    const noSession = await failureOf(addAHelloNote);
+
+    expect(wrongWrite.failure).toBe("database");
+    expect(wrongWrite.cause).toMatchObject({ code: "2201E" });
+    expect(noSession.failure).toBe("not-recorded");
+  });
+
+  it("reads the refusal from the executor's wrapped error, for each SQLSTATE a status save raises on purpose", async () => {
+    const answers: [string, unknown][] = [
+      ["22003", { kind: "kitchen-not-found" }],
+      ["2201E", { kind: "not-sent" }],
+      ["2201F", { kind: "changed-meanwhile" }],
+    ];
+    for (const [code, expected] of answers) {
+      resetQueryDriver();
+      answerQueryWith([EMPTY_PRESENT_STATUS_ROW]);
+      failQueryWith(aDriverError(code));
+
+      const result = await newStore().setStatus({
+        session: SESSION,
+        designId: DESIGN_ID,
+        status: "closed",
+        seenStatus: "new",
+      });
+
+      expect(result).toEqual(expected);
+    }
+  });
 });

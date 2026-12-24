@@ -17,6 +17,7 @@ import {
   makeTheExemptionLookupNeverAnswer,
   seedConfirmedSession,
 } from "./support/exemption-sessions";
+import { LEMNARIA_ORGANIZATION_ID } from "./support/lemnaria-organization";
 import {
   A_DESIGN_PAGE,
   freshInterceptor,
@@ -143,6 +144,7 @@ describe("any failure of the exemption keeps the 429", () => {
         EXEMPTION_LOG_LABEL,
         {
           event: EXEMPTION_LOAD_FAILURE_EVENT,
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           errorName: expect.stringMatching(/Error$/) as string,
         },
       ],

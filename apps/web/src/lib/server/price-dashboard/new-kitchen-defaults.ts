@@ -22,13 +22,19 @@ import {
   type TierGroup,
   type TierIdentity,
 } from "@lemnaria/configurator-domain";
-import { DashboardStoreError, INITIAL_REVISION } from "@lemnaria/persistence";
+import {
+  DashboardStoreError,
+  INITIAL_REVISION,
+  type OrganizationId,
+} from "@lemnaria/persistence";
 
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import {
   DashboardStateUnreadableError,
   readDashboardAvailability,
 } from "@/lib/server/price-dashboard/dashboard-state";
 import { readActiveBook } from "@/lib/server/price-dashboard/item-ref-reading";
+import { requestOrganizationId } from "@/lib/server/price-stores-of-request";
 import {
   readSavedDefaults,
   type SavedDefaults,
@@ -45,7 +51,7 @@ import { withCreatedRowKeys } from "@/translations/created-row-keys";
 /** How long a creation waits on the stores before it takes the fixed fallbacks. */
 const READ_DEADLINE_MS = 1500;
 
-/** A store that stays down is a few log lines per cause per window, not one per render. */
+/** A store that stays down is a few log lines per organization and cause per window, not one per render. */
 const FALLBACK_LOG_WINDOW_MS = 60_000;
 const FALLBACK_LOG_LINES_PER_WINDOW = 3;
 
@@ -134,9 +140,16 @@ function defaultFinishOf(materialTierId: string | undefined): Finish {
 export async function readKitchenDefaultsForAdmittedPage(): Promise<
   KitchenDefaultsPageInput | undefined
 > {
-  const stores = await getPriceStores();
+  return readKitchenDefaultsFor(await requestOrganizationId());
+}
+
+/** The same read for a caller that already holds the organization, as `GET /api/staff/prices/defaults` does. */
+export async function readKitchenDefaultsFor(
+  organization: OrganizationId,
+): Promise<KitchenDefaultsPageInput | undefined> {
+  const stores = await getPriceStores(organization);
   const availability = await readDashboardAvailability(stores);
-  const book = await readActiveBook(stores);
+  const book = await readActiveBook(stores, organization);
   if (book === undefined) return undefined;
   const saved = await readSavedDefaults(stores);
   // The offers are drawn by the browser, so a created row names the messages its published words are in.
@@ -173,34 +186,50 @@ function tierOffersOf(group: TierGroup<TierIdentity>): readonly TierOffer[] {
  * a log line that names the cause and no value; with no active book the two tiers are absent. The last whole reading is
  * reused while the availability head's revision is unchanged (ADR 0178), and a fallback is never reused.
  */
-export async function readNewKitchenDefaults(): Promise<CompletedSettings> {
+export async function readNewKitchenDefaults(
+  organization: OrganizationId,
+): Promise<CompletedSettings> {
   const deadline = { isOver: false };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<CompletedSettings>((resolve) => {
     timer = setTimeout(() => {
       deadline.isOver = true;
-      reportFallback("store-unavailable");
+      reportFallback({
+        organizationId: organization,
+        cause: "store-unavailable",
+      });
       resolve(completionOf({}, {}));
     }, READ_DEADLINE_MS);
   });
   try {
-    return await Promise.race([readWithinTheDeadline(deadline), timedOut]);
+    return await Promise.race([
+      readWithinTheDeadline(organization, deadline),
+      timedOut,
+    ]);
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function readWithinTheDeadline(deadline: {
-  readonly isOver: boolean;
-}): Promise<CompletedSettings> {
-  const stores = await attempt(getPriceStores);
+async function readWithinTheDeadline(
+  organization: OrganizationId,
+  deadline: { readonly isOver: boolean },
+): Promise<CompletedSettings> {
+  const stores = await attempt(organization, () =>
+    getPriceStores(organization),
+  );
   if (stores.kind === "failed") return completionOf({}, {});
-  const head = await attempt(() => readDashboardAvailability(stores.value));
-  const remembered = rememberedFor(head);
+  const head = await attempt(organization, () =>
+    readDashboardAvailability(stores.value),
+  );
+  const remembered = rememberedFor(organization, head);
   if (remembered !== undefined) return remembered;
-  const reading = await readAgainstTheStores(stores.value, head);
+  const reading = await readAgainstTheStores(
+    { organization, stores: stores.value },
+    head,
+  );
   if (reading.isRememberable && head.kind === "read" && !deadline.isOver) {
-    remember(head.value.revision, reading.settings);
+    remember(organization, head.value.revision, reading.settings);
   }
   return reading.settings;
 }
@@ -212,17 +241,24 @@ interface Reading {
   readonly isRememberable: boolean;
 }
 
+/** The stores one reading reads, and the organization they belong to. */
+interface HeldStores {
+  readonly organization: OrganizationId;
+  readonly stores: PriceStores;
+}
+
 async function readAgainstTheStores(
-  stores: PriceStores,
+  held: HeldStores,
   head: Attempt<CatalogueAvailability>,
 ): Promise<Reading> {
-  const book = await bookOf(stores, head);
+  const { organization, stores } = held;
+  const book = await bookOf(held, head);
   if (book.kind === "failed" || book.value === undefined) {
     return fellBack(completionOf({}, {}));
   }
   const tiers = fixedTiersOf(book.value);
   if (head.kind === "failed") return fellBack(completionOf({}, tiers));
-  const saved = await attempt(() => readSavedDefaults(stores));
+  const saved = await attempt(organization, () => readSavedDefaults(stores));
   if (saved.kind === "failed") return fellBack(completionOf({}, tiers));
   const offered = offeredPartOf(saved.value, {
     book: book.value,
@@ -240,46 +276,56 @@ function fellBack(settings: CompletedSettings): Reading {
  * is one line. No version ever published is an answer (`undefined`), a failed read is not.
  */
 async function bookOf(
-  stores: PriceStores,
+  { organization, stores }: HeldStores,
   head: Attempt<CatalogueAvailability>,
 ): Promise<Attempt<PriceBook | undefined>> {
   if (head.kind === "failed") {
-    return readActiveBook(stores).then(
+    return readActiveBook(stores, organization).then(
       (value): Attempt<PriceBook | undefined> => ({ kind: "read", value }),
       (): Attempt<PriceBook | undefined> => ({ kind: "failed" }),
     );
   }
-  return attempt(() => readActiveBook(stores));
+  return attempt(organization, () => readActiveBook(stores, organization));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // What is remembered between renders
 
 /**
- * The six values of the last whole reading, under the head revision they were read at. A defaults save, a publish and a
- * switch move the head, so they end its reuse; the owner-run seed does not, which is why a reading with no book is never
- * kept.
+ * The six values of each organization's last whole reading, under the head revision they were read at: one entry per
+ * organization, since two organizations can share a revision. A defaults save, a publish and a switch move the head, so
+ * they end its reuse; the owner-run seed does not, which is why a reading with no book is never kept.
  */
-let rememberedReading:
-  | { revision: string; settings: CompletedSettings }
-  | undefined;
+const rememberedReadingByOrganization = new Map<
+  OrganizationId,
+  { revision: string; settings: CompletedSettings }
+>();
 
 function rememberedFor(
+  organization: OrganizationId,
   head: Attempt<CatalogueAvailability>,
 ): CompletedSettings | undefined {
   if (head.kind !== "read") return undefined;
-  if (rememberedReading?.revision !== head.value.revision) return undefined;
-  return structuredClone(rememberedReading.settings);
+  const reading = rememberedReadingByOrganization.get(organization);
+  if (reading?.revision !== head.value.revision) return undefined;
+  return structuredClone(reading.settings);
 }
 
-function remember(revision: string, settings: CompletedSettings): void {
-  rememberedReading = { revision, settings: structuredClone(settings) };
+function remember(
+  organization: OrganizationId,
+  revision: string,
+  settings: CompletedSettings,
+): void {
+  rememberedReadingByOrganization.set(organization, {
+    revision,
+    settings: structuredClone(settings),
+  });
 }
 
 /** For the tests that build a fresh world of stores: the head revision of one world is the head revision of another. */
 export function resetNewKitchenDefaultsBoundsForTests(): void {
-  rememberedReading = undefined;
-  windowByCause.clear();
+  rememberedReadingByOrganization.clear();
+  windowByOrganizationAndCause.clear();
 }
 
 interface OfferContext {
@@ -342,12 +388,13 @@ type Attempt<Value> =
 
 /** Runs one read, and turns any failure of it into one line that names the cause. Never rethrows. */
 async function attempt<Value>(
+  organization: OrganizationId,
   read: () => Promise<Value>,
 ): Promise<Attempt<Value>> {
   try {
     return { kind: "read", value: await read() };
   } catch (failure) {
-    reportFallback(causeOf(failure));
+    reportFallback({ organizationId: organization, cause: causeOf(failure) });
     return { kind: "failed" };
   }
 }
@@ -370,31 +417,43 @@ function causeOf(failure: unknown): FallbackCause {
     : "unexpected";
 }
 
-/** The window each cause is being counted in. */
-const windowByCause = new Map<
-  FallbackCause,
+/** The window each cause of each organization is being counted in, so one organization's lines never spend another's. */
+const windowByOrganizationAndCause = new Map<
+  string,
   { readonly startedAt: number; readonly written: number }
 >();
 
-function takeLogLineFromBudget(cause: FallbackCause): boolean {
+function takeLogLineFromBudget({
+  organizationId,
+  cause,
+}: FallbackReport): boolean {
   const now = Date.now();
-  const counted = windowByCause.get(cause);
+  const budgetKey = `${String(organizationId)}:${cause}`;
+  const counted = windowByOrganizationAndCause.get(budgetKey);
   const current =
     counted !== undefined && now - counted.startedAt < FALLBACK_LOG_WINDOW_MS
       ? counted
       : { startedAt: now, written: 0 };
   if (current.written >= FALLBACK_LOG_LINES_PER_WINDOW) return false;
-  windowByCause.set(cause, { ...current, written: current.written + 1 });
+  windowByOrganizationAndCause.set(budgetKey, {
+    ...current,
+    written: current.written + 1,
+  });
   return true;
 }
 
+interface FallbackReport extends LineOrganization {
+  readonly cause: FallbackCause;
+}
+
 /** The write may not throw: a diagnostic that can fail would replace the creation it explains. */
-function reportFallback(cause: FallbackCause): void {
-  if (!takeLogLineFromBudget(cause)) return;
+function reportFallback(report: FallbackReport): void {
+  if (!takeLogLineFromBudget(report)) return;
   try {
     console.error("[new-kitchen-defaults]", {
       event: "fixed-fallbacks",
-      cause,
+      organizationId: report.organizationId,
+      cause: report.cause,
     });
   } catch {
     // Nothing to fall back to, and nothing may escape.

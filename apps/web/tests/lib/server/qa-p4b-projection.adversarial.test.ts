@@ -14,6 +14,7 @@ import { readBookOf } from "@/lib/server/active-price-book";
 import { projectPriceBook } from "@/lib/server/project-price-book";
 import { NOTHING_DISABLED } from "../../support/availability";
 import { MEASURED_DEEPENING_ROWS } from "../../support/deepening-rows";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // M10 P4b, adversarial: the projection hands the browser the book it prices with, so every member of a linked accessory
 // must cross, and nothing the book does not declare may. The members are read off the book itself, not off the
@@ -164,7 +165,10 @@ describe("the stored book reaches the browser with its linked accessories (the o
       version: "stored-version",
     };
 
-    const read = readBookOf(versionOf(JSON.parse(JSON.stringify(book))));
+    const read = readBookOf(
+      versionOf(JSON.parse(JSON.stringify(book))),
+      LEMNARIA_ORGANIZATION_ID,
+    );
 
     expect(read).toEqual(book);
   });
@@ -174,7 +178,10 @@ describe("the stored book reaches the browser with its linked accessories (the o
     void linkedAccessories;
 
     expect(
-      readBookOf(versionOf({ ...beforeP4b, version: "stored-version" })),
+      readBookOf(
+        versionOf({ ...beforeP4b, version: "stored-version" }),
+        LEMNARIA_ORGANIZATION_ID,
+      ),
     ).toBeUndefined();
   });
 });

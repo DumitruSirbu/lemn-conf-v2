@@ -4,7 +4,6 @@ import {
   migrateDesign,
 } from "@lemnaria/configurator-domain";
 import type { Design, ItemUsageCounts } from "@lemnaria/configurator-domain";
-import type { NeonQueryFunction } from "@neondatabase/serverless";
 
 import { isCountableProbeSet } from "./dashboard-store-shapes.js";
 import {
@@ -21,15 +20,18 @@ import type {
 } from "./m10-ports.js";
 import {
   onlyRow,
-  readRows,
   requiredCount,
   requiredText,
   unexpectedAnswer,
 } from "./neon-dashboard-store-support.js";
 import type { Row } from "./neon-row-guards.js";
-import { openApplicationDatabase } from "./open-application-database.js";
+import { readScoped } from "./scoped-dashboard-rows.js";
+import type {
+  NeonStatement,
+  ScopedExecutor,
+  StatementBuilder,
+} from "./scoped-executor.js";
 
-type ApplicationSql = NeonQueryFunction<false, false>;
 type MigratedDesignProbe = Extract<ItemUsageProbe, { via: "migrated-design" }>;
 type SqlProbe = Exclude<ItemUsageProbe, MigratedDesignProbe>;
 
@@ -57,8 +59,9 @@ const COUNT_USAGE = "count the kitchens using an item";
 export const USAGE_DESIGN_PAGE_SIZE = 100;
 
 /**
- * `KitchenUsageReader` on Neon Postgres (`designs`, with `0016`'s `deleted_by_client_at`). It only reads, and each read
- * is retried on a transient failure.
+ * `KitchenUsageReader` on Neon Postgres (`designs`, with `0016`'s `deleted_by_client_at`), over the designs of the one
+ * organization its executor is bound to. It only reads, and each read is retried on a transient failure, unless the
+ * caller's signal has aborted: that ends the wait before a repeat, and no statement is sent again.
  *
  * A tier is counted from the stored document's `settings`, and a linked accessory from the build ids it was given that
  * the document places: both paths migration never rewrites. Everything else (a colour, a handle, a built-in accessory) is
@@ -69,11 +72,10 @@ export const USAGE_DESIGN_PAGE_SIZE = 100;
  * read the stored document as written and so never leave a design out.
  */
 export class NeonKitchenUsageReader implements KitchenUsageReader {
-  private readonly sql: ApplicationSql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   async countEach(
@@ -108,13 +110,13 @@ export class NeonKitchenUsageReader implements KitchenUsageReader {
     if (probe.via === "placed-bodies") {
       if (probe.buildIds.length === 0) return 0;
       return this.countRows(
-        () => countDesignsPlacingBodiesStatement(this.sql, probe.buildIds),
+        (scope) => countDesignsPlacingBodiesStatement(scope, probe.buildIds),
         signal,
       );
     }
     return this.countRows(
-      () =>
-        countDesignsChoosingTierStatement(this.sql, {
+      (scope) =>
+        countDesignsChoosingTierStatement(scope, {
           settingKey: tierSettingKeyOf(probe.item.kind),
           tierId: probe.item.tierId,
           isFallback: probe.isFallback,
@@ -124,10 +126,10 @@ export class NeonKitchenUsageReader implements KitchenUsageReader {
   }
 
   private async countRows(
-    run: () => PromiseLike<unknown>,
+    build: StatementBuilder<NeonStatement>,
     signal: AbortSignal | undefined,
   ): Promise<number> {
-    const rows = await readRows(COUNT_USAGE, run, signal);
+    const rows = await readScoped(COUNT_USAGE, this.executor, build, signal);
     return requiredCount(onlyRow(rows, COUNT_USAGE)["designs"], COUNT_USAGE);
   }
 
@@ -156,10 +158,11 @@ export class NeonKitchenUsageReader implements KitchenUsageReader {
     afterId: string,
     signal: AbortSignal | undefined,
   ): Promise<readonly Row[]> {
-    return readRows(
+    return readScoped(
       COUNT_USAGE,
-      () =>
-        readDesignPageStatement(this.sql, {
+      this.executor,
+      (scope) =>
+        readDesignPageStatement(scope, {
           afterId,
           pageSize: USAGE_DESIGN_PAGE_SIZE,
         }),

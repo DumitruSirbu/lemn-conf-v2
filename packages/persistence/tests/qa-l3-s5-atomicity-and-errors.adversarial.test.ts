@@ -1,12 +1,10 @@
-import { randomBytes } from "node:crypto";
 import { inspect } from "node:util";
 
-import { CURRENT_SCHEMA_VERSION } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
-import { nanoid } from "nanoid";
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -15,13 +13,26 @@ import {
 } from "vitest";
 
 import { NeonStaffKitchenActionsStore } from "../src/neon-staff-kitchen-actions-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { StaffKitchenActionError } from "../src/staff-kitchen-actions-store.js";
+import {
+  ACTIONS_ROW_TABLES,
+  plantAccountIn,
+  plantKitchenIn,
+  plantRequestStateIn,
+  plantSessionIn,
+} from "./support/contact-and-staff-organization-rows.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { rejectionOf } from "./support/rejection-of.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive: this file adds a temporary constraint or trigger to a shared table, then drops it, and no other run may
@@ -40,17 +51,19 @@ holdExclusiveTestSchemaLock();
  *
  * Everything planted is named `qa_l3_s5_*`, dropped in a `finally` and again in `afterAll`, and the file's last
  * assertion reads the catalog for any left over. The test database alone (ADR 0006); the application role is not used.
+ *
+ * Every row belongs to an organization this file makes for itself (id from 3, never organization 2), and `afterAll`
+ * removes that organization's rows and the organization.
  */
 const SUITE_NAME = "staff kitchen actions store, atomicity and errors (live)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
-const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
+const SLUG_MARKER = "w5-atomicity-live-";
 const IDLE_LIFETIMES = {
   client: 2_592_000,
   operator: 43_200,
   administrator: 43_200,
 };
-const SENT_AT = "2026-10-02T09:00:00.000Z";
 const NOTE_SECRET = "QA-L3-S5-NOTE-SECRET-d41d8cd9";
 const TIMEOUT_MS = 120_000;
 const OBJECT_PREFIX = "qa_l3_s5_";
@@ -65,24 +78,24 @@ interface Staff {
   };
 }
 
-const accountIds: string[] = [];
-const designIds: string[] = [];
+let organization: OrganizationId;
 const sql = () => neon(liveTestDatabaseUrl);
-const store = () => new NeonStaffKitchenActionsStore(liveTestDatabaseUrl);
+const store = () =>
+  new NeonStaffKitchenActionsStore(
+    openScopedExecutor(organization, liveTestDatabaseUrl),
+  );
 
 async function signIn(): Promise<Staff> {
-  const accountId = nanoid();
-  const email = `qa-l3-s5-${accountId.toLowerCase()}@example.invalid`;
-  const sessionTokenHash = randomBytes(32).toString("hex");
-  accountIds.push(accountId);
-  await sql()`
-    insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version)
-    values (${accountId}, ${email}, ${email}, ${PASSWORD_HASH}, 'operator', 'ro', '1')
-  `;
-  await sql()`
-    insert into account_sessions (token_hash, account_id, absolute_expires_at)
-    values (${sessionTokenHash}, ${accountId}, now() + interval '30 days')
-  `;
+  const { accountId } = await plantAccountIn(
+    liveTestDatabaseUrl,
+    organization,
+    { role: "operator", name: null },
+  );
+  const sessionTokenHash = await plantSessionIn(
+    liveTestDatabaseUrl,
+    organization,
+    accountId,
+  );
   return {
     accountId,
     sessionTokenHash,
@@ -90,14 +103,13 @@ async function signIn(): Promise<Staff> {
   };
 }
 
-async function hiddenSentKitchen(): Promise<string> {
-  const designId = nanoid();
-  designIds.push(designId);
-  await sql()`
-    insert into designs (id, schema_version, document, sent_at, hidden_by_client_at)
-    values (${designId}, ${CURRENT_SCHEMA_VERSION}, '{}'::jsonb, ${SENT_AT}::timestamptz, now())
-  `;
-  return designId;
+function hiddenSentKitchen(): Promise<string> {
+  return plantKitchenIn(liveTestDatabaseUrl, organization, {
+    accountId: null,
+    isSent: true,
+    isHidden: true,
+    isDeletedByClient: false,
+  });
 }
 
 async function snapshotOf(designId: string): Promise<unknown> {
@@ -257,15 +269,22 @@ function expectNothingOfTheRowIn(
   }
 }
 
+beforeAll(async () => {
+  if (!isLiveTestDatabaseConfigured) return;
+  ({ a: organization } = await createTestOrganizations(
+    liveTestDatabaseUrl,
+    SLUG_MARKER,
+  ));
+});
+
 afterAll(async () => {
   if (!isLiveTestDatabaseConfigured) return;
   await dropEverythingPlanted();
-  await sql()`delete from staff_audit_events where actor_account_id = any(${accountIds}) or design_id = any(${designIds})`;
-  await sql()`delete from design_notes where design_id = any(${designIds})`;
-  await sql()`delete from design_request_states where design_id = any(${designIds})`;
-  await sql()`delete from designs where id = any(${designIds})`;
-  await sql()`delete from account_sessions where account_id = any(${accountIds})`;
-  await sql()`delete from accounts where id = any(${accountIds})`;
+  await removeMarkedOrganizations(
+    liveTestDatabaseUrl,
+    SLUG_MARKER,
+    ACTIONS_ROW_TABLES,
+  );
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -319,10 +338,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const staff = await signIn();
         const designId = await hiddenSentKitchen();
         if (stored !== null) {
-          await sql()`
-            insert into design_request_states (design_id, status, changed_by_account_id, changed_at)
-            values (${designId}, ${stored}, ${staff.accountId}, '2026-10-03T09:00:00.000Z')
-          `;
+          await plantRequestStateIn(liveTestDatabaseUrl, organization, {
+            designId,
+            status: stored,
+            changedByAccountId: staff.accountId,
+          });
         }
         const before = await snapshotOf(designId);
 
@@ -392,10 +412,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const staff = await signIn();
         const scoped = await hiddenSentKitchen();
         const control = await hiddenSentKitchen();
-        await sql()`
-        insert into design_request_states (design_id, status, changed_by_account_id)
-        values (${scoped}, 'contacted', ${staff.accountId})
-      `;
+        await plantRequestStateIn(liveTestDatabaseUrl, organization, {
+          designId: scoped,
+          status: "contacted",
+          changedByAccountId: staff.accountId,
+        });
         const before = await snapshotOf(scoped);
 
         await withPlanted(deferredAuditFailure(scoped), async () => {

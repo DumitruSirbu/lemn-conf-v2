@@ -1,6 +1,4 @@
 import { isDesignThumbnailType } from "@lemnaria/configurator-domain";
-import type { NeonQueryFunction } from "@neondatabase/serverless";
-
 import { isDesignRevision } from "./design-revision.js";
 import {
   DesignThumbnailStoreError,
@@ -21,13 +19,9 @@ import {
 } from "./design-thumbnail-statements.js";
 import { isMintedId } from "./dashboard-store-shapes.js";
 import { reducedCauseOf } from "./migration-errors.js";
-import type { ReducedCause } from "./migration-errors.js";
-import { isMissingGrantOrTable, isRecord } from "./neon-row-guards.js";
 import type { Row } from "./neon-row-guards.js";
-import { openApplicationDatabase } from "./open-application-database.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
-
-type ApplicationSql = NeonQueryFunction<false, false>;
+import { ScopedExecutorError } from "./scoped-executor.js";
+import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
 
 const STORE: DesignThumbnailOperation = "store a design's thumbnail";
 const LOAD: DesignThumbnailOperation = "load an owner's design thumbnail";
@@ -36,16 +30,15 @@ const EVEN_LENGTH_LOWERCASE_HEX = /^(?:[0-9a-f]{2})+$/;
 const NONE = Object.freeze({ kind: "none" } as const);
 
 /**
- * `DesignThumbnailStore` on Neon Postgres, in `design_thumbnails` (migration `0030`). Every write is one statement, which
- * is idempotent (a repeat of a held revision writes nothing), so a transient failure is retried; a failure is the store
- * error with a built cause and no driver text.
+ * `DesignThumbnailStore` on Neon Postgres, in `design_thumbnails` (migration `0030`), for the one organization its
+ * executor is bound to. Every write is one statement, which is idempotent (a repeat of a held revision writes nothing),
+ * so the executor retries a transient failure; a failure is the store error with a built cause and no driver text.
  */
 export class NeonDesignThumbnailStore implements DesignThumbnailStore {
-  private readonly sql: ApplicationSql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   async storeThumbnail(
@@ -57,13 +50,15 @@ export class NeonDesignThumbnailStore implements DesignThumbnailStore {
       return NONE;
     }
     const rows = await this.rowsOf(STORE, () =>
-      storeThumbnailStatement(this.sql, {
-        designId,
-        credential,
-        revision: thumbnail.revision,
-        imageHex: Buffer.from(thumbnail.image).toString("hex"),
-        imageType: thumbnail.type,
-      }),
+      this.executor.queryOne((scope) =>
+        storeThumbnailStatement(scope, {
+          designId,
+          credential,
+          revision: thumbnail.revision,
+          imageHex: Buffer.from(thumbnail.image).toString("hex"),
+          imageType: thumbnail.type,
+        }),
+      ),
     );
     return outcomeOf(onlyRow(rows, STORE));
   }
@@ -74,7 +69,9 @@ export class NeonDesignThumbnailStore implements DesignThumbnailStore {
   }: OwnThumbnailRequest): Promise<OwnThumbnailLookup> {
     if (!isMintedId(accountId) || !isMintedId(designId)) return NONE;
     const rows = await this.rowsOf(LOAD, () =>
-      loadOwnThumbnailStatement(this.sql, { accountId, designId }),
+      this.executor.queryOne((scope) =>
+        loadOwnThumbnailStatement(scope, { accountId, designId }),
+      ),
     );
     if (rows.length === 0) return NONE;
     return foundFrom(onlyRow(rows, LOAD));
@@ -82,29 +79,30 @@ export class NeonDesignThumbnailStore implements DesignThumbnailStore {
 
   private async rowsOf(
     operation: DesignThumbnailOperation,
-    send: () => PromiseLike<unknown>,
+    send: () => Promise<readonly Row[]>,
   ): Promise<readonly Row[]> {
-    let reply: unknown;
     try {
-      reply = await retryOnTransientFailure(() => Promise.resolve(send()));
+      return await send();
     } catch (failure) {
       throw failureFrom(operation, failure);
     }
-    if (!Array.isArray(reply) || !reply.every(isRecord)) {
-      throw new DesignThumbnailStoreError(operation, "unexpected-answer");
-    }
-    return Array.from(reply, (row) => ({ ...row }));
   }
 }
 
+/** The executor's failures keep their kind and their built cause; anything else is `database`, with a cause built here. */
 function failureFrom(
   operation: DesignThumbnailOperation,
   failure: unknown,
 ): DesignThumbnailStoreError {
-  const options = reducedCauseOf(failure);
-  const code = (options.cause as ReducedCause | undefined)?.code;
-  const kind = isMissingGrantOrTable(code) ? "unavailable" : "database";
-  return new DesignThumbnailStoreError(operation, kind, options);
+  if (failure instanceof ScopedExecutorError) {
+    const options = failure.cause === undefined ? {} : { cause: failure.cause };
+    return new DesignThumbnailStoreError(operation, failure.failure, options);
+  }
+  return new DesignThumbnailStoreError(
+    operation,
+    "database",
+    reducedCauseOf(failure),
+  );
 }
 
 function onlyRow(

@@ -25,7 +25,7 @@ function bucket(
 ): DigestInput {
   return {
     purpose: "rate-limit-bucket",
-    fields: { policyName, subjectKind, subject },
+    fields: { organizationId: "2", policyName, subjectKind, subject },
   };
 }
 
@@ -36,14 +36,14 @@ describe("the known answers, each from a second tool", () => {
     [
       "ASCII parts",
       bucket("test-policy-day", "ipv4-block", "192.0.2"),
-      "17:rate-limit-bucket,15:test-policy-day,10:ipv4-block,7:192.0.2,",
-      "1bba7acd899444786ab88d855f9cd8b6101746bb902a8903a074159b704c9c52",
+      "17:rate-limit-bucket,1:2,15:test-policy-day,10:ipv4-block,7:192.0.2,",
+      "659b28afd7956a8e6049c77cf89a2858421b4aca0a0bd2b5681d14defa4461d6",
     ],
     [
       "a part whose byte count is not its length",
       bucket("poli\u00e7y-d\u00e9j\u00e0", "ipv6-block", "2001:0db8:0000:0000"),
-      "17:rate-limit-bucket,14:poli\u00e7y-d\u00e9j\u00e0,10:ipv6-block,19:2001:0db8:0000:0000,",
-      "e58b40acdbbe6745d99fc7bb0ec461917ff5a214fd5cdc712dcfc7a1e60c9857",
+      "17:rate-limit-bucket,1:2,14:poli\u00e7y-d\u00e9j\u00e0,10:ipv6-block,19:2001:0db8:0000:0000,",
+      "22a2db86159978978fafe8b75e80093d6378011ff75cb4edbb9bdc08faa3568f",
     ],
   ];
 
@@ -173,26 +173,30 @@ describe("a contact request's payload, the second purpose", () => {
 
 describe("the encoding", () => {
   it.each([
-    ["an empty part", bucket("", "k", "s"), "17:rate-limit-bucket,0:,1:k,1:s,"],
+    [
+      "an empty part",
+      bucket("", "k", "s"),
+      "17:rate-limit-bucket,1:2,0:,1:k,1:s,",
+    ],
     [
       "a part holding the separators",
       bucket("a:b,c", "k", "1:x,"),
-      "17:rate-limit-bucket,5:a:b,c,1:k,4:1:x,,",
+      "17:rate-limit-bucket,1:2,5:a:b,c,1:k,4:1:x,,",
     ],
     [
       "a part of two-byte letters",
       bucket("\u00e9\u00e9", "k", "s"),
-      "17:rate-limit-bucket,4:\u00e9\u00e9,1:k,1:s,",
+      "17:rate-limit-bucket,1:2,4:\u00e9\u00e9,1:k,1:s,",
     ],
     [
       "a part of one four-byte character",
       bucket("\ud83d\ude00", "k", "s"),
-      "17:rate-limit-bucket,4:\ud83d\ude00,1:k,1:s,",
+      "17:rate-limit-bucket,1:2,4:\ud83d\ude00,1:k,1:s,",
     ],
     [
       "a count of two digits",
       bucket("a".repeat(10), "k", "s"),
-      `17:rate-limit-bucket,10:${"a".repeat(10)},1:k,1:s,`,
+      `17:rate-limit-bucket,1:2,10:${"a".repeat(10)},1:k,1:s,`,
     ],
   ])(
     "writes %s as its byte count, a colon, the part and a comma",
@@ -204,7 +208,12 @@ describe("the encoding", () => {
   it("writes the fields in the purpose's order, whatever order the object lists them", () => {
     const reordered = {
       purpose: "rate-limit-bucket",
-      fields: { subject: "s", subjectKind: "k", policyName: "p" },
+      fields: {
+        subject: "s",
+        subjectKind: "k",
+        policyName: "p",
+        organizationId: "2",
+      },
     } as const;
 
     expect(encodeDigestInput(reordered)).toBe(
@@ -214,7 +223,12 @@ describe("the encoding", () => {
 });
 
 describe("fields that are not exactly the purpose's", () => {
-  const WHOLE = { policyName: "p", subjectKind: "k", subject: "s" };
+  const WHOLE = {
+    organizationId: "2",
+    policyName: "p",
+    subjectKind: "k",
+    subject: "s",
+  };
 
   function digestOfFields(fields: unknown): string {
     return keyedDigest(FAKE_KEY, {
@@ -238,9 +252,15 @@ describe("fields that are not exactly the purpose's", () => {
     ["a member beyond them", { ...WHOLE, extra: "x" }],
     ["a hidden member beyond them", withHiddenMember()],
     ["a symbol member beyond them", withSymbolMember()],
-    ["a field short", { policyName: "p", subjectKind: "k" }],
+    [
+      "a field short",
+      { organizationId: "2", policyName: "p", subjectKind: "k" },
+    ],
     ["no fields", {}],
-    ["a field renamed", { policyName: "p", subjectKind: "k", subjectX: "s" }],
+    [
+      "a field renamed",
+      { organizationId: "2", policyName: "p", subjectKind: "k", subjectX: "s" },
+    ],
     ["nothing", undefined],
     ["null", null],
     ["text", "policyName"],
@@ -250,6 +270,7 @@ describe("fields that are not exactly the purpose's", () => {
 
   it("refuses fields a prototype completes, since only own members are the fields", () => {
     const inherited = Object.create({ subject: "s" }) as Record<string, string>;
+    inherited.organizationId = "2";
     inherited.policyName = "p";
     inherited.subjectKind = "k";
 
@@ -264,7 +285,12 @@ describe("fields that are not exactly the purpose's", () => {
 });
 
 describe("what the encoding refuses", () => {
-  const PARTS = ["policyName", "subjectKind", "subject"] as const;
+  const PARTS = [
+    "organizationId",
+    "policyName",
+    "subjectKind",
+    "subject",
+  ] as const;
   const LONE_SURROGATES = [
     ["a lone high half", "ab\ud800cd"],
     ["a lone low half", "ab\udc00cd"],
@@ -277,6 +303,7 @@ describe("what the encoding refuses", () => {
       "refuses %s, naming the part and none of the text",
       (_label, text) => {
         const fields = {
+          organizationId: "2",
           policyName: "p",
           subjectKind: "k",
           subject: "s",
@@ -298,6 +325,7 @@ describe("what the encoding refuses", () => {
 
     it("accepts a pair of halves as one character", () => {
       const fields = {
+        organizationId: "2",
         policyName: "p",
         subjectKind: "k",
         subject: "s",
@@ -319,7 +347,12 @@ describe("what the encoding refuses", () => {
     ["a list", ["a"]],
     ["null", null],
   ])("refuses a field that holds %s, naming it", (_label, value) => {
-    const fields = { policyName: "p", subjectKind: "k", subject: value };
+    const fields = {
+      organizationId: "2",
+      policyName: "p",
+      subjectKind: "k",
+      subject: value,
+    };
 
     expect(() =>
       keyedDigest(FAKE_KEY, {

@@ -23,6 +23,7 @@ import {
 import {
   isWithinPresetDesignBound,
   PresetLibraryFullError,
+  type OrganizationId,
   type PresetToRecord,
   type RecordPresetFromKitchenRequest,
   type StaffKitchenDetail,
@@ -83,6 +84,7 @@ export const STAFF_PRESET_FROM_KITCHEN_EVENT =
   "staff-preset-from-kitchen" as const satisfies AccountEvent;
 
 export interface StaffPresetFromKitchenRequest {
+  readonly organization: OrganizationId;
   /** Read for its cookies, headers and body. The route has checked the origin. */
   readonly request: NextRequest;
   /** The URL segment as it arrived: its shape is judged here. */
@@ -106,10 +108,10 @@ const DEFAULT_VERSION: KitchenViewed3dVersion = "sent";
  * session that is no longer live at the batch included (it was live at admission, so that is the route's own race, not
  * a caller's refusal).
  */
-export async function makePresetFromKitchenAsStaff({
-  request,
-  designId,
-}: StaffPresetFromKitchenRequest): Promise<NextResponse> {
+export async function makePresetFromKitchenAsStaff(
+  fromKitchen: StaffPresetFromKitchenRequest,
+): Promise<NextResponse> {
+  const { organization, request, designId } = fromKitchen;
   const admission = await admitStaff({
     cookies: request.cookies,
     event: STAFF_PRESET_FROM_KITCHEN_EVENT,
@@ -117,18 +119,20 @@ export async function makePresetFromKitchenAsStaff({
   });
   if (admission.kind === "refused") return admission.response;
   if (!isCapabilityHeld(admission.session, "design.read.any")) {
-    return refused(forbiddenResponse());
+    return refused(organization, forbiddenResponse());
   }
-  if (!isDesignId(designId)) return refused(designNotFoundResponse(designId));
+  if (!isDesignId(designId))
+    return refused(organization, designNotFoundResponse(designId));
   const limited = await refusalOfBucket(
+    organization,
     "staff-preset-from-kitchen",
     admission.session,
     request.headers,
   );
   if (limited !== undefined) return limited;
   const body = await readBody(request);
-  if (body.kind === "refused") return refused(body.response);
-  return makeFromKitchen(request, designId, body.value);
+  if (body.kind === "refused") return refused(organization, body.response);
+  return makeFromKitchen(fromKitchen, body.value);
 }
 
 type BodyReading =
@@ -166,18 +170,21 @@ function refusedBody(response: NextResponse): BodyReading {
 }
 
 async function makeFromKitchen(
-  request: NextRequest,
-  designId: string,
+  fromKitchen: StaffPresetFromKitchenRequest,
   body: KitchenPresetBody,
 ): Promise<NextResponse> {
-  const reading = await getStaffKitchenReader().readOne(designId);
-  if (reading.kind === "none") return refused(designNotFoundResponse(designId));
+  const { designId, organization } = fromKitchen;
+  const reading = await getStaffKitchenReader(organization).readOne(designId);
+  if (reading.kind === "none")
+    return refused(organization, designNotFoundResponse(designId));
   const { kitchen } = reading;
   const shown = shownDesignOf(kitchen, body.version);
-  if (shown === undefined) return refused(staffKitchenUnreadableResponse());
-  const projected = await projectedPresetDesign(shown.design);
-  if (projected.kind === "refused") return refused(projected.response);
-  return recordWithAudit(request, kitchen, projected.design, body.image);
+  if (shown === undefined)
+    return refused(organization, staffKitchenUnreadableResponse());
+  const projected = await projectedPresetDesign(organization, shown.design);
+  if (projected.kind === "refused")
+    return refused(organization, projected.response);
+  return recordWithAudit(fromKitchen, kitchen, projected.design, body.image);
 }
 
 type Projection =
@@ -189,10 +196,14 @@ type Projection =
  * book is unavailable, never a reset of the tiers to a guess. A material the book does not hold is refused, not reset:
  * the default material would be another kitchen, and its finish could be one that material does not offer.
  */
-async function projectedPresetDesign(design: Design): Promise<Projection> {
+async function projectedPresetDesign(
+  organization: OrganizationId,
+  design: Design,
+): Promise<Projection> {
   const root = await readActivePriceBook();
   const catalog = buildCatalogAtDepthOf(design);
-  if (root.kind === "none") return { kind: "refused", response: unavailable() };
+  if (root.kind === "none")
+    return { kind: "refused", response: unavailable(organization) };
   if (catalog === undefined) {
     return { kind: "refused", response: staffKitchenUnreadableResponse() };
   }
@@ -281,14 +292,14 @@ function refusalOfUnkeepable(
 }
 
 async function recordWithAudit(
-  request: NextRequest,
+  { organization, request }: StaffPresetFromKitchenRequest,
   kitchen: StaffKitchenDetail,
   design: Design,
   { image, imageType }: CheckedPresetImage,
 ): Promise<NextResponse> {
-  const capped = await refusalOfPresetCreationCap();
-  if (capped !== undefined) return refused(capped);
-  const recording = await recordPreset({
+  const capped = await refusalOfPresetCreationCap(organization);
+  if (capped !== undefined) return refused(organization, capped);
+  const recording = await recordPreset(organization, {
     session: actingSessionOf(request.cookies),
     preset: presetToRecord(design, image, imageType),
     kitchen: {
@@ -297,9 +308,10 @@ async function recordWithAudit(
     },
   });
   if (recording.kind === "full") {
-    return refused(presetLibraryFullResponse(writesNoLine));
+    return refused(organization, presetLibraryFullResponse(writesNoLine));
   }
   reportAccountEvent({
+    organizationId: organization,
     event: STAFF_PRESET_FROM_KITCHEN_EVENT,
     outcome: "succeeded",
   });
@@ -314,10 +326,12 @@ type Recording =
  *  it was live at admission, so that is this route's own race) is rethrown to the route's wrapper, which answers `503`
  *  with no detail. */
 async function recordPreset(
+  organization: OrganizationId,
   request: RecordPresetFromKitchenRequest,
 ): Promise<Recording> {
   try {
-    const { id } = await getStaffPresetStore().recordPresetFromKitchen(request);
+    const { id } =
+      await getStaffPresetStore(organization).recordPresetFromKitchen(request);
     return { kind: "recorded", id };
   } catch (error) {
     if (error instanceof PresetLibraryFullError) return { kind: "full" };
@@ -343,16 +357,21 @@ function presetToRecord(
   };
 }
 
-function refused(response: NextResponse): NextResponse {
+function refused(
+  organization: OrganizationId,
+  response: NextResponse,
+): NextResponse {
   reportAccountEvent({
+    organizationId: organization,
     event: STAFF_PRESET_FROM_KITCHEN_EVENT,
     outcome: "refused",
   });
   return response;
 }
 
-function unavailable(): NextResponse {
+function unavailable(organization: OrganizationId): NextResponse {
   reportAccountEvent({
+    organizationId: organization,
     event: STAFF_PRESET_FROM_KITCHEN_EVENT,
     outcome: "unavailable",
   });

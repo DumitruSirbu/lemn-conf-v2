@@ -2,7 +2,7 @@ import "server-only";
 
 import type { NextResponse } from "next/server";
 
-import type { StoredAccount } from "@lemnaria/persistence";
+import type { OrganizationId, StoredAccount } from "@lemnaria/persistence";
 
 import {
   reportAccountEvent,
@@ -21,6 +21,7 @@ import {
 // once, in the same time whatever was typed.
 
 export interface CurrentPasswordCheck {
+  readonly organization: OrganizationId;
   /** The NFKC form to verify, or `undefined` for a text the length bounds refuse: it can match no hash. */
   readonly currentPassword: string | undefined;
   readonly account: Pick<StoredAccount, "passwordHash">;
@@ -35,6 +36,7 @@ export interface CurrentPasswordCheck {
  * Nothing is returned when the password verified.
  */
 export async function refusalOfCurrentPassword({
+  organization,
   currentPassword,
   account,
   event,
@@ -44,10 +46,18 @@ export async function refusalOfCurrentPassword({
     phc: account.passwordHash,
   });
   if (check === "failed") {
-    reportAccountEvent({ event, outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event,
+      outcome: "unavailable",
+    });
     return unavailableResponse();
   }
   if (currentPassword !== undefined && check === "match") return undefined;
-  reportAccountEvent({ event, outcome: "refused" });
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "refused",
+  });
   return wrongPasswordResponse();
 }

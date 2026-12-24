@@ -34,6 +34,12 @@ const LATER_MIGRATIONS_READ_AGAINST_THE_RULE: readonly string[] = [
   "0010_create_contact_submission_views.sql",
   "0015_add_design_account_id.sql",
   "0026_create_design_staff_seen.sql",
+  "0039_add_organization_to_contact_and_staff.sql",
+  "0045_contact_and_digest_keys_expand.sql",
+  "0051_organization_foreign_keys.sql",
+  "0052_contact_and_digest_keys_contract.sql",
+  "0054_enable_row_level_security.sql",
+  "0055_organization_has_no_default.sql",
 ];
 
 const ALLOWED_NAMES_BEFORE_A_PARENTHESIS = [
@@ -221,6 +227,140 @@ describe("migration 0008's text", () => {
     expect(PERSONAL_COLUMNS).not.toContain("priced");
     expect(UPDATABLE_COLUMNS).not.toContain("priced");
     expect(ALL_COLUMNS).toContain("priced");
+  });
+
+  it("is named by 0039 only in the statement that adds organization_id with a constant default, which reads no column and no constraint, trigger or generated column", () => {
+    const tenantKey = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === LATER_MIGRATIONS_READ_AGAINST_THE_RULE[3],
+    );
+    const statements = executableStatementsOf(tenantKey?.sql ?? "");
+    const namingTheTable = statements.filter((statement) =>
+      /\bcontact_submissions\b/.test(statement),
+    );
+
+    expect(tenantKey).toBeDefined();
+    expect(namingTheTable).toEqual([
+      "alter table contact_submissions add column if not exists organization_id bigint not null default 2",
+    ]);
+    const [addColumn = ""] = namingTheTable;
+    expect(addColumn).not.toMatch(
+      /\bcheck\b|\bconstraint\b|\bgenerated\b|\btrigger\b|\breferences\b|\bunique\b|\bprimary key\b|\bidentity\b|\bnow\b|\(/,
+    );
+    expect(
+      ALL_COLUMNS.filter((column) => wordsOf(addColumn).has(column)),
+    ).toEqual([]);
+  });
+
+  it("is named by 0045 only in two unique indexes over organization_id and a key column, neither reading notified_at", () => {
+    const keysExpand = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === LATER_MIGRATIONS_READ_AGAINST_THE_RULE[4],
+    );
+    const namingTheTable = executableStatementsOf(keysExpand?.sql ?? "").filter(
+      (statement) => /\bcontact_submissions\b/.test(statement),
+    );
+
+    expect(keysExpand).toBeDefined();
+    expect(namingTheTable).toEqual([
+      "create unique index if not exists contact_submissions_organization_client_request_id_unique on contact_submissions (organization_id, client_request_id)",
+      "create unique index if not exists contact_submissions_organization_reference_unique on contact_submissions (organization_id, reference)",
+    ]);
+    for (const statement of namingTheTable) {
+      expect(wordsOf(statement).has("notified_at")).toBe(false);
+      expect(statement).not.toMatch(
+        /\bwhere\b|\bcheck\b|\bgenerated\b|\btrigger\b/,
+      );
+    }
+  });
+
+  it("is named by 0051 only in the one guarded foreign key from its organization_id to organizations, which reads no personal column and not notified_at", () => {
+    const foreignKeys = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === "0051_organization_foreign_keys.sql",
+    );
+    const namingTheTable = executableStatementsOf(
+      foreignKeys?.sql ?? "",
+    ).filter((statement) => /\bcontact_submissions\b/.test(statement));
+
+    expect(foreignKeys).toBeDefined();
+    expect(namingTheTable).toEqual([
+      "do $$ begin if not exists (select 1 from pg_constraint where conname = 'contact_submissions_organization_id_fkey' and conrelid = 'contact_submissions'::regclass) then alter table contact_submissions add constraint contact_submissions_organization_id_fkey foreign key (organization_id) references organizations (id); end if; end $$",
+    ]);
+    expect(
+      [...PERSONAL_COLUMNS, ...UPDATABLE_COLUMNS].filter((column) =>
+        wordsOf(namingTheTable.join(" ")).has(column),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is named by 0052 only in the statements that swap its two global keys for the per-organization ones and the view's composite key to it, none reading a personal column or notified_at", () => {
+    const contract = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === "0052_contact_and_digest_keys_contract.sql",
+    );
+    const namingTheTable = executableStatementsOf(contract?.sql ?? "").filter(
+      (statement) => /\bcontact_submissions\b/.test(statement),
+    );
+
+    expect(contract).toBeDefined();
+    expect(namingTheTable).toEqual([
+      "do $$ begin if not exists (select 1 from pg_constraint where conname = 'contact_submission_views_organization_request_fkey' and conrelid = 'contact_submission_views'::regclass) then alter table contact_submission_views add constraint contact_submission_views_organization_request_fkey foreign key (organization_id, client_request_id) references contact_submissions (organization_id, client_request_id) on delete cascade; end if; end $$",
+      "alter table contact_submissions drop constraint if exists contact_submissions_pkey",
+      "alter table contact_submissions drop constraint if exists contact_submissions_reference_is_unique",
+      "do $$ begin if not exists (select 1 from pg_constraint where conname = 'contact_submissions_organization_client_request_id_unique' and conrelid = 'contact_submissions'::regclass) then alter table contact_submissions add primary key using index contact_submissions_organization_client_request_id_unique; end if; end $$",
+    ]);
+    expect(
+      [...PERSONAL_COLUMNS, ...UPDATABLE_COLUMNS].filter((column) =>
+        wordsOf(namingTheTable.join(" ")).has(column),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is named by 0054 only in its guard block, `enable` and `force`, whose policy reads organization_id alone: no personal column and not notified_at", () => {
+    const rowSecurity = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === "0054_enable_row_level_security.sql",
+    );
+    const namingTheTable = executableStatementsOf(
+      rowSecurity?.sql ?? "",
+    ).filter((statement) => /\bcontact_submissions\b/.test(statement));
+    const [guard = "", ...rest] = namingTheTable;
+
+    expect(rowSecurity).toBeDefined();
+    expect(namingTheTable).toHaveLength(3);
+    expect(guard).toContain(
+      "create policy organization_isolation on contact_submissions as permissive for all to public using (organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint)) with check (organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint));",
+    );
+    expect(rest).toEqual([
+      "alter table contact_submissions enable row level security",
+      "alter table contact_submissions force row level security",
+    ]);
+    expect(
+      [...PERSONAL_COLUMNS, ...UPDATABLE_COLUMNS].filter((column) =>
+        wordsOf(namingTheTable.join(" ")).has(column),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is named by 0055 only in the one statement that drops the default of its organization_id, which reads no personal column and not notified_at", () => {
+    const noDefault = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === "0055_organization_has_no_default.sql",
+    );
+    const namingTheTable = executableStatementsOf(noDefault?.sql ?? "").filter(
+      (statement) => /\bcontact_submissions\b/.test(statement),
+    );
+
+    expect(noDefault).toBeDefined();
+    expect(namingTheTable).toEqual([
+      "alter table contact_submissions alter column organization_id drop default",
+    ]);
+    expect(
+      [...PERSONAL_COLUMNS, ...UPDATABLE_COLUMNS].filter((column) =>
+        wordsOf(namingTheTable.join(" ")).has(column),
+      ),
+    ).toEqual([]);
   });
 
   it("is the last migration to name the table, or its author has read the rule that no constraint reads a column the role may update", () => {

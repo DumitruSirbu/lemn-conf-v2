@@ -44,6 +44,7 @@ export type DashboardStoreOperation =
   | "read the active price version"
   | "read a price version"
   | "list the price versions"
+  | "read the price dashboard export"
   | "read the price draft"
   | "write the price draft"
   | "publish the price book"

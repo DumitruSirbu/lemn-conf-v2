@@ -5,6 +5,7 @@ import {
   MAX_DISABLED_ITEMS,
   projectAvailability,
 } from "@/lib/server/project-availability";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // Adversarial QA for M10 wave R1's availability projection: the answer is serialised into every page, so it is handed on
 // only as the catalogue declares it: a text revision, and items of a closed set of kinds each holding exactly one text id
@@ -460,6 +461,7 @@ describe("what the page's root holds of the store's answer", () => {
 
     const root = await readActivePriceBook(
       stores as unknown as Parameters<typeof readActivePriceBook>[0],
+      LEMNARIA_ORGANIZATION_ID,
     );
     answer.disabled.push({ kind: "material", tierId: "late", extra: "y" });
 

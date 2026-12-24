@@ -480,3 +480,71 @@ pipeline puts them**, not whether to automate.
 - The adjudication's item 5 (production observability) is now sharper, not less urgent: this took a
   database query because nothing captured the thrown `NeonDbError`. A structured log at
   `designErrorResponse`'s rethrow would have named the missing column on the first failed save.
+
+## Dated note — 2026-12-15, M18 wave W8a, on decisions 5 and 8: the first attended files, and a deploy blocker (the scribe; the earlier text is not edited)
+
+Recorded from the [W8a plan](../milestones/M18-W8a-contract-plan.md) (D1, §5.1, §13 Q5) and the branch
+`claude/m18-w8a-contract-fks-02c6ac` at `2a3a0a9d`. **The branch is not merged**, and nothing below changes the pipeline.
+This is a note, not an amendment: decision 5's mechanism is unchanged today.
+
+- **Step-ordered numbering.** M18's migrations are numbered by deploy step, not by family: `0036` to `0047` expand,
+  `0048` to `0053` contract and foreign keys, `0054` policies, `0055` the dropped default. The runner applies every file in
+  the checkout in order and refuses a gap, so each step is one contiguous range. Step 1 runs from the single tag
+  `m18-expand` (highest migration `0047`); steps 3 to 5 run as one runner invocation from the merge commit [doc-quoted:
+  M18 plan §5.4]. Only `0048` to `0053` exist at this commit.
+- **The first attended files.** `0048` to `0053` are the first files this repository has that the unattended screen
+  refuses; the plan's test asserted `0001` to `0047` all clear [doc-quoted: plan D1]. They are recorded **by name** in
+  `migration-safety.test.ts` (`ATTENDED_MIGRATIONS`), and the test asserts the screen's refusals equal that list in both
+  directions. `migration-safety.ts`, the CLI and `deploy.yml` are untouched [doc-quoted: plan D1, W8a-4]. Decision 5's
+  rule is applied as written: the pipeline refuses the file and the owner applies it by hand.
+- **The blocker.** The screen reads **every** file in the checkout (`migration-safety.ts:648`, as the plan read it at
+  `ab32b1f9`), not the pending ones, and `deploy.yml:110` runs it. From the commit holding `0048`, `migrate:unattended-check`
+  exits 1, so every deploy run stops there, **including runs made after the owner applied the files by hand**
+  [doc-quoted: plan D1 consequence, §5.1]. `deploy.yml` is manual-only today, so nothing has broken. The coordinator ruled
+  it an **M18 deploy blocker**, not M9 and not the backlog (Q5) [doc-quoted: plan §13].
+- **The fix, and who owns it.** Plan §5.1 recommends option **(c)**: a static check that every file is clear or on one
+  exported attended list, plus, in `deploy.yml` before `Migrate`, a refusal when a **pending** file is attended. The coordinator's
+  close brief assigns option (c) to **W8b**, with §5.1 as its spec [relayed from the coordinator; **not an owner ruling**,
+  and the owner has not been recorded as choosing an option].
+- **What is owed when (c) ships.** Decision 5 says the pipeline *"must refuse such a file rather than run it"*; (c) refuses a
+  pending attended file and runs normally once it is applied, which changes the mechanism of decision 5. **That change is
+  an amendment to decision 5 and is owed when (c) ships.** If the owner picks another option, the amendment records that
+  one. Until then this record stands as written.
+
+## Dated note — 2026-12-15, M18 wave W8b, on decision 5: option (c) ships on a coordinator ruling (the scribe; the earlier text is not edited)
+
+Recorded from [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) (D6, D7, §6, Q8, §16) on
+branch `m18-w8b-rls` at `e7f93f79`, **not merged**. This closes the amendment the W8a note above says is owed *"when (c)
+ships"*. Decision 5's text is unchanged; its **mechanism** is amended as follows.
+
+- **Authority, stated plainly.** Option (c) is accepted as decision 5's mechanism by a **coordinator ruling under the
+  owner's standing delegation (2026-12-15), not an explicit owner ruling** (Q8). It is to be surfaced to the owner, and the
+  owner may choose another option; this note then gives way to a further dated one.
+- **The static half.** `migrate:unattended-check` keeps its name and step. Every file in the checkout must clear the screen
+  or be on one exported list (`ATTENDED_MIGRATIONS`, `packages/persistence/src/attended-migrations.ts`). It refuses a file the
+  screen refuses that is unlisted, a listed file the screen clears, and a listed name with no file (plan §6, D6).
+- **The pending half.** A new `migrate:attended-pending-check <environment>`, run in `deploy.yml` before `Migrate`, refuses
+  while an attended file is **pending in the ledger** and names it (D7). Once the owner has applied the file by hand,
+  the pipeline runs normally.
+- **Live evidence.** On `lemn_conf_m18_w8a` before the apply, the check refused naming `0054`; after it, exit 0 (*"no attended
+  migration is pending"*) [coord, relayed].
+- **Still true, and recorded.** At §5.4 step 2 the ledger is at `0047` and `0048` to `0054` are pending and attended, so a
+  `deploy.yml` run cannot be the step-2 deploy path (D7's consequence). Harmless while the hook is absent.
+
+## Dated note — 2026-12-16, M18 wave W9, on decision 5: the attended list grows to eight (the scribe; the earlier text is not edited)
+
+From [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) on branch `claude/m18-w9-no-default-55ed25`,
+**not merged**. `0055_organization_has_no_default.sql` (a dropped column default, which the screen refuses by default)
+joins `ATTENDED_MIGRATIONS`, which now holds **eight attended files, `0048` to `0055`**. On `lemn_conf_m18_w8a` at
+ledger 54, `migrate:attended-pending-check test` exited 1 naming only `0055`; after the apply it exited 0 [coord,
+relayed].
+
+## Dated note — 2026-12-23, on decision 5: the owner accepts option (c)
+
+Asked for *"your OK to update both databases (preview and production) before the merge"*, the owner answered *"yes do a
+backup before"*. This replaces the coordinator ruling recorded on 2026-12-15 as option (c)'s authority. The backup is step
+0 of [`m18-deploy-order.md`](../runbooks/m18-deploy-order.md): the restore instant, the three exports and the counts, on each
+environment, before step 1.
+
+The restore instant reaches back 6 hours on Neon's Free plan (`design-db-restore.md`, Path 1), and no export holds the
+accounts. A Neon branch of each database, taken just before step 1, was recommended to the owner; it is not ruled on.

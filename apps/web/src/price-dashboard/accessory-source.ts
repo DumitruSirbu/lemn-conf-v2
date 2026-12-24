@@ -2,6 +2,8 @@ import "server-only";
 
 import { listAccessoryIds } from "@lemnaria/configurator-domain";
 
+import { requestOrganizationId } from "@/lib/server/price-stores-of-request";
+
 import { deriveAccessories, type AccessoryPageInput } from "./accessory-model";
 import { cabinetNamesOf } from "./cabinet-names";
 import {
@@ -37,7 +39,7 @@ export async function readAccessories(): Promise<AccessoryRead> {
       ...page,
       cabinetNames: cabinetNamesOf(
         page.state.active.book,
-        await readRomanianTranslator(),
+        await readRomanianTranslator(await requestOrganizationId()),
       ),
     },
   };

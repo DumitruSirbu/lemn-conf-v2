@@ -3,7 +3,7 @@ import "server-only";
 import type { NextResponse } from "next/server";
 
 import { judgePassword } from "@lemnaria/configurator-domain";
-import type { StoredAccount } from "@lemnaria/persistence";
+import type { OrganizationId, StoredAccount } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import {
@@ -34,12 +34,14 @@ import { sha256Hex } from "@/lib/server/sha256-hex";
 // answer, so a stranger holding a guess learns nothing of which part was wrong.
 
 export interface VerifyEmailRequest {
+  readonly organization: OrganizationId;
   readonly bodyText: string;
   /** The request's cookies: a live session they carry is revoked when the new one starts. */
   readonly presentedCookies: SessionCookieReader;
 }
 
 export async function verifyEmail({
+  organization,
   bodyText,
   presentedCookies,
 }: VerifyEmailRequest): Promise<NextResponse> {
@@ -52,12 +54,13 @@ export async function verifyEmail({
   }
   const tokenHash = sha256Hex(token);
   const holding = await accountHoldingPassword({
-    account: await findAccountOfLiveToken(tokenHash),
+    account: await findAccountOfLiveToken({ organization, tokenHash }),
     password,
   });
-  if (holding.kind === "unverifiable") return answerUnavailable();
+  if (holding.kind === "unverifiable") return answerUnavailable(organization);
   if (holding.kind === "not-held") return linkOrPasswordInvalidResponse();
   return confirmAndSignIn({
+    organization,
     account: holding.account,
     tokenHash,
     presentedCookies,
@@ -68,15 +71,23 @@ export async function verifyEmail({
  * The password is compared on the platform that computes it; a platform that could not compute is not a wrong password,
  * so it is answered `503` with the token untouched, and the line says `unavailable`.
  */
-function answerUnavailable(): NextResponse {
-  reportAccountEvent({ event: "confirm-email", outcome: "unavailable" });
+function answerUnavailable(organization: OrganizationId): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: "confirm-email",
+    outcome: "unavailable",
+  });
   return unavailableResponse();
 }
 
-async function findAccountOfLiveToken(
-  tokenHash: string,
-): Promise<StoredAccount | undefined> {
-  const lookup = await getAccountStore().findByLiveToken({
+async function findAccountOfLiveToken({
+  organization,
+  tokenHash,
+}: {
+  organization: OrganizationId;
+  tokenHash: string;
+}): Promise<StoredAccount | undefined> {
+  const lookup = await getAccountStore(organization).findByLiveToken({
     tokenHash,
     purpose: "verify-email",
   });
@@ -121,15 +132,17 @@ async function accountHoldingPassword({
  * cookie set.
  */
 async function confirmAndSignIn({
+  organization,
   account,
   tokenHash,
   presentedCookies,
 }: {
+  organization: OrganizationId;
   account: StoredAccount;
   tokenHash: string;
   presentedCookies: SessionCookieReader;
 }): Promise<NextResponse> {
-  const confirmation = await getAccountStore().confirmEmail({
+  const confirmation = await getAccountStore(organization).confirmEmail({
     tokenHash,
     accountId: account.id,
     verifiedPasswordHash: account.passwordHash,
@@ -137,11 +150,13 @@ async function confirmAndSignIn({
   if (confirmation.kind === "invalid") return linkOrPasswordInvalidResponse();
   const response = signedInResponse(
     await countClaimableDesignsAtSignIn({
+      organization,
       holder: { role: account.role, isEmailVerified: true },
       cookies: presentedCookies,
     }),
   );
   const outcome = await startSession({
+    organization,
     response,
     accountId: account.id,
     role: account.role,
@@ -149,6 +164,7 @@ async function confirmAndSignIn({
     presentedCookies,
   });
   reportAccountEvent({
+    organizationId: organization,
     event: "confirm-email",
     outcome: outcome === "started" ? "succeeded" : "refused",
   });

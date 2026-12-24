@@ -6,9 +6,18 @@ import {
 } from "@lemnaria/configurator-domain";
 
 import { reducedCauseOf } from "./migration-errors.js";
-import { openApplicationDatabase } from "./open-application-database.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import type { Row } from "./neon-row-guards.js";
 import { requireSha256Digest } from "./sha256-digest.js";
+import {
+  loadViewStatement,
+  recordViewStatement,
+} from "./sent-kitchen-view-statements.js";
+import { ScopedExecutorError } from "./scoped-executor.js";
+import type {
+  NeonStatement,
+  ScopedExecutor,
+  StatementBuilder,
+} from "./scoped-executor.js";
 
 export type SentKitchenViewOperation =
   | "record a sent kitchen view"
@@ -41,7 +50,8 @@ export interface SentKitchenViewRepository {
    *  `SentKitchenViewRepositoryError` when the database gives no trustworthy answer, a request it does not hold
    *  included. */
   record(view: SentKitchenViewToRecord): Promise<SentKitchenViewRecording>;
-  /** Reads by token hash alone, for an unrevoked row only. A malformed hash matches nothing. */
+  /** Reads by token hash alone, for an unrevoked row of the repository's own organization only. A malformed hash
+   *  matches nothing. */
   load(tokenHash: string): Promise<SentKitchenViewLookup>;
 }
 
@@ -137,29 +147,27 @@ interface ViewRow {
   readonly design_document: object;
 }
 
-/** `SentKitchenViewRepository` on Neon Postgres, in `contact_submission_views` (migration `0010`). Every query is a
- *  tagged-template `sql`, which parameterises values. It logs nothing. */
+/**
+ * `SentKitchenViewRepository` on Neon Postgres, in `contact_submission_views` (migration `0010`), for the one organization
+ * its executor is bound to. Both calls are repeatable (a repeat of `record` answers `recorded` for the earlier attempt's
+ * row), so each names `any-transient`. A failure is the repository error holding a built cause, never the driver's own
+ * error. It logs nothing.
+ */
 export class NeonSentKitchenViewRepository
   implements SentKitchenViewRepository
 {
-  private readonly sql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
-  /**
-   * One statement. The insert's own rows are invisible to the statement's read of the table, so `inserted` answers for
-   * a row stored now and the read for one stored by an earlier attempt: a repeat after a lost reply answers `recorded`
-   * (ADR 0145). A twin committing during the statement can read as `taken`, never the reverse.
-   */
   async record(
     view: SentKitchenViewToRecord,
   ): Promise<SentKitchenViewRecording> {
     requireValidSentKitchenView(view);
-    const rows = await this.queryRows("record a sent kitchen view", () =>
-      this.insertUnlessHeld(view),
+    const rows = await this.rowsOf("record a sent kitchen view", (scope) =>
+      recordViewStatement(scope, view),
     );
     return recordingOf(rows);
   }
@@ -167,8 +175,8 @@ export class NeonSentKitchenViewRepository
   /** It selects no id and no request, so the caller learns only the migrated document. A stored copy `migrateDesign`
    *  refuses throws its error, as `ShareLinkRepository.loadShared` does. */
   async load(tokenHash: string): Promise<SentKitchenViewLookup> {
-    const rows = await this.queryRows("load a sent kitchen view", () =>
-      this.selectUnrevoked(tokenHash),
+    const rows = await this.rowsOf("load a sent kitchen view", (scope) =>
+      loadViewStatement(scope, tokenHash),
     );
     const row = viewRowOf(rows);
     if (row === undefined) return { kind: "none" };
@@ -178,71 +186,33 @@ export class NeonSentKitchenViewRepository
     };
   }
 
-  private insertUnlessHeld({
-    tokenHash,
-    clientRequestId,
-    schemaVersion,
-    document,
-  }: SentKitchenViewToRecord) {
-    return this.sql`
-      with inserted as (
-        insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document)
-        values (${tokenHash}, ${clientRequestId}, ${schemaVersion}, ${document}::jsonb)
-        on conflict (token_hash) do nothing
-        returning token_hash
-      )
-      select (
-        exists (select 1 from inserted)
-        or exists (
-          select 1 from contact_submission_views
-          where token_hash = ${tokenHash} and client_request_id = ${clientRequestId}
-        )
-      ) as is_recorded
-    `;
-  }
-
-  private selectUnrevoked(tokenHash: string) {
-    return this.sql`
-      select schema_version, design_document
-      from contact_submission_views
-      where token_hash = ${tokenHash} and revoked_at is null
-    `;
-  }
-
-  /** The rows of a statement, copied in one guarded step, or the repository error holding a built cause: nothing the
-   *  driver threw or answered leaves this module (ADR 0146 B3). */
-  private async queryRows(
+  /** The rows of one statement, or the repository error holding a built cause: nothing the driver threw or answered
+   *  leaves this module (ADR 0146 B3). */
+  private async rowsOf(
     operation: SentKitchenViewOperation,
-    runQuery: () => Promise<unknown>,
-  ): Promise<object[]> {
-    let reply: unknown;
+    build: StatementBuilder<NeonStatement>,
+  ): Promise<readonly Row[]> {
     try {
-      reply = await retryOnTransientFailure(runQuery);
+      return await this.executor.queryOne(build, { repeat: "any-transient" });
     } catch (failure) {
-      throw new SentKitchenViewRepositoryError(
-        operation,
-        reducedCauseOf(failure),
-      );
+      throw failureFrom(operation, failure);
     }
-    return copiedRowsOf(reply, operation);
   }
 }
 
-function copiedRowsOf(
-  reply: unknown,
+/** The executor's failures keep their built cause; anything else, a row that throws when read included, gets one here. */
+function failureFrom(
   operation: SentKitchenViewOperation,
-): object[] {
-  try {
-    if (Array.isArray(reply) && reply.every(isObject)) {
-      return Array.from(reply, (row) => ({ ...row }));
-    }
-  } catch {
-    // A row that throws when read is no answer; refused below.
+  failure: unknown,
+): SentKitchenViewRepositoryError {
+  if (failure instanceof ScopedExecutorError) {
+    const options = failure.cause === undefined ? {} : { cause: failure.cause };
+    return new SentKitchenViewRepositoryError(operation, options);
   }
-  throw new SentKitchenViewRepositoryError(operation);
+  return new SentKitchenViewRepositoryError(operation, reducedCauseOf(failure));
 }
 
-function recordingOf(rows: readonly object[]): SentKitchenViewRecording {
+function recordingOf(rows: readonly Row[]): SentKitchenViewRecording {
   const [row, ...others] = rows;
   if (row === undefined || others.length > 0 || !isRecordedRow(row)) {
     throw new SentKitchenViewRepositoryError("record a sent kitchen view");
@@ -251,7 +221,7 @@ function recordingOf(rows: readonly object[]): SentKitchenViewRecording {
 }
 
 /** The one unrevoked row, or `undefined` for none; the primary key allows no second. */
-function viewRowOf(rows: readonly object[]): ViewRow | undefined {
+function viewRowOf(rows: readonly Row[]): ViewRow | undefined {
   const [row, ...others] = rows;
   if (row === undefined) return undefined;
   if (others.length > 0 || !isViewRow(row)) {

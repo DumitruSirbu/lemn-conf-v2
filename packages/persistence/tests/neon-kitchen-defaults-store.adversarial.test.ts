@@ -13,9 +13,12 @@ import {
 import type { DashboardStoreFailure } from "../src/m10-ports.js";
 import { readMigrationFiles } from "../src/migration-files.js";
 import { NeonKitchenDefaultsStore } from "../src/neon-kitchen-defaults-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
+  everySentQuery,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
@@ -47,7 +50,11 @@ const SAVED_ENTRY = {
 } as const;
 
 function save(defaults: unknown) {
-  return new NeonKitchenDefaultsStore(WELL_FORMED_UNREACHABLE_VALUE).save({
+  const executor = openScopedExecutor(
+    parseOrganizationId(5),
+    WELL_FORMED_UNREACHABLE_VALUE,
+  );
+  return new NeonKitchenDefaultsStore(executor).save({
     expectedRevision: "3",
     expectedAvailabilityRevision: "7",
     defaults,
@@ -191,7 +198,7 @@ describe("a value that is not defaults a table can hold", () => {
     "is refused as an invalid request, before a statement, for %s",
     async (_name, defaults) => {
       expect(await failureOf(() => save(defaults))).toBe("invalid-request");
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(everySentQuery()).toHaveLength(0);
     },
   );
 
@@ -200,7 +207,7 @@ describe("a value that is not defaults a table can hold", () => {
     cycle["self"] = cycle;
 
     expect(await failureOf(() => save(cycle))).toBe("invalid-request");
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(everySentQuery()).toHaveLength(0);
   });
 
   it.each([
@@ -228,7 +235,8 @@ describe("a value that is not defaults a table can hold", () => {
     ]);
 
     expect((await save({})).kind).toBe("ok");
-    expect(queryDriver.statements[0]?.values).toContain("{}");
+    // The first statement of the call's transaction sets the organization; the save is the second.
+    expect(queryDriver.transactions[0]?.statements[1]?.values).toContain("{}");
   });
 });
 

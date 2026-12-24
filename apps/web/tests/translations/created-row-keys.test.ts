@@ -34,6 +34,7 @@ import {
 } from "@/translations/created-row-keys";
 
 import { catalogueLeaves } from "../support/catalogues";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const SOURCE_ROOT = fileURLToPath(new URL("../../src/", import.meta.url));
 const REPOSITORY_ROOT = new URL("../../../../", import.meta.url);
@@ -346,14 +347,14 @@ describe("A6-4 a synthetic key is in no stored or published price book", () => {
           } as unknown as Parameters<typeof readBookOf>[0];
 
           // A customer's page reads the book for rendering, and the control shows the copy does name keys.
-          const read = readBookOf(version);
+          const read = readBookOf(version, LEMNARIA_ORGANIZATION_ID);
           if (read === undefined) throw new Error("the book is readable");
           const rendered = withCreatedRowKeys(read);
           expect(JSON.stringify(rendered)).toContain(CREATED_ROW_NAMESPACE);
           controls += 1;
 
           // The dashboard reads the same stored book for itself, afterwards, and publishes a rename of a created row.
-          const book = readBookOf(version);
+          const book = readBookOf(version, LEMNARIA_ORGANIZATION_ID);
           if (book === undefined) throw new Error("the book is readable");
           const targets = [
             { kind: "hardware", tierId: classId },

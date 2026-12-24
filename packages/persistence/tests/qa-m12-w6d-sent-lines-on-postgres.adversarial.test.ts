@@ -21,8 +21,11 @@ import {
 
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
 import { openDatabaseSession } from "../src/open-database.js";
+import { ScopedExecutor } from "../src/scoped-executor.js";
+import type { NeonStatement } from "../src/scoped-executor.js";
 import { staffKitchenStatement } from "../src/staff-kitchen-statements.js";
 import type { StaffKitchenDetail } from "../src/staff-kitchen-reader.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -80,10 +83,29 @@ function tagOverTransaction(
     .then((reply) => reply.rows as Row[]);
 }
 
+/**
+ * Organization 2 is what the rows below belong to (each insert names it: the column has no default), and every write of
+ * this file is rolled back, so nothing of it survives in any organization.
+ */
+const ROLLED_BACK_ORGANIZATION = LEMNARIA_ORGANIZATION;
+
+/**
+ * An executor whose statements are the open transaction's: each is sent as it is built, so the driver's `transaction`
+ * only waits for them. The context statement is sent after the builder's own; the owner connection holds no policy to
+ * read it.
+ */
+const EXECUTOR_OVER_TRANSACTION = new ScopedExecutor<Promise<Row[]>>(
+  ROLLED_BACK_ORGANIZATION,
+  {
+    sql: tagOverTransaction,
+    transaction: (statements) => Promise.all(statements),
+  },
+);
+
 function readerOverTransaction(): NeonStaffKitchenReader {
-  const reader = new NeonStaffKitchenReader(liveTestDatabaseUrl);
-  Object.assign(reader, { sql: tagOverTransaction });
-  return reader;
+  return new NeonStaffKitchenReader(
+    EXECUTOR_OVER_TRANSACTION as unknown as ScopedExecutor<NeonStatement>,
+  );
 }
 
 async function run(text: string, values: readonly unknown[] = []) {
@@ -104,9 +126,9 @@ async function plantAccount(address: string | null): Promise<string> {
   const email = `qa-w6d-${randomBytes(6).toString("hex")}@example.invalid`;
   await run(
     `insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version,
-       phone, phone_normal_form, address, name)
-     values ($1, $2, $2, $3, 'client', 'ro', '1', null, null, $4, null)`,
-    [id, email, PASSWORD_HASH, address],
+       phone, phone_normal_form, address, name, organization_id)
+     values ($1, $2, $2, $3, 'client', 'ro', '1', null, null, $4, null, $5::bigint)`,
+    [id, email, PASSWORD_HASH, address, ROLLED_BACK_ORGANIZATION],
   );
   return id;
 }
@@ -114,14 +136,15 @@ async function plantAccount(address: string | null): Promise<string> {
 async function plantSentKitchen(accountId: string | null): Promise<string> {
   const id = aDesignId();
   await run(
-    `insert into designs (id, schema_version, document, account_id, name, sent_at, updated_at)
-     values ($1, $2::int, $3::jsonb, $4, null, $5::timestamptz, $5::timestamptz)`,
+    `insert into designs (id, schema_version, document, account_id, name, sent_at, updated_at, organization_id)
+     values ($1, $2::int, $3::jsonb, $4, null, $5::timestamptz, $5::timestamptz, $6::bigint)`,
     [
       id,
       CURRENT_SCHEMA_VERSION,
       JSON.stringify(KITCHEN_L_DESIGN),
       accountId,
       ERA,
+      ROLLED_BACK_ORGANIZATION,
     ],
   );
   return id;
@@ -142,9 +165,9 @@ async function plantRequest(
   await run(
     `insert into contact_submissions (client_request_id, reference, design_id, design_revision, payload_digest,
        created_at, name, phone, phone_normal_form, locality, channel, email, consent_text_version, locale,
-       design_document, priced)
+       design_document, priced, organization_id)
      values ($1, $2, $3, 1, $4, $5::timestamptz, 'n', '+37360777666', '+37360777666', 'l', 'c', null, '1', 'ro',
-       '{}'::jsonb, $6::jsonb)`,
+       '{}'::jsonb, $6::jsonb, $7::bigint)`,
     [
       request.clientRequestId,
       `QA6D-${randomBytes(6).toString("hex").toUpperCase()}`,
@@ -152,6 +175,7 @@ async function plantRequest(
       randomBytes(32).toString("hex"),
       request.createdAt ?? ERA,
       request.pricedText ?? JSON.stringify(request.priced),
+      ROLLED_BACK_ORGANIZATION,
     ],
   );
 }
@@ -161,8 +185,9 @@ async function plantCopy(
   placementCount: number,
 ): Promise<void> {
   await run(
-    `insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document, created_at)
-     values ($1, $2, $3::int, $4::jsonb, $5::timestamptz)`,
+    `insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document, created_at,
+       organization_id)
+     values ($1, $2, $3::int, $4::jsonb, $5::timestamptz, $6::bigint)`,
     [
       randomBytes(32).toString("hex"),
       clientRequestId,
@@ -172,6 +197,7 @@ async function plantCopy(
         placements: KITCHEN_L_DESIGN.placements.slice(0, placementCount),
       }),
       ERA,
+      ROLLED_BACK_ORGANIZATION,
     ],
   );
 }
@@ -223,7 +249,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     async function rawLinesOf(priced: unknown): Promise<unknown> {
       const designId = await plantSentKitchen(null);
       await plantRequest(designId, { clientRequestId: aRequestId(), priced });
-      const rows = await staffKitchenStatement(tagOverTransaction, designId);
+      const rows = await EXECUTOR_OVER_TRANSACTION.queryOne((scope) =>
+        staffKitchenStatement(scope, designId),
+      );
       expect(rows).toHaveLength(1);
       return rows[0]?.["priced_cabinet_lines"];
     }
@@ -502,7 +530,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const marker = `ZQW-${randomBytes(8).toString("hex")}`;
       const account = await plantAccount(`Strada ${marker} 9`);
       await plantSentKitchen(account);
-      const reader = readerOverTransaction();
       const sent: string[] = [];
       const recording = (
         strings: TemplateStringsArray,
@@ -511,7 +538,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         sent.push(textOf(strings));
         return tagOverTransaction(strings, ...values);
       };
-      Object.assign(reader, { sql: recording });
+      const reader = new NeonStaffKitchenReader(
+        new ScopedExecutor<Promise<Row[]>>(ROLLED_BACK_ORGANIZATION, {
+          sql: recording,
+          transaction: (statements) => Promise.all(statements),
+        }) as unknown as ScopedExecutor<NeonStatement>,
+      );
       const query: StaffKitchenQuery = {
         segment: "all",
         status: null,

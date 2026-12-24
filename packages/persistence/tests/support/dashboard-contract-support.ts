@@ -11,6 +11,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 import { expect } from "vitest";
+import type { TestContext } from "vitest";
 
 import { DashboardStoreError } from "../../src/m10-ports.js";
 import type {
@@ -48,6 +49,31 @@ export interface SavedDesignsWorld {
     item: ItemRef,
     buildIds: readonly string[],
   ): Promise<number>;
+}
+
+/**
+ * The world of a second organization over the same tables, which F-1's two-organization cases need (M18 §5.2). Every arm
+ * supplies one: the fakes plant B's rows through B's own store writes, and a Neon arm plants B's draft, head and
+ * defaults as the owner (`0049` lets a test organization hold its own singletons) and answers a world over B's store.
+ */
+export interface SecondOrganizationWorld<World> {
+  readonly rival?: () => Promise<World>;
+}
+
+/**
+ * The rival world. An arm that supplies none is a defect in the arm, so the case throws and names itself: a skipped case
+ * would read as a pass in a suite that proves isolation (W8a-18).
+ */
+export function rivalOf<World>(
+  world: SecondOrganizationWorld<World>,
+  context: TestContext,
+): Promise<World> {
+  if (world.rival === undefined) {
+    throw new Error(
+      `"${context.task.name}" needs the world of a second organization, and this arm supplies no rival.`,
+    );
+  }
+  return world.rival();
 }
 
 /** A staff member the world has signed in: the account, and the session a call acts for. */

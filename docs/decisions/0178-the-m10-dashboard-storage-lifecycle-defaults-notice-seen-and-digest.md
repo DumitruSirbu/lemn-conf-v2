@@ -647,3 +647,27 @@ Romanian in both locales until the deferred translation feature supplies Russian
 from its first draft: the name and description of a Catalog-created row, **in both languages, Romanian included**, are
 edited in Traduceri; Catalog keeps the row's data and its text fields become read-only with a link there. Creating a
 row still asks for the Romanian name, which becomes the row's base text.
+
+## Dated note — 2026-12-12: the price-notice limiter buckets count per organization (M18 W1b; the scribe; the earlier text is not edited)
+
+The limiter amendment of 2026-10-27 and the notice routes' buckets of 2026-11-08 count per organization, and each figure
+is the global default an override may replace
+([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d13; table, row 0178 (limiter amendment)) [doc-quoted]. As built: the digest leads with the organization and the figure
+is read through `effectiveFigureOf(policy, organization)` [doc-quoted: [M18
+plan](../milestones/M18-multi-tenant-foundation.md) §5.2, §6 W1b; commit `cd7fffb1`; the scribe ran nothing]. The
+one-row-per-organization singletons are W6a's amendment on this record.
+
+## Dated note — 2026-12-13, M18 wave W5 (the scribe; commit `43d770fd`; nothing re-run)
+
+Changes to A-12 and A-13, and the D-2 amendment [doc-quoted: W5 logic review R1.L1, open-items]:
+
+- **A-12, the seen mark.** A foreign organization's seen row answers `not-found` and writes no audit row (Q6). The seen
+  row keeps the first marker (`seen_by_account_id`); a second staff member's mark still audits under their own id.
+- **A-13, the digest.** One digest per manufacturer (`statuses: EVERY`) at one instant. An empty or unreadable
+  directory answers failure, with the new codes `DIGEST_NO_MANUFACTURER_LISTED` and `DIGEST_ORGANIZATIONS_UNAVAILABLE`.
+  The mail key is `staff-change-digest/<org>/<day>`. The cron body is `{status, errorCode?, organizations[]}`.
+- **Expand window.** A day another organization holds is `DIGEST_CLAIM_FAILED`: K2 is `on conflict (day_key) do nothing`
+  plus a read-back of the own organization's round (never targetless, which would read as a silent "already claimed").
+- **D-2.** A rejected claim surfaces as `DashboardStoreError` `unexpected-answer` and the driver maps it to
+  `DIGEST_CLAIM_FAILED`; it is not a `23505`.

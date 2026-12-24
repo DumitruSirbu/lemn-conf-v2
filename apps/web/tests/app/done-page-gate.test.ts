@@ -14,7 +14,13 @@ import DonePage from "../../src/app/[locale]/d/[id]/done/page";
 import DesignPage from "../../src/app/[locale]/d/[id]/page";
 import ReviewPage from "../../src/app/[locale]/d/[id]/review/page";
 
+import {
+  ACME,
+  ACME_HOST,
+} from "../lib/server/organization/directory-for-tests";
 import { readSource } from "../lib/server/server-source-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
+import { serveRequestsFrom } from "../support/request-world";
 
 /**
  * The confirmation page is the fourth door to a design, and opens only in its owning browser (ADR 0114 decision 5, ADR
@@ -52,6 +58,7 @@ const loadOwned = vi.hoisted(() =>
   >(),
 );
 const findSentReference = vi.hoisted(() => vi.fn());
+const getContactSubmissionStore = vi.hoisted(() => vi.fn());
 const designLoadError = vi.hoisted(() => vi.fn(() => null));
 const hydrators = vi.hoisted(() => ({
   editor: vi.fn(() => null),
@@ -64,7 +71,7 @@ vi.mock("@/lib/server/repository", () => ({
   getRepository: () => ({ loadOwned }),
 }));
 vi.mock("@/lib/server/contact/contact-submission-store-instance", () => ({
-  getContactSubmissionStore: () => ({ findSentReference }),
+  getContactSubmissionStore,
 }));
 vi.mock("@/app/d/[id]/hydrate-and-configure", () => ({
   HydrateAndConfigure: hydrators.editor,
@@ -138,6 +145,8 @@ beforeEach(() => {
   loadOwned.mockReset();
   findSentReference.mockReset();
   findSentReference.mockResolvedValue({ kind: "none" });
+  getContactSubmissionStore.mockReset();
+  getContactSubmissionStore.mockReturnValue({ findSentReference });
   for (const hydrator of Object.values(hydrators)) hydrator.mockClear();
   state.cookieValue = undefined;
   state.cookieName = VISITOR_COOKIE_NAME;
@@ -296,6 +305,17 @@ describe("the owner is served the confirmation", () => {
     ]);
   });
 
+  it("reads the store of the organization the request resolves to: the fallback's, and on another's host that one's", async () => {
+    await renderDoor("done", OWNED_ROW_ID);
+    serveRequestsFrom(ACME_HOST);
+    await renderDoor("done", OWNED_ROW_ID);
+
+    expect(getContactSubmissionStore.mock.calls).toEqual([
+      [LEMNARIA_ORGANIZATION_ID],
+      [ACME.id],
+    ]);
+  });
+
   it("with the kind none when the store holds no notified request for it", async () => {
     findSentReference.mockResolvedValue({ kind: "none" });
 
@@ -350,9 +370,11 @@ describe("the confirmation page's own source", () => {
   it("reads source: the page asks for the owned design before it reads the contact store", () => {
     const source = readSource("app/[locale]/d/[id]/done/page.tsx");
 
-    expect(source.indexOf("loadOwnedDesign(id)")).toBeGreaterThan(-1);
+    expect(source.indexOf("loadOwnedDesign(organization, id)")).toBeGreaterThan(
+      -1,
+    );
     expect(source.indexOf("readSentReference(")).toBeGreaterThan(
-      source.indexOf("loadOwnedDesign(id)"),
+      source.indexOf("loadOwnedDesign(organization, id)"),
     );
     expect(source.indexOf("readSentReference(")).toBeGreaterThan(
       source.indexOf('load.kind === "refused"'),

@@ -3,15 +3,13 @@ import type { ItemRef } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ItemUsageProbe } from "../src/m10-ports.js";
-import {
-  NeonKitchenUsageReader,
-  USAGE_DESIGN_PAGE_SIZE,
-} from "../src/neon-kitchen-usage-reader.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import { USAGE_DESIGN_PAGE_SIZE } from "../src/neon-kitchen-usage-reader.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import {
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
+import { newMockedUsageReader } from "./support/mocked-usage-reader.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
@@ -62,10 +60,6 @@ function servePagesAbortingAfter(
   }
 }
 
-function newReader(): NeonKitchenUsageReader {
-  return new NeonKitchenUsageReader(WELL_FORMED_UNREACHABLE_VALUE);
-}
-
 beforeEach(resetQueryDriver);
 afterEach(resetQueryDriver);
 
@@ -75,11 +69,14 @@ describe("a count whose signal is aborted", () => {
     controller.abort();
 
     const failure = await rejectionOf(
-      newReader().countEach([EVERY_DESIGN, A_TIER], controller.signal),
+      newMockedUsageReader().countEach(
+        [EVERY_DESIGN, A_TIER],
+        controller.signal,
+      ),
     );
 
     expect(failure).toBeDefined();
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
   });
 
   it("asks for no page after the one in flight when the signal aborts during the walk", async () => {
@@ -87,11 +84,11 @@ describe("a count whose signal is aborted", () => {
     servePagesAbortingAfter(1, controller);
 
     const failure = await rejectionOf(
-      newReader().countEach([EVERY_DESIGN], controller.signal),
+      newMockedUsageReader().countEach([EVERY_DESIGN], controller.signal),
     );
 
     expect(failure).toBeDefined();
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(1);
   });
 
   it("fires none of its counts in SQL when the walk is aborted, though the probes asked for them", async () => {
@@ -99,11 +96,14 @@ describe("a count whose signal is aborted", () => {
     servePagesAbortingAfter(2, controller);
 
     const failure = await rejectionOf(
-      newReader().countEach([A_TIER, EVERY_DESIGN], controller.signal),
+      newMockedUsageReader().countEach(
+        [A_TIER, EVERY_DESIGN],
+        controller.signal,
+      ),
     );
 
     expect(failure).toBeDefined();
-    expect(queryDriver.statements).toHaveLength(2);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(2);
   });
 
   it("fires none of its counts in SQL when the signal aborts as the walk's last page is served", async () => {
@@ -115,11 +115,14 @@ describe("a count whose signal is aborted", () => {
     queryDriver.replies.push(() => Promise.resolve([{ designs: 4 }]));
 
     const failure = await rejectionOf(
-      newReader().countEach([A_TIER, EVERY_DESIGN], controller.signal),
+      newMockedUsageReader().countEach(
+        [A_TIER, EVERY_DESIGN],
+        controller.signal,
+      ),
     );
 
     expect(failure).toBeDefined();
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(1);
   });
 
   it("fires no count in SQL for a set of SQL probes aborted before the fan-out", async () => {
@@ -127,11 +130,11 @@ describe("a count whose signal is aborted", () => {
     controller.abort();
 
     const failure = await rejectionOf(
-      newReader().countEach([A_TIER, A_TIER], controller.signal),
+      newMockedUsageReader().countEach([A_TIER, A_TIER], controller.signal),
     );
 
     expect(failure).toBeDefined();
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
   });
 
   it("walks every page and counts when the signal is never aborted, so it is the abort that stopped the others", async () => {
@@ -140,7 +143,7 @@ describe("a count whose signal is aborted", () => {
     queryDriver.replies.push(() => Promise.resolve([]));
     queryDriver.replies.push(() => Promise.resolve([{ designs: 4 }]));
 
-    const result = await newReader().countEach(
+    const result = await newMockedUsageReader().countEach(
       [A_TIER, EVERY_DESIGN],
       controller.signal,
     );
@@ -149,6 +152,6 @@ describe("a count whose signal is aborted", () => {
       4,
       USAGE_DESIGN_PAGE_SIZE,
     ]);
-    expect(queryDriver.statements).toHaveLength(3);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(3);
   });
 });

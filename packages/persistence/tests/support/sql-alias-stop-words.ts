@@ -1,0 +1,40 @@
+/**
+ * Words that may follow a tenant table's name in a statement and are never its alias. Both statement censuses
+ * (`organization-predicate-census.ts` and `qa-m18-w6a-scope-census.ts`) read it, so a keyword one learns to skip is skipped by
+ * the other; their algorithms stay separate.
+ */
+export const NOT_AN_ALIAS: ReadonlySet<string> = new Set([
+  "as",
+  "set",
+  "where",
+  "on",
+  "join",
+  "cross",
+  "left",
+  "right",
+  "full",
+  "inner",
+  "outer",
+  "natural",
+  "lateral",
+  "order",
+  "limit",
+  "offset",
+  "for",
+  "group",
+  "having",
+  "returning",
+  "select",
+  "using",
+  "values",
+  "union",
+  "intersect",
+  "except",
+  "fetch",
+  "window",
+  "with",
+  "default",
+  "and",
+  "or",
+  "from",
+]);

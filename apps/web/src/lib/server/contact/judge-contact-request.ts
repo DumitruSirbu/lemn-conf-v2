@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import type { NextResponse } from "next/server";
 
 import {
@@ -43,9 +44,10 @@ import {
   type WriteAnswers,
 } from "@/lib/server/rate-limit/refusal-of-write-limit";
 
-/** What a request is judged from: the environment and the request's own headers, handed in, and one instant, so that
- *  every judgement of one request counts in the same window. */
+/** What a request is judged from: its organization, the environment and the request's own headers, handed in, and one
+ *  instant, so that every judgement of one request counts in the same window. */
 export interface ContactJudgeAsk {
+  readonly organization: OrganizationId;
   readonly environment: NetworkEnvironment;
   readonly headers: HeaderReader;
   readonly instant: Date;
@@ -85,29 +87,36 @@ export function makeContactJudge(ask: ContactJudgeAsk): ContactJudge {
     everyRequest: () =>
       refusalOfWriteLimit(
         () => judgeEveryRequest(ask),
-        answersFor(CONTACT_EVERY_BY_BLOCK_POLICY.window),
+        answersFor(ask.organization, CONTACT_EVERY_BY_BLOCK_POLICY.window),
       ),
     triesOfStoredRequest: (clientRequestId) =>
       refusalOfWriteLimit(
         () => judgeTriesOfStoredRequest(ask, clientRequestId),
-        answersFor(CONTACT_TRIES_BY_REQUEST_POLICY.window),
+        answersFor(ask.organization, CONTACT_TRIES_BY_REQUEST_POLICY.window),
       ),
     newRequest: (subjects) =>
       refusalOfWriteLimit(
         () => judgeNewRequest(ask, subjects),
-        answersFor(CONTACT_NEW_BY_BLOCK_DAY_POLICY.window),
+        answersFor(ask.organization, CONTACT_NEW_BY_BLOCK_DAY_POLICY.window),
       ),
   };
 }
 
 /** The two answers and the two lines, with a wait checked against the longest window of the judgement that refused. */
-function answersFor(window: WindowRule): WriteAnswers {
+function answersFor(
+  organization: OrganizationId,
+  window: WindowRule,
+): WriteAnswers {
   return {
     refused: (retryAfterSeconds) =>
       contactLimitReachedResponse(retryAfterSeconds, window),
     unavailable: contactUnavailableResponse,
-    reportRefused: reportContactLimitRefused,
-    reportUnavailable: reportContactUnavailable,
+    reportRefused: (policyName) => {
+      reportContactLimitRefused({ organizationId: organization, policyName });
+    },
+    reportUnavailable: (cause) => {
+      reportContactUnavailable({ organizationId: organization, cause });
+    },
   };
 }
 
@@ -148,10 +157,11 @@ function judgeNewRequest(
 
 /** The network's bucket of one purpose, asked with this request's own secret, store, instant and deadline. */
 function blockRequestFor(
-  { environment, headers, instant }: ContactJudgeAsk,
+  { organization, environment, headers, instant }: ContactJudgeAsk,
   purpose: PolicyPurpose,
 ): BlockBucketRequest {
   return blockBucketRequestFor({
+    organization,
     environment,
     headers,
     purpose,

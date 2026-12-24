@@ -2,12 +2,21 @@ import { NeonDbError } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FakeRateLimitStore } from "../src/fake-rate-limit-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { NeonRateLimitStore } from "../src/neon-rate-limit-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   RateLimitStoreError,
   RateLimitWindowConflictError,
 } from "../src/rate-limit-store.js";
 import type { RateLimitBucket } from "../src/rate-limit-store.js";
+import {
+  answerQueryWith,
+  failQueryWith,
+  queryDriver,
+  resetQueryDriver,
+} from "./support/mocked-neon-query-driver.js";
 import { NOT_A_DIGEST } from "./support/qa-8e-not-a-digest.js";
 import {
   FAKE_HOST,
@@ -22,24 +31,11 @@ import {
  * Adversarial QA of M8 wave 8E, criteria 3, 6 and 8, with the driver replaced: every shape a driver can fail or
  * answer in must leave as `RateLimitStoreError` and never as a count, carrying nothing the driver threw.
  */
-const driver = vi.hoisted(
-  (): {
-    statements: { text: string; values: readonly unknown[] }[];
-    replies: (() => unknown)[];
-  } => ({ statements: [], replies: [] }),
+vi.mock("@neondatabase/serverless", async (importOriginal) =>
+  (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
+    await importOriginal<object>(),
+  ),
 );
-
-vi.mock("@neondatabase/serverless", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  neon:
-    () =>
-    (strings: TemplateStringsArray, ...values: unknown[]) => {
-      driver.statements.push({ text: strings.join("?"), values });
-      const reply = driver.replies.shift();
-      if (reply === undefined) throw new Error("the test queued no reply");
-      return reply();
-    },
-}));
 
 const FIRST_KEY = "a".repeat(64);
 const SECOND_KEY = "b".repeat(64);
@@ -54,17 +50,11 @@ const LEAKING_TEXT = `postgres://${FAKE_USER}:${FAKE_PASSWORD}@${FAKE_HOST}/db`;
 const ATTEMPTS_IN_THE_RETRY_BUDGET = 3;
 const LONGER_THAN_EVERY_BACKOFF_MS = 5_000;
 
-function answerWith(rows: unknown): void {
-  driver.replies.push(() => Promise.resolve(rows));
-}
-
-function failWith(error: unknown): void {
-  // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a driver may reject with anything.
-  driver.replies.push(() => Promise.reject(error));
-}
+const answerWith = answerQueryWith;
+const failWith = failQueryWith;
 
 function throwSynchronously(error: unknown): void {
-  driver.replies.push(() => {
+  queryDriver.replies.push(() => {
     throw error;
   });
 }
@@ -110,12 +100,13 @@ async function settleThroughEveryBackoff(
 }
 
 function newStore(): NeonRateLimitStore {
-  return new NeonRateLimitStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonRateLimitStore(
+    openScopedExecutor(parseOrganizationId(3), WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
 beforeEach(() => {
-  driver.statements.length = 0;
-  driver.replies.length = 0;
+  resetQueryDriver();
   vi.useFakeTimers();
 });
 
@@ -184,7 +175,7 @@ describe("QA 8E: every driver failure is the typed error, never a count, and car
       expect(outcome).toBeInstanceOf(RateLimitStoreError);
       expect((outcome as RateLimitStoreError).operation).toBe("record hits");
       expect(markersFoundOn(outcome)).toEqual([]);
-      expect(driver.statements).toHaveLength(1);
+      expect(queryDriver.transactions).toHaveLength(1);
     });
 
     it("on a prune", async () => {
@@ -248,7 +239,7 @@ describe("QA 8E: the retry budget", () => {
 
     expect(outcome).toBeInstanceOf(RateLimitStoreError);
     expect((outcome as Error).cause).toEqual({ name: "NeonDbError" });
-    expect(driver.statements).toHaveLength(ATTEMPTS_IN_THE_RETRY_BUDGET);
+    expect(queryDriver.transactions).toHaveLength(ATTEMPTS_IN_THE_RETRY_BUDGET);
   });
 
   it("does not repeat a hit whose retry, after a cold start, got an empty reply", async () => {
@@ -261,7 +252,7 @@ describe("QA 8E: the retry budget", () => {
     );
 
     expect(outcome).toBeInstanceOf(RateLimitStoreError);
-    expect(driver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
   });
 
   it("does not repeat a hit on an empty reply built in another realm", async () => {
@@ -278,7 +269,7 @@ describe("QA 8E: the retry budget", () => {
     );
 
     expect(outcome).toBeInstanceOf(RateLimitStoreError);
-    expect(driver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
   });
 
   it("gives up on a prune after three empty replies, as the typed error", async () => {
@@ -291,7 +282,7 @@ describe("QA 8E: the retry budget", () => {
     );
 
     expect(outcome).toBeInstanceOf(RateLimitStoreError);
-    expect(driver.statements).toHaveLength(ATTEMPTS_IN_THE_RETRY_BUDGET);
+    expect(queryDriver.transactions).toHaveLength(ATTEMPTS_IN_THE_RETRY_BUDGET);
   });
 });
 
@@ -321,7 +312,7 @@ describe("QA 8E criterion 10: only the table's window check, as the driver repor
     expect(markersFoundOn(outcome, [FIRST_KEY, SECOND_KEY, "2026"])).toEqual(
       [],
     );
-    expect(driver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
   });
 
   it("is the conflict error when it answers the repeat of a hit a cold start refused", async () => {
@@ -333,7 +324,7 @@ describe("QA 8E criterion 10: only the table's window check, as the driver repor
     );
 
     expect(outcome).toBeInstanceOf(RateLimitWindowConflictError);
-    expect(driver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
   });
 
   it.each([
@@ -477,7 +468,7 @@ describe("QA 8E: one request is one statement, whatever its size", () => {
     const counts = await newStore().recordHits(buckets);
 
     expect(counts).toHaveLength(bucketCount);
-    expect(driver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
   });
 
   it("sends no statement for an empty list, and refuses it rather than answering with no counts", async () => {
@@ -488,7 +479,7 @@ describe("QA 8E: one request is one statement, whatever its size", () => {
     expect(outcome).toBeInstanceOf(Error);
     expect(outcome).not.toBeInstanceOf(RateLimitStoreError);
     expect((outcome as Error).message).toMatch(/lists no bucket/);
-    expect(driver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(0);
   });
 
   it("sends one statement for one key in several windows, and tells their counts apart", async () => {
@@ -507,7 +498,7 @@ describe("QA 8E: one request is one statement, whatever its size", () => {
     ]);
 
     expect(counts).toEqual([7, 1]);
-    expect(driver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
   });
 });
 
@@ -518,19 +509,24 @@ describe("QA 8E: a key that is not a digest is refused before any statement, by 
 
     const neonOutcome = await outcomeOf(newStore().recordHits(request));
     const fakeOutcome = await outcomeOf(
-      new FakeRateLimitStore().recordHits(request),
+      new FakeRateLimitStore(FAKE_ORGANIZATION_A).recordHits(request),
     );
 
     expect(neonOutcome).toBeInstanceOf(Error);
     expect(fakeOutcome).toBeInstanceOf(Error);
-    expect(driver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(0);
     expect(markersFoundOn(neonOutcome, [key].filter(Boolean))).toEqual([]);
   });
 
   it("names no connection marker when the store is built on a value the opener refuses", () => {
     let thrown: unknown;
     try {
-      new NeonRateLimitStore(`${FAKE_PASSWORD} ${FAKE_HOST} not a url`);
+      new NeonRateLimitStore(
+        openScopedExecutor(
+          parseOrganizationId(3),
+          `${FAKE_PASSWORD} ${FAKE_HOST} not a url`,
+        ),
+      );
     } catch (error) {
       thrown = error;
     }

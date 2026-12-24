@@ -18,6 +18,7 @@ import {
   AN_UNREACHABLE_DATABASE_URL,
   forgetHeldPriceStores,
 } from "../../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // The defaults store and the usage reader beside the price book and the availability store: production makes the
 // database's on first use, once for the process; without a connection both answer "unavailable"; the seeded world holds
@@ -68,23 +69,25 @@ describe("production with a database", () => {
     expect(made.defaults).toHaveLength(0);
     expect(made.usage).toHaveLength(0);
 
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(made.defaults).toEqual([stores.defaults]);
     expect(made.usage).toEqual([stores.usage]);
   });
 
   it("holds two different objects for the two ports", async () => {
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(stores.defaults).not.toBe(stores.usage);
   });
 
   it("makes them once for the process however many requests meet the first use together", async () => {
     const stores = await Promise.all(
-      Array.from({ length: 25 }, () => getPriceStores()),
+      Array.from({ length: 25 }, () =>
+        getPriceStores(LEMNARIA_ORGANIZATION_ID),
+      ),
     );
-    await getPriceStores();
+    await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(made.defaults).toHaveLength(1);
     expect(made.usage).toHaveLength(1);
@@ -105,7 +108,7 @@ describe("production without a database", () => {
     async (_description, url) => {
       stubProductionEnvironment(url);
 
-      const stores = await getPriceStores();
+      const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
       expect(stores.defaults).toBe(UNAVAILABLE_KITCHEN_DEFAULTS_STORE);
       expect(stores.usage).toBe(UNAVAILABLE_KITCHEN_USAGE_READER);
@@ -115,7 +118,7 @@ describe("production without a database", () => {
   );
 
   it("refuses every call of both with the store's own unavailable", async () => {
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     const unavailable = {
       name: "DashboardStoreError",
@@ -144,7 +147,7 @@ describe("the seeded world", () => {
   });
 
   it("serves both ports from one fake that has saved nothing and counts no kitchen", async () => {
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(stores.defaults).toBeInstanceOf(FakeKitchenDefaultsStore);
     expect(stores.usage).toBe(stores.defaults);
@@ -160,7 +163,7 @@ describe("the seeded world", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv(FAKE_PRICE_BOOK_FLAG, FAKE_PRICE_BOOK_FLAG_ENABLED);
 
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(stores.usage).toBe(stores.defaults);
     expect(made.defaults).toHaveLength(0);

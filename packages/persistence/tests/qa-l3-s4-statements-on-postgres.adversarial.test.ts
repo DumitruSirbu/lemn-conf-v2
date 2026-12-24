@@ -19,12 +19,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeStaffKitchenReader } from "../src/fake-staff-kitchen-reader.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
 import { openDatabaseSession } from "../src/open-database.js";
+import { ScopedExecutor } from "../src/scoped-executor.js";
+import type { NeonStatement } from "../src/scoped-executor.js";
 import { StaffKitchenReaderError } from "../src/staff-kitchen-reader.js";
 import type {
   StaffKitchenDetail,
   StaffKitchenReader,
   StaffListedKitchen,
 } from "../src/staff-kitchen-reader.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -41,8 +44,9 @@ holdExclusiveTestSchemaLock();
 /**
  * Adversarial QA of the staff kitchen reader, against the statements it really sends, on a real Postgres.
  *
- * **How the production SQL runs here.** `NeonStaffKitchenReader` takes its `sql` from the driver's tagged template. This
- * file swaps in a tag of its own that sends the same text (built from the same strings array) and parameters over a
+ * **How the production SQL runs here.** `NeonStaffKitchenReader` takes its statements from its executor's tagged
+ * template. This file hands it an executor with a tag of its own that sends the same text (built from the same strings
+ * array) and parameters over a
  * WebSocket session on which a transaction is open, so the statements tested are the ones the reader sends and nothing a
  * test writes survives. The transaction is `repeatable read`: a `total` read before rows are planted and one read after
  * differ by exactly the rows planted, whatever other writers commit meanwhile. Every planted row sits in the year 3500
@@ -114,16 +118,40 @@ function tagOverTransaction(
   ...values: unknown[]
 ): Promise<Row[]> {
   const text = textOf(strings);
-  sentStatements.push(text);
+  if (!isContextStatement(text)) sentStatements.push(text);
   return client
     .query(text, values as never[])
     .then((reply) => reply.rows as Row[]);
 }
 
+/** The executor's own first statement of every call, which sets the organization and is no statement of the reader. */
+function isContextStatement(text: string): boolean {
+  return text.includes("set_config('app.org_id'");
+}
+
+/**
+ * Organization 2 is what the rows below belong to (each insert names it: the column has no default), and every write of
+ * this file is rolled back, so nothing of it survives in any organization.
+ */
+const ROLLED_BACK_ORGANIZATION = LEMNARIA_ORGANIZATION;
+
+/**
+ * An executor whose statements are the open transaction's: each is sent as it is built, so the driver's `transaction`
+ * only waits for them. The context statement is sent after the builder's own; the owner connection holds no policy to
+ * read it.
+ */
+const EXECUTOR_OVER_TRANSACTION = new ScopedExecutor<Promise<Row[]>>(
+  ROLLED_BACK_ORGANIZATION,
+  {
+    sql: tagOverTransaction,
+    transaction: (statements) => Promise.all(statements),
+  },
+);
+
 function readerOverTransaction(): NeonStaffKitchenReader {
-  const reader = new NeonStaffKitchenReader(liveTestDatabaseUrl);
-  Object.assign(reader, { sql: tagOverTransaction });
-  return reader;
+  return new NeonStaffKitchenReader(
+    EXECUTOR_OVER_TRANSACTION as unknown as ScopedExecutor<NeonStatement>,
+  );
 }
 
 async function run(text: string, values: readonly unknown[] = []) {
@@ -206,8 +234,8 @@ function column<Item, Value>(
 async function plantAccounts(accounts: readonly PlantedAccount[]) {
   await run(
     `insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version,
-       phone, phone_normal_form, address, name)
-     select t.id, t.email, t.normal_form, $1, t.role, 'ro', '1', t.phone, t.phone, t.address, t.name
+       phone, phone_normal_form, address, name, organization_id)
+     select t.id, t.email, t.normal_form, $1, t.role, 'ro', '1', t.phone, t.phone, t.address, t.name, $9::bigint
      from unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[])
        as t(id, email, normal_form, role, phone, address, name)`,
     [
@@ -219,6 +247,7 @@ async function plantAccounts(accounts: readonly PlantedAccount[]) {
       column(accounts, (a) => a.phone),
       column(accounts, (a) => a.address),
       column(accounts, (a) => a.name),
+      ROLLED_BACK_ORGANIZATION,
     ],
   );
 }
@@ -226,9 +255,9 @@ async function plantAccounts(accounts: readonly PlantedAccount[]) {
 async function plantDesigns(designs: readonly PlantedDesign[]) {
   await run(
     `insert into designs (id, schema_version, document, account_id, name, sent_at, updated_at,
-       hidden_by_client_at, deleted_by_client_at)
+       hidden_by_client_at, deleted_by_client_at, organization_id)
      select t.id, $1::int, $2::jsonb, t.account_id, t.name, t.sent_at, t.updated_at,
-       case when t.is_hidden then now() end, case when t.is_deleted then now() end
+       case when t.is_hidden then now() end, case when t.is_deleted then now() end, $10::bigint
      from unnest($3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::timestamptz[], $8::boolean[],
        $9::boolean[]) as t(id, account_id, name, sent_at, updated_at, is_hidden, is_deleted)`,
     [
@@ -241,6 +270,7 @@ async function plantDesigns(designs: readonly PlantedDesign[]) {
       column(designs, (d) => instantOf(d.updatedAt)),
       column(designs, (d) => d.isHidden),
       column(designs, (d) => d.isDeleted),
+      ROLLED_BACK_ORGANIZATION,
     ],
   );
 }
@@ -268,9 +298,9 @@ async function plantRequests(
   await run(
     `insert into contact_submissions (client_request_id, reference, design_id, design_revision, payload_digest,
        created_at, name, phone, phone_normal_form, locality, channel, email, consent_text_version, locale,
-       design_document, priced)
+       design_document, priced, organization_id)
      select t.crid, t.reference, t.design_id, 1, t.digest, t.created_at, $1, $2, $2, $3, $4, $5, '1', 'ro',
-       '{}'::jsonb, '{}'::jsonb
+       '{}'::jsonb, '{}'::jsonb, $11::bigint
      from unnest($6::text[], $7::text[], $8::text[], $9::text[], $10::timestamptz[])
        as t(crid, reference, design_id, digest, created_at)`,
     [
@@ -284,33 +314,36 @@ async function plantRequests(
       column(requests, (r) => r.designId),
       column(requests, () => randomBytes(32).toString("hex")),
       column(requests, (r) => instantOf(r.createdAt)),
+      ROLLED_BACK_ORGANIZATION,
     ],
   );
 }
 
 async function plantStatuses(statuses: readonly PlantedStatus[]) {
   await run(
-    `insert into design_request_states (design_id, status, changed_by_account_id, changed_at)
-     select * from unnest($1::text[], $2::text[], $3::text[], $4::timestamptz[])`,
+    `insert into design_request_states (design_id, status, changed_by_account_id, changed_at, organization_id)
+     select t.*, $5::bigint from unnest($1::text[], $2::text[], $3::text[], $4::timestamptz[]) as t`,
     [
       column(statuses, (s) => s.designId),
       column(statuses, (s) => s.status),
       column(statuses, (s) => s.changedBy),
       column(statuses, (s) => instantOf(s.changedAt)),
+      ROLLED_BACK_ORGANIZATION,
     ],
   );
 }
 
 async function plantNotes(notes: readonly PlantedNote[]) {
   await run(
-    `insert into design_notes (id, design_id, author_account_id, body, created_at)
-     select * from unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::timestamptz[])`,
+    `insert into design_notes (id, design_id, author_account_id, body, created_at, organization_id)
+     select t.*, $6::bigint from unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::timestamptz[]) as t`,
     [
       column(notes, (n) => n.id),
       column(notes, (n) => n.designId),
       column(notes, (n) => n.authorId),
       column(notes, (n) => n.body),
       column(notes, (n) => instantOf(n.createdAt)),
+      ROLLED_BACK_ORGANIZATION,
     ],
   );
 }
@@ -818,8 +851,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         for (const cell of cells) await reader.readOne(cell.id);
         const control = await rejectionOf(
           run(
-            "insert into design_notes (id, design_id, author_account_id, body) values ($1, $1, $1, 'x')",
-            [nanoid()],
+            "insert into design_notes (id, design_id, author_account_id, body, organization_id) values ($1, $1, $1, 'x', $2::bigint)",
+            [nanoid(), ROLLED_BACK_ORGANIZATION],
           ),
         );
 
@@ -1319,7 +1352,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             updatedAt: sentAt,
           }),
         ]);
-        const fake = new FakeStaffKitchenReader();
+        const fake = new FakeStaffKitchenReader(ROLLED_BACK_ORGANIZATION);
         fake.plantAccount({
           id: account.id,
           email: account.email,

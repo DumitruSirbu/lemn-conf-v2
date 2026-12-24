@@ -105,7 +105,11 @@ jobs:
       # ADR 0096 decision 5, enforced rather than documented. Additive, idempotent migrations run
       # unattended; anything that can destroy or rewrite data, and anything Postgres refuses inside
       # the transaction migrate.ts wraps each file in, is a deliberate operator action with the
-      # owner's authorisation. This step is what makes that a check instead of a comment.
+      # owner's authorisation. This step is what makes that a check instead of a comment. It reads
+      # no database: every file in the checkout must either clear the screen or be named on the
+      # attended list (packages/persistence/src/attended-migrations.ts), and the list must name
+      # nothing else, so a new destructive file cannot slip through unlisted. Its clean line says
+      # the listed files were recognised by name. The pending half is the step after the read-back.
       - name: Refuse a migration that needs an operator
         run: pnpm --filter @lemnaria/persistence run migrate:unattended-check
 
@@ -118,6 +122,15 @@ jobs:
       - name: Read the schema back before migrating
         continue-on-error: true
         run: pnpm --filter @lemnaria/persistence run migrate:status "$TARGET_ENVIRONMENT"
+
+      # The other half of ADR 0096 decision 5 (M18 W8b option (c)). The static check above reads
+      # every file in the checkout, so it cannot tell an attended file still waiting from one the
+      # owner has already applied by hand, and refusing on the second would stop every run from
+      # 0048 on. This reads the ledger and refuses only while a listed attended file is pending,
+      # naming it and docs/runbooks/m18-deploy-order.md. No continue-on-error and no `if`: a red
+      # here must stop the run before Migrate, which would apply an attended file like any other.
+      - name: Refuse a pending migration that needs an operator
+        run: pnpm --filter @lemnaria/persistence run migrate:attended-pending-check "$TARGET_ENVIRONMENT"
 
       # Concurrency needs nothing from this workflow, confirmed by reading migrate.ts rather than
       # assumed: it takes `pg_advisory_xact_lock` on a fixed key INSIDE each migration's own

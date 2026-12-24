@@ -1,15 +1,22 @@
+import type { OrganizationId } from "@lemnaria/persistence";
+import { unstable_rethrow } from "next/navigation";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { readCurrentSession } from "@/lib/server/account/current-session";
 import { causeOf } from "@/lib/server/contact/contact-failure";
 import { reportContactUnavailable } from "@/lib/server/contact/contact-log";
 import { admitContactRequest } from "@/lib/server/contact/contact-production-ports";
-import { refuseWithLine } from "@/lib/server/contact/contact-refusal";
+import { refuseWithLineOfRequest } from "@/lib/server/contact/contact-refusal";
 import {
   submitContact,
   type SubmitContactPorts,
 } from "@/lib/server/contact/submit-contact";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
+import {
+  UNRESOLVED_ORGANIZATION,
+  type LoggedOrganization,
+} from "@/lib/server/organization/log-organization";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { contactUnavailableResponse } from "@/lib/server/rate-limit/rate-limited-response";
 import {
   readUtf8BodyWithLimit,
@@ -29,7 +36,11 @@ export const runtime = "nodejs";
 /** What the route has made for one request: the ports the orchestration is handed, or the answer for a request that
  *  could not be given them. */
 type MadePorts =
-  | { readonly kind: "ports"; readonly ports: SubmitContactPorts }
+  | {
+      readonly kind: "ports";
+      readonly organization: OrganizationId;
+      readonly ports: SubmitContactPorts;
+    }
   | { readonly kind: "answer"; readonly answer: NextResponse };
 
 /**
@@ -40,31 +51,34 @@ type MadePorts =
  * is read and counted is held in the ports module. No answer sets, clears or refreshes a cookie.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const refusal = refusalBeforeTheBody(request);
+  const refusal = await refusalBeforeTheBody(request);
   if (refusal !== undefined) return refusal;
   const body = await readUtf8BodyWithLimit(
     request.body,
     CONTACT_BODY_MAX_BYTES,
   );
-  if (!body.ok) return refusalOfUnreadableBody(body.failure);
+  if (!body.ok) return await refusalOfUnreadableBody(body.failure);
   const made = await madeProductionPorts(request, body.value);
   if (made.kind === "answer") return made.answer;
   return submitContact(
     {
+      organization: made.organization,
       text: body.value,
       visitorHash: readVisitorHash(request.cookies),
-      readSession: () => readCurrentSession(request.cookies),
+      readSession: () => readCurrentSession(made.organization, request.cookies),
     },
     made.ports,
   );
 }
 
-function refusalBeforeTheBody(request: NextRequest): NextResponse | undefined {
+async function refusalBeforeTheBody(
+  request: NextRequest,
+): Promise<NextResponse | undefined> {
   if (isCrossSiteRequest(request)) {
-    return refuseWithLine({ code: "CONTACT_CROSS_SITE" });
+    return refuseWithLineOfRequest({ code: "CONTACT_CROSS_SITE" });
   }
   if (!isJsonRequest(request)) {
-    return refuseWithLine({ code: "CONTACT_NOT_JSON" });
+    return refuseWithLineOfRequest({ code: "CONTACT_NOT_JSON" });
   }
   return undefined;
 }
@@ -78,25 +92,32 @@ function isJsonRequest(request: NextRequest): boolean {
 }
 
 /** Past the bound is the caller's payload; a stream that broke is a transport failure with no payload to refuse. */
-function refusalOfUnreadableBody(failure: BoundedBodyFailure): NextResponse {
+function refusalOfUnreadableBody(
+  failure: BoundedBodyFailure,
+): Promise<NextResponse> {
   return failure === "too-large"
-    ? refuseWithLine({ code: "CONTACT_BODY_TOO_LARGE" })
-    : refuseWithLine({ code: "CONTACT_INVALID", issues: [] });
+    ? refuseWithLineOfRequest({ code: "CONTACT_BODY_TOO_LARGE" })
+    : refuseWithLineOfRequest({ code: "CONTACT_INVALID", issues: [] });
 }
 
 /** Nothing is held at module level. A request the every-request bucket refuses is that answer, before the price store is
- *  read; one that cannot be given its ports is answered as unavailable; and no later request inherits what failed. */
+ *  read; one that cannot be given its ports is answered as unavailable; and no later request inherits what failed. The
+ *  framework's own answer for a host that resolves to nothing (`404`) is let through, not made one more unavailable. */
 async function madeProductionPorts(
   request: NextRequest,
   text: string,
 ): Promise<MadePorts> {
+  let organizationId: LoggedOrganization = UNRESOLVED_ORGANIZATION;
   try {
+    const { id: organization } = await resolveRequestOrganization();
+    organizationId = organization;
     const admitted = await admitContactRequest(request.headers, text);
     return admitted.kind === "limited"
       ? { kind: "answer", answer: admitted.answer }
-      : admitted;
+      : { ...admitted, organization };
   } catch (thrown) {
-    reportContactUnavailable(causeOf(thrown));
+    unstable_rethrow(thrown);
+    reportContactUnavailable({ organizationId, cause: causeOf(thrown) });
     return { kind: "answer", answer: contactUnavailableResponse() };
   }
 }

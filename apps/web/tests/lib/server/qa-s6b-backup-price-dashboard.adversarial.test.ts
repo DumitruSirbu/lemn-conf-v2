@@ -19,6 +19,7 @@ import {
   type BackupBlobInfo,
   type PriceDashboardRowSource,
 } from "../../../src/lib/server/backup-price-dashboard";
+import { ACME_ORGANIZATION } from "../../support/test-organizations";
 
 /**
  * Adversarial QA for M10 wave S6b. These tests use a row source that compares keys as `bigint` and records every query
@@ -28,7 +29,9 @@ import {
 
 const A_DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-11-11T03:45:00.000Z");
-const PREFIX = "backups/price-dashboard/";
+const PREFIX = "backups/organizations/3/price-dashboard/";
+/** Every row the database exports says whose it is (M18 W7 D4). */
+const ORGANIZATION_ID = String(ACME_ORGANIZATION);
 const SECRET_URL =
   "postgresql://app_user:pA55w0rd-not-real@ep-secret-123.eu-central-1.aws.neon.tech/neondb";
 const BOUNDARY_CHANGE_COUNTS = [0, 1, 499, 500, 501, 999, 1000, 1001, 1500];
@@ -39,6 +42,7 @@ function versionRow(
 ): PriceBookVersionBackupRow {
   return {
     id: `version-${sequenceNumber}`,
+    organization_id: ORGANIZATION_ID,
     sequence_number: sequenceNumber,
     label: `Book ${sequenceNumber}`,
     note: "",
@@ -53,6 +57,7 @@ function versionRow(
 
 function changeRow(revision: string): AvailabilityChangeBackupRow {
   return {
+    organization_id: ORGANIZATION_ID,
     revision,
     item_kind: "front",
     item_id: `item-${revision}`,
@@ -63,6 +68,7 @@ function changeRow(revision: string): AvailabilityChangeBackupRow {
 }
 
 const DEFAULTS: KitchenDefaultsBackupRow = {
+  organization_id: ORGANIZATION_ID,
   revision: "3",
   defaults: { marker: "defaults" },
   saved_at: "2026-11-02T00:00:00.000Z",
@@ -71,6 +77,7 @@ const DEFAULTS: KitchenDefaultsBackupRow = {
 
 /** The translation tables are empty here but for their one singleton row: M10's walk is what these tests attack. */
 const TRANSLATION_DRAFT: TranslationDraftBackupRow = {
+  organization_id: ORGANIZATION_ID,
   revision: "0",
   changes: {},
   base_sequence_number: null,
@@ -130,7 +137,7 @@ class RecordingRowSource implements PriceDashboardRowSource {
 
   fetchAvailabilityHead(): Promise<AvailabilityHeadBackupRow> {
     this.enter("head");
-    return Promise.resolve({ revision: "9" });
+    return Promise.resolve({ organization_id: ORGANIZATION_ID, revision: "9" });
   }
 
   fetchKitchenDefaults(): Promise<KitchenDefaultsBackupRow> {
@@ -306,6 +313,7 @@ describe("keyset bounds", () => {
     });
 
     await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -325,6 +333,7 @@ describe("keyset bounds", () => {
     });
 
     await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -341,7 +350,12 @@ describe("keyset bounds", () => {
     const rowSource = new RecordingRowSource({ changes });
     const blobClient = new StubBlobClient();
 
-    await backupPriceDashboard({ rowSource, blobClient, now: NOW });
+    await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(rowSource.changeQueries).toEqual([
       { pageSize: 500 },
@@ -363,6 +377,7 @@ describe("keyset bounds", () => {
     });
 
     await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -391,6 +406,7 @@ describe("page-size boundaries", () => {
           const blobClient = new StubBlobClient();
 
           const result = await backupPriceDashboard({
+            organization: ACME_ORGANIZATION,
             rowSource,
             blobClient,
             now: NOW,
@@ -427,6 +443,7 @@ describe("page-size boundaries", () => {
     });
 
     await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -450,6 +467,7 @@ describe("page-size boundaries", () => {
     });
 
     await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -471,6 +489,7 @@ describe("page-size boundaries", () => {
     const blobClient = new StubBlobClient();
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient,
       now: NOW,
@@ -498,6 +517,7 @@ describe("singleton failures", () => {
       });
 
       const result = await backupPriceDashboard({
+        organization: ACME_ORGANIZATION,
         rowSource,
         blobClient,
         now: NOW,
@@ -526,6 +546,7 @@ describe("singleton failures", () => {
       });
 
       const result = await backupPriceDashboard({
+        organization: ACME_ORGANIZATION,
         rowSource,
         blobClient,
         now: NOW,
@@ -553,6 +574,7 @@ describe("singleton failures", () => {
     });
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient,
       now: NOW,
@@ -574,6 +596,7 @@ describe("singleton failures", () => {
     const blobClient = new StubBlobClient();
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource(),
       blobClient,
       now: new Date(Number.NaN),
@@ -587,17 +610,20 @@ describe("singleton failures", () => {
 
 describe("rotation scope", () => {
   const LOOKALIKES = [
-    "backups/price-dashboard-x/a.ndjson",
-    "backups/price-dashboardx.ndjson",
-    "backups/price-dashboard",
-    "Backups/price-dashboard/a.ndjson",
-    "backups/price-dashboards/a.ndjson",
-    " backups/price-dashboard/a.ndjson",
-    "x/backups/price-dashboard/a.ndjson",
+    "backups/organizations/3/price-dashboard-x/a.ndjson",
+    "backups/organizations/3/price-dashboardx.ndjson",
+    "backups/organizations/3/price-dashboard",
+    "backups/organizations/30/price-dashboard/a.ndjson",
+    "backups/organizations/4/price-dashboard/a.ndjson",
+    "backups/organizations/3/designs/a.ndjson",
+    "backups/price-dashboard/a.ndjson",
+    "Backups/organizations/3/price-dashboard/a.ndjson",
+    " backups/organizations/3/price-dashboard/a.ndjson",
+    "x/backups/organizations/3/price-dashboard/a.ndjson",
     "backups/designs/a.ndjson",
     "backups/presets/a.ndjson",
-    "backups/designs/price-dashboard/a.ndjson",
-    "https://store.public.blob.vercel-storage.com/backups/price-dashboard/a.ndjson",
+    "backups/designs/organizations/3/price-dashboard/a.ndjson",
+    "https://store.public.blob.vercel-storage.com/backups/organizations/3/price-dashboard/a.ndjson",
   ];
 
   it.each([0, 100])(
@@ -608,6 +634,7 @@ describe("rotation scope", () => {
       const blobClient = new StubBlobClient([...lookalikes, expired]);
 
       const result = await backupPriceDashboard({
+        organization: ACME_ORGANIZATION,
         rowSource: new RecordingRowSource(),
         blobClient,
         now: NOW,
@@ -626,6 +653,7 @@ describe("rotation scope", () => {
     vi.spyOn(blobClient, "list").mockResolvedValue([...foreign, own]);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource(),
       blobClient,
       now: NOW,
@@ -639,12 +667,13 @@ describe("rotation scope", () => {
     const blobClient = new StubBlobClient();
 
     await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource(),
       blobClient,
       now: NOW,
     });
 
-    expect(blobClient.listedPrefixes).toEqual(["backups/price-dashboard/"]);
+    expect(blobClient.listedPrefixes).toEqual([PREFIX]);
   });
 });
 
@@ -662,6 +691,7 @@ describe("rotation edges", () => {
     const blobClient = new StubBlobClient([exactly, justOver, justUnder]);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource(),
       blobClient,
       now: NOW,
@@ -677,6 +707,7 @@ describe("rotation edges", () => {
     const blobClient = new StubBlobClient(seeded);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource(),
       blobClient,
       now: NOW,
@@ -691,6 +722,7 @@ describe("rotation edges", () => {
     );
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource(),
       blobClient: new StubBlobClient(seeded),
       now: NOW,
@@ -709,6 +741,7 @@ describe("rotation edges", () => {
     const blobClient = new StubBlobClient([...expired, ...fresh]);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource(),
       blobClient,
       now: NOW,
@@ -737,6 +770,7 @@ describe("rotation edges", () => {
     const blobClient = new StubBlobClient(shuffled);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource(),
       blobClient,
       now: NOW,
@@ -752,6 +786,7 @@ describe("rotation edges", () => {
     const blobClient = new StubBlobClient(seeded);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource(),
       blobClient,
       now: NOW,
@@ -769,6 +804,7 @@ describe("rotation edges", () => {
     });
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource(),
       blobClient,
       now: NOW,
@@ -785,6 +821,7 @@ describe("rotation edges", () => {
         operation: "backup-price-dashboard",
         stage: "rotation",
         errorName: "Error",
+        organizationId: ACME_ORGANIZATION,
       }),
     );
     expect(JSON.stringify([result, consoleError.mock.calls])).not.toContain(
@@ -811,6 +848,7 @@ describe("pathnames and the clock", () => {
           const names: string[] = [];
           for (const now of [first, second]) {
             const result = await backupPriceDashboard({
+              organization: ACME_ORGANIZATION,
               rowSource: new RecordingRowSource(),
               blobClient: new StubBlobClient(),
               now,
@@ -833,6 +871,7 @@ describe("pathnames and the clock", () => {
     const names = new Set<string>();
     for (let run = 0; run < 20; run += 1) {
       const result = await backupPriceDashboard({
+        organization: ACME_ORGANIZATION,
         rowSource: new RecordingRowSource(),
         blobClient: new StubBlobClient(),
         now: NOW,
@@ -871,6 +910,7 @@ describe("one record per line", () => {
     const blobClient = new StubBlobClient();
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient,
       now: NOW,
@@ -899,6 +939,7 @@ describe("one record per line", () => {
     const blobClient = new StubBlobClient();
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource({ versions }),
       blobClient,
       now: NOW,
@@ -932,7 +973,12 @@ describe("memory is bounded by the page, not the table", () => {
       }
     };
 
-    await backupPriceDashboard({ rowSource, blobClient, now: NOW });
+    await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(rowSource.versionQueries).toHaveLength(21);
     expect(fetchesWhenFirstChunkWasTaken[0]).toBeLessThanOrEqual(2);
@@ -958,6 +1004,7 @@ describe("no cause or secret in answers or logs", () => {
       .mockImplementation(() => undefined);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource({
         failAt: { call: "head", error: thrown },
       }),
@@ -976,6 +1023,7 @@ describe("no cause or secret in answers or logs", () => {
         errorName: expect.stringMatching(
           /^[A-Za-z][A-Za-z0-9]{0,63}$/,
         ) as string,
+        organizationId: ACME_ORGANIZATION,
       });
     }
   });
@@ -986,6 +1034,7 @@ describe("no cause or secret in answers or logs", () => {
       .mockImplementation(() => undefined);
 
     const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource: new RecordingRowSource(),
       blobClient: new StubBlobClient([], {
         uploadFailure: new Error(SECRET_URL),
@@ -1013,6 +1062,7 @@ describe("no cause or secret in answers or logs", () => {
     });
 
     await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
       rowSource,
       blobClient: new StubBlobClient(),
       now: NOW,

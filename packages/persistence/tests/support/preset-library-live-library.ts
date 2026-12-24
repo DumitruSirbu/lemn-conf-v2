@@ -4,11 +4,20 @@ import { nanoid } from "nanoid";
 import { expect } from "vitest";
 
 import { NeonPresetRepository } from "../../src/neon-preset-repository.js";
+import { openScopedExecutor } from "../../src/scoped-executor.js";
 import { PRESET_IS_LIVE_SQL } from "../../src/staff-preset-statements.js";
+import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 import { liveTestDatabaseUrl } from "./live-test-database.js";
 import type { LibraryMix } from "./preset-library-bound-support.js";
 
 const FILLER_HEIGHT_MM = 2600;
+
+/** Lemnaria, organization 2: the organization this library's inserts name, as the column has no default since `0055`. */
+
+/** An executor over the live test database for Lemnaria's rows, which every pre-M18 live suite reads and writes. */
+export function lemnariaPresetExecutor() {
+  return openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl);
+}
 
 export interface LivePresetLibrary {
   readonly sql: () => NeonQueryFunction<false, false>;
@@ -24,7 +33,7 @@ export interface LivePresetLibrary {
 /** Runs over the owner credential: it checks what the statement does with rows, not the application role's grants. */
 export function livePresetLibrary(fillerWallMm: number): LivePresetLibrary {
   const sql = () => neon(liveTestDatabaseUrl);
-  const repository = () => new NeonPresetRepository(liveTestDatabaseUrl);
+  const repository = () => new NeonPresetRepository(lemnariaPresetExecutor());
   const madeIds: string[] = [];
 
   async function deleteMade(): Promise<void> {
@@ -34,7 +43,8 @@ export function livePresetLibrary(fillerWallMm: number): LivePresetLibrary {
 
   async function liveCount(): Promise<number> {
     const [row] = await sql().query(
-      `select count(*)::int as live from presets where ${PRESET_IS_LIVE_SQL}`,
+      `select count(*)::int as live from presets
+       where ${PRESET_IS_LIVE_SQL} and organization_id = ${String(LEMNARIA_ORGANIZATION)}`,
     );
     return row?.["live"] as number;
   }
@@ -55,7 +65,7 @@ export function livePresetLibrary(fillerWallMm: number): LivePresetLibrary {
     madeIds.push(...fillerIds);
     await sql()`
       insert into presets (id, shape, wall_a_mm, height_mm, schema_version, design_document, thumbnail,
-        thumbnail_type, status)
+        thumbnail_type, status, organization_id)
       select filler.id, 'linear', ${fillerWallMm}::integer, ${FILLER_HEIGHT_MM}::integer, 1, '{}'::jsonb,
         decode('010203', 'hex'), 'image/png',
         case
@@ -63,7 +73,7 @@ export function livePresetLibrary(fillerWallMm: number): LivePresetLibrary {
           when ${mix} = 'published' then 'published'
           when filler.position % 2 = 0 then 'hidden'
           else 'published'
-        end
+        end, ${LEMNARIA_ORGANIZATION}::bigint
       from unnest(${fillerIds}::text[]) with ordinality as filler(id, position)
     `;
     expect(await liveCount()).toBe(count);

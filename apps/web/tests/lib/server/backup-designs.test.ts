@@ -14,10 +14,13 @@ import {
   type DesignBackupRow,
   type DesignRowSource,
 } from "../../../src/lib/server/backup-designs";
+import { ACME } from "./organization/directory-for-tests";
 
 const AN_HOUR_MS = 60 * 60 * 1000;
 const A_DAY_MS = 24 * AN_HOUR_MS;
 const NOW = new Date("2026-08-25T03:00:00.000Z");
+/** Organization 3, never 2: a test of this module writes nowhere near the legacy organization's files. */
+const ORGANIZATION = ACME.id;
 
 function buildRow(
   id: string,
@@ -25,6 +28,7 @@ function buildRow(
 ): DesignBackupRow {
   return {
     id,
+    organization_id: String(ORGANIZATION),
     schema_version: 1,
     document: { ...KITCHEN_L_DESIGN, presetId: id },
     created_at: "2026-08-01T00:00:00.000Z",
@@ -141,7 +145,12 @@ describe("backupDesigns", () => {
     const rowSource = new StubRowSource(rows);
     const blobClient = new StubBlobClient();
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(result.status).toBe("ok");
     expect(result.rowCount).toBe(2);
@@ -161,7 +170,12 @@ describe("backupDesigns", () => {
     const rowSource = new StubRowSource([buildRow("a")]);
     const blobClient = new StubBlobClient();
 
-    await backupDesigns({ rowSource, blobClient, now: NOW });
+    await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     const uploaded = blobClient.uploads[0];
     if (!uploaded) throw new Error("expected an upload to have been recorded");
@@ -177,7 +191,12 @@ describe("backupDesigns", () => {
     ]);
     const blobClient = new StubBlobClient();
 
-    await backupDesigns({ rowSource, blobClient, now: NOW });
+    await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     const uploaded = blobClient.uploads[0];
     if (!uploaded) throw new Error("expected an upload to have been recorded");
@@ -189,13 +208,20 @@ describe("backupDesigns", () => {
     const rowSource = new StubRowSource([buildRow("a")]);
     const blobClient = new StubBlobClient();
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     // The timestamp still leads, so a lexicographic `vercel blob list` orders by upload time and
     // the restore runbook's "pick the newest export" rule holds. The suffix after it makes two runs
     // of the same millisecond two different blobs (finding 1).
     expect(result.backupPathname).toMatch(
-      new RegExp(`^backups/designs/${NOW.toISOString()}-[0-9a-f]{8}\\.ndjson$`),
+      new RegExp(
+        `^backups/organizations/3/designs/${NOW.toISOString()}-[0-9a-f]{8}\\.ndjson$`,
+      ),
     );
   });
 
@@ -203,7 +229,12 @@ describe("backupDesigns", () => {
     const rowSource = new StubRowSource([]);
     const blobClient = new StubBlobClient();
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(result.status).toBe("ok");
     expect(result.rowCount).toBe(0);
@@ -224,7 +255,12 @@ describe("backupDesigns", () => {
     const rowSource = new StubRowSource(rows);
     const blobClient = new StubBlobClient();
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(result.rowCount).toBe(rows.length);
     const uploaded = blobClient.uploads[0];
@@ -236,7 +272,12 @@ describe("backupDesigns", () => {
     const rowSource = new StubRowSource([], new Error("connection refused"));
     const blobClient = new StubBlobClient();
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(result.status).toBe("export-failed");
     expect(result.errorCode).toBe("BACKUP_EXPORT_FAILED");
@@ -248,14 +289,19 @@ describe("backupDesigns", () => {
     const blobClient = new StubBlobClient(
       [
         {
-          pathname: "backups/designs/old.ndjson",
+          pathname: "backups/organizations/3/designs/old.ndjson",
           uploadedAt: new Date(NOW.getTime() - 30 * A_DAY_MS),
         },
       ],
       new Error("blob store unavailable"),
     );
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(result.status).toBe("export-failed");
     expect(blobClient.deleteCalls).toHaveLength(0);
@@ -265,22 +311,29 @@ describe("backupDesigns", () => {
     const rowSource = new StubRowSource([buildRow("a")]);
     const blobClient = new StubBlobClient([
       {
-        pathname: "backups/designs/too-old.ndjson",
+        pathname: "backups/organizations/3/designs/too-old.ndjson",
         uploadedAt: new Date(NOW.getTime() - 15 * A_DAY_MS),
       },
       {
-        pathname: "backups/designs/boundary.ndjson",
+        pathname: "backups/organizations/3/designs/boundary.ndjson",
         uploadedAt: new Date(NOW.getTime() - 14 * A_DAY_MS),
       },
       {
-        pathname: "backups/designs/recent.ndjson",
+        pathname: "backups/organizations/3/designs/recent.ndjson",
         uploadedAt: new Date(NOW.getTime() - 1 * A_DAY_MS),
       },
     ]);
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
-    expect(result.deletedPathnames).toEqual(["backups/designs/too-old.ndjson"]);
+    expect(result.deletedPathnames).toEqual([
+      "backups/organizations/3/designs/too-old.ndjson",
+    ]);
   });
 
   it("keeps at most MAX_RETAINED_BACKUPS even when every file is inside the window", async () => {
@@ -288,22 +341,27 @@ describe("backupDesigns", () => {
     // All well inside 14 days, so age deletes nothing and only the ceiling can act. Two runs an
     // hour apart is the abnormal case the ceiling exists for: a redelivered cron.
     const withinWindow = Array.from({ length: 34 }, (_, index) => ({
-      pathname: `backups/designs/within-${String(index).padStart(2, "0")}.ndjson`,
+      pathname: `backups/organizations/3/designs/within-${String(index).padStart(2, "0")}.ndjson`,
       uploadedAt: new Date(NOW.getTime() - index * AN_HOUR_MS),
     }));
     const blobClient = new StubBlobClient(withinWindow);
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     // 34 existing + the one just written = 35, so the 5 oldest go. Compared as a sorted set rather
     // than in emission order: `within-00` and the new upload share a timestamp, so their relative
     // order is a detail of sort stability and not a property worth pinning.
     expect([...result.deletedPathnames].sort()).toEqual([
-      "backups/designs/within-29.ndjson",
-      "backups/designs/within-30.ndjson",
-      "backups/designs/within-31.ndjson",
-      "backups/designs/within-32.ndjson",
-      "backups/designs/within-33.ndjson",
+      "backups/organizations/3/designs/within-29.ndjson",
+      "backups/organizations/3/designs/within-30.ndjson",
+      "backups/organizations/3/designs/within-31.ndjson",
+      "backups/organizations/3/designs/within-32.ndjson",
+      "backups/organizations/3/designs/within-33.ndjson",
     ]);
   });
 
@@ -312,12 +370,17 @@ describe("backupDesigns", () => {
     // 29 existing plus the one this run writes is exactly the ceiling, so nothing may be deleted.
     const blobClient = new StubBlobClient(
       Array.from({ length: 29 }, (_, index) => ({
-        pathname: `backups/designs/within-${String(index).padStart(2, "0")}.ndjson`,
+        pathname: `backups/organizations/3/designs/within-${String(index).padStart(2, "0")}.ndjson`,
         uploadedAt: new Date(NOW.getTime() - index * AN_HOUR_MS),
       })),
     );
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(result.deletedPathnames).toEqual([]);
   });
@@ -328,12 +391,17 @@ describe("backupDesigns", () => {
     // them again. A pathname handed to `delete` twice is a wasted call at best.
     const blobClient = new StubBlobClient(
       Array.from({ length: 40 }, (_, index) => ({
-        pathname: `backups/designs/expired-${String(index).padStart(2, "0")}.ndjson`,
+        pathname: `backups/organizations/3/designs/expired-${String(index).padStart(2, "0")}.ndjson`,
         uploadedAt: new Date(NOW.getTime() - (15 + index) * A_DAY_MS),
       })),
     );
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(result.deletedPathnames).toHaveLength(40);
     expect(new Set(result.deletedPathnames).size).toBe(40);
@@ -346,7 +414,12 @@ describe("backupDesigns", () => {
       new Error("list failed"),
     );
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(result.status).toBe("rotation-failed");
     expect(result.errorCode).toBe("BACKUP_ROTATION_FAILED");
@@ -441,7 +514,12 @@ describe("backupDesigns memory bound", () => {
     const rowSource = new GeneratedRowSource(HUGE_ROW_COUNT);
     const blobClient = new CountingBlobClient();
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(result.status).toBe("ok");
     expect(result.rowCount).toBe(HUGE_ROW_COUNT);
@@ -483,6 +561,7 @@ describe("backupDesigns error redaction", () => {
     );
 
     const result = await backupDesigns({
+      organizationId: ORGANIZATION,
       rowSource,
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -503,6 +582,7 @@ describe("backupDesigns error redaction", () => {
         stage: "export",
         code: "BACKUP_EXPORT_FAILED",
         errorName: "NeonDbError",
+        organizationId: ORGANIZATION,
       }),
     );
   });
@@ -603,7 +683,12 @@ describe("backupDesigns truncation guard", () => {
     const rowSource = new FailingAfterFirstPageSource(1);
     const blobClient = new StubBlobClient();
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     expect(result.status).toBe("export-failed");
     expect(result.errorCode).toBe("BACKUP_EXPORT_FAILED");
@@ -614,7 +699,12 @@ describe("backupDesigns truncation guard", () => {
     const rowSource = new EndlessRowSource();
     const blobClient = new ShortReadingBlobClient();
 
-    const result = await backupDesigns({ rowSource, blobClient, now: NOW });
+    const result = await backupDesigns({
+      organizationId: ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
 
     // The upload succeeded and a valid, parseable file was committed. It is short, so the backup
     // failed — no `ok`, no row count anyone could mistake for a whole-table snapshot.
@@ -632,6 +722,7 @@ describe("backupDesigns truncation guard", () => {
     const blobClient = new ShortReadingBlobClient();
 
     const result = await backupDesigns({
+      organizationId: ORGANIZATION,
       rowSource: new EndlessRowSource(),
       blobClient,
       now: NOW,
@@ -640,7 +731,9 @@ describe("backupDesigns truncation guard", () => {
     expect(result.status).toBe("export-failed");
     const writtenPathname = blobClient.uploadedPathnames[0];
     expect(writtenPathname).toMatch(
-      new RegExp(`^backups/designs/${NOW.toISOString()}-[0-9a-f]{8}\\.ndjson$`),
+      new RegExp(
+        `^backups/organizations/3/designs/${NOW.toISOString()}-[0-9a-f]{8}\\.ndjson$`,
+      ),
     );
     // Exactly the blob just written, never a path recomputed from `now` — which is what made a
     // same-millisecond neighbour deletable.
@@ -652,11 +745,13 @@ describe("backupDesigns truncation guard", () => {
     const second = new ShortReadingBlobClient();
 
     await backupDesigns({
+      organizationId: ORGANIZATION,
       rowSource: new EndlessRowSource(),
       blobClient: first,
       now: NOW,
     });
     await backupDesigns({
+      organizationId: ORGANIZATION,
       rowSource: new EndlessRowSource(),
       blobClient: second,
       now: NOW,
@@ -671,6 +766,7 @@ describe("backupDesigns truncation guard", () => {
     );
 
     const result = await backupDesigns({
+      organizationId: ORGANIZATION,
       rowSource: new EndlessRowSource(),
       blobClient,
       now: NOW,
@@ -688,6 +784,7 @@ describe("backupDesigns truncation guard", () => {
         stage: "cleanup",
         code: "BACKUP_CLEANUP_FAILED",
         errorName: "Error",
+        organizationId: ORGANIZATION,
       }),
     );
   });
@@ -706,6 +803,7 @@ describe("backupDesigns error-name clamping", () => {
       'Error", "leaked": "postgresql://app_user:pA55w0rd-not-real@host/db';
 
     await backupDesigns({
+      organizationId: ORGANIZATION,
       rowSource: new StubRowSource([], hostile),
       blobClient: new StubBlobClient(),
       now: NOW,
@@ -717,6 +815,7 @@ describe("backupDesigns error-name clamping", () => {
         stage: "export",
         code: "BACKUP_EXPORT_FAILED",
         errorName: "UnknownError",
+        organizationId: ORGANIZATION,
       }),
     );
   });

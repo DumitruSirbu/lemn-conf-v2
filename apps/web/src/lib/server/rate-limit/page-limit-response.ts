@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import type { NextResponse } from "next/server";
 
 import type { AppLocale } from "@/i18n/routing";
@@ -35,10 +36,11 @@ const WORDS_OF_LOCALE: Readonly<
  * judgement is the read's: unjudged or late is served, with its one line, and a refusal is asked before any lookup.
  */
 export async function refusalOfPageRead(
+  organization: OrganizationId,
   headers: HeaderReader,
   pathname: string,
 ): Promise<NextResponse | undefined> {
-  const judgement = await judgeReadRequest(headers);
+  const judgement = await judgeReadRequest(organization, headers);
   if (judgement.kind === "serve") return undefined;
   const locale = localeOfPath(pathname);
   return readLimitReachedPageResponse(

@@ -15,6 +15,7 @@ import type {
   PresetWalls,
   StoredPreset,
 } from "./preset-repository.js";
+import type { OrganizationId } from "./organization-directory.js";
 import {
   isIdShape,
   isWithinWindow,
@@ -22,7 +23,10 @@ import {
   requireValidPresetToRecord,
   storedFinishJsonOf,
 } from "./preset-validation.js";
-import { PresetLibraryFullError } from "./preset-repository.js";
+import {
+  PresetLibraryFullError,
+  PresetRepositoryError,
+} from "./preset-repository.js";
 import { PRESET_LIBRARY_BOUND } from "./preset-statements.js";
 import { readablePresetOf } from "./readable-preset.js";
 
@@ -49,13 +53,41 @@ export interface HeldPreset {
 /** The largest value of the `integer` column `sort_position`: one past it is the table's 22003, not a position. */
 export const POSTGRES_INTEGER_MAX = 2_147_483_647;
 
+/** A `presets` row as the owner credential reads it: the organization that holds it beside what it holds. */
+export interface RawPresetRow extends HeldPreset {
+  readonly organizationId: OrganizationId;
+}
+
 /**
- * In-memory `PresetRepository` for tests that need the port's contract without a database. It cannot stand for a
- * server's refusals beyond the shared checks and the library bound, nor for how the driver carries bytes.
+ * The `presets` table, one row per global `id` and one per organization and `sort_position`: repositories over one
+ * instance share one database (`presets_pkey` is `(id)` and `presets_organization_sort_position_unique` is
+ * `(organization_id, sort_position)`, as on Neon after `0050`). Oldest first, so the newest is the last.
+ */
+export class FakePresetTables {
+  readonly rowsOldestFirst: RawPresetRow[] = [];
+
+  /** Test reading, as the owner credential could read it: every organization's rows, as copies. */
+  rawRows(): readonly RawPresetRow[] {
+    return this.rowsOldestFirst.map(copiedRow);
+  }
+}
+
+/**
+ * In-memory `PresetRepository` for tests that need the port's contract without a database, for one organization. It
+ * cannot stand for a server's refusals beyond the shared checks and the library bound, nor for how the driver carries
+ * bytes. A second organization of the same database is a second repository over the first one's `tables`.
  */
 export class FakePresetRepository implements PresetRepository {
-  /** Oldest first, so the newest is the last: the table's `created_at` order without a clock. */
-  private readonly presetsOldestFirst: HeldPreset[] = [];
+  readonly organizationId: OrganizationId;
+  readonly tables: FakePresetTables;
+
+  constructor(
+    organizationId: OrganizationId,
+    tables: FakePresetTables = new FakePresetTables(),
+  ) {
+    this.organizationId = organizationId;
+    this.tables = tables;
+  }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- a refusal rejects, as the Neon repository's does.
   async record(preset: PresetToRecord): Promise<{ readonly id: string }> {
@@ -65,7 +97,11 @@ export class FakePresetRepository implements PresetRepository {
       throw new PresetLibraryFullError();
     }
     const id = generateDesignId();
-    this.presetsOldestFirst.push({
+    if (this.tables.rowsOldestFirst.some((held) => held.id === id)) {
+      throw new PresetRepositoryError("record a preset");
+    }
+    this.tables.rowsOldestFirst.push({
+      organizationId: this.organizationId,
       id,
       shape: preset.shape,
       walls: { ...preset.walls },
@@ -134,15 +170,15 @@ export class FakePresetRepository implements PresetRepository {
   remove(id: string): void {
     const index = this.indexOfHeld(id);
     if (index === -1) throw new Error(`no preset ${id}`);
-    this.presetsOldestFirst.splice(index, 1);
+    this.tables.rowsOldestFirst.splice(index, 1);
   }
 
   /** Test support only, standing for the staff screen's hide (ADR 0186), which the port does not have. */
   hide(id: string): void {
     const index = this.indexOfHeld(id);
-    const held = this.presetsOldestFirst[index];
+    const held = this.tables.rowsOldestFirst[index];
     if (held !== undefined) {
-      this.presetsOldestFirst[index] = { ...held, status: "hidden" };
+      this.tables.rowsOldestFirst[index] = { ...held, status: "hidden" };
     }
   }
 
@@ -158,10 +194,10 @@ export class FakePresetRepository implements PresetRepository {
       readonly thumbnailType: PresetThumbnailType;
     },
   ): void {
-    const index = this.presetsOldestFirst.findIndex((held) => held.id === id);
-    const held = this.presetsOldestFirst[index];
+    const index = this.indexOfHeld(id);
+    const held = this.tables.rowsOldestFirst[index];
     if (held === undefined) throw new Error(`no preset ${id}`);
-    this.presetsOldestFirst[index] = {
+    this.tables.rowsOldestFirst[index] = {
       ...held,
       thumbnail: Uint8Array.from(image.thumbnail),
       thumbnailType: image.thumbnailType,
@@ -171,30 +207,28 @@ export class FakePresetRepository implements PresetRepository {
 
   /**
    * Test support only, standing for the administrator's move on the staff screen, which the port does not have. It
-   * refuses what the table refuses: a position below 1, a fraction, and a position another preset holds.
+   * refuses what the table refuses: a position below 1, a fraction, and a position another preset of the same
+   * organization holds. Since `0050` dropped `presets_sort_position_unique`, another organization's preset is no
+   * collision, as on Neon.
    */
   place(id: string, sortPosition: number | null): void {
-    const index = this.presetsOldestFirst.findIndex((held) => held.id === id);
-    const held = this.presetsOldestFirst[index];
+    const index = this.indexOfHeld(id);
+    const held = this.tables.rowsOldestFirst[index];
     if (held === undefined) throw new Error(`no preset ${id}`);
     if (sortPosition !== null) this.requireFreePosition(held, sortPosition);
-    this.presetsOldestFirst[index] = { ...held, sortPosition };
+    this.tables.rowsOldestFirst[index] = { ...held, sortPosition };
   }
 
-  /** Copies, so a test cannot change what the fake holds through what it read. Oldest first, hidden rows included. */
+  /** Copies, so a test cannot change what the fake holds through what it read. This organization's rows, oldest
+   *  first, hidden rows included. */
   heldPresets(): readonly HeldPreset[] {
-    return this.presetsOldestFirst.map((held) => ({
-      ...held,
-      walls: { ...held.walls },
-      thumbnail: Uint8Array.from(held.thumbnail),
-      ...(held.finish === undefined ? {} : { finish: { ...held.finish } }),
-    }));
+    return this.ownRowsOldestFirst().map(heldPresetOf);
   }
 
   /** Placed rows by position, then the rest newest first. The sort is stable, and no two rows share a time here, so a
    *  tie on `id` (the last key of the SQL order) cannot arise. */
   private publishedInListingOrder(): HeldPreset[] {
-    return this.presetsOldestFirst
+    return this.ownRowsOldestFirst()
       .filter(
         (held) =>
           held.status === "published" &&
@@ -204,13 +238,27 @@ export class FakePresetRepository implements PresetRepository {
       .sort(byPlacedPositionThenKeepOrder);
   }
 
+  /** The index in the shared table of this organization's row under `id`; `-1` for none, whoever else holds the id. */
   private indexOfHeld(id: string): number {
-    return this.presetsOldestFirst.findIndex((held) => held.id === id);
+    return this.tables.rowsOldestFirst.findIndex(
+      (held) => held.id === id && this.isOwn(held),
+    );
+  }
+
+  private ownRowsOldestFirst(): RawPresetRow[] {
+    return this.tables.rowsOldestFirst
+      .filter((held) => this.isOwn(held))
+      .map(copiedRow);
+  }
+
+  private isOwn(held: RawPresetRow): boolean {
+    return held.organizationId === this.organizationId;
   }
 
   /** Every held row is published or hidden, which is `PRESET_IS_LIVE_SQL`'s live: hiding a preset frees no slot. */
   private liveCount(): number {
-    return this.presetsOldestFirst.length;
+    return this.tables.rowsOldestFirst.filter((held) => this.isOwn(held))
+      .length;
   }
 
   private requireFreePosition(held: HeldPreset, sortPosition: number): void {
@@ -222,8 +270,11 @@ export class FakePresetRepository implements PresetRepository {
         `sort_position ${String(sortPosition)} is past the integer column`,
       );
     }
-    const isTaken = this.presetsOldestFirst.some(
-      (other) => other.id !== held.id && other.sortPosition === sortPosition,
+    const isTaken = this.tables.rowsOldestFirst.some(
+      (other) =>
+        this.isOwn(other) &&
+        other.id !== held.id &&
+        other.sortPosition === sortPosition,
     );
     if (isTaken) {
       throw new Error(`sort_position ${String(sortPosition)} is already held`);
@@ -245,6 +296,20 @@ function byPlacedPositionThenKeepOrder(
   if (left.sortPosition === null) return 1;
   if (right.sortPosition === null) return -1;
   return left.sortPosition - right.sortPosition;
+}
+
+function heldPresetOf({ organizationId, ...preset }: RawPresetRow): HeldPreset {
+  void organizationId;
+  return preset;
+}
+
+function copiedRow(held: RawPresetRow): RawPresetRow {
+  return {
+    ...held,
+    walls: { ...held.walls },
+    thumbnail: Uint8Array.from(held.thumbnail),
+    ...(held.finish === undefined ? {} : { finish: { ...held.finish } }),
+  };
 }
 
 function storedPresetOf(held: HeldPreset): StoredPreset | undefined {

@@ -4,6 +4,7 @@
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 import { expect, test, type Request } from "@playwright/test";
 
+import { FIRST_FRAME_FREEZE_TIMEOUT_MS } from "./support/seeded-design";
 import {
   countOf,
   NOTHING_LEFT,
@@ -93,7 +94,7 @@ test("the link follows the version switch, opens that copy in a new tab, which o
   ]);
   await view.waitForLoadState("domcontentloaded");
   const canvas = view.locator("canvas").first();
-  await expect(canvas).toBeVisible();
+  await expect(canvas).toBeVisible({ timeout: FIRST_FRAME_FREEZE_TIMEOUT_MS });
   await canvas.click();
   await view
     .getByRole("group", { name: romanian("configure.cameraGroupLabel") })
@@ -130,7 +131,9 @@ test("the link follows the version switch, opens that copy in a new tab, which o
   await expect(view).toHaveURL(
     new RegExp(`/ru/staff/kitchens/${changedKitchenId}/3d\\?version=current$`),
   );
-  await expect(view.locator("canvas").first()).toBeVisible();
+  await expect(view.locator("canvas").first()).toBeVisible({
+    timeout: FIRST_FRAME_FREEZE_TIMEOUT_MS,
+  });
   await view.waitForTimeout(SETTLE_MS);
   expectNothingWritten(requests);
   await page.bringToFront();
@@ -168,7 +171,9 @@ test("the other language keeps the person on the same kitchen's 3D view, behind 
   page,
 }) => {
   await page.goto(`/ro/staff/kitchens/${kitchenId}/3d`);
-  await expect(page.locator("canvas").first()).toBeVisible();
+  await expect(page.locator("canvas").first()).toBeVisible({
+    timeout: FIRST_FRAME_FREEZE_TIMEOUT_MS,
+  });
 
   await page.getByTestId("top-bar-locale").click();
   await page.getByTestId("top-bar-locale-option-ru").click();
@@ -176,12 +181,16 @@ test("the other language keeps the person on the same kitchen's 3D view, behind 
   await expect(page).toHaveURL(
     new RegExp(`/ru/staff/kitchens/${kitchenId}/3d(\\?.*)?$`),
   );
-  await expect(page.locator("canvas").first()).toBeVisible();
+  await expect(page.locator("canvas").first()).toBeVisible({
+    timeout: FIRST_FRAME_FREEZE_TIMEOUT_MS,
+  });
 });
 
 test("the other language keeps the copy the link named", async ({ page }) => {
   await page.goto(`/ro/staff/kitchens/${kitchenId}/3d?version=current`);
-  await expect(page.locator("canvas").first()).toBeVisible();
+  await expect(page.locator("canvas").first()).toBeVisible({
+    timeout: FIRST_FRAME_FREEZE_TIMEOUT_MS,
+  });
 
   await page.getByTestId("top-bar-locale").click();
   await page.getByTestId("top-bar-locale-option-ru").click();

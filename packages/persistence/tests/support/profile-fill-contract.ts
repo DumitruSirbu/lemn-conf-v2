@@ -21,6 +21,11 @@ export interface ProfileSeed {
 
 export interface ProfileFillWorld {
   readonly store: Pick<AccountStore, "fillProfileBlanks" | "updateProfile">;
+  /** The same database, seen by a second organization: it holds no account of `anAccount`'s (M18 W4b-6). */
+  readonly otherOrganizationStore: Pick<
+    AccountStore,
+    "fillProfileBlanks" | "updateProfile"
+  >;
   anAccount(seed: ProfileSeed): Promise<string>;
   columnsOf(accountId: string): Promise<HeldProfileColumns>;
 }
@@ -211,6 +216,30 @@ export function describeProfileFillContract(
         phone: null,
         phoneNormalForm: null,
       });
+    });
+
+    it("never fills or saves another organization's account, handed its id, and leaves every column as it was", async () => {
+      const world = makeWorld();
+      const accountId = await world.anAccount(BLANK);
+      const before = await world.columnsOf(accountId);
+
+      const fill = await world.otherOrganizationStore.fillProfileBlanks({
+        accountId,
+        fill: REQUEST_FILL,
+      });
+      const save = await world.otherOrganizationStore.updateProfile({
+        accountId,
+        changes: { name: "Saved From Another Organization" },
+      });
+
+      expect(fill).toEqual({ kind: "nothing-to-fill" });
+      expect(save).toEqual({ kind: "none" });
+      expect(await world.columnsOf(accountId)).toEqual(before);
+      const control = await world.store.fillProfileBlanks({
+        accountId,
+        fill: REQUEST_FILL,
+      });
+      expect(control).toEqual({ kind: "filled" });
     });
 
     it("answers nothing to fill for an account that does not exist", async () => {

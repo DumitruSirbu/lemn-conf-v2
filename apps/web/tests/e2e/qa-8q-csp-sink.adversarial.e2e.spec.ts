@@ -35,6 +35,7 @@ import {
   startProductionPolicyServer,
   type ProductionPolicyServer,
 } from "./support/production-policy-server";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const RUN_UNDER_CI =
   "It starts the production build the first server makes under CI. Run it with: " +
@@ -77,6 +78,7 @@ const SECRETS = [
 ];
 const ALLOWED_KEYS = [
   "event",
+  "organizationId",
   "directive",
   "blocked",
   "source",
@@ -634,7 +636,10 @@ test.describe("the sink on a running server, under hostile requests", () => {
       (line) => line.record.event === "csp-report-limited",
     );
     expect(limited, "one limited line for four refusals").toHaveLength(1);
-    expect(Object.keys(limited[0]?.record ?? {})).toEqual(["event"]);
+    expect(Object.keys(limited[0]?.record ?? {})).toEqual([
+      "event",
+      "organizationId",
+    ]);
     expect(
       lines.filter((line) => line.record.event === "csp-violation"),
       "one line for each report taken, none for a refusal",
@@ -783,7 +788,10 @@ function keyOf(secret: string): string {
 async function countersOf(
   secret: string,
 ): Promise<{ rows: number; hits: number }> {
-  const removed = await deleteRateLimitCountersForTests([keyOf(secret)]);
+  const removed = await deleteRateLimitCountersForTests(
+    LEMNARIA_ORGANIZATION_ID,
+    [keyOf(secret)],
+  );
   return {
     rows: removed.rowsRemoved,
     hits: removed.counts.reduce((sum, count) => sum + count, 0),
@@ -792,6 +800,7 @@ async function countersOf(
 
 async function removeEveryCounterOf(secret: string): Promise<void> {
   await deleteRateLimitCountersForTests(
+    LEMNARIA_ORGANIZATION_ID,
     ALL_LIMIT_POLICIES.map((policy) =>
       bucketKeyOfBlock(secret, policy.name, SHARED_BLOCK),
     ),

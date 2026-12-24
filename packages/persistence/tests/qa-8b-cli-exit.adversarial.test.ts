@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { spawnPersistenceCli } from "./support/spawn-persistence-cli.js";
 import type { SpawnedCliResult } from "./support/spawn-persistence-cli.js";
+import { LISTED_TEST_DATABASE } from "./support/listed-test-database.js";
 
 /**
  * The two CLI entry points as real child processes: one that prints its line and
@@ -18,7 +19,7 @@ const QA_PASSWORD = "FAKEPASSWORD_QA8B";
 const QA_USER = "fakeuser_QA8B";
 const QA_HOST = "fakehost-qa8b.invalid";
 const TEST_ENVIRONMENT = "test";
-const TEST_ENVIRONMENT_DATABASE = "lemn-conf-v2-staging";
+const TEST_ENVIRONMENT_DATABASE = LISTED_TEST_DATABASE;
 const OTHER_VARIABLES_URL = `postgres://${QA_USER}:${QA_PASSWORD}@other-${QA_HOST}/appdb`;
 
 const EXITS_ON_ITS_OWN_WITHIN_MS = 15_000;

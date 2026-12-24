@@ -15,6 +15,7 @@
 // server's by reading the counter back at the end: it must hold the 99 seeded hits and every real one.
 import {
   NeonRateLimitStore,
+  openScopedExecutor,
   resolveTestDatabaseUrl,
   countStaffFixturesForTests,
   removeStaffFixturesForTests,
@@ -29,6 +30,7 @@ import {
   PRESET_CREATION_POLICY,
   PRESET_CREATIONS_PER_DAY_FIGURE,
 } from "../../../src/lib/server/rate-limit/limit-policy";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 import { ro } from "../../support/romanian-content.e2e";
 import {
   bucketKeyOfTheRun,
@@ -59,6 +61,11 @@ const MINT_LIMIT_CODE = "MINT_LIMIT_REACHED";
 const PRESET_LIMIT_CODE = "PRESET_LIMIT_REACHED";
 /** Past twenty by five, the figure a person doing a day's work could reach. */
 const STAFF_MINTS_EACH = MINT_DAILY_FIGURE + 5;
+/** More than the lapses allowed, so an exemption lost once the bucket is full still fails. */
+const STAFF_MINTS_PAST_A_FULL_BUCKET = 4;
+const MOST_LAPSED_LOOKUPS = 3;
+/** The line `limitExemptionOf` logs, once per process and cause, when its lookup lapses or fails. */
+const LAPSED_LOOKUP_LINE = /session-read[\s\S]{0,80}unavailable/;
 const SEEDING_BATCH = 11;
 const HUE = 80;
 
@@ -144,6 +151,7 @@ export async function expectStaffMintPastTheCustomerCap(
     [...operatorMints, ...administratorMints].map((mint) => mint.status),
     "every staff mint is allowed, past the customer's twenty",
   ).toEqual(new Array<number>(2 * STAFF_MINTS_EACH).fill(CREATED));
+  await clearLapsedStaffLookups(server);
 
   // A customer who comes after still has all twenty: nothing the staff made was counted against them.
   const anonymousMints = await mintTimes(server, MINT_DAILY_FIGURE / 2);
@@ -172,17 +180,51 @@ export async function expectStaffMintPastTheCustomerCap(
     staffCrossSite.status,
     "a cross-site request is refused outright, whoever sends it, and never reaches the limiter",
   ).toBe(FORBIDDEN);
-  const staffAgain = await mintOn(server, { as: administrator });
-  record([staffAgain]);
-  expect(staffAgain.status, "the exemption outlasts the full bucket").toBe(
-    CREATED,
-  );
+  const staffAgain = await mintTimes(server, STAFF_MINTS_PAST_A_FULL_BUCKET, {
+    as: administrator,
+  });
+  record(staffAgain);
+  const countedAgain = staffAgain.filter(({ status }) => status !== CREATED);
+  expect(
+    countedAgain.map(({ status }) => status),
+    "a staff mint is only ever refused by the limiter",
+  ).toEqual(new Array<number>(countedAgain.length).fill(REFUSED));
+  expectLapsesTheServerReported(server, countedAgain.length);
 
   const counted = await removeCountersOfTheRun(server.secret, MINT_POLICY_NAME);
   expect(
     counted.mintsCounted,
-    "only the customer's twenty and the two refusals were counted, and nothing of the staff's fifty-one",
-  ).toBe(MINT_DAILY_FIGURE + 2);
+    "only the customer's twenty, the two refusals and the reported lapses were counted",
+  ).toBe(MINT_DAILY_FIGURE + 2 + countedAgain.length);
+}
+
+/**
+ * The exemption lookup has 250 ms and fails toward limiting (ADR 0187 decision 3), so on a loaded machine a staff mint
+ * can be counted in the customer's bucket. Those hits are removed here, and only when the server reported a lapse.
+ */
+async function clearLapsedStaffLookups(
+  server: ProductionPolicyServer,
+): Promise<void> {
+  const { hitsCounted } = await removeCountersOf(
+    server.secret,
+    MINT_POLICY_NAME,
+  );
+  expectLapsesTheServerReported(server, hitsCounted);
+}
+
+function expectLapsesTheServerReported(
+  server: ProductionPolicyServer,
+  lapses: number,
+): void {
+  if (lapses === 0) return;
+  expect(
+    lapses,
+    "staff mints are uncounted but for a rare lapsed lookup",
+  ).toBeLessThanOrEqual(MOST_LAPSED_LOOKUPS);
+  expect(
+    server.output(),
+    "a counted staff mint is a lookup the server reported as unavailable",
+  ).toMatch(LAPSED_LOOKUP_LINE);
 }
 
 /**
@@ -213,7 +255,9 @@ export async function mintOnTheSuitesOwnServer(
 async function seedTheDaysCountToOneBelowTheFigure(
   server: ProductionPolicyServer,
 ): Promise<void> {
-  const store = new NeonRateLimitStore(resolveTestDatabaseUrl());
+  const store = new NeonRateLimitStore(
+    openScopedExecutor(LEMNARIA_ORGANIZATION_ID, resolveTestDatabaseUrl()),
+  );
   const bucket = {
     key: bucketKeyOfTheRun(server.secret, PRESET_CREATION_POLICY.name),
     window: chisinauDayOf(new Date()),

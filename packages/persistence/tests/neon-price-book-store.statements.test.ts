@@ -1,5 +1,6 @@
 import { fc, test as propertyTest } from "@fast-check/vitest";
 import { readFileSync } from "node:fs";
+import { NeonDbError } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -15,14 +16,17 @@ import type {
 } from "../src/m10-ports.js";
 import { isRevisionShape } from "../src/dashboard-store-shapes.js";
 import { NeonPriceBookStore } from "../src/neon-price-book-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   listVersionsStatement,
   readActiveVersionStatement,
   readDraftStatement,
   readVersionStatement,
 } from "../src/price-book-statements.js";
-import { NeonSessionStore } from "../src/neon-session-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import { findLiveReference } from "./support/session-liveness-reference.js";
 import {
   answerQueryWith,
   failQueryWith,
@@ -30,10 +34,8 @@ import {
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
-import {
-  orderByNamesOfAnOutputColumn,
-  statementText,
-} from "./support/order-by-output-aliases.js";
+import { orderByNamesOfAnOutputColumn } from "./support/order-by-output-aliases.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
@@ -57,6 +59,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * before it, the actor taken from the session in the statement, the sequence and change count of the audit row read from
  * the version row that was inserted, no retry of a write, and only a SQLSTATE and a constraint name leaving the store.
  */
+const ORGANIZATION = parseOrganizationId(5);
 const SESSION_HASH = "a".repeat(64);
 const LIFETIMES = {
   client: 2_592_000,
@@ -85,15 +88,30 @@ function normalised(statement: SentQuery): string {
 }
 
 function newStore(): NeonPriceBookStore {
-  return new NeonPriceBookStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonPriceBookStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
-function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
-  if (statement === undefined || others.length > 0) {
-    throw new Error("the call did not send exactly one lone statement");
+/**
+ * The one statement the store sent: a call is one transaction through the executor, whose first statement sets the
+ * organization, and whose options carry no isolation level and no signal, which no call of this store passes.
+ */
+function sentStatement(): SentQuery {
+  expect(queryDriver.statements).toHaveLength(0);
+  const [transaction, ...others] = queryDriver.transactions;
+  if (transaction === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one transaction");
   }
-  expect(queryDriver.transactions).toHaveLength(0);
+  const [context, statement, ...rest] = transaction.statements;
+  if (context === undefined || statement === undefined || rest.length > 0) {
+    throw new Error("the transaction did not hold exactly one statement");
+  }
+  expect(normalised(context)).toBe(
+    "select set_config('app.org_id', ?::text, true)",
+  );
+  expect(context.values).toEqual([ORGANIZATION]);
+  expect(transaction.options).toBeUndefined();
   return statement;
 }
 
@@ -105,9 +123,9 @@ function livenessPredicateOf(statement: SentQuery): string {
   return text.slice(start, text.indexOf(terminator, start) + terminator.length);
 }
 
+/** The driver's own error class: the executor reads a constraint name only from an error that is one. */
 function aDriverError(code: string, extra: Record<string, unknown> = {}) {
-  return Object.assign(new Error(`driver text ${SECRET}`), {
-    name: "NeonDbError",
+  return Object.assign(new NeonDbError(`driver text ${SECRET}`), {
     code,
     ...extra,
   });
@@ -191,8 +209,8 @@ describe("reading the versions", () => {
   it("answers no active version when the table holds none, and the newest row when it holds some", async () => {
     answerQueryWith([]);
     expect(await newStore().readActive()).toBe(NO_ACTIVE_VERSION);
-    expect(normalised(loneStatement())).toContain(
-      "from price_book_versions v order by v.sequence_number desc limit 1",
+    expect(normalised(sentStatement())).toContain(
+      "from price_book_versions v where v.organization_id = ?::bigint order by v.sequence_number desc limit 1",
     );
 
     resetQueryDriver();
@@ -213,7 +231,7 @@ describe("reading the versions", () => {
     for (const versionId of ["", "1", "not an id", `${VERSION_ID}0`]) {
       expect(await newStore().readVersion(versionId)).toBe(VERSION_NOT_FOUND);
     }
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
 
     answerQueryWith([versionRow]);
     const read = await newStore().readVersion(VERSION_ID);
@@ -222,10 +240,17 @@ describe("reading the versions", () => {
       kind: "found",
       version: { state: "active", note: "n", changeSummary: [DEPTH_CHANGE] },
     });
-    expect(normalised(loneStatement())).toContain(
-      "v.sequence_number = (select max(sequence_number) from price_book_versions) as is_active",
+    expect(normalised(sentStatement())).toContain(
+      "v.sequence_number = ( select max(sequence_number) from price_book_versions where organization_id = ?::bigint ) as is_active",
     );
-    expect(loneStatement().values).toEqual([VERSION_ID]);
+    expect(normalised(sentStatement())).toContain(
+      "from price_book_versions v where v.organization_id = ?::bigint and v.id = ?::text",
+    );
+    expect(sentStatement().values).toEqual([
+      ORGANIZATION,
+      ORGANIZATION,
+      VERSION_ID,
+    ]);
   });
 
   it("reads the page and the total in one statement, newest first, with the offset of the page", async () => {
@@ -258,8 +283,14 @@ describe("reading the versions", () => {
         },
       ],
     });
-    expect(loneStatement().values).toEqual([20, 40]);
-    expect(normalised(loneStatement())).toContain(
+    expect(sentStatement().values).toEqual([
+      ORGANIZATION,
+      ORGANIZATION,
+      ORGANIZATION,
+      20,
+      40,
+    ]);
+    expect(normalised(sentStatement())).toContain(
       "order by v.sequence_number desc limit ?::int offset ?::int",
     );
   });
@@ -279,7 +310,7 @@ describe("reading the versions", () => {
 
     await newStore().listVersions({ page: 1 });
 
-    const text = normalised(loneStatement());
+    const text = normalised(sentStatement());
     expect(text).toContain("v.change_count,");
     expect(text).not.toContain("change_summary");
     expect(text).not.toContain("jsonb_array_length");
@@ -293,7 +324,7 @@ describe("reading the versions", () => {
         "invalid-request",
       );
 
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(statementsSentThroughTheExecutor()).toHaveLength(0);
     },
   );
 
@@ -368,7 +399,7 @@ describe("a draft write", () => {
       changes: [DEPTH_CHANGE as never],
       audit: { session: SESSION, entry: DRAFT_CHANGED },
     });
-    return { result, statement: loneStatement() };
+    return { result, statement: sentStatement() };
   }
 
   const WRITTEN_ROW = { revision: "4", is_session_live: true, audited_rows: 1 };
@@ -382,16 +413,20 @@ describe("a draft write", () => {
       /^with actor as \(.*\), moved as \( update price_book_draft /,
     );
     expect(text).toContain(
-      "where revision = ?::bigint and exists (select 1 from actor) returning revision",
+      "where organization_id = ?::bigint and revision = ?::bigint and exists (select 1 from actor) returning revision",
     );
     expect(text).toContain(
-      "insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail) select ?::text, a.account_id, ?::text, null, null, ?::jsonb from actor a where exists (select 1 from moved)",
+      "insert into staff_audit_events (organization_id, id, actor_account_id, action, design_id, subject_account_id, detail) select ?::bigint, ?::text, a.account_id, ?::text, null, null, ?::jsonb from actor a where exists (select 1 from moved)",
     );
     expect(statement.values).toEqual([
       SESSION_HASH,
       JSON.stringify(LIFETIMES),
+      ORGANIZATION,
+      ORGANIZATION,
       JSON.stringify([DEPTH_CHANGE]),
+      ORGANIZATION,
       "3",
+      ORGANIZATION,
       DRAFT_AUDIT_ID,
       "price-draft-changed",
       JSON.stringify({ changeKind: "depth-rule" }),
@@ -411,12 +446,12 @@ describe("a draft write", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word", async () => {
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
-      tokenHash: SESSION_HASH,
-      idleLifetimeSeconds: LIFETIMES,
-    });
-    const liveness = livenessPredicateOf(loneStatement());
+    const liveness = livenessPredicateOf(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
+    );
     const { statement } = await writeAndCapture([WRITTEN_ROW]);
 
     expect(liveness).toContain("s.revoked_at is null");
@@ -427,7 +462,7 @@ describe("a draft write", () => {
     const { statement } = await writeAndCapture([WRITTEN_ROW]);
 
     expect(normalised(statement)).toContain(
-      "interval '1 second') > now() and a.role = 'administrator' ), moved as",
+      "interval '1 second') > now() and s.organization_id = ?::bigint and a.organization_id = ?::bigint and a.role = 'administrator' ), moved as",
     );
   });
 
@@ -444,7 +479,7 @@ describe("a draft write", () => {
       "invalid-request",
     );
 
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
     expect(failure.message).not.toContain("xxxx");
   });
 
@@ -502,7 +537,7 @@ describe("a draft write", () => {
       "invalid-request",
     );
 
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
   });
 
   it.each(["", "abc", "-1", "01", "1e3", "9223372036854775808"])(
@@ -518,7 +553,7 @@ describe("a draft write", () => {
         "invalid-request",
       );
 
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(statementsSentThroughTheExecutor()).toHaveLength(0);
     },
   );
 
@@ -535,7 +570,7 @@ describe("a draft write", () => {
       );
     }
 
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
   });
 
   it("is never retried, and says only a SQLSTATE of the failure", async () => {
@@ -557,7 +592,7 @@ describe("a draft write", () => {
       "database",
     );
 
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(1);
     expect(JSON.stringify([failure.message, failure.cause])).not.toContain(
       SECRET,
     );
@@ -617,7 +652,7 @@ describe("a publish", () => {
     mintedIds.count = 0;
     answerQueryWith(reply);
     const result = await newStore().publish(request);
-    return { result, statement: loneStatement() };
+    return { result, statement: sentStatement() };
   }
 
   it("is one statement, never a batch: the audit row is a branch of the write, and there is no audit statement of its own", async () => {
@@ -629,7 +664,9 @@ describe("a publish", () => {
       sequenceNumber: 5,
       availabilityRevision: "9",
     });
-    expect(queryDriver.transactions).toHaveLength(0);
+    // The executor's own transaction holds the organization's context statement and this one statement: no batch of the
+    // store's making, and no audit statement of its own.
+    expect(queryDriver.transactions[0]?.statements).toHaveLength(2);
     expect(
       normalised(statement).match(/insert into staff_audit_events/g),
     ).toHaveLength(1);
@@ -640,10 +677,10 @@ describe("a publish", () => {
 
     const text = normalised(statement);
     expect(text).toContain(
-      "draft_row as materialized ( select revision from price_book_draft where revision = ?::bigint for update )",
+      "draft_row as materialized ( select revision from price_book_draft where organization_id = ?::bigint and revision = ?::bigint for update )",
     );
     expect(text).toContain(
-      "set revision = revision + greatest((select count(*) from created_items), 1) where revision = ?::bigint and exists (select 1 from actor) and exists (select 1 from draft_row) and not exists (select 1 from in_use) and not exists (select 1 from unlinked_deletions) and not exists (select 1 from restated_creations) and (select coalesce(max(sequence_number), 0) from price_book_versions) = ?::bigint returning revision",
+      "set revision = revision + greatest((select count(*) from created_items), 1) where organization_id = ?::bigint and revision = ?::bigint and exists (select 1 from actor) and exists (select 1 from draft_row) and not exists (select 1 from in_use) and not exists (select 1 from unlinked_deletions) and not exists (select 1 from restated_creations) and ( select coalesce(max(sequence_number), 0) from price_book_versions where organization_id = ?::bigint ) = ?::bigint returning revision",
     );
     expect(text).toContain(
       "and exists (select 1 from moved_head) returning revision",
@@ -684,7 +721,7 @@ describe("a publish", () => {
 
     const text = normalised(statement);
     expect(text).toContain(
-      "select h.revision - greatest((select count(*) from created_items), 1) + c.position, c.kind, c.item_id, false, a.account_id",
+      "insert into catalogue_availability_changes (organization_id, revision, item_kind, item_id, active, changed_by_account_id) select ?::bigint, h.revision - greatest((select count(*) from created_items), 1) + c.position, c.kind, c.item_id, false, a.account_id",
     );
     expect(text).toContain(
       "from unnest(?::text[], ?::text[]) with ordinality as t(kind, item_id, position)",
@@ -698,7 +735,7 @@ describe("a publish", () => {
 
     const text = normalised(statement);
     expect(text).toContain(
-      "insert into price_book_versions ( id, sequence_number, label, note, book, change_summary, change_count, published_by_account_id ) select ?::text, ?::bigint + 1,",
+      "insert into price_book_versions ( organization_id, id, sequence_number, label, note, book, change_summary, change_count, published_by_account_id ) select ?::bigint, ?::text, ?::bigint + 1,",
     );
     expect(text).not.toContain("published_at");
     expect(text).toContain(
@@ -707,15 +744,25 @@ describe("a publish", () => {
     expect(statement.values).toEqual([
       SESSION_HASH,
       JSON.stringify(LIFETIMES),
+      ORGANIZATION,
+      ORGANIZATION,
       ["hardware", "accessory"],
       ["premium-plus", "plinth-light"],
+      ORGANIZATION,
       "4",
       "[]",
+      ORGANIZATION,
+      ORGANIZATION,
+      ORGANIZATION,
       "3",
+      ORGANIZATION,
       "7",
+      ORGANIZATION,
       "4",
       VERSION_ID,
+      ORGANIZATION,
       "3",
+      ORGANIZATION,
       VERSION_ID,
       "4",
       "November",
@@ -724,9 +771,12 @@ describe("a publish", () => {
       VERSION_ID,
       JSON.stringify([DEPTH_CHANGE]),
       1,
+      ORGANIZATION,
+      ORGANIZATION,
       AUDIT_ID,
       "price-published",
       JSON.stringify({ provisional: true }),
+      ORGANIZATION,
       "4",
     ]);
   });
@@ -749,12 +799,12 @@ describe("a publish", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word", async () => {
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
-      tokenHash: SESSION_HASH,
-      idleLifetimeSeconds: LIFETIMES,
-    });
-    const liveness = livenessPredicateOf(loneStatement());
+    const liveness = livenessPredicateOf(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
+    );
     const { statement } = await publishAndCapture([PUBLISHED_ROW]);
 
     expect(livenessPredicateOf(statement)).toBe(liveness);
@@ -796,7 +846,7 @@ describe("a publish", () => {
     resetQueryDriver();
     failQueryWith(
       aDriverError("23505", {
-        constraint: "price_book_versions_sequence_number_is_unique",
+        constraint: "price_book_versions_organization_sequence_number_unique",
       }),
     );
     expect(await newStore().publish(aPublishRequest())).toBe(CHANGED_MEANWHILE);
@@ -834,7 +884,7 @@ describe("a publish", () => {
 
     await failureOf(() => newStore().publish(aPublishRequest()), "database");
 
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(1);
   });
 
   it.each([
@@ -880,14 +930,14 @@ describe("a publish", () => {
       "invalid-request",
     );
 
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
   });
 
   it("takes the actor only from an administrator's session, as the route also requires", async () => {
     const { statement } = await publishAndCapture([PUBLISHED_ROW]);
 
     expect(normalised(statement)).toContain(
-      "interval '1 second') > now() and a.role = 'administrator' ), created_items as",
+      "interval '1 second') > now() and s.organization_id = ?::bigint and a.organization_id = ?::bigint and a.role = 'administrator' ), created_items as",
     );
   });
 
@@ -902,7 +952,7 @@ describe("a publish", () => {
         "invalid-request",
       );
 
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(statementsSentThroughTheExecutor()).toHaveLength(0);
       expect(failure.message).not.toContain("xxxx");
     },
   );
@@ -953,18 +1003,24 @@ describe("a publish", () => {
 describe("wave S2 adversarial QA: what the statements' text and the stores' shape checks let through", () => {
   describe("the order by of a reader", () => {
     it.each([
-      ["the active version", readActiveVersionStatement(statementText)],
-      ["one version", readVersionStatement(statementText, VERSION_ID)],
-      [
-        "the page of versions",
-        listVersionsStatement(statementText, { offset: 0, limit: 20 }),
-      ],
-      ["the draft", readDraftStatement(statementText)],
-    ])(
+      ["the active version", 0],
+      ["one version", 1],
+      ["the page of versions", 2],
+      ["the draft", 3],
+    ] as const)(
       "sorts %s by a column and never by an output column of the same name",
-      (_name, text) => {
+      async (_name, position) => {
+        const statements = await statementsBuiltUnder(ORGANIZATION, (scope) => [
+          readActiveVersionStatement(scope),
+          readVersionStatement(scope, VERSION_ID),
+          listVersionsStatement(scope, { offset: 0, limit: 20 }),
+          readDraftStatement(scope),
+        ]);
+
         // `sequence_number::text as sequence_number … order by sequence_number` sorts the text, so version 9 follows 10.
-        expect(orderByNamesOfAnOutputColumn(text)).toEqual([]);
+        expect(
+          orderByNamesOfAnOutputColumn(statements[position]?.text ?? ""),
+        ).toEqual([]);
       },
     );
 
@@ -1004,7 +1060,7 @@ describe("wave S2 adversarial QA: what the statements' text and the stores' shap
           "invalid-request",
         );
 
-        expect(queryDriver.statements).toHaveLength(0);
+        expect(statementsSentThroughTheExecutor()).toHaveLength(0);
       },
     );
 
@@ -1019,7 +1075,7 @@ describe("wave S2 adversarial QA: what the statements' text and the stores' shap
           "invalid-request",
         );
 
-        expect(queryDriver.statements).toHaveLength(0);
+        expect(statementsSentThroughTheExecutor()).toHaveLength(0);
       },
     );
 
@@ -1036,7 +1092,7 @@ describe("wave S2 adversarial QA: what the statements' text and the stores' shap
           "invalid-request",
         );
 
-        expect(queryDriver.statements).toHaveLength(0);
+        expect(statementsSentThroughTheExecutor()).toHaveLength(0);
       },
     );
 
@@ -1075,7 +1131,7 @@ describe("wave S2 adversarial QA: what the statements' text and the stores' shap
           await failureOf(call, "invalid-request");
         }
 
-        expect(queryDriver.statements).toHaveLength(0);
+        expect(statementsSentThroughTheExecutor()).toHaveLength(0);
       },
     );
 
@@ -1094,7 +1150,7 @@ describe("wave S2 adversarial QA: what the statements' text and the stores' shap
           "invalid-request",
         );
 
-        expect(queryDriver.statements).toHaveLength(0);
+        expect(statementsSentThroughTheExecutor()).toHaveLength(0);
       },
     );
 
@@ -1129,7 +1185,7 @@ describe("wave S2 adversarial QA: what the statements' text and the stores' shap
       );
 
       expect(atBound.kind).toBe("ok");
-      expect(queryDriver.statements).toHaveLength(1);
+      expect(statementsSentThroughTheExecutor()).toHaveLength(1);
     });
 
     it("sends a change summary and draft changes of exactly the bound and refuses one byte more", async () => {
@@ -1162,7 +1218,7 @@ describe("wave S2 adversarial QA: what the statements' text and the stores' shap
 
       expect(summaryAtBound.kind).toBe("ok");
       expect(draftAtBound.kind).toBe("ok");
-      expect(queryDriver.statements).toHaveLength(2);
+      expect(statementsSentThroughTheExecutor()).toHaveLength(2);
     });
 
     it("counts bytes and not characters: a book of 3-byte characters is refused once its bytes pass the bound", async () => {
@@ -1194,7 +1250,7 @@ describe("wave S2 adversarial QA: what the statements' text and the stores' shap
         "invalid-request",
       );
 
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(statementsSentThroughTheExecutor()).toHaveLength(0);
     });
 
     it("sends a created handle the book lists", async () => {
@@ -1312,7 +1368,7 @@ describe("the json a store sends, as a table reads it back", () => {
 
       for (const call of calls) await failureOf(call, "invalid-request");
 
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(statementsSentThroughTheExecutor()).toHaveLength(0);
     },
   );
 
@@ -1339,7 +1395,7 @@ describe("the json a store sends, as a table reads it back", () => {
       );
     }
 
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
   });
 
   it("walks a value nested a hundred thousand deep without overflowing the stack", async () => {

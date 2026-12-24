@@ -26,6 +26,7 @@ import {
   DRIVER_FAILURE_MARKER,
   freshAccountWorld,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import {
   currentSeenWorld,
   freshSeenWorld,
@@ -91,11 +92,12 @@ function portsOver(
   overrides: Partial<StaffChangeDigestPorts> = {},
 ): StaffChangeDigestPorts {
   return {
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     openStore: () => store,
     now: () => runAt,
     createSender: () => ({ kind: "sender", sender }),
     readPublicOrigin: () => ({ status: "configured", origin: ORIGIN }),
-    copy: staffChangeDigestCopy,
+    copy: () => staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID),
     ...overrides,
   };
 }
@@ -261,7 +263,7 @@ describe("the day key at the Europe/Chisinau boundaries", () => {
 
     expect(heldDayKeys()).toEqual([expectedKey]);
     expect(sender.sent.map((message) => message.key)).toEqual([
-      `staff-change-digest/${expectedKey}`,
+      `staff-change-digest/2/${expectedKey}`,
     ]);
   });
 
@@ -334,7 +336,7 @@ describe("the day key at the Europe/Chisinau boundaries", () => {
 
     expect(reads).toBe(1);
     expect(sender.sent.map((message) => message.key)).toEqual([
-      "staff-change-digest/2026-07-14",
+      "staff-change-digest/2/2026-07-14",
     ]);
   });
 });

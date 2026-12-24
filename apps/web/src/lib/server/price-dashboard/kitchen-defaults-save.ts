@@ -2,6 +2,8 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import {
   declaredCabinetDepthsMm,
   FinishSchema,
@@ -50,6 +52,7 @@ import {
   runStaffWrite,
   succeeded,
   type DashboardWriteRequest,
+  type StaffAccount,
   type StaffWrite,
 } from "@/lib/server/price-dashboard/price-dashboard-service";
 import { isRevisionShape } from "@/lib/server/price-dashboard/revision-shape";
@@ -219,14 +222,14 @@ function wholeDefaultsOf(
 
 async function performSave(
   request: KitchenDefaultsSaveRequestWire,
-  cookies: SessionCookieReader,
+  { cookies, organization }: StaffAccount,
 ): Promise<NextResponse> {
-  const stores = await getPriceStores();
+  const stores = await getPriceStores(organization);
   const availability = await readDashboardAvailability(stores);
-  const book = await readActiveBook(stores);
+  const book = await readActiveBook(stores, organization);
   if (book === undefined) {
     return refused(
-      PRICE_DRAFT_EVENT,
+      { organization, event: PRICE_DRAFT_EVENT },
       dashboardConflictResponse("no-active-version"),
     );
   }
@@ -234,17 +237,23 @@ async function performSave(
   const changed = changedMembersOf(saved.defaults, book, request.defaults);
   if (changed.length === 0) {
     return answerNothingToSave(stores, {
+      organization,
       availability,
       revision: saved.revision,
     });
   }
   if (availability.revision !== request.expectedAvailabilityRevision) {
-    return availabilityChangedMeanwhile();
+    return availabilityChangedMeanwhile(organization);
   }
-  if (saved.revision !== request.expectedRevision) return changedMeanwhile();
-  const refusal = refusalOfJudgement(request.defaults, { book, availability });
+  if (saved.revision !== request.expectedRevision)
+    return changedMeanwhile(organization);
+  const refusal = refusalOfJudgement(request.defaults, {
+    organization,
+    book,
+    availability,
+  });
   if (refusal !== undefined) return refusal;
-  return writeDefaults(stores, { request, changed, cookies });
+  return writeDefaults(stores, { organization, request, changed, cookies });
 }
 
 /**
@@ -271,15 +280,20 @@ function changedMembersOf(
 async function answerNothingToSave(
   stores: PriceStores,
   {
+    organization,
     availability,
     revision,
-  }: { availability: CatalogueAvailability; revision: string },
+  }: {
+    organization: OrganizationId;
+    availability: CatalogueAvailability;
+    revision: string;
+  },
 ): Promise<NextResponse> {
   if (!(await isHeadStill(stores, availability))) {
-    return availabilityChangedMeanwhile();
+    return availabilityChangedMeanwhile(organization);
   }
   return succeeded(
-    PRICE_DRAFT_EVENT,
+    { organization, event: PRICE_DRAFT_EVENT },
     savedResponse({ revision, availabilityRevision: availability.revision }),
   );
 }
@@ -287,17 +301,25 @@ async function answerNothingToSave(
 /** The domain's verdict as the route's refusal, or `undefined` for defaults the book and the head offer. */
 function refusalOfJudgement(
   defaults: KitchenDefaultsWire,
-  context: { book: PriceBook; availability: CatalogueAvailability },
+  context: {
+    organization: OrganizationId;
+    book: PriceBook;
+    availability: CatalogueAvailability;
+  },
 ): NextResponse | undefined {
+  const { organization } = context;
   const verdict = judgeKitchenDefaults(defaults, context);
   switch (verdict.kind) {
     case "acceptable":
       return undefined;
     case "unavailable":
-      return refused(PRICE_DRAFT_EVENT, itemUnavailableResponse(verdict.item));
+      return refused(
+        { organization, event: PRICE_DRAFT_EVENT },
+        itemUnavailableResponse(verdict.item),
+      );
     case "colour-not-in-palette":
       return refused(
-        PRICE_DRAFT_EVENT,
+        { organization, event: PRICE_DRAFT_EVENT },
         dashboardInvalidInputResponse([
           { field: "finish", code: "FINISH_NOT_IN_PALETTE" },
         ]),
@@ -308,10 +330,12 @@ function refusalOfJudgement(
 async function writeDefaults(
   stores: PriceStores,
   {
+    organization,
     request,
     changed,
     cookies,
   }: {
+    readonly organization: OrganizationId;
     readonly request: KitchenDefaultsSaveRequestWire;
     readonly changed: readonly KitchenDefaultsField[];
     readonly cookies: SessionCookieReader;
@@ -326,19 +350,25 @@ async function writeDefaults(
       entry: kitchenDefaultsSavedEntry(changed),
     },
   });
-  if (result.kind === "changed-meanwhile") return changedMeanwhile();
+  if (result.kind === "changed-meanwhile")
+    return changedMeanwhile(organization);
   if (result.kind === "availability-changed-meanwhile") {
-    return availabilityChangedMeanwhile();
+    return availabilityChangedMeanwhile(organization);
   }
-  return succeeded(PRICE_DRAFT_EVENT, savedResponse(result));
+  return succeeded(
+    { organization, event: PRICE_DRAFT_EVENT },
+    savedResponse(result),
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The answers
 
-function availabilityChangedMeanwhile(): NextResponse {
+function availabilityChangedMeanwhile(
+  organization: OrganizationId,
+): NextResponse {
   return refused(
-    PRICE_DRAFT_EVENT,
+    { organization, event: PRICE_DRAFT_EVENT },
     dashboardConflictResponse("availability-changed-meanwhile"),
   );
 }

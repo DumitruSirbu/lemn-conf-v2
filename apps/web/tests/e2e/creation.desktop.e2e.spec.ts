@@ -34,6 +34,7 @@ import {
   signIn,
   type SignedInAdministrator,
 } from "./support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const DESKTOP = { width: 1440, height: 900 } as const;
 const FILES_TAKE_TURNS_MS = 600_000;
@@ -52,7 +53,10 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   releasePriceDraft();
-  const scope = { rateLimitKeys };
+  const scope = {
+    rateLimitKeys,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+  };
   // ADR 0187 (T-1) left the item-usage bucket as the only price counter, and no route this file calls charges it, so
   // no counter is expected here; the key-match proof stays in the files that call the usage route.
   await removeStaffFixturesForTests(signedIn.marker, scope);

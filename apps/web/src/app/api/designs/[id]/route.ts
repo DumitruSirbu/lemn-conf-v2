@@ -12,6 +12,7 @@ import type { Design } from "@lemnaria/configurator-domain";
 import {
   isDesignRevision,
   type DesignRevision,
+  type OrganizationId,
   type RequestVisitor,
   type SaveCredential,
   type SaveOutcome,
@@ -41,6 +42,7 @@ import {
   mayAuthorPresetsAs,
   readSessionFailingClosed,
 } from "@/lib/server/preset/preset-authoring-policy";
+import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
 import { presetToUpdateOf } from "@/lib/server/preset/preset-update-target";
 import {
   refusalOfReadLimitUnlessExempt,
@@ -110,23 +112,30 @@ export async function GET(
   { params }: RouteParams,
 ): Promise<NextResponse> {
   const { id } = await params;
-  const limited = await refusalOfReadLimitUnlessExempt(request);
+  const requested = await readDesignRouteOrganization("load");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const limited = await refusalOfReadLimitUnlessExempt(organization, request);
   if (limited) return limited;
   const { accessor, accountMayEdit } = await readRequestDesignAccess(
+    organization,
     request.cookies,
   );
   if (accessor === undefined) return designNotFoundResponse(id);
   if (accessor.accountId !== undefined && !isCrossSiteRequest(request)) {
-    await touchCurrentSession(request.cookies);
+    await touchCurrentSession(organization, request.cookies);
   }
 
   try {
-    const outcome = await getRepository().loadOwned({ id, accessor });
+    const outcome = await getRepository(organization).loadOwned({
+      id,
+      accessor,
+    });
     if (outcome.kind === "none") return designNotFoundResponse(id);
     const holdsWriteToken = hasWriteCredentialFor(request.cookies, id);
     // One session read serves both presets answers, and only a request that carries the write token cookie reads it.
     const session = holdsWriteToken
-      ? await readSessionFailingClosed(request)
+      ? await readSessionFailingClosed(request, organization)
       : undefined;
     const canWriteAsAccount =
       accountMayEdit && outcome.isOwnedByAccount === true;
@@ -140,12 +149,21 @@ export async function GET(
         presetToUpdate:
           session === undefined
             ? null
-            : await presetToUpdateOf(id, outcome.design, session),
+            : await presetToUpdateOf({
+                organization,
+                designId: id,
+                design: outcome.design,
+                session,
+              }),
       },
       { headers: PER_CREDENTIAL_HEADERS },
     );
   } catch (error) {
-    return designErrorResponse("load", error);
+    return designErrorResponse({
+      organizationId: organization,
+      operation: "load",
+      error,
+    });
   }
 }
 
@@ -174,28 +192,40 @@ async function saveDesign(
   request: NextRequest,
   { id }: { id: string },
 ): Promise<NextResponse> {
-  const credential = await saveCredentialOf(request, id);
-  if (credential === undefined) return writeForbiddenResponse();
+  // Before the credential, whose account arm reads the session under it; a host that resolves to nothing is answered
+  // before any credential is judged.
+  const requested = await readDesignRouteOrganization("save");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const credential = await saveCredentialOf(organization, request, id);
+  if (credential === undefined) return writeForbiddenResponse(organization);
   // After the credential check and before the body is read: an unauthorised caller must not be able
   // to tell this refusal from the 403.
   const expectedRevision = readExpectedRevision(request);
-  if (expectedRevision === undefined) return revisionRequiredResponse();
+  if (expectedRevision === undefined)
+    return revisionRequiredResponse(organization);
 
   // Counted after the two refusals that are not, and before the body is read: a refusal reads no body, writes no row
   // and touches no cookie, and nothing of the limiter runs between the write and its answer. An exempt session is not
   // counted.
-  const limited = await refusalOfSaveLimitUnlessExempt(request, credential);
+  const limited = await refusalOfSaveLimitUnlessExempt(
+    organization,
+    request,
+    credential,
+  );
   if (limited) return limited;
   // The account arm is the session's, and `saveCredentialOf` already answered a cross-site request as no credential.
   // After the limiter, so a refusal writes no row; bookkeeping that fails never fails the save.
-  if (credential.kind === "account") await touchCurrentSession(request.cookies);
+  if (credential.kind === "account") {
+    await touchCurrentSession(organization, request.cookies);
+  }
 
   try {
     // Inside the try: `readDesign` is not expected to throw, but nothing above a `try` has a handler.
-    const body = await readDesign(request);
+    const body = await readDesign(organization, request);
     if (!body.ok) return body.response;
 
-    const saved = await getRepository().saveAuthorized({
+    const saved = await getRepository(organization).saveAuthorized({
       id,
       design: body.design,
       credential,
@@ -212,7 +242,11 @@ async function saveDesign(
     }
     return response;
   } catch (error) {
-    return designErrorResponse("save", error);
+    return designErrorResponse({
+      organizationId: organization,
+      operation: "save",
+      error,
+    });
   }
 }
 
@@ -224,6 +258,7 @@ async function saveDesign(
  * "no credential" is the same `undefined`; whether the design is that account's is the repository's predicate to say.
  */
 async function saveCredentialOf(
+  organization: OrganizationId,
   request: NextRequest,
   id: string,
 ): Promise<SaveCredential | undefined> {
@@ -232,7 +267,7 @@ async function saveCredentialOf(
     return { kind: "write-token", hash: writeTokenHash };
   }
   if (isCrossSiteRequest(request)) return undefined;
-  const accountId = await editingAccountIdOf(request.cookies);
+  const accountId = await editingAccountIdOf(organization, request.cookies);
   return accountId === undefined ? undefined : { kind: "account", accountId };
 }
 
@@ -284,15 +319,22 @@ function readExpectedRevision(
  * The client is told only that the payload was rejected, with a stable code, never why. Reasons are
  * logged as bounded shapes, not the body, which is attacker-supplied and unbounded.
  */
-async function readDesign(request: NextRequest): Promise<ReadDesignOutcome> {
+async function readDesign(
+  organization: OrganizationId,
+  request: NextRequest,
+): Promise<ReadDesignOutcome> {
   const raw = await readUtf8BodyWithLimit(request.body, MAX_DESIGN_BYTES);
-  if (!raw.ok) return { ok: false, response: refuseUnreadBody(raw.failure) };
+  if (!raw.ok)
+    return { ok: false, response: refuseUnreadBody(organization, raw.failure) };
 
   const parsed = parseJson(raw.value);
   if (!parsed.ok) {
     return {
       ok: false,
-      response: invalidBodyResponse("request body was not parseable JSON"),
+      response: invalidBodyResponse({
+        organizationId: organization,
+        reason: "request body was not parseable JSON",
+      }),
     };
   }
 
@@ -300,11 +342,14 @@ async function readDesign(request: NextRequest): Promise<ReadDesignOutcome> {
   if (!result.success) {
     return {
       ok: false,
-      response: invalidBodyResponse(describeSchemaIssues(result.error.issues)),
+      response: invalidBodyResponse({
+        organizationId: organization,
+        reason: describeSchemaIssues(result.error.issues),
+      }),
     };
   }
   return (
-    refuseUnexecutableDesign(result.data) ?? {
+    refuseUnexecutableDesign(organization, result.data) ?? {
       ok: true,
       design: result.data,
     }
@@ -313,14 +358,21 @@ async function readDesign(request: NextRequest): Promise<ReadDesignOutcome> {
 
 /** A body that never arrived, as a handled response: an oversized payload answers 413; a stream that
  *  broke mid-flight produced no document and answers 400, like truncated JSON. */
-function refuseUnreadBody(failure: BoundedBodyFailure): NextResponse {
+function refuseUnreadBody(
+  organization: OrganizationId,
+  failure: BoundedBodyFailure,
+): NextResponse {
   return failure === "too-large"
     ? payloadTooLargeResponse()
-    : invalidBodyResponse("request body stream failed before it completed");
+    : invalidBodyResponse({
+        organizationId: organization,
+        reason: "request body stream failed before it completed",
+      });
 }
 
 /** The load path's validator, at the write seam: reject here, not on every later read. */
 function refuseUnexecutableDesign(
+  organization: OrganizationId,
   design: Design,
 ): { readonly ok: false; readonly response: NextResponse } | undefined {
   const issues = fatalDesignValidationIssues(
@@ -332,7 +384,10 @@ function refuseUnexecutableDesign(
   if (issues.length === 0) return undefined;
   return {
     ok: false,
-    response: invalidBodyResponse(describeDesignValidationIssues(issues)),
+    response: invalidBodyResponse({
+      organizationId: organization,
+      reason: describeDesignValidationIssues(issues),
+    }),
   };
 }
 

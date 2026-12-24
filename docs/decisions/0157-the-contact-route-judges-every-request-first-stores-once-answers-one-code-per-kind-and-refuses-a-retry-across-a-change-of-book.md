@@ -138,3 +138,24 @@ A new fix round only for a branch on which personal data leaves; a request store
   from the live book, so if a book's amounts change without its version, a retried notice can show a different figure
   than the first attempt. Fixing it needs the stored snapshot read back, which the application role cannot do
   (backlog 250; related to K-S1.7 above).
+
+## Dated note — 2026-12-12: the contact buckets count per organization (M18 W1b; the scribe; this record's text is not edited)
+
+The buckets this record defines count per organization, and each figure is the global default an override may replace
+([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d13; table, row 0157 (buckets)) [doc-quoted]. As built: the digest leads with the organization, and the figure is read
+through `effectiveFigureOf(policy, organization)`, which answers the default for every organization in M18
+[doc-quoted: [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.2, §6 W1b, §7 *W1b status, 2026-12-12*; commit
+`cd7fffb1`; the scribe ran nothing]. "The book" is the organization's book: that part is W5's note on this record.
+Nothing here is superseded.
+
+## Dated note — 2026-12-13, M18 wave W5 (the scribe; commit `43d770fd`; nothing re-run)
+
+- **Expand window.** The upsert keeps the old conflict key with a guard, so another organization's `client_request_id`
+  makes it answer no row. That is a store failure, never a replay or a conflict.
+- **Races.** A same-id race on the non-arbiter old primary key (`contact_submissions_pkey`) is sent once more
+  (two attempts in total). A reference collision on either index is drawn again within `MAX_REFERENCE_PROPOSALS`.
+- ADR 0145 repeat behaviour is unchanged. W8a (0052) switches the target and removes the extra handling.
+- **Not yet true:** the book is the organization's in intent only. `contact-production-ports.ts` still reads the active
+  price book with no organization; the per-organization book is W6a's.
+  [doc-quoted: W5 logic review R1.L2; open-items]

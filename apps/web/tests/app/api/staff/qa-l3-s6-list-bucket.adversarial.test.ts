@@ -23,6 +23,8 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -62,7 +64,7 @@ beforeEach(() => {
   freshAccountWorld();
   staffWorld = freshStaffWorld();
   ledgerCounting = vi
-    .spyOn(getRateLimitStore(), "recordHits")
+    .spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits")
     .getMockImplementation();
   captureConsole();
   vi.stubEnv(CLIENT_NETWORK_SOURCE_VARIABLE, "vercel");
@@ -167,6 +169,7 @@ describe("the bucket is the account's, whatever session or network asks", () => 
     expect(lines).toContainEqual([
       "[account]",
       {
+        organizationId: LEMNARIA_ORGANIZATION,
         event: "staff-kitchens",
         outcome: "limited",
         policy: STAFF_LIST_POLICY_NAME,
@@ -230,7 +233,7 @@ describe("the figure and the hour", () => {
 describe("a store that cannot give a trustworthy count serves no page", () => {
   /** The staff bucket's `recordHits` is answered by `answerWith`; every other bucket is counted as the ledger counts. */
   function answerTheStaffBucketWith(answerWith: () => unknown): void {
-    const store = getRateLimitStore();
+    const store = getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
     const counting = ledgerCounting;
     if (counting === undefined) throw new Error("the limiter is not watched");
     vi.spyOn(store, "recordHits").mockImplementation((buckets) => {

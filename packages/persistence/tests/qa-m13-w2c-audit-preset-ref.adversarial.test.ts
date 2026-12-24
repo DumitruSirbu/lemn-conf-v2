@@ -21,6 +21,7 @@ import { FakeSessionStore } from "../src/fake-session-store.js";
 import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
 import type { StaffAuditDirectoryPreset } from "../src/fake-staff-audit-store.js";
 import { NeonStaffAuditStore } from "../src/neon-staff-audit-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { presetRefOf } from "../src/staff-audit-store.js";
 import type {
   StaffAuditPageRequest,
@@ -28,6 +29,7 @@ import type {
   StaffAuditRecord,
   StaffAuditStoreError,
 } from "../src/staff-audit-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
@@ -135,7 +137,9 @@ function aPageRequest(
 }
 
 function newNeonStore(): NeonStaffAuditStore {
-  return new NeonStaffAuditStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonStaffAuditStore(
+    openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
 /** What the page's SQL returns for a preset row: the event's columns and the seven joined ones, null when no preset. */
@@ -186,13 +190,13 @@ async function fakePageOf(
   preset: StaffAuditDirectoryPreset | undefined,
 ): Promise<StaffAuditPageRow[]> {
   const now = () => new Date("2026-11-15T09:00:00.000Z");
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now,
     accountOf: () => undefined,
     passwordHashOf: () => undefined,
     passwordChangedAtOf: () => undefined,
   });
-  const fake = new FakeStaffAuditStore({
+  const fake = new FakeStaffAuditStore(FAKE_ORGANIZATION_A, {
     now,
     sessions,
     directory: {
@@ -730,18 +734,18 @@ describe("the page statement's join to presets", () => {
     resetQueryDriver();
     answerQueryWith([{ total: 0, id: null }]);
     await newNeonStore().page(request);
-    const [statement] = queryDriver.statements;
+    const statement = queryDriver.transactions[0]?.statements[1];
     if (statement === undefined) throw new Error("no statement was sent");
     return statement;
   }
 
-  it("is the only mention of the table, a single left join on the id alone", async () => {
+  it("is the only mention of the table, a single left join on the organization and the id alone", async () => {
     const text = normalised(await pageStatement());
 
     expect(text.match(/\bpresets\b/g)).toHaveLength(1);
     expect(
       text.match(
-        /left join presets preset on preset\.id = f\.detail ->> 'presetid'/g,
+        /left join presets preset on preset\.organization_id = \?::bigint and preset\.id = f\.detail ->> 'presetid'/g,
       ),
     ).toHaveLength(1);
   });
@@ -749,7 +753,10 @@ describe("the page statement's join to presets", () => {
   it("selects no column of presets by a form the column list cannot see: no star, no whole-row value", async () => {
     const text = normalised(await pageStatement());
     const withoutKnownForms = text
-      .replace("left join presets preset on", "")
+      .replace(
+        "left join presets preset on preset.organization_id = ?::bigint and",
+        "",
+      )
       .replace(
         /\bpreset\.(id|typed_name|shape|wall_a_mm|wall_b_mm|wall_c_mm|finish)\b/g,
         "",
@@ -882,7 +889,7 @@ describe("the audit write of a preset action, through Neon and the fake", () => 
     resetQueryDriver();
     answerQueryWith([{ recorded: 1 }]);
     await newNeonStore().record(record);
-    const [statement] = queryDriver.statements;
+    const statement = queryDriver.transactions[0]?.statements[1];
     if (statement === undefined) throw new Error("no statement was sent");
     return statement;
   }

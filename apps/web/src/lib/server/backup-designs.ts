@@ -2,17 +2,43 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { createNeonDesignRowSource } from "@lemnaria/persistence";
+import {
+  createNeonDesignRowSource,
+  EVERY,
+  jobFailureCauseOf,
+  openJobScopedExecutor,
+} from "@lemnaria/persistence";
 import type {
   DesignBackupRow,
   DesignRowPageQuery,
   DesignRowSource,
+  JobFailureCause,
+  OrganizationDirectory,
+  OrganizationFilter,
+  OrganizationId,
 } from "@lemnaria/persistence";
 import { del, list, put } from "@vercel/blob";
 
+import { directoryFailureFieldsOf } from "@/lib/server/organization/directory-failure-fields";
+import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
+import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
+
 /** Scoped to the `designs` table, not a whole-database dump: a database-wide export would sweep M8's contact
  *  table into Blob under this 14-day rotation. Add a second, separately scoped export instead (ADR 0012). */
-const BACKUP_BLOB_PREFIX = "backups/designs/";
+const DESIGNS_BACKUP_SEGMENT = "designs/";
+
+/** Every organization's export lives under its own folder here. The root is disjoint from `LEGACY_BACKUP_ROOT`, so a
+ *  deployment rolled back to code that rotates the legacy root can never see these files (M18 W4a R9). */
+const ORGANIZATIONS_BACKUP_ROOT = "backups/organizations/";
+
+/** Where the flat exports of before M18 sit: organization 2's rows, which only `removeExpiredLegacyBackups` touches. */
+const LEGACY_BACKUP_ROOT = "backups/designs/";
+
+/** A flat legacy export and nothing nested: no further `/` after the root, so a per-organization or lookalike folder
+ *  under it is never matched. */
+const LEGACY_BACKUP_PATHNAME = /^backups\/designs\/[^/]+\.ndjson$/;
 
 /**
  * Age is the governing rule: a mistake can be undone for this long and no longer. The restore runbook
@@ -62,6 +88,7 @@ export interface BackupBlobClient {
 }
 
 export interface BackupDesignsDeps {
+  organizationId: OrganizationId;
   rowSource: DesignRowSource;
   blobClient: BackupBlobClient;
   now?: Date;
@@ -95,7 +122,14 @@ export interface BackupResult {
   rowCount?: number;
   deletedPathnames: string[];
   errorCode?: PublishedBackupErrorCode;
+  /** Present when the job's transaction did not read back its organization; `errorCode` stays the stage's. */
+  failureCause?: JobFailureCause;
 }
+
+/** One organization's snapshot, named by whose it is. */
+export type OrganizationBackupResult = BackupResult & {
+  organizationId: OrganizationId;
+};
 
 /**
  * The upload resolved while the keyset walk had not reached the end of the table. Its own type because the
@@ -123,13 +157,21 @@ export class BackupStageError extends Error {
   readonly stage: BackupStage;
   readonly code: BackupErrorCode;
   readonly errorName: string;
+  readonly organizationId: OrganizationId;
+  readonly failureCause: JobFailureCause | undefined;
 
-  constructor(stage: BackupStage, cause: unknown) {
+  constructor(
+    stage: BackupStage,
+    cause: unknown,
+    organizationId: OrganizationId,
+  ) {
     super(`Backup ${stage} failed`);
     this.name = "BackupStageError";
     this.stage = stage;
     this.code = BACKUP_ERROR_CODES[stage];
     this.errorName = clampErrorName(cause);
+    this.organizationId = organizationId;
+    this.failureCause = jobFailureCauseOf(cause);
   }
 }
 
@@ -138,29 +180,37 @@ function clampErrorName(cause: unknown): string {
   return ERROR_NAME_PATTERN.test(name) ? name : UNKNOWN_ERROR_NAME;
 }
 
-/** Exports every `designs` row to a timestamped ndjson file in Blob, then rotates out old backups. Rotation
- *  runs only after a successful export, so a failed backup never leaves fewer recovery points. Never throws:
- *  problems are returned and logged, so this never blocks the request path that calls it. */
+/** Exports every `designs` row of one organization to a timestamped ndjson file under that organization's folder in
+ *  Blob, then rotates that folder's old backups. Rotation runs only after a successful export, so a failed backup never
+ *  leaves fewer recovery points. Never throws: problems are returned and logged, so this never blocks the request path
+ *  that calls it. */
 export async function backupDesigns(
   deps: BackupDesignsDeps,
-): Promise<BackupResult> {
+): Promise<OrganizationBackupResult> {
   const now = deps.now ?? new Date();
+  const { organizationId } = deps;
+  const prefix = organizationBackupPrefix(organizationId);
+
+  const place: BackupPlace = { organizationId, prefix, now };
 
   const exportOutcome = await tryExportDesigns(
     deps.rowSource,
     deps.blobClient,
-    now,
+    place,
   );
   if (!exportOutcome.ok) {
     return {
+      organizationId,
       status: "export-failed",
       deletedPathnames: [],
       errorCode: exportOutcome.errorCode,
+      ...failureCausePart(exportOutcome.failureCause),
     };
   }
 
-  const rotationOutcome = await tryRotateOldBackups(deps.blobClient, now);
+  const rotationOutcome = await tryRotateOldBackups(deps.blobClient, place);
   return {
+    organizationId,
     status: rotationOutcome.errorCode ? "rotation-failed" : "ok",
     backupPathname: exportOutcome.pathname,
     rowCount: exportOutcome.rowCount,
@@ -171,29 +221,57 @@ export async function backupDesigns(
   };
 }
 
+/** The trailing slash is load-bearing: without it organization 2's prefix would also match 20 and 202. */
+function organizationBackupPrefix(organizationId: OrganizationId): string {
+  return `${ORGANIZATIONS_BACKUP_ROOT}${String(organizationId)}/${DESIGNS_BACKUP_SEGMENT}`;
+}
+
+/** Whose backup it is, where it goes and what it is measured against: the folder it lives in and the run's clock. */
+interface BackupPlace {
+  readonly organizationId: OrganizationId;
+  readonly prefix: string;
+  readonly now: Date;
+}
+
 type ExportOutcome =
   | { ok: true; pathname: string; rowCount: number }
-  | { ok: false; errorCode: PublishedBackupErrorCode };
+  | {
+      ok: false;
+      errorCode: PublishedBackupErrorCode;
+      failureCause: JobFailureCause | undefined;
+    };
+
+function failureCausePart(cause: JobFailureCause | undefined): {
+  failureCause?: JobFailureCause;
+} {
+  return cause === undefined ? {} : { failureCause: cause };
+}
 
 async function tryExportDesigns(
   rowSource: DesignRowSource,
   blobClient: BackupBlobClient,
-  now: Date,
+  { organizationId, prefix, now }: BackupPlace,
 ): Promise<ExportOutcome> {
+  const ndjson = streamRowsAsNdjson(rowSource);
   try {
-    const ndjson = streamRowsAsNdjson(rowSource);
-    const pathname = buildBackupPathname(now);
+    const pathname = buildBackupPathname(prefix, now);
     await blobClient.upload(pathname, ndjson.body);
     const rowCount = ndjson.writtenRowCount();
     // An upload that resolves is not a finished export: a consumer can stop reading and still resolve
     // (multipart committing the parts it has), committing a short file under a name that claims the whole table.
     if (!ndjson.isWalkComplete()) {
-      await discardTruncatedBackup(blobClient, pathname);
+      await discardTruncatedBackup(blobClient, organizationId, pathname);
       throw new IncompleteBackupWalkError(rowCount);
     }
     return { ok: true, pathname, rowCount };
   } catch (error) {
-    return { ok: false, errorCode: reportStageFailure("export", error) };
+    // The storage client may wrap what its stream raised, so the walk's own failure is what names the cause.
+    const failure = ndjson.readFailure() ?? error;
+    return {
+      ok: false,
+      errorCode: reportStageFailure("export", failure, organizationId),
+      failureCause: jobFailureCauseOf(failure),
+    };
   }
 }
 
@@ -204,29 +282,30 @@ async function tryExportDesigns(
  */
 async function discardTruncatedBackup(
   blobClient: BackupBlobClient,
+  organizationId: OrganizationId,
   pathname: string,
 ): Promise<void> {
   try {
     await blobClient.delete([pathname]);
   } catch (error) {
-    logBackupFailure(new BackupStageError("cleanup", error));
+    logBackupFailure(new BackupStageError("cleanup", error, organizationId));
   }
 }
 
 async function tryRotateOldBackups(
   blobClient: BackupBlobClient,
-  now: Date,
+  place: BackupPlace,
 ): Promise<{
   deletedPathnames: string[];
   errorCode?: PublishedBackupErrorCode;
 }> {
   try {
-    const deletedPathnames = await rotateOldBackups(blobClient, now);
+    const deletedPathnames = await rotateOldBackups(blobClient, place);
     return { deletedPathnames };
   } catch (error) {
     return {
       deletedPathnames: [],
-      errorCode: reportStageFailure("rotation", error),
+      errorCode: reportStageFailure("rotation", error, place.organizationId),
     };
   }
 }
@@ -238,6 +317,8 @@ interface NdjsonExport {
   /** True only once a short or empty page proved the walk reached the end of the table. A consumer
    *  that stops early, or a page that failed, leaves this false. */
   isWalkComplete(): boolean;
+  /** What a page read raised, if one did. */
+  readFailure(): unknown;
 }
 
 /**
@@ -250,10 +331,14 @@ function streamRowsAsNdjson(rowSource: DesignRowSource): NdjsonExport {
   let writtenRowCount = 0;
   let hasReachedEndOfTable = false;
   let isCancelled = false;
+  let readFailure: unknown;
 
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
-      const page = await readNextPage();
+      const page = await readNextPage().catch((error: unknown) => {
+        readFailure = error;
+        throw error;
+      });
       if (page.length === 0) {
         if (writtenRowCount === 0) {
           controller.enqueue(encoder.encode(EMPTY_EXPORT_BODY));
@@ -276,6 +361,7 @@ function streamRowsAsNdjson(rowSource: DesignRowSource): NdjsonExport {
     body,
     writtenRowCount: () => writtenRowCount,
     isWalkComplete: () => hasReachedEndOfTable && !isCancelled,
+    readFailure: () => readFailure,
   };
 }
 
@@ -313,20 +399,23 @@ function toNdjson(rows: readonly DesignBackupRow[]): string {
  * complete blob. The suffix follows a fixed-width ISO timestamp, so listings still order by upload time and
  * the runbook's "pick the newest export" rule holds.
  */
-function buildBackupPathname(now: Date): string {
+function buildBackupPathname(prefix: string, now: Date): string {
   const invocationSuffix = randomUUID().slice(0, INVOCATION_SUFFIX_LENGTH);
-  return `${BACKUP_BLOB_PREFIX}${now.toISOString()}-${invocationSuffix}.ndjson`;
+  return `${prefix}${now.toISOString()}-${invocationSuffix}.ndjson`;
 }
 
 /**
  * Deletes every backup past `BACKUP_RETENTION_DAYS`, plus any beyond `MAX_RETAINED_BACKUPS` among the
- * survivors. The surplus is taken only from non-expired blobs, so a blob caught by both rules is deleted once.
+ * survivors. The surplus is taken only from non-expired blobs, so a blob caught by both rules is deleted once. Only
+ * pathnames under this organization's own prefix are ever deleted, even if the listing returned others
+ * (`backup-presets.ts` does the same).
  */
 async function rotateOldBackups(
   blobClient: BackupBlobClient,
-  now: Date,
+  { prefix, now }: BackupPlace,
 ): Promise<string[]> {
-  const blobs = await blobClient.list(BACKUP_BLOB_PREFIX);
+  const listed = await blobClient.list(prefix);
+  const blobs = listed.filter((blob) => blob.pathname.startsWith(prefix));
   const expired = expiredBackups(blobs, now);
   const surplus = surplusBackups(blobs.filter((blob) => !expired.has(blob)));
 
@@ -366,31 +455,254 @@ function surplusBackups(
 function reportStageFailure<Stage extends BackupStage>(
   stage: Stage,
   cause: unknown,
+  organizationId: OrganizationId,
 ): (typeof BACKUP_ERROR_CODES)[Stage] {
-  logBackupFailure(new BackupStageError(stage, cause));
+  logBackupFailure(new BackupStageError(stage, cause, organizationId));
   return BACKUP_ERROR_CODES[stage];
 }
 
 // A redacted structured event, never the error itself: a raw driver or storage object can carry a connection
 // string or request URL. Serialised by hand because the repo has no logging convention yet.
 function logBackupFailure(failure: BackupStageError): void {
-  console.error(
-    JSON.stringify({
-      operation: "backup",
-      stage: failure.stage,
-      code: failure.code,
-      errorName: failure.errorName,
-    }),
+  writeBackupLine({
+    stage: failure.stage,
+    code: failure.code,
+    errorName: failure.errorName,
+    organizationId: failure.organizationId,
+    ...failureCausePart(failure.failureCause),
+  });
+}
+
+/** A stage's own failure line: it names its organization, and a call that names none does not compile. */
+export interface BackupFailureLine extends LineOrganization {
+  readonly stage: BackupStage;
+  readonly code: BackupErrorCode;
+  readonly errorName: string;
+  readonly failureCause?: JobFailureCause;
+}
+
+function writeBackupLine(line: BackupFailureLine): void {
+  console.error(JSON.stringify({ operation: "backup", ...line }));
+}
+
+/** The predicate of the run, named: every organization, whatever its kind or status, since a suspended organization's
+ *  designs still need a recovery point (ADR 0197 decision 6). Not an omitted filter and not an empty list. */
+const EVERY_ORGANIZATION: OrganizationFilter = {
+  kinds: EVERY,
+  statuses: EVERY,
+};
+
+/** What a run is handed: who to export, the row source of each, the store, the server's clock and where its lines go.
+ *  The organizations are listed here and never taken from a request: a cron's host is the deployment's. */
+export interface BackupEveryOrganizationRequest {
+  readonly directory: Pick<OrganizationDirectory, "listOrganizations">;
+  readonly rowSourceOf: (organization: OrganizationId) => DesignRowSource;
+  readonly blobClient: BackupBlobClient;
+  readonly now: Date;
+  readonly report: (line: BackupRunLine) => void;
+}
+
+/** The lines a run writes beside each stage's own failure line: no organization could be named, or the legacy step
+ *  failed. A fixed event and a fixed cause, never an exception's message. Neither belongs to one listed organization,
+ *  so each carries `UNRESOLVED_ORGANIZATION`. */
+export type BackupRunLine = LineOrganization &
+  (
+    | ({
+        readonly event: "designs-backup-organizations-unavailable";
+        readonly cause: "none-listed" | "list-failed";
+      } & DirectoryFailureFields)
+    | { readonly event: "designs-backup-legacy-rotation-failed" }
+  );
+
+/** The run's answer: `ok` only when at least one organization was listed and every one was exported and rotated, and
+ *  the legacy step did not fail. `errorCode` is a stable code, never a message. */
+export interface EveryOrganizationBackupOutcome {
+  readonly status: BackupStatus;
+  readonly errorCode?: PublishedBackupErrorCode;
+  readonly organizations: readonly OrganizationBackupResult[];
+  readonly legacyDeletedPathnames: readonly string[];
+}
+
+/**
+ * Runs `backupDesigns` once for each organization, whatever its kind or status, each with its own row source and under
+ * its own folder. One organization's failure does not skip the rest; it makes the run `export-failed`. A run that lists
+ * no organization, or cannot list them, has exported nothing and so answers `export-failed`, never `ok`. After the
+ * exports, once per run, flat files of before M18 older than `BACKUP_RETENTION_DAYS` are removed (R9): the step runs only
+ * when organizations were listed and none of their exports failed, so a failing export never leaves fewer recovery
+ * points; its own failure is `rotation-failed`, never an export failure.
+ */
+export async function backupEveryOrganization(
+  request: BackupEveryOrganizationRequest,
+): Promise<EveryOrganizationBackupOutcome> {
+  const listed = await listedOrganizations(request);
+  const organizations: OrganizationBackupResult[] = [];
+  for (const { id } of listed) {
+    organizations.push(await backupOrganization(request, id));
+  }
+  const legacy = canRotateLegacyBackups(organizations)
+    ? await removeExpiredLegacyBackups(request)
+    : NO_LEGACY_ROTATION;
+  return outcomeOf(organizations, legacy);
+}
+
+function canRotateLegacyBackups(
+  organizations: readonly OrganizationBackupResult[],
+): boolean {
+  return (
+    organizations.length > 0 &&
+    organizations.every(({ status }) => status !== "export-failed")
   );
 }
 
-/** Wires the production dependencies and runs a backup. The route handler calls only this. */
-export async function runDesignsBackup(now?: Date): Promise<BackupResult> {
-  return backupDesigns({
-    rowSource: createNeonDesignRowSource(),
+async function listedOrganizations({
+  directory,
+  report,
+}: BackupEveryOrganizationRequest): Promise<readonly { id: OrganizationId }[]> {
+  try {
+    const listed = await directory.listOrganizations(EVERY_ORGANIZATION);
+    if (listed.length === 0) {
+      report({
+        event: "designs-backup-organizations-unavailable",
+        organizationId: UNRESOLVED_ORGANIZATION,
+        cause: "none-listed",
+      });
+    }
+    return listed;
+  } catch (failure) {
+    report({
+      event: "designs-backup-organizations-unavailable",
+      organizationId: UNRESOLVED_ORGANIZATION,
+      cause: "list-failed",
+      ...directoryFailureFieldsOf(failure),
+    });
+    return [];
+  }
+}
+
+async function backupOrganization(
+  { rowSourceOf, blobClient, now }: BackupEveryOrganizationRequest,
+  organizationId: OrganizationId,
+): Promise<OrganizationBackupResult> {
+  try {
+    return await backupDesigns({
+      organizationId,
+      rowSource: lazyRowSourceOf(rowSourceOf, organizationId),
+      blobClient,
+      now,
+    });
+  } catch (error) {
+    return {
+      organizationId,
+      status: "export-failed",
+      deletedPathnames: [],
+      errorCode: reportStageFailure("export", error, organizationId),
+      ...failureCausePart(jobFailureCauseOf(error)),
+    };
+  }
+}
+
+/** The source is asked for inside the first page read, so a source that cannot be made (no `DATABASE_URL`) fails that
+ *  organization's export and nothing else. */
+function lazyRowSourceOf(
+  rowSourceOf: BackupEveryOrganizationRequest["rowSourceOf"],
+  organizationId: OrganizationId,
+): DesignRowSource {
+  return {
+    fetchDesignPage: async (query) =>
+      await rowSourceOf(organizationId).fetchDesignPage(query),
+  };
+}
+
+interface LegacyRotation {
+  readonly deletedPathnames: readonly string[];
+  readonly hasFailed: boolean;
+}
+
+const NO_LEGACY_ROTATION: LegacyRotation = {
+  deletedPathnames: [],
+  hasFailed: false,
+};
+
+async function removeExpiredLegacyBackups({
+  blobClient,
+  now,
+  report,
+}: BackupEveryOrganizationRequest): Promise<LegacyRotation> {
+  try {
+    const listed = await blobClient.list(LEGACY_BACKUP_ROOT);
+    const flat = listed.filter((blob) =>
+      LEGACY_BACKUP_PATHNAME.test(blob.pathname),
+    );
+    const deletedPathnames = [...expiredBackups(flat, now)].map(
+      (blob) => blob.pathname,
+    );
+    await blobClient.delete(deletedPathnames);
+    return { deletedPathnames, hasFailed: false };
+  } catch {
+    report({
+      event: "designs-backup-legacy-rotation-failed",
+      organizationId: UNRESOLVED_ORGANIZATION,
+    });
+    return { deletedPathnames: [], hasFailed: true };
+  }
+}
+
+function outcomeOf(
+  organizations: readonly OrganizationBackupResult[],
+  legacy: LegacyRotation,
+): EveryOrganizationBackupOutcome {
+  const base = {
+    organizations,
+    legacyDeletedPathnames: legacy.deletedPathnames,
+  };
+  if (
+    organizations.length === 0 ||
+    organizations.some(({ status }) => status === "export-failed")
+  ) {
+    return {
+      ...base,
+      status: "export-failed",
+      errorCode: BACKUP_ERROR_CODES.export,
+    };
+  }
+  if (
+    legacy.hasFailed ||
+    organizations.some(({ status }) => status === "rotation-failed")
+  ) {
+    return {
+      ...base,
+      status: "rotation-failed",
+      errorCode: BACKUP_ERROR_CODES.rotation,
+    };
+  }
+  return { ...base, status: "ok" };
+}
+
+/** Wires the production dependencies and runs a backup of every organization. The route handler calls only this. */
+export async function runDesignsBackup(
+  now?: Date,
+): Promise<EveryOrganizationBackupOutcome> {
+  return backupEveryOrganization({
+    directory: {
+      listOrganizations: (filter) =>
+        getOrganizationDirectory().listOrganizations(filter),
+    },
+    rowSourceOf: (organization) =>
+      createNeonDesignRowSource(openJobScopedExecutor(organization)),
     blobClient: createVercelBlobClient(),
-    ...(now ? { now } : {}),
+    now: now ?? new Date(),
+    report: writeRunLine,
   });
+}
+
+// A redacted structured event, as `logBackupFailure` writes. A diagnostic that can fail must not replace what it
+// reports, so a transport that throws is silent.
+function writeRunLine(line: BackupRunLine): void {
+  try {
+    console.error(JSON.stringify({ operation: "backup", ...line }));
+  } catch {
+    // Nothing is left to report a failed report with.
+  }
 }
 
 function createVercelBlobClient(): BackupBlobClient {

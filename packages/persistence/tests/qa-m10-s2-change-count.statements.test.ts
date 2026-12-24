@@ -7,6 +7,8 @@ import type { DraftChange } from "@lemnaria/configurator-domain";
 import { DashboardStoreError } from "../src/m10-ports.js";
 import type { PublishPriceBookRequest } from "../src/m10-ports.js";
 import { NeonPriceBookStore } from "../src/neon-price-book-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   listVersionsStatement,
   readActiveVersionStatement,
@@ -16,12 +18,14 @@ import {
 } from "../src/price-book-statements.js";
 import { changeSummaryArbitrary } from "./support/change-summary-arbitrary.js";
 import { deletedItemsOfSummary } from "./support/dashboard-contract-support.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
@@ -37,7 +41,16 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 );
 
 // What the Neon publish statement carries as the version's change count, read from the values the driver received: the
-// number that lands in `change_count` is the one value after the change summary's JSON, and the only number sent.
+// number that lands in `change_count` is the one value after the change summary's JSON, and the only number sent but
+// the organization's, which every table reference of the statement binds.
+
+const ORGANIZATION = parseOrganizationId(777_777);
+
+function newStore(): NeonPriceBookStore {
+  return new NeonPriceBookStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
 
 const SESSION = {
   sessionTokenHash: "a".repeat(64),
@@ -96,8 +109,8 @@ async function sentChangeCountOf(request: PublishPriceBookRequest) {
   resetQueryDriver();
   mintedIds.count = 0;
   answerQueryWith([PUBLISHED_ROW]);
-  await new NeonPriceBookStore(WELL_FORMED_UNREACHABLE_VALUE).publish(request);
-  const [statement, ...others] = queryDriver.statements;
+  await newStore().publish(request);
+  const [statement, ...others] = statementsSentThroughTheExecutor();
   if (statement === undefined || others.length > 0) {
     throw new Error("the publish did not send exactly one statement");
   }
@@ -107,7 +120,9 @@ async function sentChangeCountOf(request: PublishPriceBookRequest) {
   );
   return {
     slot: statement.values[summaryAt + 1],
-    numbers: statement.values.filter((value) => typeof value === "number"),
+    numbers: statement.values.filter(
+      (value) => typeof value === "number" && value !== ORGANIZATION,
+    ),
   };
 }
 
@@ -160,7 +175,7 @@ describe("a summary entry that is no object (NeonPriceBookStore)", () => {
     "is refused as invalid-request before anything is sent: %s",
     async (_name, changeSummary) => {
       answerQueryWith([PUBLISHED_ROW]);
-      const store = new NeonPriceBookStore(WELL_FORMED_UNREACHABLE_VALUE);
+      const store = newStore();
 
       const rejection = await rejectionOf(
         store.publish(aPublishRequest(changeSummary)),
@@ -201,7 +216,7 @@ describe("an object entry whose row is no item (NeonPriceBookStore)", () => {
 
       if (outcome instanceof DashboardStoreError) {
         expect(outcome.failure).toBe("invalid-request");
-        expect(queryDriver.statements).toHaveLength(0);
+        expect(statementsSentThroughTheExecutor()).toHaveLength(0);
       } else {
         expect(outcome).not.toBeInstanceOf(Error);
         expect((outcome as { slot: number }).slot).toBeLessThanOrEqual(
@@ -213,28 +228,28 @@ describe("an object entry whose row is no item (NeonPriceBookStore)", () => {
 });
 
 describe("no statement of the price book derives a count from the stored summary", () => {
-  const textOf = (strings: TemplateStringsArray) => strings.join("?");
-
   it("names jsonb_array_length in none of the seven statements", async () => {
-    const direct = [
-      readActiveVersionStatement(textOf),
-      readVersionStatement(textOf, "v"),
-      listVersionsStatement(textOf, { offset: 0, limit: 10 }),
-      readDraftStatement(textOf),
-      seedPriceBookStatement(textOf, {
-        versionId: "v",
-        label: "L",
-        note: "",
-        bookJson: "{}",
-        ownerAccountId: "o",
-      }),
-    ];
+    const direct = (
+      await statementsBuiltUnder(ORGANIZATION, (scope) => [
+        readActiveVersionStatement(scope),
+        readVersionStatement(scope, "v"),
+        listVersionsStatement(scope, { offset: 0, limit: 10 }),
+        readDraftStatement(scope),
+        seedPriceBookStatement(scope, {
+          versionId: "v",
+          label: "L",
+          note: "",
+          bookJson: "{}",
+          ownerAccountId: "o",
+        }),
+      ])
+    ).map(({ text }) => text);
     resetQueryDriver();
     answerQueryWith([PUBLISHED_ROW]);
     answerQueryWith([
       { revision: "4", is_session_live: true, audited_rows: 1 },
     ]);
-    const store = new NeonPriceBookStore(WELL_FORMED_UNREACHABLE_VALUE);
+    const store = newStore();
     await store.publish(aPublishRequest([]));
     await store.writeDraft({
       expectedDraftRevision: "3",
@@ -248,7 +263,7 @@ describe("no statement of the price book derives a count from the stored summary
       },
     });
 
-    const sent = queryDriver.statements.map(({ text }) => text);
+    const sent = statementsSentThroughTheExecutor().map(({ text }) => text);
 
     expect(sent).toHaveLength(2);
     for (const text of [...direct, ...sent]) {

@@ -3,6 +3,7 @@ import {
   stampedDesignOf,
   type Design,
 } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { accountIdToOwnNewDesign } from "@/lib/server/account/design-owner";
@@ -13,6 +14,8 @@ import {
   reportMintLimit,
   type DesignRefusal,
 } from "@/lib/server/design-failure-log";
+import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
+import { organizationOfFailedRequest } from "@/lib/server/organization/organization-of-failed-request";
 import { judgeMintRequest } from "@/lib/server/rate-limit/judge-mint-request";
 import { limitExemptionOf } from "@/lib/server/rate-limit/limit-exemption";
 import { refusalOfWriteLimit } from "@/lib/server/rate-limit/refusal-of-write-limit";
@@ -40,13 +43,21 @@ const CROSS_SITE_MINT_REFUSED: DesignRefusal = {
  * reason is new. `request` is read for its headers and cookies only, never its body.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  if (isCrossSiteRequest(request)) return crossSiteMintRefusedResponse();
+  if (isCrossSiteRequest(request)) return await crossSiteMintRefusedResponse();
+  // Outside the `try`: a host that resolves to nothing is the framework's `404`, not a mint that failed.
+  const requested = await readDesignRouteOrganization("mint");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   try {
-    const refusal = await refusalOfTheLimiter(request);
+    const refusal = await refusalOfTheLimiter(organization, request);
     if (refusal !== undefined) return refusal;
-    return await mintDesignRow(request);
+    return await mintDesignRow(organization, request);
   } catch (error) {
-    reportDesignFailure("mint", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "mint",
+      error,
+    });
     throw error;
   }
 }
@@ -61,23 +72,39 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
  * who owns the design, stays after this and is not affected by it.
  */
 async function refusalOfTheLimiter(
+  organization: OrganizationId,
   request: NextRequest,
 ): Promise<NextResponse | undefined> {
-  if (await limitExemptionOf(request.cookies)) return undefined;
-  return refusalOfWriteLimit(() => judgeMintRequest(request.headers), {
-    refused: mintLimitReachedResponse,
-    unavailable: mintUnavailableResponse,
-    reportRefused: (policy) => {
-      reportMintLimit({ kind: "refused", policy });
+  if (await limitExemptionOf(organization, request.cookies)) return undefined;
+  return refusalOfWriteLimit(
+    () => judgeMintRequest(organization, request.headers),
+    {
+      refused: mintLimitReachedResponse,
+      unavailable: mintUnavailableResponse,
+      reportRefused: (policy) => {
+        reportMintLimit({
+          kind: "refused",
+          organizationId: organization,
+          policy,
+        });
+      },
+      reportUnavailable: (cause) => {
+        reportMintLimit({
+          kind: "unavailable",
+          organizationId: organization,
+          cause,
+        });
+      },
     },
-    reportUnavailable: (cause) => {
-      reportMintLimit({ kind: "unavailable", cause });
-    },
-  });
+  );
 }
 
-function crossSiteMintRefusedResponse(): NextResponse {
-  reportDesignRefusal("mint", CROSS_SITE_MINT_REFUSED);
+async function crossSiteMintRefusedResponse(): Promise<NextResponse> {
+  reportDesignRefusal({
+    organizationId: await organizationOfFailedRequest(),
+    operation: "mint",
+    refusal: CROSS_SITE_MINT_REFUSED,
+  });
   return NextResponse.json(
     { error: "Design mint not authorized." },
     { status: CROSS_SITE_MINT_REFUSED.status },
@@ -88,8 +115,11 @@ function crossSiteMintRefusedResponse(): NextResponse {
  * The seeded L-kitchen stamped with the new-kitchen defaults, at the fixture's depth: only the browser can move a depth.
  * Read after the guard and the limiter, so a refused mint reads nothing.
  */
-async function seededKitchen(): Promise<Design> {
-  return stampedDesignOf(KITCHEN_L_DESIGN, await readNewKitchenDefaults());
+async function seededKitchen(organization: OrganizationId): Promise<Design> {
+  return stampedDesignOf(
+    KITCHEN_L_DESIGN,
+    await readNewKitchenDefaults(organization),
+  );
 }
 
 /** Mints the first design row and the credential that authorises writing to it (ADR 0019 decision 1): the creating
@@ -101,12 +131,18 @@ async function seededKitchen(): Promise<Design> {
  *  carried is rotated away from, never re-emitted, and the repository moves that browser's rows to the fresh value in
  *  the insert's transaction, so a mint leaves the browser with exactly one identity. A mint made while a verified
  *  account is signed in also stores that account (ADR 0172 D8); every other mint is exactly as it was. */
-async function mintDesignRow(request: NextRequest): Promise<NextResponse> {
+async function mintDesignRow(
+  organization: OrganizationId,
+  request: NextRequest,
+): Promise<NextResponse> {
   const writeToken = mintWriteToken();
   const visitor = resolveVisitorForMint(request);
-  const accountId = await accountIdToOwnNewDesign(request.cookies);
-  const { id, revision } = await getRepository().mint({
-    design: await seededKitchen(),
+  const accountId = await accountIdToOwnNewDesign(
+    organization,
+    request.cookies,
+  );
+  const { id, revision } = await getRepository(organization).mint({
+    design: await seededKitchen(organization),
     writeTokenHash: writeToken.hash,
     visitor: visitor.mintVisitor,
     ...(accountId === undefined ? {} : { accountId }),

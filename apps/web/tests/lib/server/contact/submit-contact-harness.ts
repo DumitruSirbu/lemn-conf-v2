@@ -35,6 +35,7 @@ import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-inst
 
 import { ro } from "../../../support/romanian-content";
 import { NOTHING_DISABLED } from "../../../support/availability";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 export const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
@@ -172,26 +173,30 @@ export interface HarnessOptions {
  *  configured origin. Nothing reaches a network. */
 export function aHarness(options: HarnessOptions = {}): Harness {
   const calls: string[] = [];
-  const innerStore = new FakeContactSubmissionStore();
-  const innerViews = new FakeSentKitchenViewRepository({
-    isRequestStored: (clientRequestId) =>
-      innerStore
-        .heldSubmissions()
-        .some((held) => held.submission.clientRequestId === clientRequestId),
-  });
+  const innerStore = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
+  const innerViews = new FakeSentKitchenViewRepository(
+    LEMNARIA_ORGANIZATION_ID,
+    {
+      isRequestStored: (clientRequestId) =>
+        innerStore
+          .heldSubmissions()
+          .some((held) => held.submission.clientRequestId === clientRequestId),
+    },
+  );
   const sender = createFakeMailSender(options.outcomes);
   const environment = options.environment ?? ENVIRONMENT;
   const headers =
     options.headers ?? new Headers({ "x-forwarded-for": "192.0.2.77" });
   const store = (options.store ?? ((inner) => inner))(innerStore);
   const views = (options.views ?? ((inner) => inner))(innerViews);
-  const kitchens = new FakeAccountKitchenStore();
-  const accounts = new FakeAccountStore();
+  const kitchens = new FakeAccountKitchenStore(LEMNARIA_ORGANIZATION_ID);
+  const accounts = new FakeAccountStore(LEMNARIA_ORGANIZATION_ID);
   const readSession = options.readSession ?? readAnonymousSession;
   const ports: SubmitContactPorts = {
     store: loggedStore(store, calls),
     sentMarks:
-      options.sentMarks?.(kitchens, calls) ?? new FakeSentMarkStore(kitchens),
+      options.sentMarks?.(kitchens, calls) ??
+      new FakeSentMarkStore(LEMNARIA_ORGANIZATION_ID, kitchens),
     profiles: options.profiles?.(accounts, calls) ?? accounts,
     createSender:
       options.createSender ??
@@ -214,7 +219,15 @@ export function aHarness(options: HarnessOptions = {}): Harness {
         });
       }),
     makeJudge: (instant) =>
-      loggedJudge(makeContactJudge({ environment, headers, instant }), calls),
+      loggedJudge(
+        makeContactJudge({
+          organization: LEMNARIA_ORGANIZATION_ID,
+          environment,
+          headers,
+          instant,
+        }),
+        calls,
+      ),
     now: () => NOON,
     readPublicOrigin: options.readPublicOrigin ?? (() => CONFIGURED_ORIGIN),
     sentKitchenViews: loggedViews(views, calls),
@@ -230,14 +243,19 @@ export function aHarness(options: HarnessOptions = {}): Harness {
     recorded: spyOnCounters(),
     submit: (body = bodyOf(), visitorHash) =>
       submitContact(
-        { text: body, visitorHash, readSession } satisfies ContactBody,
+        {
+          organization: LEMNARIA_ORGANIZATION_ID,
+          text: body,
+          visitorHash,
+          readSession,
+        } satisfies ContactBody,
         ports,
       ),
   };
 }
 
 function spyOnCounters() {
-  return vi.spyOn(getRateLimitStore(), "recordHits");
+  return vi.spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits");
 }
 
 function loggedStore(

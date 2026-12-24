@@ -185,7 +185,8 @@ describe("no command leaves two adjacent agreeing empty columns apart (8U criter
    *  cut at 800 and the merge meet.
    *
    *  **It asserts its own reach.** The seeded kitchen loads with zero empty columns, so the run counts the states
-   *  holding one member-less column wider than any cabinet, which the cut alone would leave as pieces. */
+   *  holding one member-less column wider than any cabinet, which the cut alone would leave as pieces. The written
+   *  sequence guarantees one: about 7% of drawn sequences reach that state, so 60 draws miss it once in 65 runs. */
   it("holds at every step of every generated sequence, and reaches a space wider than any cabinet", () => {
     let spacesWiderThanACabinet = 0;
     fc.assert(
@@ -193,8 +194,8 @@ describe("no command leaves two adjacent agreeing empty columns apart (8U criter
         // **Weighted, and that is load-bearing.** Reaching a free span over the ceiling on the
         // seeded kitchen takes six specific taps — both members of the fridge column, then four
         // `−50`s on the pantry — and an evenly weighted draw of five steps reaches that
-        // composition rarely enough that the coverage assertion below was flaky. Repeating the two
-        // steps that open space is how the generator is aimed at the state without scripting it.
+        // composition too rarely. Repeating the two steps that open space aims the generator at the state;
+        // the written sequence is what guarantees it.
         fc.array(
           fc.constantFrom<Step>(
             "clear-fridge",
@@ -217,7 +218,7 @@ describe("no command leaves two adjacent agreeing empty columns apart (8U criter
           }
         },
       ),
-      { numRuns: 60 },
+      { numRuns: 60, examples: [[OPENS_A_SPACE_WIDER_THAN_A_CABINET]] },
     );
 
     expect(spacesWiderThanACabinet).toBeGreaterThan(0);
@@ -230,6 +231,16 @@ type Step =
   | "widen-pantry"
   | "fill-widest"
   | "remove-any";
+
+/** Both members of the fridge column removed, then the pantry taken to its floor. */
+const OPENS_A_SPACE_WIDER_THAN_A_CABINET: Step[] = [
+  "clear-fridge",
+  "clear-fridge",
+  "narrow-pantry",
+  "narrow-pantry",
+  "narrow-pantry",
+  "narrow-pantry",
+];
 
 interface World {
   readonly design: Design;

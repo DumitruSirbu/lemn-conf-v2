@@ -10,6 +10,16 @@ import type {
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  ACME,
+  ACME_HOST,
+  directoryWithoutFallback,
+} from "../lib/server/organization/directory-for-tests";
+import {
+  serveRequestsFrom,
+  useOrganizationDirectory,
+} from "../support/request-world";
+
 /**
  * M7 wave 7E3a adversarial QA — the resume half. `home-navigation.test.ts` covers `/[locale]` only;
  * this runs the same matrix over **both** route modules, then pushes on the edges: cookie-value
@@ -24,9 +34,15 @@ const SOURCE_DIR = resolve(
   "../../src",
 );
 
-const repository = vi.hoisted(() => ({ current: undefined as unknown }));
+const repository = vi.hoisted(() => ({
+  current: undefined as unknown,
+  organizationsAsked: [] as unknown[],
+}));
 vi.mock("@/lib/server/repository", () => ({
-  getRepository: () => repository.current,
+  getRepository: (organization: unknown) => {
+    repository.organizationsAsked.push(organization);
+    return repository.current;
+  },
 }));
 
 const ROUTES = {
@@ -50,6 +66,7 @@ class StubResumeRepository {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  repository.organizationsAsked.length = 0;
 });
 
 function sha256Hex(value: string): string {
@@ -257,6 +274,87 @@ for (const [routeName, { GET }] of Object.entries(ROUTES)) {
     expect(stub.accessors).toEqual([]);
   });
 }
+
+describe("the organization the resume is asked under (M18 W4a, R12)", () => {
+  const { GET } = ROUTES["/{l}"];
+  const carriedCookie = `${VISITOR_COOKIE_NAME}=${WELL_FORMED_VALUE}`;
+
+  it("asks the repository of the organization of the host the request was served on", async () => {
+    serveRequestsFrom(ACME_HOST);
+    repository.current = new StubResumeRepository({ kind: "none" });
+
+    await GET(requestWithCookieHeader(carriedCookie), params("ro"));
+
+    expect(repository.organizationsAsked).toEqual([ACME.id]);
+  });
+
+  it("lets the framework's not-found through for a host that maps to nothing, and asks no repository", async () => {
+    useOrganizationDirectory(directoryWithoutFallback());
+    serveRequestsFrom("unmapped-resume-host.example");
+    repository.current = new StubResumeRepository({ kind: "none" });
+
+    await expect(
+      GET(requestWithCookieHeader(carriedCookie), params("ro")),
+    ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+
+    expect(repository.organizationsAsked).toEqual([]);
+  });
+
+  it("treats a resolver that fails as a failed lookup: a redirect to Step 1 that leaves the cookie as it was", async () => {
+    serveRequestsFrom(ACME_HOST);
+    for (const method of ["error", "warn", "info"] as const) {
+      vi.spyOn(console, method).mockImplementation(() => undefined);
+    }
+    useOrganizationDirectory({
+      resolveHost: () => Promise.reject(new Error("the directory is down")),
+      listOrganizations: () =>
+        Promise.reject(new Error("the directory is down")),
+    });
+    repository.current = new StubResumeRepository({ kind: "none" });
+
+    for (const cookie of [carriedCookie, `${VISITOR_COOKIE_NAME}=malformed`]) {
+      const response = await GET(requestWithCookieHeader(cookie), params("ro"));
+
+      expect(response.status).toBe(307);
+      expect(response.headers.get("location")).toBe("/ro/configurator/room");
+      expect(response.headers.getSetCookie()).toEqual([]);
+    }
+    expect(repository.organizationsAsked).toEqual([]);
+  });
+});
+
+describe("the line a resolver failure writes during a resume (M18 W4a, S4a mini-review M1.2)", () => {
+  const { GET } = ROUTES["/{l}"];
+
+  it("records the 307 the browser receives, and never a 503 that was not sent", async () => {
+    serveRequestsFrom(ACME_HOST);
+    const warned = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+    for (const method of ["error", "info"] as const) {
+      vi.spyOn(console, method).mockImplementation(() => undefined);
+    }
+    useOrganizationDirectory({
+      resolveHost: () => Promise.reject(new Error("the directory is down")),
+      listOrganizations: () =>
+        Promise.reject(new Error("the directory is down")),
+    });
+    repository.current = new StubResumeRepository({ kind: "none" });
+
+    const response = await GET(requestWithCookieHeader(""), params("ro"));
+
+    expect(response.status).toBe(307);
+    expect(warned.mock.calls.map((call) => call[1] as unknown)).toEqual([
+      {
+        event: "design-operation-refused",
+        organizationId: "unresolved",
+        operation: "resume",
+        refusalCode: "ORGANIZATION_UNRESOLVED",
+        status: response.status,
+      },
+    ]);
+  });
+});
 
 describe("criterion 7 — neither route module can reach the editor", () => {
   const ROUTE_FILES = [

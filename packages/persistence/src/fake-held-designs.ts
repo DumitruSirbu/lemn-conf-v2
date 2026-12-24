@@ -2,6 +2,7 @@ import { isBuiltInAccessoryId } from "@lemnaria/configurator-domain";
 import type { ItemRef } from "@lemnaria/configurator-domain";
 
 import { itemKeyOf } from "./fake-dashboard-support.js";
+import type { OrganizationId } from "./organization-directory.js";
 
 /**
  * A saved design as the usage fakes see it: the items it uses at any level, whether its client deleted it, and whether
@@ -14,15 +15,50 @@ export interface HeldDesignUsage {
   readonly isUnreadable?: boolean;
 }
 
+interface StampedDesign {
+  readonly organizationId: OrganizationId;
+  readonly usage: HeldDesignUsage;
+}
+
+/** `designs`, one row per global design id: sets of held designs over one instance share one database. */
+export class FakeHeldDesignTables {
+  readonly designs = new Map<string, StampedDesign>();
+}
+
 /**
- * The saved designs of a fake world, the table both the usage reader's fake and the price book's publish guard read. They
- * share one table so that a design planted once is counted by each, as the Neon stores count one `designs` table.
+ * The saved designs of a fake world for one organization, the table both the usage reader's fake and the price book's
+ * publish guard read. They share one table so that a design planted once is counted by each, as the Neon stores count
+ * one `designs` table. Each design is stamped with the organization that planted it, and only that organization's
+ * designs are counted.
  */
 export class FakeHeldDesigns {
-  private readonly designs = new Map<string, HeldDesignUsage>();
+  readonly organizationId: OrganizationId;
+  private readonly tables: FakeHeldDesignTables;
 
+  /** Pass another set's `tables` to be a second organization of the same database. */
+  constructor(
+    organizationId: OrganizationId,
+    tables: FakeHeldDesignTables = new FakeHeldDesignTables(),
+  ) {
+    this.organizationId = organizationId;
+    this.tables = tables;
+  }
+
+  /** Plants a design of this organization; an id another organization holds is refused, as the table's key is. */
   plant(design: HeldDesignUsage): void {
-    this.designs.set(design.designId, structuredClone(design));
+    const held = this.tables.designs.get(design.designId);
+    if (held !== undefined && held.organizationId !== this.organizationId) {
+      throw new Error("Another organization holds a design under that id.");
+    }
+    this.tables.designs.set(design.designId, {
+      organizationId: this.organizationId,
+      usage: structuredClone(design),
+    });
+  }
+
+  /** The organization that holds the design, or none when no one does: the stamp, as the owner credential reads it. */
+  organizationOf(designId: string): OrganizationId | undefined {
+    return this.tables.designs.get(designId)?.organizationId;
   }
 
   /**
@@ -34,7 +70,7 @@ export class FakeHeldDesigns {
   countUsing(item: ItemRef): number {
     const key = itemKeyOf(item);
     const isReadAsWritten = isReadFromTheStoredDocument(item);
-    return [...this.designs.values()].filter(
+    return this.designsOfThisOrganization().filter(
       (design) =>
         !design.isDeletedByClient &&
         (isReadAsWritten || design.isUnreadable !== true) &&
@@ -43,9 +79,15 @@ export class FakeHeldDesigns {
   }
 
   countUnreadable(): number {
-    return [...this.designs.values()].filter(
+    return this.designsOfThisOrganization().filter(
       (design) => !design.isDeletedByClient && design.isUnreadable === true,
     ).length;
+  }
+
+  private designsOfThisOrganization(): HeldDesignUsage[] {
+    return [...this.tables.designs.values()]
+      .filter(({ organizationId }) => organizationId === this.organizationId)
+      .map(({ usage }) => usage);
   }
 }
 

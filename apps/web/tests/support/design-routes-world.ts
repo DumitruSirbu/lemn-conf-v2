@@ -39,6 +39,8 @@ export const behind = {
   saved: [] as unknown[],
   shareCalls: [] as unknown[],
   noticeCalls: [] as unknown[],
+  /** The organization each repository getter was asked for, in order. */
+  organizationsAsked: [] as unknown[],
   saveFailure: undefined as Error | undefined,
   shareRefused: false,
   noticeOutcome: undefined as { kind: string } | undefined,
@@ -48,6 +50,7 @@ export const behind = {
     this.saved.length = 0;
     this.shareCalls.length = 0;
     this.noticeCalls.length = 0;
+    this.organizationsAsked.length = 0;
   },
   /** What the repositories reached, as one value to compare between two sends. */
   reached(): string {
@@ -75,7 +78,7 @@ export const behind = {
 
 /** The factory of `vi.mock("@/lib/server/repository", …)`. */
 export function repositoryModule() {
-  return {
+  const stores = {
     getRepository: () => ({
       loadOwned: (lookup: unknown) => {
         behind.loaded.push(lookup);
@@ -115,6 +118,16 @@ export function repositoryModule() {
         );
       },
     }),
+  };
+  return {
+    getRepository: (organization: unknown) => {
+      behind.organizationsAsked.push(organization);
+      return stores.getRepository();
+    },
+    getShareLinkRepository: (organization: unknown) => {
+      behind.organizationsAsked.push(organization);
+      return stores.getShareLinkRepository();
+    },
   };
 }
 

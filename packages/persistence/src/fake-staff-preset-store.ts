@@ -15,6 +15,7 @@ import { nanoid } from "nanoid";
 import { POSTGRES_INTEGER_MAX } from "./fake-preset-repository.js";
 import { generateDesignId } from "./generate-design-id.js";
 import type { FakeStaffAuditStore } from "./fake-staff-audit-store.js";
+import type { OrganizationId } from "./organization-directory.js";
 import { PresetLibraryFullError } from "./preset-repository.js";
 import type {
   PresetImageLookup,
@@ -113,10 +114,52 @@ export interface HeldWorkingCopy {
   readonly createdAt: Date;
 }
 
+/** A `presets` row as the owner credential reads it: the organization that holds it beside what it holds. */
+export interface RawStaffPresetRow extends HeldStaffPresetRow {
+  readonly organizationId: OrganizationId;
+}
+
+/** A `preset_working_copies` row as the owner credential reads it. */
+export interface RawWorkingCopyRow extends HeldWorkingCopy {
+  readonly organizationId: OrganizationId;
+}
+
+/** A `staff_audit_events` row this store wrote, with the organization it names. */
+export interface RawPresetAuditEvent extends HeldPresetAuditEvent {
+  readonly organizationId: OrganizationId;
+}
+
+/**
+ * `presets`, `preset_working_copies` and the audit rows the staff screen wrote, one row per global `id` and `design_id`
+ * and one per organization and `sort_position`: stores over one instance share one database (as on Neon after `0050`).
+ */
+export class FakeStaffPresetTables {
+  readonly rows = new Map<string, RawStaffPresetRow>();
+  readonly bindings = new Map<string, RawWorkingCopyRow>();
+  readonly auditEvents: RawPresetAuditEvent[] = [];
+
+  /** Test reading, as the owner credential could read it: the row under `id`, whichever organization holds it. */
+  rawPreset(id: string): RawStaffPresetRow | undefined {
+    const held = this.rows.get(id);
+    return held === undefined ? undefined : copyOf(held);
+  }
+
+  /** Test reading, as the owner credential could read it: the binding of `designId`, whichever organization holds it. */
+  rawBinding(designId: string): RawWorkingCopyRow | undefined {
+    const held = this.bindings.get(designId);
+    return held === undefined ? undefined : { ...held };
+  }
+}
+
 export interface FakeStaffPresetStoreOptions {
+  /** The organization this store is bound to: every read and write is of its rows alone. */
+  readonly organizationId: OrganizationId;
+  /** Pass another store's `tables` to be a second organization of the same database. */
+  readonly tables?: FakeStaffPresetTables;
   /** The database's clock, for `occurred_at`. */
   readonly now?: () => Date;
-  /** The session table the actor is taken from, by the same liveness test the real statements repeat. */
+  /** The session table of this organization the actor is taken from, by the same liveness test the real statements
+   *  repeat: a session of another organization is not in it, so it is not live here. */
   readonly sessions: SessionStore;
   /** The audit log the page reads: every audit row this store writes is committed to it too, with the change. */
   readonly audit?: FakeStaffAuditStore;
@@ -155,19 +198,22 @@ export interface FakeStaffPresetStoreOptions {
  * preset was removed (`unplant`), as the statement's join does.
  */
 export class FakeStaffPresetStore implements StaffPresetStore {
-  private readonly rows = new Map<string, HeldStaffPresetRow>();
-  private readonly auditEvents: HeldPresetAuditEvent[] = [];
-  private readonly bindings = new Map<string, HeldWorkingCopy>();
+  readonly organizationId: OrganizationId;
+  readonly tables: FakeStaffPresetTables;
   private readonly now: () => Date;
   private readonly sessions: SessionStore;
   private readonly audit: FakeStaffAuditStore | undefined;
   private isNextAuditRowRefused = false;
 
   constructor({
+    organizationId,
+    tables = new FakeStaffPresetTables(),
     now = () => new Date(),
     sessions,
     audit,
   }: FakeStaffPresetStoreOptions) {
+    this.organizationId = organizationId;
+    this.tables = tables;
     this.now = now;
     this.sessions = sessions;
     this.audit = audit;
@@ -176,7 +222,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
   /** Writes a row the way a script around the store would. The table's checks apply: a position is a whole number
    *  from 1, and no two rows share one. */
   plant(preset: HeldStaffPreset): void {
-    if (!isIdShape(preset.id) || this.rows.has(preset.id)) {
+    if (!isIdShape(preset.id) || this.tables.rows.has(preset.id)) {
       throw new Error("The table would refuse this planted preset's id.");
     }
     if (preset.sortPosition !== null) {
@@ -185,29 +231,46 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     if (preset.contentRevision !== undefined && preset.contentRevision < 1) {
       throw new Error("The table would refuse a content_revision below 1.");
     }
-    this.rows.set(preset.id, copyOf(preset));
+    this.tables.rows.set(preset.id, {
+      ...copyOf(preset),
+      organizationId: this.organizationId,
+    });
   }
 
-  /** The owner's console delete: no audit row, no renumber, and a binding outlives its preset. */
+  /** The owner's console delete of one of this organization's rows: no audit row, no renumber, and a binding outlives
+   *  its preset. */
   unplant(presetId: string): void {
-    this.rows.delete(presetId);
+    if (this.ownRow(presetId) !== undefined) this.tables.rows.delete(presetId);
   }
 
-  /** Every binding held, in the order made. Copies. */
+  /** This organization's bindings, in the order made. Copies. */
   heldWorkingCopies(): readonly HeldWorkingCopy[] {
-    return [...this.bindings.values()].map((held) => ({ ...held }));
+    return [...this.tables.bindings.values()]
+      .filter((held) => this.isOwn(held))
+      .map(({ organizationId, ...held }) => {
+        void organizationId;
+        return { ...held };
+      });
   }
 
-  /** Copies, so a test cannot change what the fake holds through what it read. Oldest first. */
+  /** Copies, so a test cannot change what the fake holds through what it read. This organization's rows, oldest first. */
   heldPresets(): readonly HeldStaffPresetRow[] {
-    return [...this.rows.values()]
+    return this.ownRows()
       .sort(byOldestFirst)
-      .map((held) => copyOf(held));
+      .map(({ organizationId, ...held }) => {
+        void organizationId;
+        return copyOf(held);
+      });
   }
 
-  /** Every audit row written, in the order written. */
+  /** Every audit row this organization's store wrote, in the order written. */
   heldAuditEvents(): readonly HeldPresetAuditEvent[] {
-    return this.auditEvents.map((event) => ({ ...event }));
+    return this.tables.auditEvents
+      .filter((event) => this.isOwn(event))
+      .map(({ organizationId, ...event }) => {
+        void organizationId;
+        return { ...event };
+      });
   }
 
   /** The next change's audit row is refused, as a primary-key collision refuses it: the change is not made. */
@@ -233,12 +296,12 @@ export class FakeStaffPresetStore implements StaffPresetStore {
       "set a preset's visibility",
       session,
     );
-    const held = this.rows.get(presetId);
+    const held = this.ownRow(presetId);
     if (held === undefined) return { kind: "preset-not-found" };
     if (held.status === status) return { kind: "unchanged" };
     this.commit("set a preset's visibility", actorAccountId, {
       entry: visibilityEntryOf(presetId, status),
-      apply: () => this.rows.set(presetId, { ...held, status }),
+      apply: () => this.tables.rows.set(presetId, { ...held, status }),
     });
     return { kind: "changed" };
   }
@@ -260,7 +323,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
       },
       apply: () => {
         this.replaceRows(
-          renumberedRows(this.rows, plan.nextOrder, MOVE_PRESET),
+          renumberedRows(this.tables.rows, plan.nextOrder, MOVE_PRESET),
         );
       },
     });
@@ -273,7 +336,9 @@ export class FakeStaffPresetStore implements StaffPresetStore {
   ): Promise<DeletePresetResult> {
     const plan = planDeletion(request);
     const actorAccountId = await this.liveActorOf(DELETE_PRESET, plan.session);
-    if (!this.rows.has(plan.presetId)) return { kind: "preset-not-found" };
+    if (this.ownRow(plan.presetId) === undefined) {
+      return { kind: "preset-not-found" };
+    }
     const liveOrder = this.liveInListingOrder().map(({ id }) => id);
     if (!isSameOrder(liveOrder, plan.expectedOrder)) {
       return { kind: "order-changed" };
@@ -281,7 +346,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     this.commit(DELETE_PRESET, actorAccountId, {
       entry: deletedEntryOf(plan.presetId, plan.from),
       apply: () => {
-        const others = new Map(this.rows);
+        const others = new Map(this.tables.rows);
         others.delete(plan.presetId);
         this.replaceRows(renumberedRows(others, plan.remaining, DELETE_PRESET));
       },
@@ -297,7 +362,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
       REPLACE_PRESET_CONTENT,
       plan.session,
     );
-    const held = this.rows.get(plan.presetId);
+    const held = this.ownRow(plan.presetId);
     if (held === undefined) return { kind: "preset-not-found" };
     if (held.contentRevision !== plan.expectedRevision) {
       return { kind: "revision-changed" };
@@ -305,7 +370,8 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     if (!isRoomOf(held, plan.room)) return { kind: "room-differs" };
     this.commit(REPLACE_PRESET_CONTENT, actorAccountId, {
       entry: editedEntryOf(plan.presetId),
-      apply: () => this.rows.set(plan.presetId, contentReplaced(held, plan)),
+      apply: () =>
+        this.tables.rows.set(plan.presetId, contentReplaced(held, plan)),
     });
     return { kind: "replaced", revision: held.contentRevision + 1 };
   }
@@ -320,14 +386,31 @@ export class FakeStaffPresetStore implements StaffPresetStore {
       RECORD_PRESET_FROM_KITCHEN,
       plan.session,
     );
-    if (this.rows.size >= PRESET_LIBRARY_BOUND) {
+    const id = generateDesignId();
+    if (this.ownRows().length >= PRESET_LIBRARY_BOUND) {
+      if (this.ownRow(id) !== undefined) {
+        throw new StaffPresetStoreError(
+          RECORD_PRESET_FROM_KITCHEN,
+          "unexpected-answer",
+        );
+      }
       throw new PresetLibraryFullError();
     }
-    const id = generateDesignId();
+    if (this.tables.rows.has(id)) {
+      // `on conflict do nothing` (no target) on a key every organization shares: nothing written, and no answer to give.
+      throw new StaffPresetStoreError(
+        RECORD_PRESET_FROM_KITCHEN,
+        "unexpected-answer",
+      );
+    }
     this.commit(RECORD_PRESET_FROM_KITCHEN, actorAccountId, {
       entry: madeFromKitchenEntryOf(id),
       kitchen: plan.kitchen,
-      apply: () => this.rows.set(id, keptRowOf(id, plan, this.now())),
+      apply: () =>
+        this.tables.rows.set(id, {
+          ...keptRowOf(id, plan, this.now()),
+          organizationId: this.organizationId,
+        }),
     });
     return { id };
   }
@@ -343,10 +426,11 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     );
     const result = bindWorkingCopyResultOf({
       boundCount: this.canBind(designId, presetId) ? 1 : 0,
-      isPresetLive: this.rows.has(presetId),
+      isPresetLive: this.ownRow(presetId) !== undefined,
     });
     if (result.kind === "bound") {
-      this.bindings.set(designId, {
+      this.tables.bindings.set(designId, {
+        organizationId: this.organizationId,
         designId,
         presetId,
         createdByAccountId,
@@ -358,10 +442,11 @@ export class FakeStaffPresetStore implements StaffPresetStore {
 
   // eslint-disable-next-line @typescript-eslint/require-await -- see listLive.
   async bindingOf(designId: string): Promise<WorkingCopyBinding> {
-    const binding = isIdShape(designId)
-      ? this.bindings.get(designId)
+    const held = isIdShape(designId)
+      ? this.tables.bindings.get(designId)
       : undefined;
-    if (binding === undefined || !this.rows.has(binding.presetId)) {
+    const binding = held !== undefined && this.isOwn(held) ? held : undefined;
+    if (binding === undefined || this.ownRow(binding.presetId) === undefined) {
       return { kind: "none" };
     }
     return { kind: "bound", presetId: binding.presetId };
@@ -369,7 +454,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
 
   // eslint-disable-next-line @typescript-eslint/require-await -- see listLive.
   async loadLiveContent(presetId: string): Promise<LivePresetContentLookup> {
-    const held = isIdShape(presetId) ? this.rows.get(presetId) : undefined;
+    const held = isIdShape(presetId) ? this.ownRow(presetId) : undefined;
     if (held?.design === undefined) return { kind: "none" };
     const design = readableDesignOrUndefined(held.design);
     if (design === undefined) return { kind: "none" };
@@ -389,7 +474,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
 
   // eslint-disable-next-line @typescript-eslint/require-await -- see listLive.
   async loadImage(presetId: string): Promise<PresetImageLookup> {
-    const held = isIdShape(presetId) ? this.rows.get(presetId) : undefined;
+    const held = isIdShape(presetId) ? this.ownRow(presetId) : undefined;
     if (held === undefined) return { kind: "none" };
     return {
       kind: "found",
@@ -425,14 +510,20 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     });
     change.apply();
     writeToAuditLog?.();
-    this.auditEvents.push({ occurredAt, actorAccountId, entry: change.entry });
+    this.tables.auditEvents.push({
+      organizationId: this.organizationId,
+      occurredAt,
+      actorAccountId,
+      entry: change.entry,
+    });
   }
 
-  /** The rows after the change, all or nothing: they replace what is held only once the change has been built. */
-  private replaceRows(rows: ReadonlyMap<string, HeldStaffPresetRow>): void {
+  /** The table after the change, all or nothing: it replaces what is held only once the change has been built. Its
+   *  rows are every organization's, so another organization's rows are carried over as they were. */
+  private replaceRows(rows: ReadonlyMap<string, RawStaffPresetRow>): void {
     const next = new Map(rows);
-    this.rows.clear();
-    for (const [id, held] of next) this.rows.set(id, held);
+    this.tables.rows.clear();
+    for (const [id, held] of next) this.tables.rows.set(id, held);
   }
 
   private async liveActorOf(
@@ -449,9 +540,12 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     return lookup.account.id;
   }
 
-  /** The insert's rows: a live preset to bind, and a design that no binding holds (the table's primary key). */
+  /** The insert's rows: a live preset of this organization to bind, and a design that no binding of any organization
+   *  holds (the table's primary key). */
   private canBind(designId: string, presetId: string): boolean {
-    return this.rows.has(presetId) && !this.bindings.has(designId);
+    return (
+      this.ownRow(presetId) !== undefined && !this.tables.bindings.has(designId)
+    );
   }
 
   private requireFreePosition(id: string, position: number): void {
@@ -462,13 +556,28 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     ) {
       throw new Error(`sort_position ${String(position)} is refused`);
     }
-    if (isPositionHeld(this.rows, id, position)) {
+    const candidate = { organizationId: this.organizationId, id };
+    if (isPositionHeld(this.tables.rows, candidate, position)) {
       throw new Error(`sort_position ${String(position)} is already held`);
     }
   }
 
-  private liveInListingOrder(): HeldStaffPreset[] {
-    return [...this.rows.values()].sort(byListingOrder);
+  private liveInListingOrder(): RawStaffPresetRow[] {
+    return this.ownRows().sort(byListingOrder);
+  }
+
+  /** The row under `id` when this organization holds it; `undefined` whoever else holds the id. */
+  private ownRow(id: string): RawStaffPresetRow | undefined {
+    const held = this.tables.rows.get(id);
+    return held !== undefined && this.isOwn(held) ? held : undefined;
+  }
+
+  private ownRows(): RawStaffPresetRow[] {
+    return [...this.tables.rows.values()].filter((held) => this.isOwn(held));
+  }
+
+  private isOwn(held: { readonly organizationId: OrganizationId }): boolean {
+    return held.organizationId === this.organizationId;
   }
 }
 
@@ -478,10 +587,10 @@ export class FakeStaffPresetStore implements StaffPresetStore {
  * writes nothing, as 23505 does.
  */
 function renumberedRows(
-  rows: ReadonlyMap<string, HeldStaffPresetRow>,
+  rows: ReadonlyMap<string, RawStaffPresetRow>,
   order: readonly string[],
   operation: StaffPresetOperation,
-): Map<string, HeldStaffPresetRow> {
+): Map<string, RawStaffPresetRow> {
   const renumbered = new Map(rows);
   for (const id of order) {
     const held = renumbered.get(id);
@@ -492,7 +601,7 @@ function renumberedRows(
   order.forEach((id, index) => {
     const held = renumbered.get(id);
     if (held === undefined) return;
-    if (isPositionHeld(renumbered, id, index + 1)) {
+    if (isPositionHeld(renumbered, held, index + 1)) {
       throw new StaffPresetStoreError(operation, "database");
     }
     renumbered.set(id, { ...held, sortPosition: index + 1 });
@@ -500,18 +609,23 @@ function renumberedRows(
   return renumbered;
 }
 
-/** The unique index on `sort_position`: another row already holds the position. */
+/** The unique index on `(organization_id, sort_position)`: another row of the candidate's organization holds it. */
 function isPositionHeld(
-  rows: ReadonlyMap<string, HeldStaffPreset>,
-  id: string,
+  rows: ReadonlyMap<string, RawStaffPresetRow>,
+  candidate: Pick<RawStaffPresetRow, "organizationId" | "id">,
   position: number,
 ): boolean {
   return [...rows.values()].some(
-    (other) => other.id !== id && other.sortPosition === position,
+    (other) =>
+      other.organizationId === candidate.organizationId &&
+      other.id !== candidate.id &&
+      other.sortPosition === position,
   );
 }
 
-function copyOf(held: HeldStaffPreset): HeldStaffPresetRow {
+function copyOf<Row extends HeldStaffPreset>(
+  held: Row,
+): Row & { readonly contentRevision: number } {
   return {
     ...held,
     contentRevision: held.contentRevision ?? 1,
@@ -562,11 +676,11 @@ function isRoomOf(held: HeldStaffPreset, room: PresetRoom): boolean {
 
 /** The row after the update: the content columns and one more revision, and nothing else changed. A null name is absent. */
 function contentReplaced(
-  held: HeldStaffPresetRow,
+  held: RawStaffPresetRow,
   plan: PlannedReplacement,
-): HeldStaffPresetRow {
+): RawStaffPresetRow {
   const replaced: {
-    -readonly [Column in keyof HeldStaffPresetRow]: HeldStaffPresetRow[Column];
+    -readonly [Column in keyof RawStaffPresetRow]: RawStaffPresetRow[Column];
   } = {
     ...held,
     thumbnail: Uint8Array.from(Buffer.from(plan.thumbnailHex, "hex")),

@@ -5,11 +5,7 @@ import {
   FAKE_PRICE_BOOK_FLAG,
   FAKE_PRICE_BOOK_FLAG_ENABLED,
 } from "@/lib/server/fake-price-book-flag";
-import {
-  PRICE_STORES_GLOBAL_KEY,
-  getPriceStores,
-  type PriceStores,
-} from "@/lib/server/price-stores";
+import { getPriceStores, type PriceStores } from "@/lib/server/price-stores";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -29,6 +25,11 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import {
+  forgetHeldPriceStores,
+  holdLemnariaPriceStores,
+} from "../../../support/held-price-stores";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -69,7 +70,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+  forgetHeldPriceStores();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -141,14 +142,6 @@ function pricesStoresThat(failWith: () => Error): PriceStores {
   };
 }
 
-function holdPriceStores(stores: PriceStores): void {
-  Object.defineProperty(globalThis, PRICE_STORES_GLOBAL_KEY, {
-    value: Promise.resolve(stores),
-    configurable: true,
-    writable: true,
-  });
-}
-
 describe("a price store that cannot answer", () => {
   it.each([
     ["unavailable", "unavailable"],
@@ -158,7 +151,7 @@ describe("a price store that cannot answer", () => {
     async (_label, kind) => {
       const cookie = await signedInOperator();
       const id = plantSentKitchen();
-      holdPriceStores(
+      holdLemnariaPriceStores(
         pricesStoresThat(
           () => new DashboardStoreError("read the active price version", kind),
         ),
@@ -177,8 +170,8 @@ describe("a price store that cannot answer", () => {
 
   it("opens the kitchen when only the availability store cannot answer, and never prices from the book alone", async () => {
     vi.stubEnv(FAKE_PRICE_BOOK_FLAG, FAKE_PRICE_BOOK_FLAG_ENABLED);
-    Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
-    const seeded = await getPriceStores();
+    forgetHeldPriceStores();
+    const seeded = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
     const unavailable = pricesStoresThat(
       () =>
         new DashboardStoreError(
@@ -186,7 +179,7 @@ describe("a price store that cannot answer", () => {
           "unavailable",
         ),
     );
-    holdPriceStores({
+    holdLemnariaPriceStores({
       ...unavailable,
       priceBook: seeded.priceBook,
     });
@@ -206,7 +199,9 @@ describe("a price store that cannot answer", () => {
   it("is 503 with no cause and no row when a price store fails with anything but its own refusal", async () => {
     const cookie = await signedInOperator();
     const id = plantSentKitchen();
-    holdPriceStores(pricesStoresThat(() => new Error(DRIVER_FAILURE_MARKER)));
+    holdLemnariaPriceStores(
+      pricesStoresThat(() => new Error(DRIVER_FAILURE_MARKER)),
+    );
 
     const answer = await open(id, cookie);
 
@@ -219,7 +214,9 @@ describe("a price store that cannot answer", () => {
 describe("a kitchen staff may not open never reaches the price book", () => {
   it("reads no price store for an unknown id, a malformed id, a kitchen its client deleted or a visitor's draft", async () => {
     const cookie = await signedInOperator();
-    holdPriceStores(pricesStoresThat(() => new Error("must not be read")));
+    holdLemnariaPriceStores(
+      pricesStoresThat(() => new Error("must not be read")),
+    );
     const client = plantClient();
     const deleted = plantKitchen({
       accountId: client.id,
@@ -240,7 +237,9 @@ describe("a kitchen staff may not open never reaches the price book", () => {
   });
 
   it("reads no price store for a caller that is refused before the reader", async () => {
-    holdPriceStores(pricesStoresThat(() => new Error("must not be read")));
+    holdLemnariaPriceStores(
+      pricesStoresThat(() => new Error("must not be read")),
+    );
     const id = plantSentKitchen();
     const client = await signedInAs({ role: "client" });
 

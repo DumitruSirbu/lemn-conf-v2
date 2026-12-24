@@ -7,6 +7,12 @@ import {
 } from "@lemnaria/persistence";
 import { NextRequest, NextResponse } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  forgetHeldPriceStores,
+  holdPriceStores,
+} from "../../../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import type { PriceStores } from "@/lib/server/price-stores";
 
 // Adversarial QA for M10 wave R1 at the contact route (R-a, R-b, ADR 0157 decision 1): with no book the request is the one
 // unavailable answer and reaches nothing past the ports; and nothing that is refused before the every-request judgement,
@@ -51,7 +57,6 @@ const { bodyOf } = await import(
 const { POST } = await import(
   "../../../../src/app/api/contact-submissions/route"
 );
-const { PRICE_STORES_GLOBAL_KEY } = await import("@/lib/server/price-stores");
 const { contactUnavailableResponse } = await import(
   "@/lib/server/rate-limit/rate-limited-response"
 );
@@ -78,15 +83,14 @@ function plantStores(stored: "none" | "sample" | "unavailable"): void {
     });
   });
   spies.readCurrent.mockResolvedValue({ revision: "0", disabled: [] });
-  Reflect.set(
-    globalThis,
-    PRICE_STORES_GLOBAL_KEY,
-    Promise.resolve({
+  holdPriceStores(
+    {
       priceBook: { readActive: spies.readActive } as unknown as PriceBookStore,
       availability: {
         readCurrent: spies.readCurrent,
       } as unknown as CatalogueAvailabilityStore,
-    }),
+    } as unknown as PriceStores,
+    LEMNARIA_ORGANIZATION_ID,
   );
 }
 
@@ -113,7 +117,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+  forgetHeldPriceStores();
   Object.values(spies).forEach((spy) => spy.mockClear());
 });
 
@@ -144,9 +148,10 @@ describe("a contact request with no book to price under (R-b)", () => {
     await POST(contactRequest());
 
     expect(spies.reportContactUnavailable).toHaveBeenCalledTimes(1);
-    expect(spies.reportContactUnavailable).toHaveBeenCalledWith(
-      "no-price-book",
-    );
+    expect(spies.reportContactUnavailable).toHaveBeenCalledWith({
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      cause: "no-price-book",
+    });
   });
 
   it("is not asked for a text that does not parse as a request, which is invalid and not unavailable", async () => {

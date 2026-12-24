@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { StaffAuditEntry } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import {
   readSessionCookie,
@@ -18,15 +19,16 @@ export interface AuditedRead {
 }
 
 /**
- * Writes the row and waits for its commit. The store takes the actor from the live session the cookie names, so no
- * caller can name another account. Any failure is thrown, and the route's wrapper answers `503` with no body: a read
- * that must be recorded is not served when its record cannot be written.
+ * Writes the row, in the organization's log, and waits for its commit. The store takes the actor from the live session
+ * the cookie names, so no caller can name another account. Any failure is thrown, and the route's wrapper answers `503`
+ * with no body: a read that must be recorded is not served when its record cannot be written.
  */
 export async function commitAuditRow(
+  organization: OrganizationId,
   cookies: SessionCookieReader,
   { entry, designId, subjectAccountId }: AuditedRead,
 ): Promise<void> {
-  await getStaffAuditStore().record({
+  await getStaffAuditStore(organization).record({
     sessionTokenHash: sessionTokenHashOf(cookies),
     idleLifetimeSeconds: IDLE_LIFETIME_SECONDS_BY_ROLE,
     entry,

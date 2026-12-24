@@ -3,7 +3,6 @@ import { nanoid } from "nanoid";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
-import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
 import {
   PRESET_IS_LIVE_SQL,
   lockLivePresetsStatement,
@@ -13,6 +12,7 @@ import {
   setVisibilityStatement,
 } from "../src/staff-preset-statements.js";
 import { madeFromKitchenEntryOf } from "../src/staff-preset-store.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -26,6 +26,8 @@ import {
 import {
   LIVE_TEST_TIMEOUT_MS,
   aLibraryInTheDatabase,
+  lemnariaStaffPresetStore,
+  liveScope,
   liveIdsInTheDatabasesOrder,
   movedAudit,
   newLivePresetsWorld,
@@ -56,7 +58,7 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   /** Opened per use: a skipped describe still runs this body. */
   const sql = () => neon(liveTestDatabaseUrl);
-  const store = () => new NeonStaffPresetStore(liveTestDatabaseUrl);
+  const store = lemnariaStaffPresetStore;
   const madeWorlds: LivePresetsWorld[] = [];
   let positionsBeforeTheFile = {
     ids: [] as string[],
@@ -119,15 +121,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         world.keepForCleanup(presetId);
         const takenEventId = nanoid();
         await sql()`
-          insert into staff_audit_events (id, actor_account_id, action, detail)
-          values (${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
+          insert into staff_audit_events (organization_id, id, actor_account_id, action, detail)
+          values (${LEMNARIA_ORGANIZATION}::bigint, ${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
         `;
         const before = await world.statusOf(presetId);
         const connection = sql();
+        const scope = await liveScope();
 
         const code = await sqlstateOf(
           connection.transaction([
-            recordFromKitchenStatement(connection, {
+            recordFromKitchenStatement(scope, {
               session: staff.session,
               presetId,
               preset: {
@@ -174,8 +177,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       accountId: string;
     }) =>
       sql()`
-        insert into preset_working_copies (design_id, preset_id, created_by_account_id)
-        values (${columns.designId}, ${columns.presetId}, ${columns.accountId})
+        insert into preset_working_copies (organization_id, design_id, preset_id, created_by_account_id)
+        values (${LEMNARIA_ORGANIZATION}::bigint, ${columns.designId}, ${columns.presetId}, ${columns.accountId})
       `;
 
     it(
@@ -222,7 +225,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
 
     it(
-      "holds no foreign key, so a binding is accepted for a preset and a design that have no row",
+      "holds one foreign key, to the owning organization, so a binding is still accepted for a preset and a design that have no row",
       async () => {
         await insertBinding({
           designId: DESIGN_ID,
@@ -234,12 +237,18 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           select count(*)::int as bindings from preset_working_copies where design_id = ${DESIGN_ID}
         `;
         const keys = await sql()`
-          select count(*)::int as foreign_keys from pg_constraint
+          select conname, pg_get_constraintdef(oid) as definition from pg_constraint
           where conrelid = 'public.preset_working_copies'::regclass and contype = 'f'
         `;
 
         expect(rows[0]?.["bindings"]).toBe(1);
-        expect(keys[0]?.["foreign_keys"]).toBe(0);
+        expect(keys).toEqual([
+          {
+            conname: "preset_working_copies_organization_id_fkey",
+            definition:
+              "FOREIGN KEY (organization_id) REFERENCES organizations(id)",
+          },
+        ]);
       },
       LIVE_TEST_TIMEOUT_MS,
     );
@@ -286,14 +295,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const presetId = await world.aPreset();
         const takenEventId = nanoid();
         await sql()`
-          insert into staff_audit_events (id, actor_account_id, action, detail)
-          values (${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
+          insert into staff_audit_events (organization_id, id, actor_account_id, action, detail)
+          values (${LEMNARIA_ORGANIZATION}::bigint, ${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
         `;
         const connection = sql();
+        const scope = await liveScope();
 
         const code = await sqlstateOf(
           connection.transaction([
-            setVisibilityStatement(connection, {
+            setVisibilityStatement(scope, {
               session: staff.session,
               presetId,
               status: "hidden",
@@ -322,16 +332,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         expect(next).not.toEqual(order);
         const takenEventId = nanoid();
         await sql()`
-          insert into staff_audit_events (id, actor_account_id, action, detail)
-          values (${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId: mover })}::jsonb)
+          insert into staff_audit_events (organization_id, id, actor_account_id, action, detail)
+          values (${LEMNARIA_ORGANIZATION}::bigint, ${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId: mover })}::jsonb)
         `;
         const positionsBefore = await world.storedPositions();
         const connection = sql();
+        const scope = await liveScope();
 
         const code = await sqlstateOf(
           connection.transaction([
-            lockLivePresetsStatement(connection),
-            moveShiftStatement(connection, {
+            lockLivePresetsStatement(scope),
+            moveShiftStatement(scope, {
               session: staff.session,
               expectedOrder: order,
               nextOrder: next,
@@ -342,7 +353,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
                 1,
               ),
             }),
-            moveSettleStatement(connection, {
+            moveSettleStatement(scope, {
               session: staff.session,
               nextOrder: next,
               eventId: takenEventId,
@@ -368,18 +379,19 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const eventId = nanoid();
         const positionsBefore = await world.storedPositions();
         const connection = sql();
+        const scope = await liveScope();
 
         const code = await sqlstateOf(
           connection.transaction([
-            lockLivePresetsStatement(connection),
-            moveShiftStatement(connection, {
+            lockLivePresetsStatement(scope),
+            moveShiftStatement(scope, {
               session: staff.session,
               expectedOrder: order,
               nextOrder: next,
               audit: movedAudit(eventId, mover, order.indexOf(mover) + 1, 1),
             }),
             connection`update account_sessions set revoked_at = now() where token_hash = ${staff.session.sessionTokenHash}`,
-            moveSettleStatement(connection, {
+            moveSettleStatement(scope, {
               session: staff.session,
               nextOrder: next,
               eventId,
@@ -402,11 +414,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const revoked = await world.aStaffMemberWhoseSessionIsRevoked();
         const [first = "", second = ""] = ids;
         const connection = sql();
+        const scope = await liveScope();
         const positionsBefore = await world.storedPositions();
 
         const visibility = await sqlstateOf(
           connection.transaction([
-            setVisibilityStatement(connection, {
+            setVisibilityStatement(scope, {
               session: revoked.session,
               presetId: first,
               status: "hidden",
@@ -424,7 +437,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         ];
         const shift = await sqlstateOf(
           connection.transaction([
-            moveShiftStatement(connection, {
+            moveShiftStatement(scope, {
               session: revoked.session,
               expectedOrder: order,
               nextOrder: swapped,

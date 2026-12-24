@@ -1,26 +1,36 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { FakeOrganizationDirectory } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as routeModule from "../../../../../src/app/api/cron/backup-price-dashboard/route";
+import {
+  ACME,
+  BETA,
+} from "../../../../lib/server/organization/directory-for-tests";
+import { useOrganizationDirectory } from "../../../../support/request-world";
 
 /**
- * Adversarial QA for the S6b route, run against the REAL backup module with only its two edges replaced: the Postgres
- * row source factory and `@vercel/blob`. That is what lets a 401 be proved to open no store and make no Blob call, and
+ * Adversarial QA for the S6b route, run against the REAL backup module with only its edges replaced: the Postgres
+ * row source factory (and the scoped executor it is handed) and `@vercel/blob`. The route lists two test manufacturers
+ * (organizations 3 and 4); organization 2 is never listed. That is what lets a 401 be proved to open no store and make no Blob call, and
  * lets the production wiring (put options, delete of an empty list) be asserted, which the route test that mocks the
  * whole backup module cannot reach.
  */
 
 const edges = vi.hoisted(() => ({
+  openExecutor: vi.fn(),
   createRowSource: vi.fn(),
   put: vi.fn(),
   list: vi.fn(),
   del: vi.fn(),
 }));
 
-vi.mock("@lemnaria/persistence", () => ({
+vi.mock("@lemnaria/persistence", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lemnaria/persistence")>()),
+  openJobScopedExecutor: edges.openExecutor,
   createNeonPriceDashboardRowSource: edges.createRowSource,
 }));
 vi.mock("@vercel/blob", () => ({
@@ -40,7 +50,11 @@ const SENTINELS = [
   BLOB_TOKEN,
 ];
 const ROUTE_URL = "https://example.test/api/cron/backup-price-dashboard";
-const PREFIX = "backups/price-dashboard/";
+const ORGANIZATIONS = [ACME.id, BETA.id];
+const PREFIXES = ORGANIZATIONS.map(
+  (id) => `backups/organizations/${String(id)}/price-dashboard/`,
+);
+const [ACME_PREFIX = ""] = PREFIXES;
 const NOW_MS = Date.now();
 
 function request(
@@ -81,7 +95,16 @@ beforeEach(() => {
   vi.stubEnv("CRON_SECRET", CRON_SECRET);
   vi.stubEnv("DATABASE_URL", DATABASE_URL);
   vi.stubEnv("BLOB_READ_WRITE_TOKEN", BLOB_TOKEN);
-  edges.createRowSource.mockReset().mockReturnValue(workingRowSource());
+  useOrganizationDirectory(
+    new FakeOrganizationDirectory({
+      organizations: [ACME, BETA],
+      domains: [],
+    }),
+  );
+  edges.openExecutor
+    .mockReset()
+    .mockImplementation((organization: number) => ({ organization }));
+  edges.createRowSource.mockReset().mockImplementation(workingRowSource);
   edges.put
     .mockReset()
     .mockImplementation(
@@ -154,43 +177,77 @@ describe("route exposure", () => {
   });
 });
 
+interface RunBody {
+  status: string;
+  errorCode?: string;
+  organizations: {
+    organizationId: number;
+    status: string;
+    rowCount?: number;
+    backupPathname?: string;
+    deletedPathnames: string[];
+    errorCode?: string;
+  }[];
+}
+
+const CONSOLE_SILENCED = () =>
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+
 describe("authorized run through the production wiring", () => {
-  it("writes one private, non-suffixed, multipart ndjson blob under the prefix and names no token", async () => {
+  it("writes one private, non-suffixed, multipart ndjson blob per manufacturer under its own prefix and names no token", async () => {
     const response = await routeModule.GET(authorized());
 
     expect(response.status).toBe(200);
-    expect(edges.put).toHaveBeenCalledTimes(1);
-    const [pathname, body, options] = edges.put.mock.calls[0] as [
-      string,
-      unknown,
-      Record<string, unknown>,
-    ];
-    expect(pathname).toMatch(
-      /^backups\/price-dashboard\/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z-[0-9a-f]{8}\.ndjson$/,
-    );
-    expect(body).toBeInstanceOf(ReadableStream);
-    expect(options).toEqual({
-      access: "private",
-      addRandomSuffix: false,
-      contentType: "application/x-ndjson",
-      multipart: true,
-    });
-    expect(edges.list).toHaveBeenCalledWith({ prefix: PREFIX });
+    expect(edges.put).toHaveBeenCalledTimes(ORGANIZATIONS.length);
+    for (const [index, prefix] of PREFIXES.entries()) {
+      const [pathname, body, options] = edges.put.mock.calls[index] as [
+        string,
+        unknown,
+        Record<string, unknown>,
+      ];
+      expect(pathname.startsWith(prefix)).toBe(true);
+      expect(pathname.slice(prefix.length)).toMatch(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z-[0-9a-f]{8}\.ndjson$/,
+      );
+      expect(body).toBeInstanceOf(ReadableStream);
+      expect(options).toEqual({
+        access: "private",
+        addRandomSuffix: false,
+        contentType: "application/x-ndjson",
+        multipart: true,
+      });
+      expect(edges.list).toHaveBeenCalledWith({ prefix });
+    }
   });
 
-  it("never calls Blob delete with an empty list, and deletes only its own expired pathnames", async () => {
+  it("opens each organization's executor and no other, and never organization 2", async () => {
+    await routeModule.GET(authorized());
+
+    expect(edges.openExecutor.mock.calls).toEqual(
+      ORGANIZATIONS.map((id) => [id]),
+    );
+    expect(edges.createRowSource.mock.calls).toEqual(
+      ORGANIZATIONS.map((organization) => [{ organization }]),
+    );
+  });
+
+  it("never calls Blob delete with an empty list, and deletes only the organization's own expired pathnames", async () => {
     await routeModule.GET(authorized());
     expect(edges.del).not.toHaveBeenCalled();
 
     edges.list.mockResolvedValue({
       blobs: [
         {
-          pathname: `${PREFIX}old.ndjson`,
+          pathname: `${ACME_PREFIX}old.ndjson`,
           uploadedAt: new Date(NOW_MS - 20 * 24 * 60 * 60 * 1000),
         },
         { pathname: "backups/designs/old.ndjson", uploadedAt: new Date(0) },
         {
-          pathname: "backups/price-dashboard-x/old.ndjson",
+          pathname: "backups/price-dashboard/old.ndjson",
+          uploadedAt: new Date(0),
+        },
+        {
+          pathname: "backups/organizations/30/price-dashboard/old.ndjson",
           uploadedAt: new Date(0),
         },
       ],
@@ -198,18 +255,15 @@ describe("authorized run through the production wiring", () => {
     const response = await routeModule.GET(authorized());
 
     expect(edges.del).toHaveBeenCalledTimes(1);
-    expect(edges.del).toHaveBeenCalledWith([`${PREFIX}old.ndjson`]);
+    expect(edges.del).toHaveBeenCalledWith([`${ACME_PREFIX}old.ndjson`]);
+    const body = (await response.json()) as RunBody;
     expect(
-      (await response.json()) as { deletedPathnames: string[] },
-    ).toMatchObject({
-      deletedPathnames: [`${PREFIX}old.ndjson`],
-    });
+      body.organizations.map(({ deletedPathnames }) => deletedPathnames),
+    ).toEqual([[`${ACME_PREFIX}old.ndjson`], []]);
   });
 
-  it("answers 503 with only the stable code when the row source rejects with the connection string, and logs only the class", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+  it("answers 503 with only the stable codes when every row source rejects with the connection string, and logs only the class", async () => {
+    const consoleError = CONSOLE_SILENCED();
     const rowSource = workingRowSource();
     rowSource.fetchAvailabilityHead.mockRejectedValue(
       Object.assign(
@@ -228,8 +282,13 @@ describe("authorized run through the production wiring", () => {
     const text = await response.text();
     expect(JSON.parse(text)).toEqual({
       status: "export-failed",
-      deletedPathnames: [],
       errorCode: "BACKUP_EXPORT_FAILED",
+      organizations: ORGANIZATIONS.map((organizationId) => ({
+        organizationId,
+        status: "export-failed",
+        deletedPathnames: [],
+        errorCode: "BACKUP_EXPORT_FAILED",
+      })),
     });
     const everything = `${text}${JSON.stringify(consoleError.mock.calls)}`;
     for (const sentinel of SENTINELS)
@@ -238,10 +297,58 @@ describe("authorized run through the production wiring", () => {
     expect(edges.del).not.toHaveBeenCalled();
   });
 
+  it("answers 503, yet still backs up the second organization, when only the first one's executor cannot be opened", async () => {
+    CONSOLE_SILENCED();
+    edges.openExecutor.mockImplementationOnce(() => {
+      throw new Error(`no connection ${DATABASE_URL}`);
+    });
+
+    const response = await routeModule.GET(authorized());
+
+    expect(response.status).toBe(503);
+    const body = (await response.json()) as RunBody;
+    expect(body.organizations.map(({ status }) => status)).toEqual([
+      "export-failed",
+      "ok",
+    ]);
+    expect(edges.put).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["lists no manufacturer", { listOrganizations: () => Promise.resolve([]) }],
+    [
+      "fails to list",
+      { listOrganizations: () => Promise.reject(new Error(DATABASE_URL)) },
+    ],
+  ])(
+    "answers 503 and writes nothing when the directory %s",
+    async (_label, directory) => {
+      const consoleError = CONSOLE_SILENCED();
+      useOrganizationDirectory({
+        ...directory,
+        resolveHost: () => Promise.reject(new Error("never asked")),
+      });
+
+      const response = await routeModule.GET(authorized());
+
+      expect(response.status).toBe(503);
+      const text = await response.text();
+      expect(JSON.parse(text)).toEqual({
+        status: "export-failed",
+        errorCode: "BACKUP_EXPORT_FAILED",
+        organizations: [],
+      });
+      expect(`${text}${JSON.stringify(consoleError.mock.calls)}`).not.toContain(
+        "db-host-sentinel",
+      );
+      expect(edges.openExecutor).not.toHaveBeenCalled();
+      expect(edges.put).not.toHaveBeenCalled();
+      expect(edges.list).not.toHaveBeenCalled();
+    },
+  );
+
   it("answers 503 and runs no rotation when the Blob put rejects with the token in its message", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+    const consoleError = CONSOLE_SILENCED();
     edges.put.mockRejectedValue(new Error(`401 invalid token ${BLOB_TOKEN}`));
 
     const response = await routeModule.GET(authorized());
@@ -258,9 +365,7 @@ describe("authorized run through the production wiring", () => {
   });
 
   it("answers 200 with the rotation-failed status, and no token, when the listing rejects after a good export", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+    const consoleError = CONSOLE_SILENCED();
     edges.list.mockRejectedValue(new Error(`list refused ${BLOB_TOKEN}`));
 
     const response = await routeModule.GET(authorized());
@@ -270,7 +375,11 @@ describe("authorized run through the production wiring", () => {
     expect(JSON.parse(text)).toMatchObject({
       status: "rotation-failed",
       errorCode: "BACKUP_ROTATION_FAILED",
-      rowCount: 3,
+      organizations: ORGANIZATIONS.map((organizationId) => ({
+        organizationId,
+        status: "rotation-failed",
+        rowCount: 3,
+      })),
     });
     for (const sentinel of SENTINELS) {
       expect(`${text}${JSON.stringify(consoleError.mock.calls)}`).not.toContain(
@@ -279,10 +388,17 @@ describe("authorized run through the production wiring", () => {
     }
   });
 
-  it("counts the three singleton records as the rowCount of an empty database", async () => {
+  it("counts the three singleton records as each organization's rowCount of an empty database", async () => {
     const response = await routeModule.GET(authorized());
 
-    expect(await response.json()).toMatchObject({ status: "ok", rowCount: 3 });
+    expect(await response.json()).toMatchObject({
+      status: "ok",
+      organizations: ORGANIZATIONS.map((organizationId) => ({
+        organizationId,
+        status: "ok",
+        rowCount: 3,
+      })),
+    });
   });
 });
 

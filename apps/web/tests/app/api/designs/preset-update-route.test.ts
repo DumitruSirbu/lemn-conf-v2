@@ -14,6 +14,10 @@ import {
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
+  ACME,
+  ACME_HOST,
+} from "../../../lib/server/organization/directory-for-tests";
+import {
   DRIVER_FAILURE_MARKER,
   captureConsole,
   expectAWaitWithinTheWindowOf,
@@ -28,6 +32,7 @@ import {
   cookieOf,
   designCalls,
   freshDesignTable,
+  organizationsAsked,
   plantDesign,
   plantPresetOf,
   plantWorkingCopyOf,
@@ -36,6 +41,8 @@ import {
   updateRequestFor,
   validUpdateBody,
 } from "../../../support/preset-update-world";
+import { serveRequestsFrom } from "../../../support/request-world";
+import { requestWorldApi } from "../../../support/request-world-state";
 import {
   freshStaffPresetWorld,
   type StaffPresetWorld,
@@ -121,6 +128,19 @@ function presetRow(presetId: string) {
 }
 
 describe("a valid update", () => {
+  it("reads the working copy from the repository of the organization the request was served on, resolving once", async () => {
+    serveRequestsFrom(ACME_HOST);
+    const session = await administrator();
+    const { copy, cookie } = await boundPair(session);
+    const resolutions = vi.spyOn(requestWorldApi(), "currentRequestHeaders");
+
+    const answer = await put(copy.id, { cookie });
+
+    expect(answer.status).toBe(200);
+    expect(organizationsAsked).toEqual([ACME.id]);
+    expect(resolutions).toHaveBeenCalledTimes(1);
+  });
+
   it("replaces the preset's document, name and image with the stored design's, one revision up, and audits it", async () => {
     const session = await administrator();
     const { preset, copy, cookie } = await boundPair(session);

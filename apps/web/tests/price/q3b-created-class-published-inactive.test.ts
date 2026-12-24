@@ -18,15 +18,16 @@ import { describe, expect, it } from "vitest";
 import { readActivePriceBook } from "@/lib/server/active-price-book";
 import { seedFakePriceStores } from "@/lib/server/price-book-test-seed";
 import { offerTiersAgainstBook } from "@/price/price-book-root";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const PUBLISHED_INACTIVE = "hardware.premium";
 
 async function offerWithAClassPublishedInactive() {
-  const stores = await seedFakePriceStores();
+  const stores = await seedFakePriceStores(LEMNARIA_ORGANIZATION_ID);
   if (!(stores.availability instanceof FakeCatalogueAvailabilityStore))
     throw new Error("the seeded availability store is not the fake");
   stores.availability.appendInactive(tierRef("hardware", PUBLISHED_INACTIVE));
-  const root = await readActivePriceBook(stores);
+  const root = await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
   if (root.kind !== "active") throw new Error("the seeded book was not read");
   return offerTiersAgainstBook(
     root,

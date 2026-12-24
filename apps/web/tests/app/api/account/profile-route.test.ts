@@ -30,6 +30,7 @@ import {
   EXEMPTION_LOOKUP,
   seedConfirmedSession,
 } from "../../../support/exemption-sessions";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/account-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -379,6 +380,7 @@ describe("PATCH: an exempt session is not counted by the profile bucket (ADR 018
     limiterLedger.refusing.set(PROFILE_POLICY_NAME, 77);
     const answerOfTheLimiterAlone = answerOfJudgement(
       await judgeAccountSubject({
+        organization: LEMNARIA_ORGANIZATION_ID,
         purpose: "profile",
         headers: new Headers(),
         accountId: client.id,
@@ -405,7 +407,11 @@ describe("PATCH: an exempt session is not counted by the profile bucket (ADR 018
 
       const refusal = await refusalOfAccountBucketUnlessExempt(
         accountRequest("/api/account/profile", { cookie, secFetchSite }),
-        { purpose: "profile", accountId: client.id },
+        {
+          organization: LEMNARIA_ORGANIZATION_ID,
+          purpose: "profile",
+          accountId: client.id,
+        },
       );
 
       expect(refusal?.status).toBe(429);

@@ -1,4 +1,6 @@
-import type { StatementTag } from "./preset-statements.js";
+import type { StatementScope } from "./scoped-executor.js";
+import { liveSessionPredicate } from "./session-statements.js";
+import { sqlFragment, statementFrom } from "./sql-fragment.js";
 import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
 
 /**
@@ -6,6 +8,14 @@ import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
  * digit string that is only ever compared here, in SQL: no statement hands one to code that orders it. The visibility
  * test of a kitchen is `STAFF_VISIBLE_PREDICATE` (`staff-kitchen-statements.ts`), repeated as text because a tagged
  * template cannot interpolate SQL; a statements test compares the copy word for word.
+ *
+ * **Every statement is for the one organization of its scope** (ADR 0197 decision 7). The organization is a conjunct of
+ * the `where` of each table a statement reads, of the `on` of every join to another table (so a left join stays a left
+ * join) and of every insert, always beside the shared texts and never inside them. The `on conflict` of the seen mark
+ * (K1) names `(design_id)`, which is `design_staff_seen`'s key **permanently**: no per-organization key exists for that
+ * table, so its target and its `do update` guard stay. The other two name the per-organization primary keys `0052`
+ * promoted, `(organization_id, day_key)` (K2) and `(organization_id, day_key, design_id)` (K4): a conflict can only be
+ * with a row of the same organization, so neither needs a guard or a check for a row of another one.
  */
 
 export interface MarkSeenStatementInput {
@@ -27,36 +37,44 @@ export interface MarkSeenStatementInput {
  * racing at different revisions the greater is the one kept, in either order. `changed_after_seen` is judged against
  * the revision the upsert **returned**, so it describes the row as it stands after this mark; and only for a kitchen
  * that was sent, because an account-held draft never shows the badge (A-12).
+ *
+ * PERMANENT: `design_staff_seen` is keyed by `design_id` alone and `0045` adds no per-organization key for it, so the
+ * conflict target `(design_id)` and the guard stay after `0052`. The `do update` is guarded by the organization, so a
+ * seen row of another organization under this design id is left as it is and returns no row. The audit insert
+ * then also writes nothing (`where exists (select 1 from marked)`; its actor is still the session's, taken from
+ * `admitted`, because `marked` returns only the revision and `seen_by_account_id` keeps the earlier account when the
+ * displayed revision is not greater), and the store answers `not-found`.
  */
 export function markSeenStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: MarkSeenStatementInput,
 ): Statement {
   const { audit } = input;
+  const { organizationId } = scope;
   const lifetimes = JSON.stringify(audit.idleLifetimeSeconds);
-  return sql`
+  return statementFrom(
+    scope.sql,
+    sqlFragment`
     with actor as (
       select s.account_id
       from account_sessions s
       join accounts a on a.id = s.account_id
       where s.token_hash = ${audit.sessionTokenHash}
-        and s.revoked_at is null
-        and s.absolute_expires_at > now()
-        and s.created_at >= a.password_changed_at
-        and s.last_seen_at
-          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+        and ${liveSessionPredicate(organizationId, lifetimes)}
         and a.role in ('operator', 'administrator')
     ),
     kitchen as (
       select d.id, d.revision, d.sent_at
       from designs d
       where d.id = ${input.designId}
+        and d.organization_id = ${organizationId}::bigint
         and d.deleted_by_client_at is null and (d.sent_at is not null or d.account_id is not null)
     ),
     latest as (
       select cs.design_revision
       from contact_submissions cs
       join kitchen k on k.id = cs.design_id
+      where cs.organization_id = ${organizationId}::bigint
       order by cs.created_at desc, cs.client_request_id desc
       limit 1
     ),
@@ -67,8 +85,8 @@ export function markSeenStatement<Statement>(
       where ${input.displayedRevision}::bigint <= k.revision
     ),
     marked as (
-      insert into design_staff_seen as seen (design_id, seen_revision, seen_by_account_id)
-      select m.id, ${input.displayedRevision}::bigint, m.account_id
+      insert into design_staff_seen as seen (design_id, seen_revision, seen_by_account_id, organization_id)
+      select m.id, ${input.displayedRevision}::bigint, m.account_id, ${organizationId}::bigint
       from admitted m
       on conflict (design_id) do update
       set seen_revision = greatest(seen.seen_revision, excluded.seen_revision),
@@ -76,12 +94,16 @@ export function markSeenStatement<Statement>(
           then excluded.seen_by_account_id else seen.seen_by_account_id end,
         seen_at = case when excluded.seen_revision > seen.seen_revision
           then now() else seen.seen_at end
+      where seen.organization_id = excluded.organization_id
       returning seen.seen_revision
     ),
     audited as (
-      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
-      select ${audit.id}::text, m.account_id, ${audit.entry.action}::text, m.id, null, '{}'::jsonb
+      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail,
+        organization_id)
+      select ${audit.id}::text, m.account_id, ${audit.entry.action}::text, m.id, null, '{}'::jsonb,
+        ${organizationId}::bigint
       from admitted m
+      where exists (select 1 from marked)
       returning id
     )
     select exists (select 1 from actor) as is_session_live,
@@ -94,22 +116,44 @@ export function markSeenStatement<Statement>(
         from kitchen d
         cross join marked seen
         left join latest on true) as is_changed_after_seen
-  `;
+  `,
+  );
 }
 
 /**
  * The claim of a day: one row inserted with `on conflict do nothing`, so of two runs for one day exactly one gets the
- * row back and the other none (ADR 0178 A-13). The insert names `day_key` alone; the table stamps `claimed_at`.
+ * row back and the other none (ADR 0178 A-13). The insert names the organization and `day_key`; the table stamps
+ * `claimed_at`.
+ *
+ * The conflict target is `(organization_id, day_key)`, the primary key of the rounds, so a claim conflicts only with
+ * this organization's own round and returns no row exactly then. The store follows it with {@link claimedDayStatement}.
+ * The target stays named: a targetless `do nothing` would skip a conflict on any other key without a word.
  */
 export function claimDigestDayStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   dayKey: string,
 ): Statement {
-  return sql`
-    insert into staff_change_digest_rounds (day_key)
-    values (${dayKey})
-    on conflict (day_key) do nothing
+  return scope.sql`
+    insert into staff_change_digest_rounds (organization_id, day_key)
+    values (${scope.organizationId}::bigint, ${dayKey})
+    on conflict (organization_id, day_key) do nothing
     returning day_key
+  `;
+}
+
+/**
+ * The read-back that follows the claim in the same transaction: the day's round **of this organization**, if there is
+ * one. It is a statement of its own because a statement does not see what its own insert, or a concurrent winner that
+ * committed meanwhile, wrote; the next statement of a READ COMMITTED transaction does.
+ */
+export function claimedDayStatement<Statement>(
+  scope: StatementScope<Statement>,
+  dayKey: string,
+): Statement {
+  return scope.sql`
+    select r.day_key
+    from staff_change_digest_rounds r
+    where r.organization_id = ${scope.organizationId}::bigint and r.day_key = ${dayKey}
   `;
 }
 
@@ -140,10 +184,11 @@ export interface ListDigestEligibleStatementInput {
  * The name is `nullif(btrim(accounts.name), '')`: `btrim` strips spaces only.
  */
 export function listDigestEligibleStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: ListDigestEligibleStatementInput,
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     select d.id as design_id, d.name as kitchen_name, nullif(btrim(a.name), '') as customer_name,
       latest.reference,
       floor(least(
@@ -156,20 +201,21 @@ export function listDigestEligibleStatement<Statement>(
       ))::bigint::text as updated_ms,
       d.revision::text as revision
     from designs d
-    left join accounts a on a.id = d.account_id
-    left join design_request_states s on s.design_id = d.id
-    left join design_staff_seen seen on seen.design_id = d.id
+    left join accounts a on a.organization_id = ${organizationId}::bigint and a.id = d.account_id
+    left join design_request_states s on s.organization_id = ${organizationId}::bigint and s.design_id = d.id
+    left join design_staff_seen seen on seen.organization_id = ${organizationId}::bigint and seen.design_id = d.id
     left join lateral (
       select cs.reference, cs.design_revision
       from contact_submissions cs
-      where cs.design_id = d.id
+      where cs.organization_id = ${organizationId}::bigint and cs.design_id = d.id
       order by cs.created_at desc, cs.client_request_id desc
       limit 1
     ) latest on true
     cross join lateral (
       select greatest(case when seen.seen_revision <= d.revision then seen.seen_revision end, latest.design_revision) as effective_seen
     ) basis
-    where d.deleted_by_client_at is null and d.sent_at is not null
+    where d.organization_id = ${organizationId}::bigint
+      and d.deleted_by_client_at is null and d.sent_at is not null
       and date_trunc('milliseconds', d.sent_at) > ${input.nowIso}::timestamptz
         - (${input.windowMilliseconds}::double precision * interval '1 millisecond')
       and coalesce(s.status, 'new') <> all(${input.stoppingStatuses}::text[])
@@ -178,7 +224,8 @@ export function listDigestEligibleStatement<Statement>(
       and not exists (
         select 1
         from staff_change_digest_entries entry
-        where entry.design_id = d.id
+        where entry.organization_id = ${organizationId}::bigint
+          and entry.design_id = d.id
           and entry.revision > basis.effective_seen
           and entry.revision <= d.revision
       )
@@ -198,30 +245,38 @@ export interface RecordDigestedStatementInput {
  * kitchen in a round), and the round's `sent_count` set to the number of entries it then holds. An empty list inserts
  * nothing and still answers whether the round was claimed, because an entry for a day nobody claimed is refused by the
  * statement (nothing is selected from a missing round) and by the table's key.
+ *
+ * The conflict target is `(organization_id, day_key, design_id)`, the primary key of the entries, so an entry is
+ * skipped only when this organization's round already holds it.
  */
 export function recordDigestedStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: RecordDigestedStatementInput,
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     with round as (
       select r.day_key
       from staff_change_digest_rounds r
-      where r.day_key = ${input.roundId}
+      where r.organization_id = ${organizationId}::bigint and r.day_key = ${input.roundId}
     ),
     listed as (
-      insert into staff_change_digest_entries (day_key, design_id, revision)
-      select r.day_key, e.design_id, e.revision::bigint
+      insert into staff_change_digest_entries (organization_id, day_key, design_id, revision)
+      select ${organizationId}::bigint, r.day_key, e.design_id, e.revision::bigint
       from round r
       cross join unnest(${input.designIds}::text[], ${input.revisions}::text[]) as e(design_id, revision)
-      on conflict (day_key, design_id) do nothing
+      on conflict (organization_id, day_key, design_id) do nothing
       returning design_id
     ),
     counted as (
       update staff_change_digest_rounds r
-      set sent_count = (select count(*) from staff_change_digest_entries held where held.day_key = r.day_key)
+      set sent_count = (
+          select count(*)
+          from staff_change_digest_entries held
+          where held.organization_id = r.organization_id and held.day_key = r.day_key
+        )
         + (select count(*) from listed)
-      where r.day_key = ${input.roundId}
+      where r.organization_id = ${organizationId}::bigint and r.day_key = ${input.roundId}
       returning r.sent_count
     )
     select exists (select 1 from round) as is_claimed,

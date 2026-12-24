@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { base64Of, pngOf } from "../../../support/png-fixture";
 import {
   ADMINISTRATOR_IDLE_LIFETIME_MS,
@@ -48,7 +49,6 @@ const loadAuthorized = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/server/repository", () => ({
   getAuthorizedDesignRepository: () => ({ loadAuthorized }),
-  getPresetRepository: () => presets.current,
   getRepository: () => ({
     loadOwned: () =>
       Promise.resolve({
@@ -57,6 +57,10 @@ vi.mock("@/lib/server/repository", () => ({
         revision: STORED_REVISION,
       }),
   }),
+}));
+
+vi.mock("@/lib/server/preset/preset-repository-instance", () => ({
+  getPresetRepository: () => presets.current,
 }));
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
@@ -76,7 +80,7 @@ let fakePresets: FakePresetRepository;
 let world: PresetAuthorWorld;
 
 beforeEach(() => {
-  fakePresets = new FakePresetRepository();
+  fakePresets = new FakePresetRepository(LEMNARIA_ORGANIZATION_ID);
   presets.current = fakePresets;
   world = freshPresetAuthorWorld();
   loadAuthorized.mockReset();
@@ -233,7 +237,10 @@ const REFUSED_CALLERS: readonly RefusedCaller[] = [
 describe("the gate is asked before anything a refused caller could learn from", () => {
   it("the administrator control: the same request is loaded, counted against the limiter and stored", async () => {
     const administrator = await world.signIn({ role: "administrator" });
-    const recordHits = vi.spyOn(getRateLimitStore(), "recordHits");
+    const recordHits = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    );
 
     const response = await save({ cookie: withSession(administrator) });
 
@@ -265,7 +272,10 @@ describe("the gate is asked before anything a refused caller could learn from", 
 
     it("spends nothing of the write credential's, the network's or the day's limiter", async () => {
       const cookie = await cookieFor(world);
-      const recordHits = vi.spyOn(getRateLimitStore(), "recordHits");
+      const recordHits = vi.spyOn(
+        getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+        "recordHits",
+      );
 
       await save({ cookie });
 

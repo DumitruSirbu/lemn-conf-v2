@@ -53,6 +53,7 @@ import {
   signIn,
   type SignedInAdministrator,
 } from "./support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 interface ListScreen {
   readonly name: string;
@@ -131,7 +132,10 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   releasePriceDraft();
-  const scope = { rateLimitKeys };
+  const scope = {
+    rateLimitKeys,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+  };
   await removeStaffFixturesForTests(signedIn.marker, scope);
   const left = await countStaffFixturesForTests(signedIn.marker, scope);
   expect(left, "rows left behind").toEqual(NOTHING_LEFT);

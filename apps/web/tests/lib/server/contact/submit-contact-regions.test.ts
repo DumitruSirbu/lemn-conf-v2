@@ -24,6 +24,7 @@ import {
   wireOf,
   readAnonymousSession,
 } from "./submit-contact-harness";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/mail/lead-notification", async (importOriginal) => {
   const original =
@@ -109,6 +110,7 @@ describe("before a reference is held, a throw is unavailable, with its cause", (
       expect(await codeOf(answer)).toBe("CONTACT_UNAVAILABLE");
       expect(lines.errorLines()).toEqual([
         {
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           event: "contact-request-unavailable",
           refusalCode: "CONTACT_UNAVAILABLE",
           status: 503,
@@ -145,6 +147,7 @@ describe("before a reference is held, a throw is unavailable, with its cause", (
 
       const answer = await submitContact(
         {
+          organization: LEMNARIA_ORGANIZATION_ID,
           text: bodyOf(),
           visitorHash: undefined,
           readSession: readAnonymousSession,
@@ -156,6 +159,7 @@ describe("before a reference is held, a throw is unavailable, with its cause", (
       expect(await codeOf(answer)).toBe("CONTACT_UNAVAILABLE");
       expect(lines.errorLines()).toEqual([
         {
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           event: "contact-request-unavailable",
           refusalCode: "CONTACT_UNAVAILABLE",
           status: 503,
@@ -300,6 +304,7 @@ describe("from a reference, a throw is the answer a retry may follow, with its l
     expect(await codeOf(answer)).toBe("CONTACT_NOTICE_NOT_SENT_RETRY");
     expect(lines.errorLines()).toEqual([
       {
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         event: "contact-notice-not-sent",
         refusalCode: "CONTACT_NOTICE_NOT_SENT_RETRY",
         status: 502,
@@ -420,7 +425,11 @@ describe("a mark that fails after an accepted send is still a success", () => {
     expect(answer.status).toBe(200);
     expect(await answer.json()).toEqual({ status: "sent", reference });
     expect(lines.errorLines()).toEqual([
-      { event: "contact-mark-failed", reference },
+      {
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        event: "contact-mark-failed",
+        reference,
+      },
     ]);
     expect(lines.everything()).not.toContain("MARKER");
     const again = await harness.submit(bodyOf());
@@ -480,12 +489,14 @@ describe("a stored request refused for its design is named each time, with its r
       expect(await codeOf(answers[0] as Response)).toBe(code);
       expect(lines.errorLines()).toEqual([
         {
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           event: "contact-stored-request-refused",
           refusalCode: code,
           status,
           reference,
         },
         {
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           event: "contact-stored-request-refused",
           refusalCode: code,
           status,

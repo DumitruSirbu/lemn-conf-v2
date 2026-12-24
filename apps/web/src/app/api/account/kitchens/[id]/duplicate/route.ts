@@ -6,6 +6,7 @@ import {
 } from "@/lib/server/account/account-request";
 import { duplicateOwnKitchen } from "@/lib/server/account/kitchen-mutations";
 import { sessionThatMayEditOwnKitchens } from "@/lib/server/account/own-kitchen-session";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 
 // Pinned, not defaulted: the Postgres driver cannot run on Edge. Dynamic, since the answer is the cookie's.
 export const runtime = "nodejs";
@@ -26,18 +27,26 @@ export async function POST(
 ): Promise<NextResponse> {
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
+  const requested = await readRouteOrganization("kitchen-duplicate");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const { id } = await params;
-  return answerUnavailableOnFailure("kitchen-duplicate", async () => {
-    const own = await sessionThatMayEditOwnKitchens({
-      cookies: request.cookies,
-      event: "kitchen-duplicate",
-    });
-    if (own.kind === "refused") return own.response;
-    return duplicateOwnKitchen({
-      session: own.session,
-      designId: id,
-      bodyText: body.text,
-      headers: request.headers,
-    });
-  });
+  return answerUnavailableOnFailure(
+    { organization, event: "kitchen-duplicate" },
+    async () => {
+      const own = await sessionThatMayEditOwnKitchens({
+        organization,
+        cookies: request.cookies,
+        event: "kitchen-duplicate",
+      });
+      if (own.kind === "refused") return own.response;
+      return duplicateOwnKitchen({
+        organization,
+        session: own.session,
+        designId: id,
+        bodyText: body.text,
+        headers: request.headers,
+      });
+    },
+  );
 }

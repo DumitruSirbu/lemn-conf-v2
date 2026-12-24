@@ -1,15 +1,18 @@
+import type { OrganizationId } from "./organization-directory.js";
 import { requireTestRunner } from "./require-test-runner.js";
 import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 import { openTestDatabase } from "./test-database-url.js";
 
 /**
- * Deletes the named designs from the test database. Test support only. It lives here because a Postgres driver appears
+ * Deletes the named designs `organizationId` holds from the test database: a design of another organization under the
+ * same id is not touched (ADR 0197 decision 7). Test support only. It lives here because a Postgres driver appears
  * in exactly one package (`scripts/gates/boundary.sh`). The connection is resolved here, not accepted as an argument:
  * `openTestDatabase()` refuses anything but an allowlisted test database, so no caller can bypass the guard
  * (finding DB-001; ADR 0006's third mechanism). The function is reachable from `apps/web` through the package index, so
  * it refuses outright unless a test runner is running it.
  */
 export async function deleteDesignsForTests(
+  organizationId: OrganizationId,
   ids: readonly string[],
 ): Promise<void> {
   requireTestRunner({
@@ -23,7 +26,8 @@ export async function deleteDesignsForTests(
   // binding.
   for (const id of ids)
     await retryOnTransientFailure(
-      () => sql`delete from designs where id = ${id}`,
+      () =>
+        sql`delete from designs where organization_id = ${organizationId}::bigint and id = ${id}`,
     );
 }
 

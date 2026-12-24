@@ -8,6 +8,7 @@ import {
 import { ACCOUNT_KIND } from "../../../src/lib/server/rate-limit/bucket-subject";
 import { STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY } from "../../../src/lib/server/rate-limit/limit-policy";
 import { bucketKeyOfBlock, secretOfThisRun } from "./e2e-rate-limit-run";
+import { SERVER_IS_PRODUCTION_BUILD } from "./publish-page";
 import type { SignedInAdministrator } from "./staff-world";
 
 // What the price dashboard's specs share: the draft that every test starts and ends by emptying, the counters the
@@ -43,10 +44,26 @@ export const test = base.extend<{ pageErrors: string[] }>({
   ],
 });
 
+/**
+ * Checks that the cleanup removed the price counters under the keys computed here, so they are the server's. Only the
+ * item-usage question charges one, and only the production-build specs ask it: under `next dev` a file leaves none,
+ * so there a count of 0 says nothing about the keys and is not checked.
+ */
+export function expectThePriceCountersWereTheServers(
+  removedCounters: number,
+): void {
+  if (!SERVER_IS_PRODUCTION_BUILD) return;
+  expect(
+    removedCounters,
+    "the price routes' counters were found under the keys computed here, so they are the server's",
+  ).toBeGreaterThan(0);
+}
+
 /** The keys of the counters the administrator's price routes leave in the database: the item-usage question's, the
- *  one per-account bucket left on them. */
+ *  one per-account bucket left on them. A spec with a server of its own names that server's secret. */
 export function priceRateLimitKeysOf(
   signedIn: SignedInAdministrator,
+  serverSecret: string = secretOfThisRun(),
 ): readonly string[] {
   const subject = {
     kind: ACCOUNT_KIND,
@@ -54,7 +71,7 @@ export function priceRateLimitKeysOf(
   } as const;
   return [
     bucketKeyOfBlock(
-      secretOfThisRun(),
+      serverSecret,
       STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY.name,
       subject,
     ),

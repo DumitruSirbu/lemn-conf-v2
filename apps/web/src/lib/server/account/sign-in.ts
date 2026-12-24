@@ -6,7 +6,7 @@ import {
   judgeAccountEmail,
   readExistingPassword,
 } from "@lemnaria/configurator-domain";
-import type { StoredAccount } from "@lemnaria/persistence";
+import type { OrganizationId, StoredAccount } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import {
@@ -60,6 +60,7 @@ const TURNSTILE_ACTION = "login";
 const PASSWORD_MEMBER = "password";
 
 export interface SignInRequest {
+  readonly organization: OrganizationId;
   readonly bodyText: string;
   readonly headers: HeaderReader;
   /** The request's cookies: a live session they carry is revoked when the new one starts. */
@@ -82,6 +83,7 @@ export async function signIn(request: SignInRequest): Promise<NextResponse> {
   const body = parseJsonObject(request.bodyText);
   if (body === undefined) return invalidRequestResponse();
   const challenged = await refusalOfChallenge({
+    organization: request.organization,
     body,
     expectedAction: TURNSTILE_ACTION,
   });
@@ -90,6 +92,7 @@ export async function signIn(request: SignInRequest): Promise<NextResponse> {
   if (!judgement.ok) return invalidInputResponse(judgement.issues);
   const limited = answerOfJudgement(
     await judgeAccountSubject({
+      organization: request.organization,
       purpose: "login",
       headers: request.headers,
       address: judgement.attempt.emailNormalForm,
@@ -140,23 +143,30 @@ async function answerAttempt({
   attempt: Attempt;
   request: SignInRequest;
 }): Promise<NextResponse> {
-  const claim = await claimOf(attempt);
+  const claim = await claimOf({
+    attempt,
+    organization: request.organization,
+  });
   const check = await checkPassword({
     password: claim?.password ?? REFUSED_PASSWORD_STAND_IN,
     phc: claim?.account.passwordHash ?? DUMMY_PHC,
   });
-  if (check === "failed") return answerUnavailable();
-  if (claim === undefined || check !== "match") return answerFailedSignIn();
+  if (check === "failed") return answerUnavailable(request.organization);
+  if (claim === undefined || check !== "match") {
+    return answerFailedSignIn(request.organization);
+  }
   if (!claim.account.isEmailVerified) {
     scheduleConfirmationResend({
       account: claim.account,
       emailNormalForm: attempt.emailNormalForm,
+      organization: request.organization,
       headers: request.headers,
     });
-    return answerFailedSignIn();
+    return answerFailedSignIn(request.organization);
   }
   return signInVerifiedAccount({
     ...claim,
+    organization: request.organization,
     presentedCookies: request.presentedCookies,
   });
 }
@@ -164,10 +174,14 @@ async function answerAttempt({
 /** The one lookup. An unknown address and a refused password are both no claim, and are verified against the dummy
  *  hash. */
 async function claimOf({
-  emailNormalForm,
-  password,
-}: Attempt): Promise<Claim | undefined> {
-  const lookup = await getAccountStore().findByNormalForm(emailNormalForm);
+  attempt: { emailNormalForm, password },
+  organization,
+}: {
+  attempt: Attempt;
+  organization: OrganizationId;
+}): Promise<Claim | undefined> {
+  const lookup =
+    await getAccountStore(organization).findByNormalForm(emailNormalForm);
   return lookup.kind === "found" && password !== undefined
     ? { account: lookup.account, password }
     : undefined;
@@ -177,13 +191,21 @@ async function claimOf({
  * The hash is compared on the platform that computes it; a platform that could not compute is not a wrong password, so
  * it is answered `503` and the line says `unavailable`. The attempt itself stays counted (see the file's head).
  */
-function answerUnavailable(): NextResponse {
-  reportAccountEvent({ event: "login", outcome: "unavailable" });
+function answerUnavailable(organization: OrganizationId): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: "login",
+    outcome: "unavailable",
+  });
   return unavailableResponse();
 }
 
-function answerFailedSignIn(): NextResponse {
-  reportAccountEvent({ event: "login", outcome: "refused" });
+function answerFailedSignIn(organization: OrganizationId): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: "login",
+    outcome: "refused",
+  });
   return invalidCredentialsResponse();
 }
 
@@ -193,29 +215,41 @@ function answerFailedSignIn(): NextResponse {
  * vanished account (`refused`) alike.
  */
 async function signInVerifiedAccount({
+  organization,
   account,
   password,
   presentedCookies,
 }: {
+  organization: OrganizationId;
   account: StoredAccount;
   password: string;
   presentedCookies: SessionCookieReader;
 }): Promise<NextResponse> {
   const response = signedInResponse(
     await countClaimableDesignsAtSignIn({
+      organization,
       holder: { role: account.role, isEmailVerified: account.isEmailVerified },
       cookies: presentedCookies,
     }),
   );
   const outcome = await startSession({
+    organization,
     response,
     accountId: account.id,
     role: account.role,
-    expectedPasswordHash: await passwordHashAfterRehash({ account, password }),
+    expectedPasswordHash: await passwordHashAfterRehash({
+      organization,
+      account,
+      password,
+    }),
     presentedCookies,
   });
-  if (outcome !== "started") return answerFailedSignIn();
-  reportAccountEvent({ event: "login", outcome: "succeeded" });
+  if (outcome !== "started") return answerFailedSignIn(organization);
+  reportAccountEvent({
+    organizationId: organization,
+    event: "login",
+    outcome: "succeeded",
+  });
   return response;
 }
 
@@ -225,15 +259,17 @@ async function signInVerifiedAccount({
  * replaced; on `stale` the verified hash is answered, and the session store then refuses to bind to it.
  */
 async function passwordHashAfterRehash({
+  organization,
   account,
   password,
 }: {
+  organization: OrganizationId;
   account: StoredAccount;
   password: string;
 }): Promise<string> {
   if (!needsRehash(account.passwordHash)) return account.passwordHash;
   const replacementHash = await hashPassword(password);
-  const rehash = await getAccountStore().replacePasswordHash({
+  const rehash = await getAccountStore(organization).replacePasswordHash({
     accountId: account.id,
     expectedPasswordHash: account.passwordHash,
     passwordHash: replacementHash,
@@ -242,6 +278,7 @@ async function passwordHashAfterRehash({
 }
 
 interface ConfirmationResend {
+  readonly organization: OrganizationId;
   readonly account: StoredAccount;
   readonly emailNormalForm: string;
   readonly headers: HeaderReader;
@@ -257,26 +294,32 @@ function scheduleConfirmationResend(resend: ConfirmationResend): void {
   try {
     after(() => resendConfirmation(resend));
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: resend.organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 
 async function resendConfirmation({
+  organization,
   account,
   emailNormalForm,
   headers,
 }: ConfirmationResend): Promise<void> {
   try {
     const judgement = await judgeAccountSubject({
+      organization,
       purpose: "mail",
       headers,
       address: emailNormalForm,
     });
     if (judgement.decision.kind !== "allow") return;
-    const mail = prepareAccountMail();
+    const mail = prepareAccountMail(organization);
     if (mail.kind === "unavailable") return;
     const token = mintEmailToken();
-    const issue = await getAccountStore().issueToken({
+    const issue = await getAccountStore(organization).issueToken({
       accountId: account.id,
       purpose: "verify-email",
       tokenHash: token.hash,
@@ -290,6 +333,10 @@ async function resendConfirmation({
       token: token.value,
     });
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }

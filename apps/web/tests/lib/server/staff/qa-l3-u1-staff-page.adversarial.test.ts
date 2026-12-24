@@ -27,6 +27,7 @@ vi.mock("next/headers", () => ({
     }),
 }));
 vi.mock("next/navigation", () => ({
+  unstable_rethrow: () => undefined,
   redirect: (url: string) => {
     throw new Error(`redirect:${url}`);
   },

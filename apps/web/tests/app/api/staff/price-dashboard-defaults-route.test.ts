@@ -58,6 +58,7 @@ import {
   type PriceDashboardWorld,
 } from "../../../support/price-dashboard-world";
 import { freshStaffWorld, signedInAs } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -1034,7 +1035,9 @@ describe("saved defaults that cannot be read", () => {
     await expect(readKitchenDefaultsForAdmittedPage()).rejects.toMatchObject({
       name: "DashboardStateUnreadableError",
     });
-    expect(await readNewKitchenDefaults()).toEqual(FIXED_DEFAULTS);
+    expect(await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID)).toEqual(
+      FIXED_DEFAULTS,
+    );
   });
 });
 

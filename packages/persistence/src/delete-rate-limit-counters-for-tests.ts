@@ -1,3 +1,4 @@
+import type { OrganizationId } from "./organization-directory.js";
 import { requireTestRunner } from "./require-test-runner.js";
 import { requireSha256Digest } from "./sha256-digest.js";
 import { openTestDatabase } from "./test-database-url.js";
@@ -13,7 +14,7 @@ interface RemovedCounterRow {
 }
 
 /**
- * Deletes the counter rows of exactly the keys handed in, from the test database alone, and answers how many rows went
+ * Deletes the counter rows of exactly the keys handed in that `organizationId` holds, from the test database alone, and answers how many rows went
  * and the count each held. Test support only: it lives here because a Postgres driver appears in one package. The
  * connection is resolved here and never accepted, so `openTestDatabase()` refuses anything but an allowlisted test
  * database before any statement (ADR 0006); every key is checked as a digest before the connection is opened, so no
@@ -21,6 +22,7 @@ interface RemovedCounterRow {
  * reply: a repeat would find nothing and answer a count of none for rows that did go.
  */
 export async function deleteRateLimitCountersForTests(
+  organizationId: OrganizationId,
   keys: readonly string[],
 ): Promise<RemovedRateLimitCounters> {
   requireTestRunner({
@@ -34,7 +36,9 @@ export async function deleteRateLimitCountersForTests(
 
   const sql = openTestDatabase();
   const rows = (await sql`
-    delete from rate_limit_counters where bucket_key = any(${keys}) returning hits
+    delete from rate_limit_counters
+    where organization_id = ${organizationId}::bigint and bucket_key = any(${keys})
+    returning hits
   `) as RemovedCounterRow[];
   return { rowsRemoved: rows.length, counts: rows.map(countOf) };
 }

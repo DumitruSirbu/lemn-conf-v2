@@ -81,6 +81,23 @@ decision 3.
 
 The contact submissions store relies on decision 2's retry: a repeated statement re-sends the same reference proposal, so a call whose first attempt landed still answers *new*, and only a collision draws a new proposal. A repeated mark keeps the first instant. [ADR 0153](0153-a-contact-request-is-stored-once-apart-from-designs-the-application-role-reads-none-of-its-personal-columns-and-code-refuses-before-the-server-what-the-table-would-refuse.md) decision 4.
 
+## Note — 2026-12-13: the designs family retries through the scoped executor (M18 W4a, decisions R1, R2, R3)
+
+Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4) and
+the code on branch `claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge. Decisions 1 to 3 are unchanged.
+
+- **R1.** The executor hands the attempt to the statement builder as `scope.isRetry`, so the retry-only relaxations
+  (`saveAuthorized`'s `landed`, share `issue`'s visitor relaxation) read it there. The hunk sits on the foundation's newer
+  `{ policy, signal }` shape rather than the literal text of the plan's Appendix A, and behaves the same. It is the shape
+  agreed with W4b.
+- **R2.** Every call names its repeat policy. `claimVisitorDesigns` stays `never`: a repeat would find its own rows
+  claimed and answer "none claimed". The mint draws its id before the builder runs, so a repeat cannot insert a second
+  row.
+- **R3, as shipped.** `mint` and share `issue` **keep** `isolation: "ReadCommitted"`, passed through the executor's
+  option. The plan's "isolation pin dropped" is superseded.
+- **No earlier record is overturned.** The pin had been recorded only in code comments; this record does not mention
+  isolation.
+
 ## Amendment — 2026-12-23: a connection that never opened is retried too
 
 **Awaiting the owner's acceptance.** Decision 1 lists `NeonDbError("Error connecting to database…")` from a rejected fetch

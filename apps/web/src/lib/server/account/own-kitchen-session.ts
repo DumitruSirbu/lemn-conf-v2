@@ -2,6 +2,8 @@ import "server-only";
 
 import type { NextResponse } from "next/server";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import type { AccountEvent } from "@/lib/server/account/account-log";
 import {
@@ -29,18 +31,24 @@ export type OwnKitchenSession =
  * (a staff account, or an address not yet confirmed).
  */
 export async function sessionThatMayEditOwnKitchens({
+  organization,
   cookies,
   event,
 }: {
+  organization: OrganizationId;
   cookies: SessionCookieReader;
   event: AccountEvent;
 }): Promise<OwnKitchenSession> {
-  const session = await readCurrentSessionOrThrow(cookies);
+  const session = await readCurrentSessionOrThrow(organization, cookies);
   const check = requireCapability(session, "design.edit.own");
   if (check.kind === "allowed" && session.kind === "signed-in") {
     return { kind: "may-edit", session };
   }
-  reportAccountEvent({ event, outcome: "refused" });
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "refused",
+  });
   const isForbidden = check.kind === "refused" && check.refusal === "forbidden";
   return {
     kind: "refused",

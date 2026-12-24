@@ -39,7 +39,8 @@ vi.mock("@/lib/server/mail/create-mail-sender", () => ({
   createMailSender: () => ({ kind: "sender", sender: outside.sender }),
 }));
 vi.mock("@/lib/server/load-owned-design", () => ({
-  loadOwnedDesign: (designId: string) => outside.load(designId),
+  loadOwnedDesign: (_organization: unknown, designId: string) =>
+    outside.load(designId),
 }));
 
 const HOUR = 60;

@@ -4,11 +4,13 @@ import { neon } from "@neondatabase/serverless";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
 
+import type { OrganizationId } from "../../src/organization-directory.js";
 import type {
   DashboardStaffMember,
   DashboardStaffWorld,
   StoredDashboardAuditEvent,
 } from "./dashboard-contract-support.js";
+import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 
 const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
 const IDLE_LIFETIMES = {
@@ -28,6 +30,9 @@ const IDLE_LIFETIMES = {
  * ids alone (ADR 0151). The versions, the log and the draft it cannot remove: they are append-only by design, and the
  * plan records that the contracts leave them (plan S2, recorded choice b).
  *
+ * Every account and session it signs in belongs to `organizationId`, which is Lemnaria's unless the suite names a test
+ * organization, so a second world over another organization signs in staff of that organization.
+ *
  * No connection is opened until a method is called, because a skipped suite's `describe` body still runs.
  */
 export interface NeonDashboardStaffWorld {
@@ -39,6 +44,7 @@ export interface NeonDashboardStaffWorld {
 
 export function createNeonDashboardStaffWorld(
   connectionUrl: string,
+  organizationId: OrganizationId = LEMNARIA_ORGANIZATION,
 ): NeonDashboardStaffWorld {
   const accountIds: string[] = [];
   const sql = () => neon(connectionUrl);
@@ -50,13 +56,14 @@ export function createNeonDashboardStaffWorld(
     accountIds.push(accountId);
     const email = `dashboard-live-${accountId.toLowerCase()}@example.invalid`;
     await sql()`
-      insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version)
-      values (${accountId}, ${email}, ${email}, ${PASSWORD_HASH}, ${role}, 'ro', '1')
+      insert into accounts (organization_id, id, email, email_normal_form, password_hash, role, locale,
+        privacy_notice_version)
+      values (${organizationId}::bigint, ${accountId}, ${email}, ${email}, ${PASSWORD_HASH}, ${role}, 'ro', '1')
     `;
     const sessionTokenHash = randomBytes(32).toString("hex");
     await sql()`
-      insert into account_sessions (token_hash, account_id, absolute_expires_at)
-      values (${sessionTokenHash}, ${accountId}, now() + interval '30 days')
+      insert into account_sessions (organization_id, token_hash, account_id, absolute_expires_at)
+      values (${organizationId}::bigint, ${sessionTokenHash}, ${accountId}, now() + interval '30 days')
     `;
     return {
       accountId,

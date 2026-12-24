@@ -2,6 +2,7 @@ import { isDesignId } from "@lemnaria/configurator-domain";
 import { type NextRequest, type NextResponse } from "next/server";
 
 import { designNotFoundResponse } from "@/lib/server/design-errors";
+import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
 import { readPriceNotice } from "@/lib/server/price-notice";
 import {
   editCredentialOf,
@@ -32,10 +33,16 @@ export async function GET(
   { params }: RouteParams,
 ): Promise<NextResponse> {
   const { id } = await params;
-  const limited = await refusalOfReadLimitUnlessExempt(request);
+  const requested = await readDesignRouteOrganization("load");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const limited = await refusalOfReadLimitUnlessExempt(organization, request);
   if (limited) return limited;
   if (!isDesignId(id)) return designNotFoundResponse(id);
-  const credential = await editCredentialOf(request, id);
+  const credential = await editCredentialOf(organization, request, id);
   if (credential === undefined) return designNotFoundResponse(id);
-  return priceNoticeResponse(await readPriceNotice({ id, credential }), id);
+  return priceNoticeResponse(
+    await readPriceNotice({ organization, id, credential }),
+    { organization, id },
+  );
 }

@@ -414,10 +414,38 @@ status corrections, in one of these two files:
 | 381 | Organization admin: the staff dashboard per organization, with a seeded price-book template | open.md — recorded 2026-12-11 (owner launch-first ruling); platform roadmap §0, L3 |
 | 382 | Premium cabinet types and the entitlement check | open.md — recorded 2026-12-11 (owner launch-first ruling); platform roadmap §0, L4 |
 | 383 | A mock payment adapter behind the payment port | open.md — recorded 2026-12-11 (owner launch-first ruling); platform roadmap §0, L5 |
+| 384 | Organization hosts and ids need the checks the directory assumes, before P2's first writer | open.md — recorded 2026-12-11 (M18 W1 logic review); P2 |
+| 385 | `deploy.yml` can be dispatched from any branch | open.md — recorded 2026-12-11 (M18 W1 security review); owner |
+| 386 | M18's databases are separated from the shared test database by name only | open.md — recorded 2026-12-11 (M18 W1 security review); owner |
+| 387 | M18's migrations 0036–0042 applied to the shared test database by mistake | resolved.md — reverted 2026-12-12 |
+| 388 | The host resolver needs an in-memory directory snapshot before `TRUSTED_HOST_SOURCE` is set | open.md — recorded 2026-12-12 (M18 W3 security review); P2, before the gate; second gate added 2026-12-12 (no second reachable organization while accounts are global) |
+| 389 | `qa-m14-c1-admission-and-merge.adversarial.test.ts:328` is a pre-existing flake | open.md — recorded 2026-12-12 (M18 W1b QA) |
+| 390 | Five `apps/web` test files block the vitest worker for 10 to 17 s | open.md — recorded 2026-12-12 (M18 W1b QA) |
+| 391 | One bad `kind` row fails `listOrganizations` and the whole prune night | open.md — recorded 2026-12-12 (M18 W1b review); P2, low |
+| 392 | The staff-change digest route sets no `maxDuration` | open.md — recorded 2026-12-14 (M18 W7 close); before the manufacturer count grows |
+| 393 | The restore accepts a flat file with no `organization_id` for organization 2, whatever rows it holds | open.md — recorded 2026-12-14 (M18 W7 close) |
+| 394 | No test covers a prune that removes fewer rows because a repeat lost a reply | open.md — recorded 2026-12-14 (M18 W7 close; plan §9.1) |
+| 395 | `ACCOUNTS_COUNTING`'s census reason rests on `accounts.id` being a primary key | open.md — recorded 2026-12-14 (M18 W7 close); for W8a's planner |
+| 396 | The 18 staff price and translation routes re-resolve the organization on their failure line | open.md — recorded 2026-12-14 (M18 W7 close) |
+| 397 | Two runs of one live file sweep each other's test organizations | open.md — recorded 2026-12-15 (M18 W8a QA1.7); before CI shares the test database across concurrent pipelines |
+| 398 | The e2e leaves a contact submission and rate-limit counters behind in owner mode | open.md — recorded 2026-12-15 (M18 W8b close); pre-existing |
+| 399 | The census scanner's guarded-opener gap | open.md — recorded 2026-12-15 (M18 W8b close); option (a) done in `3f7952f6`; option (d) is the M18 test-audit item |
+| 400 | About 90 lines over 120 characters remain in W8b's touched test files | open.md — recorded 2026-12-15 (M18 W8b close); style debt |
+| 401 | The staff census covers only `[locale]/staff` pages, not `api/staff/**/route.ts` | open.md — recorded 2026-12-16 (M18 W9 close; security SF-2) |
+| 402 | W9-4's static check is lexical and has listed limits | open.md — recorded 2026-12-16 (M18 W9 close) |
+| 403 | `prepareSeedReapplyOn` is exported without a URL guard | open.md — recorded 2026-12-16 (M18 W9 close) |
+| 404 | Inserts during the seed-reapply window can strand organization-2 rows | open.md — recorded 2026-12-16 (M18 W9 close); test databases only |
+| 405 | The break-glass identity row could show `search_path` | open.md — recorded 2026-12-16 (M18 W9 close; security N-d) |
+| 406 | A QA agent re-ran live source mutations one at a time after auto mode denied them as a batch | open.md — recorded 2026-12-16 (M18 W9 close); process incident |
+| 407 | The W5 cross-linked-rows race test failed once with an organization-2 row in its count | open.md — recorded 2026-12-16 (M18 post-merge CI); flaky, passes alone |
+| 408 | A staff mint whose exemption lookup lapses (250 ms) is counted against the customer's bucket | open.md — recorded 2026-12-23 (M18 close); by design, e2e made tolerant |
+| 409 | The M18 test audit was partial: about 390 web and several persistence test files only searched | open.md — recorded 2026-12-23 (M18 close) |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 
 *Notes at 8M2's close on existing entries:* 196 (second caller, new triggers, the deadline seen once) and 198 (`SentReferenceAnswer` in `@/done/result-to-show`) carry dated notes in `open.md`.
+
+*Note at the M18 W8a S2b live run (2026-12-14):* `NeonOrganizationDirectory.listOrganizations` sorted `organizations` ids as text (`id::text as id … order by id`), found on `lemn_conf_m18_w8a`, where ids 1, 2, 109, 110 came back as 1, 109, 110, 2; fixed in place with `order by organizations.id` and a statement-census arm, so it has no entry.
 
 ## 2026-09-06 audit note
 

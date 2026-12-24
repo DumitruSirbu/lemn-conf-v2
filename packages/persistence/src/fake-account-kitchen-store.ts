@@ -31,10 +31,12 @@ import type {
   SentMarkStore,
 } from "./account-kitchen-store.js";
 import { generateDesignId } from "./generate-design-id.js";
+import type { OrganizationId } from "./organization-directory.js";
 
 /** A design row as far as "My kitchens" sees it. The marks are the instants the columns hold. */
 export interface HeldKitchen {
   readonly id: DesignId;
+  readonly organizationId: OrganizationId;
   readonly accountId: string;
   readonly design: Design;
   readonly name: string | undefined;
@@ -45,6 +47,8 @@ export interface HeldKitchen {
 }
 
 export interface FakeAccountKitchenStoreOptions {
+  /** Pass another store's `tables` to be a second organization of the same database. */
+  readonly tables?: FakeAccountKitchenTables;
   /** The database's clock. A test passes its own to order kitchens or to compare a mark's instant. */
   readonly now?: () => Date;
   /**
@@ -87,8 +91,9 @@ export interface SeededNote {
   readonly authorAccountId?: string;
 }
 
-interface HeldNote {
+export interface HeldNote {
   readonly id: string;
+  readonly organizationId: OrganizationId;
   readonly designId: DesignId;
   readonly text: string;
   readonly createdAt: Date;
@@ -96,37 +101,60 @@ interface HeldNote {
 }
 
 /**
- * In-memory `AccountKitchenStore` with `NeonAccountKitchenStore`'s contract: the same refusals, the same listed
- * predicate, the same `(updated_at desc, id desc)` order and keyset, and the same one outcome for a missing,
- * foreign, hidden or deleted kitchen. Each method finishes before the next starts, which is the atomicity the Neon
+ * `designs` and `design_notes`, one row per global design id across every organization, as the tables' keys have it:
+ * stores over one instance share one database.
+ */
+export class FakeAccountKitchenTables {
+  readonly kitchensById = new Map<DesignId, HeldKitchen>();
+  readonly notes: HeldNote[] = [];
+}
+
+/**
+ * In-memory `AccountKitchenStore` with `NeonAccountKitchenStore`'s contract, for one organization: the same refusals,
+ * the same listed predicate, the same `(updated_at desc, id desc)` order and keyset, and the same one outcome for a
+ * missing, foreign (another account's or another organization's), hidden or deleted kitchen. Each method finishes before the next starts, which is the atomicity the Neon
  * store gets from a locked transaction. It cannot stand for a retry after a lost acknowledgement, for the database's
  * microsecond clock (it holds milliseconds), or for the database's text collation: ties on `updated_at` break by
  * code-unit order of `id` here.
  */
 export class FakeAccountKitchenStore implements AccountKitchenStore {
-  private readonly kitchensById = new Map<DesignId, HeldKitchen>();
-  private readonly notes: HeldNote[] = [];
+  readonly organizationId: OrganizationId;
+  readonly tables: FakeAccountKitchenTables;
   private readonly now: () => Date;
   private readonly revokeShareLinksOf: (designId: DesignId, at: Date) => void;
   private readonly deleteThumbnailOf: (designId: DesignId) => void;
   private readonly hideThumbnailOf: (designId: DesignId) => void;
 
-  constructor({
-    now = () => new Date(),
-    revokeShareLinksOf,
-    deleteThumbnailOf,
-    hideThumbnailOf,
-  }: FakeAccountKitchenStoreOptions = {}) {
+  constructor(
+    organizationId: OrganizationId,
+    {
+      now = () => new Date(),
+      tables = new FakeAccountKitchenTables(),
+      revokeShareLinksOf,
+      deleteThumbnailOf,
+      hideThumbnailOf,
+    }: FakeAccountKitchenStoreOptions = {},
+  ) {
+    this.organizationId = organizationId;
+    this.tables = tables;
     this.now = now;
     this.revokeShareLinksOf = revokeShareLinksOf ?? (() => undefined);
     this.deleteThumbnailOf = deleteThumbnailOf ?? (() => undefined);
     this.hideThumbnailOf = hideThumbnailOf ?? (() => undefined);
   }
 
-  /** Test setup: plants a row, replacing any row with the same id. */
+  /**
+   * Test setup: plants a row of this organization, replacing any row of it with the same id. A design id is a global
+   * key, so an id another organization holds is refused, as the table's primary key refuses it.
+   */
   seed(kitchen: SeededKitchen): void {
-    this.kitchensById.set(kitchen.id, {
+    const held = this.tables.kitchensById.get(kitchen.id);
+    if (held !== undefined && held.organizationId !== this.organizationId) {
+      throw new Error("the design id is held by another organization");
+    }
+    this.tables.kitchensById.set(kitchen.id, {
       id: kitchen.id,
+      organizationId: this.organizationId,
       accountId: kitchen.accountId,
       design: structuredClone(kitchen.design),
       name: kitchen.name,
@@ -137,10 +165,11 @@ export class FakeAccountKitchenStore implements AccountKitchenStore {
     });
   }
 
-  /** Test setup: plants a note on any design id, owned or not, as a script around the store would. */
+  /** Test setup: plants a note of this organization on any design id, owned or not, as a script around the store would. */
   seedNote(note: SeededNote): void {
-    this.notes.push({
+    this.tables.notes.push({
       id: note.id ?? generateDesignId(),
+      organizationId: this.organizationId,
       designId: note.designId,
       text: note.text,
       createdAt: new Date(note.createdAt),
@@ -148,9 +177,9 @@ export class FakeAccountKitchenStore implements AccountKitchenStore {
     });
   }
 
-  /** Test reading: the row as held, hidden and deleted ones included, or `undefined`. */
+  /** Test reading, as the owner credential could read it: the row under `id`, whichever organization holds it. */
   held(id: DesignId): HeldKitchen | undefined {
-    return this.kitchensById.get(id);
+    return this.tables.kitchensById.get(id);
   }
 
   listPage(request: KitchenPageRequest): Promise<KitchenPage> {
@@ -223,8 +252,12 @@ export class FakeAccountKitchenStore implements AccountKitchenStore {
           .filter((id) => asked.has(id)),
       );
       return exportedNotesByKitchen(
-        this.notes
-          .filter((note) => ownedIds.has(note.designId))
+        this.tables.notes
+          .filter(
+            (note) =>
+              note.organizationId === this.organizationId &&
+              ownedIds.has(note.designId),
+          )
           .sort(newestNoteFirst),
       );
     });
@@ -240,7 +273,7 @@ export class FakeAccountKitchenStore implements AccountKitchenStore {
       requireValidKitchenName(name, "rename a kitchen");
       const kitchen = this.listedKitchenOf(accountId, designId);
       if (kitchen === undefined) return { kind: "none" };
-      this.kitchensById.set(designId, { ...kitchen, name });
+      this.tables.kitchensById.set(designId, { ...kitchen, name });
       return { kind: "renamed" };
     });
   }
@@ -296,16 +329,19 @@ export class FakeAccountKitchenStore implements AccountKitchenStore {
     });
   }
 
-  /** For `FakeSentMarkStore` only: `NeonSentMarkStore`'s statement, a no-op unless the row is an unsent, listed one. */
-  stampSentIfDraft(designId: DesignId): void {
-    const kitchen = this.kitchensById.get(designId);
-    if (kitchen === undefined || kitchen.sentAt !== undefined) return;
-    if (!isListed(kitchen)) return;
-    this.kitchensById.set(designId, { ...kitchen, sentAt: this.now() });
+  /**
+   * For `FakeSentMarkStore` only: `NeonSentMarkStore`'s statement, a no-op unless the row is an unsent, listed one of
+   * `organizationId`. It runs on this database's rows and this store's clock, whichever organization this store is.
+   */
+  stampSentIfDraft(organizationId: OrganizationId, designId: DesignId): void {
+    const kitchen = this.tables.kitchensById.get(designId);
+    if (kitchen?.organizationId !== organizationId) return;
+    if (kitchen.sentAt !== undefined || !isListed(kitchen)) return;
+    this.tables.kitchensById.set(designId, { ...kitchen, sentAt: this.now() });
   }
 
   private markAndRevoke(marked: HeldKitchen, at: Date): void {
-    this.kitchensById.set(marked.id, marked);
+    this.tables.kitchensById.set(marked.id, marked);
     this.revokeShareLinksOf(marked.id, at);
   }
 
@@ -313,34 +349,53 @@ export class FakeAccountKitchenStore implements AccountKitchenStore {
     accountId: string,
     designId: DesignId,
   ): HeldKitchen | undefined {
-    const kitchen = this.kitchensById.get(designId);
-    return kitchen?.accountId === accountId && isListed(kitchen)
+    const kitchen = this.tables.kitchensById.get(designId);
+    return kitchen?.organizationId === this.organizationId &&
+      kitchen.accountId === accountId &&
+      isListed(kitchen)
       ? kitchen
       : undefined;
   }
 
   /** Not deleted; hidden ones are kept. */
   private exportableOf(accountId: string): HeldKitchen[] {
-    return [...this.kitchensById.values()].filter(
-      (kitchen) =>
-        kitchen.accountId === accountId && kitchen.deletedAt === undefined,
+    return this.ownedBy(accountId).filter(
+      (kitchen) => kitchen.deletedAt === undefined,
     );
   }
 
   private listedNewestFirst(accountId: string): HeldKitchen[] {
-    return [...this.kitchensById.values()]
-      .filter((kitchen) => kitchen.accountId === accountId && isListed(kitchen))
-      .sort(newestFirst);
+    return this.ownedBy(accountId).filter(isListed).sort(newestFirst);
+  }
+
+  private ownedBy(accountId: string): HeldKitchen[] {
+    return [...this.tables.kitchensById.values()].filter(
+      (kitchen) =>
+        kitchen.organizationId === this.organizationId &&
+        kitchen.accountId === accountId,
+    );
   }
 }
 
-/** In-memory `SentMarkStore` over a `FakeAccountKitchenStore`'s rows, on that store's clock. */
+/**
+ * In-memory `SentMarkStore` for one organization, over a `FakeAccountKitchenStore`'s database and clock. It marks only
+ * a row its own organization holds, as `NeonSentMarkStore`'s statement does.
+ */
 export class FakeSentMarkStore implements SentMarkStore {
-  constructor(private readonly kitchens: FakeAccountKitchenStore) {}
+  readonly organizationId: OrganizationId;
+  private readonly kitchens: FakeAccountKitchenStore;
+
+  constructor(
+    organizationId: OrganizationId,
+    kitchens: FakeAccountKitchenStore,
+  ) {
+    this.organizationId = organizationId;
+    this.kitchens = kitchens;
+  }
 
   markSent(designId: DesignId): Promise<void> {
     return settle(() => {
-      this.kitchens.stampSentIfDraft(designId);
+      this.kitchens.stampSentIfDraft(this.organizationId, designId);
     });
   }
 }

@@ -17,13 +17,15 @@ import {
 } from "@/lib/server/mail/staff-change-digest";
 import type { PublicOrigin } from "@/lib/server/public-origin";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+
 import { parseNotice, tagSequenceOf } from "./notice-html-dom-support";
 
 // M10 K4, adversarial: what a customer-typed kitchen name, account name or request reference can do to the digest's
 // subject, its plain-text lines, its markup and its links (ADR 0178 A-13 F6; plan K4-c).
 
 const ORIGIN = "https://lemnaria.example" as PublicOrigin;
-const DIGEST_COPY = await staffChangeDigestCopy();
+const DIGEST_COPY = await staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID);
 const NOW_MS = Date.parse("2026-10-20T05:00:00.000Z");
 const SENT_MS = Date.parse("2026-10-18T09:00:00.000Z");
 const UPDATED_MS = Date.parse("2026-10-19T12:00:00.000Z");
@@ -43,6 +45,7 @@ function compose(
   if (model.kind !== "digest") throw new Error("these kitchens make no digest");
   return composeStaffChangeDigest({
     model,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     origin,
     dayKey: "2026-10-20",
     nowMs: NOW_MS,

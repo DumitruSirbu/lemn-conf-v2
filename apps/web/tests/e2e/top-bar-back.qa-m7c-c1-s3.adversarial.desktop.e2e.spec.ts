@@ -8,7 +8,7 @@
 //
 // **Must not run concurrently with any other persistence live run**: each test mints one row and the
 // `seededDesign` fixture deletes it (ADR 0006).
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
 
 import {
   ACTIONS_GAP_PX,
@@ -185,21 +185,30 @@ test("a Control/Meta click opens Step 1 in a new tab and asks nothing in this on
   await openSeededDesign(page, seededDesign);
   const designUrl = page.url();
   const href = await page.getByTestId(BACK).getAttribute("href");
+  const stepOneUrl = `${String(baseURL)}${String(href)}`;
+  const navigationsOfThisTab: string[] = [];
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) navigationsOfThisTab.push(request.url());
+  });
 
-  const [opened] = await Promise.all([
-    context.waitForEvent("page"),
+  // The tab is seen by its document's answer, not by the context's `page` event: Playwright can hold a tab opened by a
+  // modified click as pending for good, and then never raises that event although the tab has loaded.
+  const [stepOneAnswer] = await Promise.all([
+    context.waitForEvent("response", (response) =>
+      isTheDocumentAt(response, stepOneUrl),
+    ),
     page.getByTestId(BACK).click({ modifiers: ["ControlOrMeta"] }),
   ]);
 
-  // Polled, not `toHaveURL`: that assertion first waits out any navigation Playwright still holds as pending,
-  // and for a tab a modified click opened it can hold one for good after the tab has arrived.
-  await expect
-    .poll(() => opened.url())
-    .toBe(`${String(baseURL)}${String(href)}`);
+  expect(stepOneAnswer.status()).toBe(200);
   await expect(page.getByTestId(DIALOG)).toHaveCount(0);
+  expect(navigationsOfThisTab).toEqual([]);
   expect(page.url()).toBe(designUrl);
-  await opened.close();
 });
+
+function isTheDocumentAt(response: Response, url: string): boolean {
+  return response.request().isNavigationRequest() && response.url() === url;
+}
 
 test("a middle click neither asks nor navigates this tab", async ({
   page,

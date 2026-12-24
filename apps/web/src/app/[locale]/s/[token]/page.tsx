@@ -1,9 +1,11 @@
 import { InvalidDesignError } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 import type { Metadata } from "next";
 
 import { DesignLoadError } from "@/app/d/[id]/design-load-error";
 import { SharedDesignView } from "@/app/s/[token]/shared-design-view";
 import { reportDesignFailure } from "@/lib/server/design-failure-log";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
   getSentKitchenViewRepository,
   getShareLinkRepository,
@@ -34,8 +36,8 @@ export const metadata: Metadata = {
  * revoked tokens, each answered after both lookups.
  *
  * `InvalidDesignError` is a stored document failing migration on the way out, rendered as `reason="invalid"` as
- * `/d/{id}` does. Anything else is a driver failure, logged as `"share-read"` (a line with no id, since
- * `reportDesignFailure` never takes one) and rethrown, so the platform's 500 still happens and is diagnosable.
+ * `/d/{id}` does. Anything else is a driver failure, logged as `"share-read"` (a line with the organization and no id, since
+ * `reportDesignFailure` takes no id) and rethrown, so the platform's 500 still happens and is diagnosable.
  */
 export default async function SharedDesignPage({
   params,
@@ -45,14 +47,20 @@ export default async function SharedDesignPage({
   const { token } = await params;
   if (!isWellFormedShareToken(token))
     return <DesignLoadError reason="not-found" />;
+  // Outside the guard below: a host that resolves to nothing is the framework's `notFound()`, not a `share-read` failure.
+  const { id: organization } = await resolveRequestOrganization();
 
   let outcome: Awaited<ReturnType<typeof loadSharedOrSentKitchen>>;
   try {
-    outcome = await loadSharedOrSentKitchen(sha256Hex(token));
+    outcome = await loadSharedOrSentKitchen(organization, sha256Hex(token));
   } catch (error) {
     if (error instanceof InvalidDesignError)
       return <DesignLoadError reason="invalid" />;
-    reportDesignFailure("share-read", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "share-read",
+      error,
+    });
     throw error;
   }
   if (outcome.kind === "none") return <DesignLoadError reason="not-found" />;
@@ -65,9 +73,14 @@ export default async function SharedDesignPage({
   );
 }
 
-/** The design's own share link wins; the frozen copy is asked only when the hash names no share link. */
-async function loadSharedOrSentKitchen(tokenHash: string) {
-  const shared = await getShareLinkRepository().loadShared(tokenHash);
+/** The design's own share link wins; the frozen copy is asked only when the hash names no share link. Both are read
+ *  under the one organization of the request, so a token of another organization names nothing here (ADR 0002). */
+async function loadSharedOrSentKitchen(
+  organization: OrganizationId,
+  tokenHash: string,
+) {
+  const shared =
+    await getShareLinkRepository(organization).loadShared(tokenHash);
   if (shared.kind === "found") return shared;
-  return getSentKitchenViewRepository().load(tokenHash);
+  return getSentKitchenViewRepository(organization).load(tokenHash);
 }

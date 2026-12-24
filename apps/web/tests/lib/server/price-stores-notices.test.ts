@@ -16,6 +16,7 @@ import {
   AN_UNREACHABLE_DATABASE_URL,
   forgetHeldPriceStores,
 } from "../../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // The price-notice store beside the other four: the database's on first use, "unavailable" without a connection, the
 // persistence package's fake in the seeded world. See ADR 0178.
@@ -63,16 +64,18 @@ describe("production with a database", () => {
   it("makes one on the first use", async () => {
     expect(made.notices).toHaveLength(0);
 
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(made.notices).toEqual([stores.notices]);
   });
 
   it("makes it once for the process however many requests meet the first use together", async () => {
     const stores = await Promise.all(
-      Array.from({ length: 25 }, () => getPriceStores()),
+      Array.from({ length: 25 }, () =>
+        getPriceStores(LEMNARIA_ORGANIZATION_ID),
+      ),
     );
-    await getPriceStores();
+    await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(made.notices).toHaveLength(1);
     for (const held of stores) expect(held.notices).toBe(made.notices[0]);
@@ -88,7 +91,7 @@ describe("production without a database", () => {
     async (_description, url) => {
       stubProductionEnvironment(url);
 
-      const stores = await getPriceStores();
+      const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
       expect(stores.notices).toBe(UNAVAILABLE_PRICE_NOTICE_STORE);
       expect(made.notices).toHaveLength(0);
@@ -137,7 +140,7 @@ describe("the seeded world", () => {
   });
 
   it("holds the persistence package's fake, with no marker recorded for any design", async () => {
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(stores.notices).toBeInstanceOf(FakePriceNoticeStore);
     expect(await stores.notices.readAcknowledged(A_DESIGN_ID)).toBe(
@@ -150,7 +153,7 @@ describe("the seeded world", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv(FAKE_PRICE_BOOK_FLAG, FAKE_PRICE_BOOK_FLAG_ENABLED);
 
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(stores.notices).toBeInstanceOf(FakePriceNoticeStore);
     expect(made.notices).toHaveLength(0);

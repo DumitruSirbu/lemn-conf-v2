@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createNeonPresetRowSource } from "../src/preset-row-source.js";
+import type { PresetRowSource } from "../src/preset-row-source.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
@@ -23,10 +26,13 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * and what the restore recipe does with a row of an export. A restore can only bring back what was exported, so the
  * column list is the contract: since `0031` it names `sort_position`, or a full-loss restore would
  * bring every preset back unplaced and the administrator's order would be lost with the table; since `0032` it names
- * `content_revision` and `finish`, or every preset would come back at revision 1 with no finish in its name.
+ * `content_revision` and `finish`, or every preset would come back at revision 1 with no finish in its name; since M18
+ * (W7 D4) it names `organization_id`, read from the table, so a restore can refuse a file that holds another organization's
+ * row.
  */
 const BACKUP_COLUMNS = [
   "id",
+  "organization_id::text as organization_id",
   "shape",
   "wall_a_mm",
   "wall_b_mm",
@@ -83,22 +89,45 @@ function selectedColumnsOf(statement: SentQuery): string[] {
   return columns;
 }
 
+function newRowSource(): PresetRowSource {
+  return createNeonPresetRowSource(
+    openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
+/** The page's own statement: the one a call sent after the executor's context statement, in its one transaction. */
+function loneStatement(): SentQuery {
+  expect(queryDriver.statements).toHaveLength(0);
+  const [transaction, ...others] = queryDriver.transactions;
+  if (transaction === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one transaction");
+  }
+  const [context, statement, ...rest] = transaction.statements;
+  if (context === undefined || statement === undefined || rest.length > 0) {
+    throw new Error("the transaction did not hold a context and one statement");
+  }
+  expect(normalised(context)).toBe(
+    "select set_config('app.org_id', ?::text, true)",
+  );
+  expect(context.values).toEqual([FAKE_ORGANIZATION_A]);
+  return statement;
+}
+
 async function firstPageStatement(): Promise<SentQuery> {
   resetQueryDriver();
   answerQueryWith([]);
-  await createNeonPresetRowSource(
-    WELL_FORMED_UNREACHABLE_VALUE,
-  ).fetchPresetPage({ pageSize: PAGE_SIZE });
-  return queryDriver.statements[0] ?? { text: "", values: [] };
+  await newRowSource().fetchPresetPage({ pageSize: PAGE_SIZE });
+  return loneStatement();
 }
 
 async function laterPageStatement(): Promise<SentQuery> {
   resetQueryDriver();
   answerQueryWith([]);
-  await createNeonPresetRowSource(
-    WELL_FORMED_UNREACHABLE_VALUE,
-  ).fetchPresetPage({ afterId: AFTER_ID, pageSize: PAGE_SIZE });
-  return queryDriver.statements[0] ?? { text: "", values: [] };
+  await newRowSource().fetchPresetPage({
+    afterId: AFTER_ID,
+    pageSize: PAGE_SIZE,
+  });
+  return loneStatement();
 }
 
 function restoreSection(): string {
@@ -123,12 +152,18 @@ describe("the presets backup row source's statements", () => {
     );
   });
 
-  it("still reads every row, hidden ones included, paged by keyset on id", async () => {
-    const first = normalised(await firstPageStatement());
-    const later = normalised(await laterPageStatement());
+  it("still reads every row of its organization, hidden ones included, paged by keyset on id", async () => {
+    const first = await firstPageStatement();
+    const later = await laterPageStatement();
 
-    expect(first).toMatch(/ from presets order by id limit \?$/);
-    expect(later).toMatch(/ from presets where id > \? order by id limit \?$/);
+    expect(normalised(first)).toMatch(
+      / from presets where organization_id = \?::bigint order by id limit \?$/,
+    );
+    expect(first.values).toEqual([FAKE_ORGANIZATION_A, PAGE_SIZE]);
+    expect(normalised(later)).toMatch(
+      / from presets where organization_id = \?::bigint and id > \? order by id limit \?$/,
+    );
+    expect(later.values).toEqual([FAKE_ORGANIZATION_A, AFTER_ID, PAGE_SIZE]);
   });
 
   it("hands the rows back as the database gave them, a null position included", async () => {
@@ -137,9 +172,7 @@ describe("the presets backup row source's statements", () => {
     resetQueryDriver();
     answerQueryWith([placed, unplaced]);
 
-    const page = await createNeonPresetRowSource(
-      WELL_FORMED_UNREACHABLE_VALUE,
-    ).fetchPresetPage({ pageSize: PAGE_SIZE });
+    const page = await newRowSource().fetchPresetPage({ pageSize: PAGE_SIZE });
 
     expect(page).toEqual([placed, unplaced]);
   });
@@ -170,16 +203,62 @@ describe("the restore recipe for presets", () => {
 
     expect(section).toContain('failure.code === "23505"');
     expect(section).toContain(
-      'failure.constraint === "presets_sort_position_unique"',
+      'POSITION_INDEXES.includes(failure.constraint ?? "")',
     );
+    expect(section).toContain('"presets_sort_position_unique"');
+    expect(section).toContain('"presets_organization_sort_position_unique"');
     expect(section).toContain("insertPreset({ ...row, sort_position: null })");
     expect(section).toContain("restoredUnplaced += 1");
     expect(section).toContain("Restored unplaced, position taken: ${row.id}");
   });
 
+  it("names 0050 as the boundary of the 0031 index name, which a restore target from before it still reports (D12)", () => {
+    const section = restoreSection().replace(/\n\s*(\/\/)?\s*/g, " ");
+
+    expect(section).toContain(
+      "`presets_sort_position_unique` (`0031`, one per position across the whole table) exists only on a target that has not applied `0050`",
+    );
+    expect(section).toContain(
+      "which `0050` drops, so only that kind of target can report the `0031` name",
+    );
+  });
+
   it("says the export is paged and can straddle a reorder, so an empty table can collide too", () => {
     expect(restoreSection().replace(/\s+/g, " ")).toContain(
       "reorder between two pages can put the same position in two lines",
+    );
+  });
+
+  it("stamps the organization on the rows it exports, as text, and names it in the restore's insert from the argument and never from the row", () => {
+    const section = restoreSection();
+    const { columns, expressions } = restoreInsertOfRunbook();
+
+    expect(section).toContain("organization_id?: string;");
+    expect(columns).toContain("organization_id");
+    expect(expressions[columns.indexOf("organization_id")]).toBe(
+      "organization",
+    );
+  });
+
+  it("reads who holds an id the insert wrote nothing for, so another organization's preset is never counted as present", () => {
+    const section = restoreSection();
+
+    expect(section).toContain("on conflict (id) do nothing");
+    expect(section).toContain(
+      "select organization_id::text as organization_id from presets where id = ${row.id}",
+    );
+    expect(section).toContain("throw new PresetOfAnotherOrganizationError()");
+  });
+
+  it("names the organization's own prefix and the legacy files' fate", () => {
+    const section = restoreSection().replace(/\s+/g, " ");
+
+    expect(section).toContain(
+      "backups/organizations/<organization id>/presets/",
+    );
+    expect(section).not.toContain("--prefix backups/presets/");
+    expect(section).toContain(
+      "Files written before M18 sit flat in `backups/presets/`",
     );
   });
 
@@ -208,7 +287,7 @@ function restoreInsertOfRunbook(): {
   readonly expressions: readonly string[];
 } {
   const section = restoreSection();
-  const opening = "const inserted = await sql`";
+  const opening = "const insertStatement = sql`";
   const start = section.indexOf(opening);
   expect(start, "the presets restore has its insert").toBeGreaterThan(-1);
   const body = section.slice(

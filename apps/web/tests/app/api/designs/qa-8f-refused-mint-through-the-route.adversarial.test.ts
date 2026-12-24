@@ -24,6 +24,7 @@ import {
   consoleCallsOf,
   spyOnEveryConsoleMethod,
 } from "../../../lib/server/mail/mail-test-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /** What the route did before it answered, so a refusal can be shown to have done none of it. */
 const work = vi.hoisted(() => ({ done: [] as string[] }));
@@ -102,7 +103,7 @@ async function statusesOf(times: number, headers = {}): Promise<number[]> {
 }
 
 function hitsRecorded() {
-  return vi.spyOn(getRateLimitStore(), "recordHits");
+  return vi.spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits");
 }
 
 type HitsSpy = ReturnType<typeof hitsRecorded>;
@@ -501,6 +502,7 @@ describe("every combination of the flag, the source and the secret, at the route
         JSON.stringify(fixed) ===
           JSON.stringify({
             event: "design-operation-unavailable",
+            organizationId: LEMNARIA_ORGANIZATION_ID,
             operation: "mint",
             refusalCode: "MINT_UNAVAILABLE",
             status: 503,
@@ -757,6 +759,7 @@ describe("a store that answers something that is no count", () => {
           "[designs]",
           {
             event: "design-operation-unavailable",
+            organizationId: LEMNARIA_ORGANIZATION_ID,
             operation: "mint",
             refusalCode: "MINT_UNAVAILABLE",
             status: 503,

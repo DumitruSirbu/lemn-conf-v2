@@ -344,9 +344,14 @@ describe("what the application's source may name, and how the route may call the
 
   it("writes the unstored line only with a cause the route's own closed type names", () => {
     const route = readSource("app/api/csp-reports/route.ts");
-    const calls = route.match(/reportCspReportUnstored\([^)]*\)/g) ?? [];
+    const calls =
+      route
+        .match(/reportCspReportUnstored\(\{[^}]*\}\)/g)
+        ?.map((call) => call.replace(/\s+/g, " ").replace(", }", " }")) ?? [];
 
-    expect(calls).toEqual(["reportCspReportUnstored(kept.cause)"]);
+    expect(calls).toEqual([
+      "reportCspReportUnstored({ organizationId: organization, cause: kept.cause })",
+    ]);
   });
 
   it("reaches the store only through its instance module, and builds no store itself", () => {

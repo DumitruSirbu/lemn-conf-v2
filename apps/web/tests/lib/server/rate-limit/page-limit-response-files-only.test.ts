@@ -8,6 +8,7 @@ import roMessages from "@/messages/ro.json";
 import ruMessages from "@/messages/ru.json";
 
 import { readSource } from "../server-source-support";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 // The proxy's 429 page stays the files' text (M14 W3, A3-7; the owner's ruling O-6): a published translation never reaches
 // it, and the page takes no read of the translation store.
@@ -62,9 +63,10 @@ beforeEach(() => {
   vi.stubEnv(CLIENT_NETWORK_SOURCE_VARIABLE, "vercel");
   vi.stubEnv("LEMNARIA_TRANSLATIONS_FILES_ONLY", undefined);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  vi.spyOn(getRateLimitStore(), "recordHits").mockResolvedValue([
-    READS_PER_BLOCK_FIGURE + 1,
-  ]);
+  vi.spyOn(
+    getRateLimitStore(LEMNARIA_ORGANIZATION),
+    "recordHits",
+  ).mockResolvedValue([READS_PER_BLOCK_FIGURE + 1]);
   translationStore.readNewestVersionId.mockReset();
   translationStore.readTexts.mockReset();
   translationStore.readReviews.mockReset();
@@ -84,7 +86,9 @@ describe("the 429 page with a published translation present (A3-7)", () => {
     async (path, files) => {
       publishTheRefusalWords();
 
-      const text = await (await refusalOfPageRead(FROM_192_0_2, path))?.text();
+      const text = await (
+        await refusalOfPageRead(LEMNARIA_ORGANIZATION, FROM_192_0_2, path)
+      )?.text();
 
       expect(text).toContain(`<p>${files.tooManyRequests}</p>`);
       expect(text).toContain(`<p><a href="">${files.tryAgain}</a></p>`);

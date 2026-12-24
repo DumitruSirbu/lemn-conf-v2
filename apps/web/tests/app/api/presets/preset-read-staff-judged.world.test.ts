@@ -35,6 +35,11 @@ vi.mock("@/lib/server/repository", () =>
     world.presetRepositoriesModule(),
   ),
 );
+vi.mock("@/lib/server/preset/preset-repository-instance", () =>
+  import("../../../support/preset-exemption-world").then((world) =>
+    world.presetRepositoryInstanceModule(),
+  ),
+);
 
 interface ReadRoute {
   readonly label: string;

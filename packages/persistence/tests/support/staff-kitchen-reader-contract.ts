@@ -22,6 +22,8 @@ import type {
   StaffListedKitchen,
 } from "../../src/staff-kitchen-reader.js";
 import { rejectionOf } from "./rejection-of.js";
+import { expectPlantRefusedBy } from "./refused-plant.js";
+import type { ForbiddenState } from "./refused-plant.js";
 
 export interface ClientAccount {
   readonly accountId: string;
@@ -2297,6 +2299,238 @@ function describeTheCabinetLinesSent(
       ]);
       expect(Object.getPrototypeOf(lines[0])).toBe(Object.prototype);
       expect(Object.prototype).not.toHaveProperty("placementId");
+    });
+  });
+}
+
+/** A sent kitchen of the client that the client has saved since it was sent: changed after seen. */
+async function aChangedKitchen(
+  world: KitchenWorld,
+  client: ClientAccount,
+  sentAt: Date,
+): Promise<string> {
+  const kitchen = await aSentKitchen(world, client, sentAt);
+  await world.saveKitchen(kitchen);
+  return kitchen;
+}
+
+function sortedIdsOf(page: StaffKitchenPage): readonly string[] {
+  return [...idsOf(page)].sort();
+}
+
+/**
+ * The two-organization arm of the contract (M18 W5 plan, F-1 and F-5): one database, two organizations, each with its
+ * own reader and a world of its own that is empty when the case starts, so a list, a count and a total are whole-
+ * organization figures. Every case plants the rows of the other organization under the design ids of this one, which
+ * are global keys: the statement rule is what keeps them apart. A case that fails names a table whose organization
+ * conjunct is missing, or one placed in a `where` on a left-joined table.
+ *
+ * `copyOfOthersRequest` is whether the arm can hold a sent copy of one organization that names a request of the other.
+ * The database refuses it since `0052` (`contact_submission_views_organization_request_fkey`); the fake keeps it, to
+ * pin the join (plan D12). The caller states it.
+ */
+export function describeStaffKitchenReaderTwoOrganizationContract(
+  suiteName: string,
+  newWorlds: () => Promise<{
+    readonly a: KitchenWorld;
+    readonly b: KitchenWorld;
+  }>,
+  copyOfOthersRequest: ForbiddenState,
+): void {
+  describe(`${suiteName}: two organizations`, () => {
+    it("lists, counts and reads only the kitchens of its own organization, and keeps a sent kitchen no account owns", async () => {
+      const { a, b } = await newWorlds();
+      const era = a.nextEra();
+      const clientA = await a.aClient();
+      const clientB = await b.aClient();
+      const ownedByA = await a.aKitchen({
+        client: clientA,
+        sentAt: at(era, 1),
+        updatedAt: at(era, 1),
+      });
+      const leadOfA = await a.aKitchen({
+        client: null,
+        sentAt: at(era, 2),
+        updatedAt: at(era, 2),
+      });
+      const ownedByB = await b.aKitchen({
+        client: clientB,
+        sentAt: at(era, 3),
+        updatedAt: at(era, 3),
+      });
+      const leadOfB = await b.aKitchen({
+        client: null,
+        sentAt: at(era, 4),
+        updatedAt: at(era, 4),
+      });
+
+      const pageOfA = await a.reader.listPage(queryOf({ segment: "all" }));
+      const pageOfB = await b.reader.listPage(queryOf({ segment: "all" }));
+
+      expect(sortedIdsOf(pageOfA)).toEqual([ownedByA, leadOfA].sort());
+      expect(sortedIdsOf(pageOfB)).toEqual([ownedByB, leadOfB].sort());
+      expect([pageOfA.total, pageOfB.total]).toEqual([2, 2]);
+      expect(listedOf(pageOfA, leadOfA).client).toBeNull();
+      expect(await a.reader.readOne(ownedByB)).toStrictEqual({ kind: "none" });
+      expect(await a.reader.readOne(leadOfB)).toStrictEqual({ kind: "none" });
+      expect((await foundKitchen(a, leadOfA)).client).toBeNull();
+      expect((await foundKitchen(b, ownedByB)).client?.id).toBe(
+        clientB.accountId,
+      );
+    });
+
+    it("counts only the changed kitchens of its own organization, in the menu's count and in the page's", async () => {
+      const { a, b } = await newWorlds();
+      const era = a.nextEra();
+      const clientA = await a.aClient();
+      const clientB = await b.aClient();
+      const changedInA = await aChangedKitchen(a, clientA, at(era, 1));
+      await aSentKitchen(a, clientA, at(era, 2));
+      await aChangedKitchen(b, clientB, at(era, 3));
+      await aChangedKitchen(b, clientB, at(era, 4));
+
+      const pageOfA = await a.reader.listPage(
+        queryOf({ segment: "all", onlyChanged: true }),
+      );
+      const pageOfB = await b.reader.listPage(queryOf({ segment: "all" }));
+
+      expect([
+        await a.reader.countChanged(),
+        await b.reader.countChanged(),
+      ]).toEqual([1, 2]);
+      expect([pageOfA.changedCount, pageOfB.changedCount]).toEqual([1, 2]);
+      expect(idsOf(pageOfA)).toEqual([changedInA]);
+    });
+
+    const otherOrganizationsRowsTitle =
+      copyOfOthersRequest === "is-refused"
+        ? "does not read the status, the notes, the requests, the copies or the seen mark the other organization holds for its kitchen, and refuses a copy of B's that names A's request (23503 on contact_submission_views_organization_request_fkey)"
+        : "does not read the status, the notes, the requests, the copies or the seen mark the other organization holds for its kitchen (a copy of B's naming A's request is a state the database refuses since 0052; the fake keeps it to pin the join)";
+
+    it(otherOrganizationsRowsTitle, async () => {
+      const { a, b } = await newWorlds();
+      const era = a.nextEra();
+      const clientA = await a.aClient();
+      const staffB = await b.aStaffMember();
+      const kitchen = await aChangedKitchen(a, clientA, at(era, 1));
+      const own = await foundKitchen(a, kitchen);
+      const ownRequestId = (
+        await a.aRequest({
+          designId: kitchen,
+          createdAt: at(era, 2),
+          designRevision: own.revision,
+        })
+      ).clientRequestId;
+      const foreignRequest = await b.aRequest({
+        designId: kitchen,
+        createdAt: at(era, 9),
+        designRevision: await b.aRevisionAfter(own.revision, 1),
+        pricedTotal: { totalMinor: 999_000, currency: "MDL" },
+        pricedLines: [
+          { kind: "cabinet", placementId: "foreign", amountMinor: 1 },
+        ],
+      });
+      const copyOfAsRequest = b.aSentCopy({
+        clientRequestId: ownRequestId,
+        createdAt: at(era, 9),
+        design: SENT_DESIGN,
+      });
+      if (copyOfOthersRequest === "is-refused") {
+        await expectPlantRefusedBy(
+          copyOfAsRequest,
+          "contact_submission_views_organization_request_fkey",
+        );
+      } else {
+        await copyOfAsRequest;
+      }
+      await b.aSentCopy({
+        clientRequestId: foreignRequest.clientRequestId,
+        createdAt: at(era, 9),
+        design: SENT_DESIGN,
+      });
+      await b.aStatus({
+        designId: kitchen,
+        status: "closed",
+        changedBy: staffB,
+        changedAt: at(era, 9),
+      });
+      await b.aNote({
+        designId: kitchen,
+        author: staffB,
+        text: "a note of the other organization",
+        createdAt: at(era, 9),
+      });
+      await b.plantSeenMark(kitchen, own.revision);
+
+      const detail = await foundKitchen(a, kitchen);
+      const page = await a.reader.listPage(queryOf({ segment: "all" }));
+      const closed = await a.reader.listPage(queryOf({ status: "closed" }));
+
+      expect(detail.status).toEqual({ value: "new", change: null });
+      expect(detail.notes).toEqual([]);
+      expect(detail.request).toEqual({ sentAt: at(era, 2) });
+      expect(detail.sentTotal).toBeNull();
+      expect(detail.sentCabinetLines).toEqual([]);
+      expect(detail.asSent).toBeNull();
+      expect(detail.isChangedSinceSeen).toBe(false);
+      expect(listedOf(page, kitchen)).toMatchObject({
+        requestStatus: "new",
+        isChangedSinceSeen: false,
+        seenAt: null,
+      });
+      expect(closed.kitchens).toEqual([]);
+    });
+
+    it("keeps a kitchen changed after seen when only the other organization holds a mark for it", async () => {
+      const { a, b } = await newWorlds();
+      const clientA = await a.aClient();
+      const kitchen = await aChangedKitchen(a, clientA, at(a.nextEra(), 1));
+      const revision = (await foundKitchen(a, kitchen)).revision;
+
+      await b.plantSeenMark(kitchen, revision);
+
+      expect((await foundKitchen(a, kitchen)).isChangedSinceSeen).toBe(true);
+      expect(await a.reader.countChanged()).toBe(1);
+      expect(
+        listedOf(await a.reader.listPage(queryOf()), kitchen),
+      ).toMatchObject({ isChangedSinceSeen: true, seenAt: null });
+    });
+
+    it("keeps a kitchen whose account, status author or note author belongs to the other organization, naming no client and each person by id alone", async () => {
+      const { a, b } = await newWorlds();
+      const era = a.nextEra();
+      const clientB = await b.aClient();
+      const staffB = await b.aStaffMember();
+      const kitchen = await a.aKitchen({
+        client: clientB,
+        sentAt: at(era, 1),
+        updatedAt: at(era, 1),
+      });
+      await a.aStatus({
+        designId: kitchen,
+        status: "contacted",
+        changedBy: staffB,
+        changedAt: at(era, 2),
+      });
+      await a.aNote({
+        designId: kitchen,
+        author: staffB,
+        text: "a note by someone this organization does not hold",
+        createdAt: at(era, 3),
+      });
+
+      const page = await a.reader.listPage(queryOf({ segment: "all" }));
+      const detail = await foundKitchen(a, kitchen);
+
+      expect(idsOf(page)).toEqual([kitchen]);
+      expect(listedOf(page, kitchen).client).toBeNull();
+      expect(detail.client).toBeNull();
+      const gone = { id: staffB.accountId, email: null, name: null };
+      expect(detail.status?.change?.by).toEqual(gone);
+      expect(detail.notes[0]?.author).toEqual(gone);
+      expect(
+        sortedIdsOf(await b.reader.listPage(queryOf({ segment: "all" }))),
+      ).toEqual([]);
     });
   });
 }

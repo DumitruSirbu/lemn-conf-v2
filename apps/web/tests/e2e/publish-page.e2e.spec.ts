@@ -53,6 +53,7 @@ import {
   signIn,
   type SignedInAdministrator,
 } from "./support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const PHONE = { width: 390, height: 844 } as const;
 const LOCALES = ["ro", "ru"] as const;
@@ -72,7 +73,10 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   releasePriceDraft();
-  const scope = { rateLimitKeys };
+  const scope = {
+    rateLimitKeys,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+  };
   // ADR 0187 (T-1) left the item-usage bucket as the only price counter, and no route this file calls charges it, so
   // no counter is expected here; the key-match proof stays in the files that call the usage route.
   await removeStaffFixturesForTests(signedIn.marker, scope);

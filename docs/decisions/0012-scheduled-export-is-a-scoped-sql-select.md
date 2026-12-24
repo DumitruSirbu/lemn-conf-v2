@@ -95,3 +95,94 @@ The restore drill — ADR 0002's requirement that the procedure be executed once
 target — was what surfaced this. It has still not been completed end to end: the fix above must be
 deployed, the cron re-run, and a real export restored. Until then M2's backup gate stays open, and
 this record is evidence for why writing a procedure down is not the same as having a backup.
+
+## Amendment — 2026-12-13: the export runs once per organization (M18 W4a, decisions R9, R10, R11)
+
+Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4) and
+the code on branch `claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge. Nothing above is edited.
+
+- **R11.** The export runs once per organization, under that organization's executor, over every organization
+  (every kind and status). One organization's failure does not skip the rest. Overall status: `export-failed` if any
+  export failed, the directory listed none, or listing threw; otherwise `rotation-failed` if any rotation failed;
+  otherwise `ok`. The cron route answers 503 for `export-failed` and 200 for the other two, and its body never carries a
+  message.
+- **R9.** Each organization writes to, and rotates under, `backups/organizations/<id>/designs/` (trailing slash
+  load-bearing), passed through the `BackupBlobClient` port unchanged. Rotation deletes only pathnames under its own
+  prefix, even if the listing returned others. The root is disjoint from the legacy `backups/designs/`, so a
+  rolled-back pre-M18 deployment cannot rotate the new files away.
+- **R10.** Each exported row carries `organization_id` as text.
+- **Legacy flat files** are organization 2's pre-M18 rows. One run-level step deletes a flat file
+  (`^backups/designs/[^/]+\.ndjson$`) once it is older than the retention window, by age alone, with no count cap.
+  **As shipped (review fix):** it deletes only when every listed organization exported successfully, and never in a run
+  that lists no organization.
+- **Correction to R9's rollback argument.** The plan says a rolled-back deployment's snapshots are "empty under
+  `FORCE`". That is false until row-level security lands: such a deployment writes complete flat files holding **every
+  organization's** rows, with no `organization_id`, to `backups/designs/`. The restore runbook
+  ([`design-db-restore.md`](../runbooks/design-db-restore.md), step 1) now says so and tells the reader to filter such a
+  file to known organization-2 design ids before restoring.
+- **Not done here.** The restore procedure for the new layout and the restore drill are W7 item 4.
+
+## Amendment — 2026-12-14: the per-organization restore, every export row names its organization, the legacy files, and the drills (M18 W7, decisions D2, D4, D5; the scribe; nothing above is edited)
+
+Recorded from [`M18-W7-cross-check-plan.md`](../milestones/M18-W7-cross-check-plan.md) (§4 D2, D4, D5, D9; §6 C5) and the
+code on branch `claude/m18-w7-cross-check-85309c` at `17b96777`. The scribe ran no command. Tiers: **[plan]** quoted from
+the plan; **[src]** read at this commit; **[doc]** read in a record. This amendment discharges the *Not done here* line
+of the 2026-12-13 amendment above (the restore procedure and the drill), except where it names what is still owed.
+
+**The restore for the per-organization layout (D4).** The script is the runbook's own text, in
+[`design-db-restore.md`](../runbooks/design-db-restore.md) (designs: Path 2 step 4; presets: *Restoring the `presets`
+table*), and a test runs its `file-refusal` block as written [src: the runbook's `// begin file-refusal` comment].
+- It takes `<file> <organization id>` and throws a usage error without both [src: runbook, designs script `main`].
+- It checks **every line** against the argument **before it reads `RESTORE_DATABASE_URL` or connects**. If any line
+  belongs to another organization, it refuses the **whole file** with nothing written. The message names line numbers and
+  counts and never a row's content. The argument must be a positive whole number written without leading zeros.
+  [src: runbook `fileRefusalOf`, `main`]
+- **A row without an `organization_id` is read as organization 2** (`LEGACY_ORGANIZATION = "2"`), so a pre-M18 file
+  restores only with the argument `2`. A row whose field is `"02"`, `"2 "`, a number or `null` is another organization
+  [src: runbook `belongsTo`; the runbook's list of refusals].
+- **The insert binds the argument, never the row's field.** `organization_id` is `${organization}::bigint`, it is in the
+  column list and not in the `set` list, and no column default is relied on, so the script keeps working once the default
+  is dropped (ADR 0197 d11) [src: runbook step 4].
+- **Designs: the conflict guard.** `on conflict (id) do update … where designs.organization_id = excluded.organization_id`.
+  An id already held by another organization updates nothing, `returning` is empty, and the row is counted as skipped, so
+  restoring organization 3's file cannot overwrite organization 2's row [src: runbook step 4].
+- **Presets: the holder check.** The insert is `on conflict (id) do nothing`. When it wrote nothing, the script reads the
+  holder's `organization_id`; only a row held by this organization is "already present", and any other holder throws
+  `PresetOfAnotherOrganizationError`, which counts the row as skipped [src: runbook, presets script `insertPreset`].
+
+**Every export row carries `organization_id`, as text, read from the database (D4; completes R10 above).**
+- Designs: `d.organization_id::text as organization_id` in `packages/persistence/src/design-row-statements.ts:15`.
+- Price dashboard: every record's statement selects it, for the versions, the availability log, the head, the defaults,
+  the draft and the translation versions (`packages/persistence/src/price-dashboard-row-statements.ts`, for example
+  `:41`, `:68`, `:92`, `:102`, `:140`). The job does not stamp it.
+- Presets: `packages/persistence/src/preset-row-source.ts:85` and `:94`.
+- The price-dashboard restore **recipe** is still owed (backlog 300): the runbook states the requirement, not a procedure.
+
+**Legacy flat files (D5; answers the W6a plan's Q5).** No code changed. Designs: `backups/designs/` ages out in the job,
+as the 2026-12-13 amendment records. Price dashboard (`backups/price-dashboard/`) and presets (`backups/presets/`): no M18
+run lists or deletes them, and the **owner removes them by hand**, 14 days after the M18 merge reached production. They are
+organization 2's rows, have no `organization_id`, and are restored with organization `2` named. The drill does not cover
+them [plan D5; the runbook's *legacy* table and removal commands]. **A gap this leaves, recorded in the backlog:** a flat
+file with no `organization_id` passes the whole-file refusal for argument `2` even if it holds another organization's
+rows, which a pre-M18 deployment rolled back after M18 writes (see the 2026-12-13 correction above).
+
+**The price-dashboard count is per table (D2).** The per-organization result gains `rowCountByTable`, one count for each
+of six tables: `price_book_versions`, `catalogue_availability_changes`, `catalogue_availability_head`, `kitchen_defaults`,
+`translation_draft` and `translation_versions` (`apps/web/src/lib/server/backup-price-dashboard.ts:125-137`, typed
+`RowCountByTable`). The owner count is a **test oracle**: a job cannot read as the owner, so at run time its defences are
+the context echo ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md),
+2026-12-14 note) and the walk-completeness checks; a test compares each table's count with the planted owner count
+[plan D2, Q3; test `apps/web/tests/lib/server/qa-m18-w7-price-dashboard-counts.test.ts` exists, its body not read by the
+scribe]. A single aggregated count was rejected because an export that dropped one table and doubled another would pass.
+The two-organization Neon arm of this job is deferred to W8a after `0049` (plan §9.2).
+
+**The drills (plan C5.3, C5.4, with their stated deviations).** Both passed, and [ADR 0013](0013-restore-drill-executed-and-what-it-broke.md)
+holds the two notes, so they are not repeated here. In outline [plan §4 amendment to D9; §6 C5.4]:
+- **Designs (C5.3):** into `lemn_conf_m18_drill`, 84 organization-2 designs exported and restored with 0 skipped; the file
+  edited to say organization 3 and a mixed file (1 of 2 foreign) were each refused whole, with the counts unchanged. The
+  source was `lemn_conf_m18_test`, not the planned `lemn_conf_m18_dev`, which had never been migrated.
+- **Presets (C5.4):** 3 published organization-2 presets exported from `lemn_conf_m18_dev`, restored with 0 skipped, both
+  refused files wrote nothing, and a second restore reported "already present 3". The hidden status's round trip is covered
+  by `packages/persistence/tests/qa-m18-w7-presets-restore-round-trip.live.test.ts`, not by the drill.
+- **Not drilled:** the download from Blob (the exports were produced locally), the price-dashboard restore (no recipe),
+  and any restore with policies and no default (`0054`, `0055`), which belongs to M18's close (plan §9.2).

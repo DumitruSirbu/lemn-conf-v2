@@ -13,6 +13,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
 import { PRESET_CREATIONS_PER_DAY_FIGURE } from "@/lib/server/rate-limit/limit-policy";
 
+import {
+  ACME,
+  ACME_HOST,
+} from "../../../lib/server/organization/directory-for-tests";
+import { serveRequestsFrom } from "../../../support/request-world";
+import { requestWorldApi } from "../../../support/request-world-state";
 import { base64Of, pngOf } from "../../../support/png-fixture";
 import {
   AUTHOR_CREDENTIALS_COOKIE,
@@ -43,6 +49,7 @@ const WIDTH_PX = 1280;
 const HEIGHT_PX = 960;
 
 const presets = vi.hoisted(() => ({ current: undefined as unknown }));
+const organizationsAsked = vi.hoisted(() => [] as unknown[]);
 const storedDesign = vi.hoisted(() => ({ current: undefined as unknown }));
 
 /** Authorised only when the id and both hashes are the stored design's own, as the repository's SQL decides. */
@@ -70,7 +77,13 @@ const authorizedDesigns = {
 };
 
 vi.mock("@/lib/server/repository", () => ({
-  getAuthorizedDesignRepository: () => authorizedDesigns,
+  getAuthorizedDesignRepository: (organization: unknown) => {
+    organizationsAsked.push(organization);
+    return authorizedDesigns;
+  },
+}));
+
+vi.mock("@/lib/server/preset/preset-repository-instance", () => ({
   getPresetRepository: () => presets.current,
 }));
 
@@ -89,7 +102,8 @@ let world: PresetAuthorWorld;
 let administrator: SeededPresetSession;
 
 beforeEach(async () => {
-  fakePresets = new FakePresetRepository();
+  organizationsAsked.length = 0;
+  fakePresets = new FakePresetRepository(ACME.id);
   presets.current = fakePresets;
   storedDesign.current = KITCHEN_L_DESIGN;
   world = freshPresetAuthorWorld();
@@ -166,6 +180,17 @@ describe("POST /api/designs/{id}/preset: the valid request, the control for ever
     expect(held?.thumbnailType).toBe("image/png");
     expect(held?.walls).toEqual({ aMm: 3560, bMm: 2920 });
     expect(JSON.parse(held?.document ?? "null")).toEqual(KITCHEN_L_DESIGN);
+  });
+
+  it("reads the design from the repository of the organization the request was served on, resolving once", async () => {
+    serveRequestsFrom(ACME_HOST);
+    const resolutions = vi.spyOn(requestWorldApi(), "currentRequestHeaders");
+
+    const response = await save();
+
+    expect(response.status).toBe(201);
+    expect(organizationsAsked).toEqual([ACME.id]);
+    expect(resolutions).toHaveBeenCalledTimes(1);
   });
 
   it("ignores a document the body carries: what is kept is the stored design", async () => {

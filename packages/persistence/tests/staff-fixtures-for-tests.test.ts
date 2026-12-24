@@ -12,7 +12,9 @@ import {
   plantStaffRequestStateForTests,
   removeStaffFixturesForTests,
 } from "../src/staff-fixtures-for-tests.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import { driver, resetDriver } from "./support/mocked-neon-driver.js";
+import { LISTED_TEST_URL } from "./support/listed-test-database.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
   (await import("./support/mocked-neon-driver.js")).withMockedDriver(
@@ -22,10 +24,11 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 
 const APPLICATION_URL =
   "postgresql://owner:secret@host.neon.tech/neondb?sslmode=require";
-const TEST_URL = "postgresql://owner:secret@host.neon.tech/lemnaria_test";
+const TEST_URL = LISTED_TEST_URL;
 const MARKER = "abcd1234";
 const AN_ID = "A".repeat(21);
 const A_DIGEST = "a".repeat(64);
+const AN_ORGANIZATION = parseOrganizationId(2);
 const THE_RUNNER_MARKERS = [
   "VITEST",
   "TEST_WORKER_INDEX",
@@ -36,15 +39,27 @@ const THE_RUNNER_MARKERS = [
 const CALLERS: readonly [string, (marker: string) => Promise<unknown>][] = [
   [
     "plantStaffAccountForTests",
-    (marker) => plantStaffAccountForTests(marker, { role: "operator" }),
+    (marker) =>
+      plantStaffAccountForTests(marker, {
+        role: "operator",
+        organizationId: AN_ORGANIZATION,
+      }),
   ],
   [
     "plantStaffDesignForTests",
-    (marker) => plantStaffDesignForTests(marker, { kind: "visible" }),
+    (marker) =>
+      plantStaffDesignForTests(marker, {
+        kind: "visible",
+        organizationId: AN_ORGANIZATION,
+      }),
   ],
   [
     "plantStaffRequestForTests",
-    (marker) => plantStaffRequestForTests(marker, { designId: AN_ID }),
+    (marker) =>
+      plantStaffRequestForTests(marker, {
+        designId: AN_ID,
+        organizationId: AN_ORGANIZATION,
+      }),
   ],
   [
     "plantStaffRequestStateForTests",
@@ -53,6 +68,7 @@ const CALLERS: readonly [string, (marker: string) => Promise<unknown>][] = [
         designId: AN_ID,
         status: "new",
         changedByAccountId: AN_ID,
+        organizationId: AN_ORGANIZATION,
       }),
   ],
   [
@@ -62,6 +78,7 @@ const CALLERS: readonly [string, (marker: string) => Promise<unknown>][] = [
         designId: AN_ID,
         authorAccountId: AN_ID,
         body: "note",
+        organizationId: AN_ORGANIZATION,
       }),
   ],
   [
@@ -70,6 +87,7 @@ const CALLERS: readonly [string, (marker: string) => Promise<unknown>][] = [
       plantStaffAuditEventForTests(marker, {
         actorAccountId: AN_ID,
         action: "kitchens-listed",
+        organizationId: AN_ORGANIZATION,
       }),
   ],
   [
@@ -138,6 +156,7 @@ describe("what the helpers refuse before any statement", () => {
       () =>
         plantStaffAccountForTests(MARKER, {
           role: "owner" as unknown as "client",
+          organizationId: AN_ORGANIZATION,
         }),
       /the role must be client, operator or administrator/,
     ],
@@ -147,6 +166,7 @@ describe("what the helpers refuse before any statement", () => {
         plantStaffAccountForTests(MARKER, {
           role: "operator",
           sessionTokenHash: "token",
+          organizationId: AN_ORGANIZATION,
         }),
       /session token hash must be a 64-character/,
     ],
@@ -156,6 +176,7 @@ describe("what the helpers refuse before any statement", () => {
         plantStaffAccountForTests(MARKER, {
           role: "operator",
           passwordHash: "plain",
+          organizationId: AN_ORGANIZATION,
         }),
       /argon2id PHC string/,
     ],
@@ -165,6 +186,7 @@ describe("what the helpers refuse before any statement", () => {
         plantStaffDesignForTests(MARKER, {
           kind: "visitor-draft",
           ownerAccountId: AN_ID,
+          organizationId: AN_ORGANIZATION,
         }),
       /a visitor draft has no owner/,
     ],
@@ -173,6 +195,7 @@ describe("what the helpers refuse before any statement", () => {
       () =>
         plantStaffDesignForTests(MARKER, {
           kind: "toString" as unknown as "visible",
+          organizationId: AN_ORGANIZATION,
         }),
       /the kind is not one of the four/,
     ],
@@ -183,6 +206,7 @@ describe("what the helpers refuse before any statement", () => {
           designId: AN_ID,
           status: "won" as unknown as "new",
           changedByAccountId: AN_ID,
+          organizationId: AN_ORGANIZATION,
         }),
       /not one the domain lists/,
     ],
@@ -192,6 +216,7 @@ describe("what the helpers refuse before any statement", () => {
         plantStaffAuditEventForTests(MARKER, {
           actorAccountId: AN_ID,
           action: "everything" as unknown as "kitchens-listed",
+          organizationId: AN_ORGANIZATION,
         }),
       /the action is not one the domain lists/,
     ],
@@ -201,6 +226,7 @@ describe("what the helpers refuse before any statement", () => {
         plantStaffAuditEventForTests(MARKER, {
           actorAccountId: AN_ID,
           action: "note-added",
+          organizationId: AN_ORGANIZATION,
         }),
       /a design id is required exactly for the actions that name a kitchen/,
     ],
@@ -211,17 +237,26 @@ describe("what the helpers refuse before any statement", () => {
           actorAccountId: AN_ID,
           action: "audit-viewed",
           designId: AN_ID,
+          organizationId: AN_ORGANIZATION,
         }),
       /a design id is required exactly for the actions that name a kitchen/,
     ],
     [
       "a design id of the wrong shape",
-      () => plantStaffRequestForTests(MARKER, { designId: "short%" }),
+      () =>
+        plantStaffRequestForTests(MARKER, {
+          designId: "short%",
+          organizationId: AN_ORGANIZATION,
+        }),
       /design id must be the 21 URL-safe characters/,
     ],
     [
       "a rate-limit key that is not a digest, on removal",
-      () => removeStaffFixturesForTests(MARKER, { rateLimitKeys: ["%"] }),
+      () =>
+        removeStaffFixturesForTests(MARKER, {
+          rateLimitKeys: ["%"],
+          organizationId: AN_ORGANIZATION,
+        }),
       /rate-limit bucket key must be a 64-character/,
     ],
     [
@@ -229,6 +264,7 @@ describe("what the helpers refuse before any statement", () => {
       () =>
         countStaffFixturesForTests(MARKER, {
           rateLimitKeys: [A_DIGEST, "%"],
+          organizationId: AN_ORGANIZATION,
         }),
       /rate-limit bucket key must be a 64-character/,
     ],

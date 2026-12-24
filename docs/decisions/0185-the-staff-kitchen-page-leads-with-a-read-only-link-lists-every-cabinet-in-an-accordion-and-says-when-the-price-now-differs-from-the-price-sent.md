@@ -223,3 +223,9 @@ No blocker; accept after these changes, all folded in above:
   deploy-skew is accepted.
 - The privacy-notice line in *Consequences* is reworded to "the kitchens the client saves to their account or sends":
   staff may open a client's saved, unsent kitchens, so the profile data reaches staff with those too.
+
+## Dated note — 2026-12-13, M18 wave W5 (the scribe; commit `43d770fd`; nothing re-run)
+
+The kitchen page's reader is scoped to the organization. The as-sent copy depends on W4a's stamped views. The "price now
+differs" comparison (`estimatesOfKitchen`) depends on the organization's price book, which is W6a's; today it reads the
+unscoped active book. [doc-quoted: W5 logic review R1.L2]

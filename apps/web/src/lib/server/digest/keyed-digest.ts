@@ -5,7 +5,12 @@ import { PAYLOAD_DIGEST_FIELDS } from "@lemnaria/configurator-domain";
 /** The fields of each purpose, in the order they are written. A purpose is added here, never inferred. A contact
  *  request's payload is digested over the fields the domain says it covers, in the order it gives. */
 const PURPOSE_FIELDS = {
-  "rate-limit-bucket": ["policyName", "subjectKind", "subject"],
+  "rate-limit-bucket": [
+    "organizationId",
+    "policyName",
+    "subjectKind",
+    "subject",
+  ],
   "contact-payload": PAYLOAD_DIGEST_FIELDS,
   "csp-report-writer": ["table"],
 } as const;

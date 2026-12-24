@@ -30,6 +30,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { readMigrationLedger } from "./support/migration-ledger-probe.js";
 import {
   AUDIT,
@@ -71,6 +72,8 @@ const SUITE_NAME =
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 const OTHER_ID = "Zz9_-".repeat(4) + "A";
+/** The organization every probe row names: the tenant key is not null with no default since 0055. */
+const ORGANIZATION_OF_THE_PROBE = LEMNARIA_ORGANIZATION;
 const CHECK_VIOLATION = "23514";
 const NOT_NULL_VIOLATION = "23502";
 const UNIQUE_VIOLATION = "23505";
@@ -105,7 +108,9 @@ async function rowsOf<Row extends object = DatabaseRow>(
  * Inserts each row inside a plpgsql block that always rolls the insert back, and answers `accepted` or the SQLSTATE
  * with the constraint (or column) the server names. One round trip for any number of rows, and the transaction stays
  * usable whatever the server says. Values travel as text and are quoted by the server, so a document of JSON `null`
- * reaches the column as `'null'::jsonb` and not as SQL null.
+ * reaches the column as `'null'::jsonb` and not as SQL null. A table that has the tenant key gets the probe's
+ * organization unless the row names one, and a twin made from the older migration text, which has no such column,
+ * gets none.
  */
 const OUTCOME_FUNCTION = `
   create function pg_temp.qa_outcome(target text, row_values jsonb) returns text language plpgsql as $fn$
@@ -118,7 +123,11 @@ const OUTCOME_FUNCTION = `
     select string_agg(quote_ident(e.key), ', ' order by e.key),
            string_agg(quote_nullable(e.value) || case when e.key = 'detail' then '::jsonb' else '' end, ', ' order by e.key)
       into column_list, value_list
-      from jsonb_each_text(row_values) as e;
+      from jsonb_each_text(
+        case when exists (select 1 from pg_attribute
+                           where attrelid = target::regclass and attname = 'organization_id' and not attisdropped)
+             then jsonb_build_object('organization_id', ${String(ORGANIZATION_OF_THE_PROBE)}) || row_values
+             else row_values end) as e;
     execute format('insert into %s (%s) values (%s)', target, column_list, value_list);
     raise exception 'accepted' using errcode = 'QA001';
   exception
@@ -517,6 +526,13 @@ interface SweepVerdict {
   readonly accepted: boolean;
 }
 
+/**
+ * `jsonb_populate_record` fills a column the document omits with null and never with its default, so a probe row built
+ * through it must name the tenant key (`organization_id`, not null with no default since 0055): without
+ * it the insert fails on not-null before any check runs, which the function above does not catch, and the failure
+ * aborts the session's transaction. A twin table made from the older migration text has no such column and ignores it.
+ */
+
 async function serverVerdicts(
   specs: readonly SweepSpec[],
   candidates: readonly string[],
@@ -524,7 +540,10 @@ async function serverVerdicts(
   const specDocuments = specs.map((spec) => ({
     label: spec.label,
     target: spec.probed.table,
-    base: spec.probed.validRow,
+    base: {
+      ...spec.probed.validRow,
+      organization_id: ORGANIZATION_OF_THE_PROBE,
+    },
     field: spec.field,
   }));
   const result = await client.query(
@@ -823,17 +842,21 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     ] as const)(
       "%s refuses a second row with the same primary key",
       async (table, row) => {
-        const columns = Object.keys(row);
+        const stamped: RowValues = {
+          ...row,
+          organization_id: String(ORGANIZATION_OF_THE_PROBE),
+        };
+        const columns = Object.keys(stamped);
         const insert = `insert into ${table} (${columns.join(", ")}) values (${columns.map((_, i) => `$${String(i + 1)}`).join(", ")})`;
         await client.query(
           insert,
-          columns.map((column) => row[column]),
+          columns.map((column) => stamped[column]),
         );
 
         const second = await client
           .query(
             insert,
-            columns.map((column) => row[column]),
+            columns.map((column) => stamped[column]),
           )
           .then(() => "accepted", failureDescription);
 
@@ -1145,8 +1168,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         if (!judged.ok) return;
 
         const stored = await client.query(
-          "insert into design_notes (id, design_id, author_account_id, body) values ($1, $1, $1, $2) returning body, char_length(body) as characters",
-          [ID, judged.text],
+          "insert into design_notes (id, design_id, author_account_id, body, organization_id) values ($1, $1, $1, $2, $3::bigint) returning body, char_length(body) as characters",
+          [ID, judged.text, ORGANIZATION_OF_THE_PROBE],
         );
 
         expect(stored.rows[0]).toEqual({
@@ -1210,7 +1233,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   describe("the upsert, the primary keys and the order of ties", () => {
     const UPSERT = `
-      insert into design_request_states (design_id, status, changed_by_account_id) values ($1, $2, $3)
+      insert into design_request_states (design_id, status, changed_by_account_id, organization_id)
+      values ($1, $2, $3, ${String(ORGANIZATION_OF_THE_PROBE)})
       on conflict (design_id) do update set status = excluded.status,
         changed_by_account_id = excluded.changed_by_account_id, changed_at = now()
       returning design_id, status, changed_by_account_id, changed_at`;
@@ -1280,8 +1304,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const ids = ["B", "A", "C"].map((letter) => letter.repeat(21));
       for (const id of ids) {
         await client.query(
-          "insert into staff_audit_events (id, actor_account_id, action) values ($1, $1, 'kitchen-opened')",
-          [id],
+          "insert into staff_audit_events (id, actor_account_id, action, organization_id) values ($1, $1, 'kitchen-opened', $2::bigint)",
+          [id, ORGANIZATION_OF_THE_PROBE],
         );
       }
 
@@ -1311,12 +1335,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     async function seed(table: string): Promise<void> {
       const columns =
         table === "design_notes"
-          ? "id, design_id, author_account_id, body, created_at"
-          : "id, occurred_at, actor_account_id, action, design_id";
+          ? "id, design_id, author_account_id, body, created_at, organization_id"
+          : "id, occurred_at, actor_account_id, action, design_id, organization_id";
       const values =
         table === "design_notes"
-          ? "lpad(g::text, 21, '0'), lpad((g % 20)::text, 21, '0'), repeat('a', 21), 'n', timestamptz '2026-01-01' + g * interval '1 minute'"
-          : "lpad(g::text, 21, '0'), timestamptz '2026-01-01' + (g % 3000) * interval '1 minute', repeat('a', 21), 'kitchen-opened', lpad((g % 20)::text, 21, '0')";
+          ? `lpad(g::text, 21, '0'), lpad((g % 20)::text, 21, '0'), repeat('a', 21), 'n', timestamptz '2026-01-01' + g * interval '1 minute', ${String(ORGANIZATION_OF_THE_PROBE)}`
+          : `lpad(g::text, 21, '0'), timestamptz '2026-01-01' + (g % 3000) * interval '1 minute', repeat('a', 21), 'kitchen-opened', lpad((g % 20)::text, 21, '0'), ${String(ORGANIZATION_OF_THE_PROBE)}`;
       await client.query(
         `insert into ${table} (${columns}) select ${values} from generate_series(1, ${String(SEEDED_ROWS)}) as g`,
       );

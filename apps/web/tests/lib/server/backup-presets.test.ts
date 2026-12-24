@@ -7,6 +7,7 @@ import {
   type PresetBackupRow,
   type PresetRowSource,
 } from "../../../src/lib/server/backup-presets";
+import { ACME } from "./organization/directory-for-tests";
 
 /**
  * The presets export carries the administrator's order (M13 wave W1a, A1-4): every row leaves as the source read it, so a
@@ -18,6 +19,7 @@ const NOW = new Date("2026-11-15T03:15:00.000Z");
 function aRow(id: string, sortPosition: number | null): PresetBackupRow {
   return {
     id,
+    organization_id: "3",
     shape: "L",
     wall_a_mm: 3000,
     wall_b_mm: 2600,
@@ -94,6 +96,7 @@ describe("backupPresets carries the order", () => {
     const blobClient = new UploadRecorder();
 
     const result = await backupPresets({
+      organizationId: ACME.id,
       rowSource: rowSourceServing([
         aRow("a", 2),
         aRow("b", null),
@@ -124,6 +127,7 @@ describe("backupPresets carries the order", () => {
     );
 
     await backupPresets({
+      organizationId: ACME.id,
       rowSource: rowSourceServing(ids.map((id, index) => aRow(id, index + 1))),
       blobClient,
       now: NOW,
@@ -145,6 +149,7 @@ describe("backupPresets carries the order", () => {
     );
 
     await backupPresets({
+      organizationId: ACME.id,
       rowSource: rowSourceServing([beforeThe0031Row as PresetBackupRow]),
       blobClient,
       now: NOW,
@@ -162,6 +167,7 @@ describe("backupPresets carries the content revision and the finish", () => {
     const finish = { kind: "free-colour", value: "#b8c4a1" };
 
     await backupPresets({
+      organizationId: ACME.id,
       rowSource: rowSourceServing([
         { ...aRow("a", 1), content_revision: 5, finish },
         aRow("b", null),
@@ -191,6 +197,7 @@ describe("backupPresets carries the content revision and the finish", () => {
     );
 
     await backupPresets({
+      organizationId: ACME.id,
       rowSource: rowSourceServing([beforeThe0032Row as PresetBackupRow]),
       blobClient,
       now: NOW,

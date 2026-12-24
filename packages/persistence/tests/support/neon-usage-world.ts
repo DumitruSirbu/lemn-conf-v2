@@ -5,10 +5,11 @@ import {
 } from "@lemnaria/configurator-domain";
 import type { ItemRef, PriceBook } from "@lemnaria/configurator-domain";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
-import { nanoid } from "nanoid";
 
 import { usageProbesFor } from "../../src/item-usage-probes.js";
 import type { ItemUsageProbe } from "../../src/m10-ports.js";
+import type { OrganizationId } from "../../src/organization-directory.js";
+import { insertStoredDesigns } from "./neon-price-book-rows.js";
 
 /**
  * What the usage half of the defaults contract needs around the Neon reader: a design that uses the items the contract
@@ -40,8 +41,10 @@ const LINKABLE_ROW_IDS = [...CATALOG.keys()].filter(
   (buildId) => pricedAsBuildId(CATALOG, buildId) === buildId,
 );
 
+/** The designs are `organizationId`'s: a suite names Lemnaria or a test organization of its own. */
 export function createNeonUsageWorld(
   sql: () => NeonQueryFunction<false, false>,
+  organizationId: OrganizationId,
 ): NeonUsageWorld {
   const rowIdByAccessoryId = new Map<string, string>();
   const designIds: string[] = [];
@@ -91,13 +94,13 @@ export function createNeonUsageWorld(
     document: unknown,
     isDeletedByClient: boolean,
   ): Promise<void> {
-    const designId = nanoid();
-    designIds.push(designId);
-    await sql()`
-      insert into designs (id, schema_version, document, deleted_by_client_at)
-      values (${designId}, 5, ${JSON.stringify(document)}::jsonb,
-        case when ${isDeletedByClient}::boolean then now() end)
-    `;
+    designIds.push(
+      ...(await insertStoredDesigns(sql(), organizationId, {
+        document,
+        count: 1,
+        isDeletedByClient,
+      })),
+    );
   }
 
   return {

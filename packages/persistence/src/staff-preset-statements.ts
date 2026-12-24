@@ -3,7 +3,7 @@ import type { PresetAuditEntry } from "@lemnaria/configurator-domain";
 
 import type { PresetToRecord } from "./preset-repository.js";
 import { PRESET_LIBRARY_BOUND } from "./preset-statements.js";
-import type { StatementTag } from "./preset-statements.js";
+import type { StatementScope } from "./scoped-executor.js";
 import { sessionStatementInputOf } from "./staff-kitchen-actions-statements.js";
 import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
 import { STAFF_PRESET_LIST_CEILING } from "./staff-preset-store.js";
@@ -19,6 +19,14 @@ import type {
  * bound value, so this constant cannot be interpolated: each statement writes the same words in its own text, and a
  * statements test fails the moment one drifts from it or omits it. Every statement of this module names it, so a
  * widening or narrowing of what staff see is one constant and one test.
+ *
+ * **The organization (ADR 0197 decision 7).** Every builder takes the `StatementScope` an executor hands it, and names the
+ * scope's organization on every tenant table it reads or writes: the presets and bindings, the audit rows, and the
+ * session and account the actor is taken from (the liveness test is `NeonSessionStore.findLive`'s, then `and
+ * s.organization_id = $org and a.organization_id = $org`, so a session of another organization is not live here). An
+ * audit row names it as its last column. `id` and `design_id` are global keys. Both inserts say `on conflict do nothing`
+ * with no target, so a collision on any unique key reads as a row that was not written, and what they read back names
+ * the organization, so another organization's row is never read as this one's.
  */
 export const PRESET_IS_LIVE_SQL = "status in ('published','hidden')";
 
@@ -71,12 +79,13 @@ export interface MoveSettleStatementInput {
  * generated name carries, so the card names a preset as Step 1 does without the document.
  */
 export function listLiveStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
 ): Statement {
+  const { sql, organizationId } = scope;
   return sql`
     select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, typed_name, thumbnail_type, status, finish
     from presets
-    where status in ('published','hidden')
+    where status in ('published','hidden') and organization_id = ${organizationId}::bigint
     order by sort_position asc nulls last, created_at desc, id
     limit ${STAFF_PRESET_LIST_LIMIT}::integer
   `;
@@ -84,13 +93,14 @@ export function listLiveStatement<Statement>(
 
 /** The image alone, of a published or a hidden preset. It is a read, so it writes no audit row. */
 export function loadLiveImageStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   presetId: string,
 ): Statement {
+  const { sql, organizationId } = scope;
   return sql`
     select encode(thumbnail, 'hex') as thumbnail_hex, thumbnail_type
     from presets
-    where id = ${presetId} and status in ('published','hidden')
+    where id = ${presetId} and status in ('published','hidden') and organization_id = ${organizationId}::bigint
   `;
 }
 
@@ -100,17 +110,18 @@ export function loadLiveImageStatement<Statement>(
  * preset (`listLiveStatement`'s), ranked by id alone; the document is read for the one row. A read: no audit row.
  */
 export function loadLiveContentStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   presetId: string,
 ): Statement {
+  const { sql, organizationId } = scope;
   return sql`
     select ranked.position, p.typed_name, p.content_revision, p.schema_version, p.design_document
     from (
       select id, row_number() over (order by sort_position asc nulls last, created_at desc, id)::int as position
       from presets
-      where status in ('published','hidden')
+      where status in ('published','hidden') and organization_id = ${organizationId}::bigint
     ) as ranked
-    join presets p on p.id = ranked.id
+    join presets p on p.id = ranked.id and p.organization_id = ${organizationId}::bigint
     where ranked.id = ${presetId}
   `;
 }
@@ -137,9 +148,10 @@ export interface ReplaceContentStatementInput {
  * without its row.
  */
 export function replaceContentStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: ReplaceContentStatementInput,
 ): Statement {
+  const { sql, organizationId } = scope;
   const { plan, audit } = input;
   const { presetId, expectedRevision, room, thumbnailType } = plan;
   const { aMm, bMm, cMm } = room.walls;
@@ -156,6 +168,7 @@ export function replaceContentStatement<Statement>(
         and s.created_at >= a.password_changed_at
         and s.last_seen_at
           + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
     ),
     changed as (
       update presets
@@ -168,6 +181,7 @@ export function replaceContentStatement<Statement>(
         content_revision = content_revision + 1
       where id = ${presetId}
         and status in ('published','hidden')
+        and organization_id = ${organizationId}::bigint
         and shape = ${room.shape}::text
         and wall_a_mm = ${aMm}::integer
         and wall_b_mm is not distinct from ${bMm ?? null}::integer
@@ -178,8 +192,9 @@ export function replaceContentStatement<Statement>(
       returning content_revision
     ),
     inserted as (
-      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
-      select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, null::text, null::text, ${detail}::jsonb
+      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail, organization_id)
+      select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, null::text, null::text, ${detail}::jsonb,
+        ${organizationId}::bigint
       from actor a
       where exists (select 1 from changed)
       returning id
@@ -187,10 +202,14 @@ export function replaceContentStatement<Statement>(
     select
       (select count(*) from changed)::int as changed_count,
       (select max(content_revision) from changed) as new_revision,
-      exists (select 1 from presets where id = ${presetId} and status in ('published','hidden')) as is_present,
+      exists (
+        select 1 from presets
+        where id = ${presetId} and status in ('published','hidden') and organization_id = ${organizationId}::bigint
+      ) as is_present,
       exists (
         select 1 from presets
         where id = ${presetId} and status in ('published','hidden') and content_revision = ${expectedRevision}::integer
+          and organization_id = ${organizationId}::bigint
       ) as is_revision_current,
       exists (
         select 1 from presets
@@ -201,6 +220,7 @@ export function replaceContentStatement<Statement>(
           and wall_b_mm is not distinct from ${bMm ?? null}::integer
           and wall_c_mm is not distinct from ${cMm ?? null}::integer
           and height_mm = ${room.heightMm}::integer
+          and organization_id = ${organizationId}::bigint
       ) as is_room_the_documents,
       1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live,
       1 / (case when (select count(*) from changed) = (select count(*) from inserted) then 1 else 0 end) as audited
@@ -231,9 +251,10 @@ export interface RecordFromKitchenStatementInput {
  * being full: the store reads it as an answer it cannot give, and never repeats the batch.
  */
 export function recordFromKitchenStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: RecordFromKitchenStatementInput,
 ): Statement {
+  const { sql, organizationId } = scope;
   const { presetId, preset, documentJson, finishJson, kitchen, audit } = input;
   const { shape, walls, heightMm, typedName, thumbnail, thumbnailType } =
     preset;
@@ -253,31 +274,33 @@ export function recordFromKitchenStatement<Statement>(
         and s.created_at >= a.password_changed_at
         and s.last_seen_at
           + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
     ),
     room as (
       select count(*) < ${PRESET_LIBRARY_BOUND}::integer as has_room
       from presets
-      where status in ('published','hidden')
+      where status in ('published','hidden') and organization_id = ${organizationId}::bigint
     ),
     inserted as (
       insert into presets (
-        id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
+        organization_id, id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
         typed_name, thumbnail, thumbnail_type, finish
       )
       select
-        ${presetId}, ${shape}, ${walls.aMm}::integer, ${walls.bMm ?? null}::integer, ${walls.cMm ?? null}::integer,
-        ${heightMm}::integer, ${CURRENT_SCHEMA_VERSION}::integer, ${documentJson}::jsonb,
+        ${organizationId}::bigint, ${presetId}, ${shape}, ${walls.aMm}::integer, ${walls.bMm ?? null}::integer,
+        ${walls.cMm ?? null}::integer, ${heightMm}::integer, ${CURRENT_SCHEMA_VERSION}::integer, ${documentJson}::jsonb,
         ${typedName ?? null}::text, decode(${thumbnailHex}::text, 'hex'), ${thumbnailType},
         ${finishJson}::jsonb
       from room
       where room.has_room and exists (select 1 from actor)
-      on conflict (id) do nothing
+      on conflict do nothing
       returning id
     ),
     audited as (
-      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
+      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail, organization_id)
       select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, ${kitchen.designId}::text,
-        ${kitchen.subjectAccountId}::text, ${detail}::jsonb
+        ${kitchen.subjectAccountId}::text, ${detail}::jsonb,
+        ${organizationId}::bigint
       from actor a
       where exists (select 1 from inserted)
       returning id
@@ -287,7 +310,9 @@ export function recordFromKitchenStatement<Statement>(
       (select count(*) from audited)::int as audited_count,
       (
         not (select has_room from room)
-        and not exists (select 1 from presets where id = ${presetId})
+        and not exists (
+          select 1 from presets where organization_id = ${organizationId}::bigint and id = ${presetId}
+        )
       ) as is_library_full,
       1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live,
       1 / (case when (select count(*) from inserted) = (select count(*) from audited) then 1 else 0 end) as audited
@@ -303,14 +328,15 @@ export interface BindWorkingCopyStatementInput {
 
 /**
  * Binds a design to a live preset, under the account of the live session the hash names (the input has no account).
- * `on conflict (design_id) do nothing` leaves a design's first binding. `is_preset_live` is read as of the statement's
+ * `on conflict do nothing` (no target) leaves a design's first binding. `is_preset_live` is read as of the statement's
  * start and `bound_count` is what the insert wrote, so a binding another call committed while this one waited on the key
  * reads as a count of zero with a live preset: already bound. The final select raises 22012 with no live session.
  */
 export function bindWorkingCopyStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: BindWorkingCopyStatementInput,
 ): Statement {
+  const { sql, organizationId } = scope;
   const { designId, presetId } = input;
   const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
     input.session,
@@ -326,18 +352,23 @@ export function bindWorkingCopyStatement<Statement>(
         and s.created_at >= a.password_changed_at
         and s.last_seen_at
           + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
     ),
     bound as (
-      insert into preset_working_copies (design_id, preset_id, created_by_account_id)
-      select ${designId}::text, p.id, a.account_id
+      insert into preset_working_copies (organization_id, design_id, preset_id, created_by_account_id)
+      select ${organizationId}::bigint, ${designId}::text, p.id, a.account_id
       from actor a
       join presets p on p.id = ${presetId} and p.status in ('published','hidden')
-      on conflict (design_id) do nothing
+        and p.organization_id = ${organizationId}::bigint
+      on conflict do nothing
       returning design_id
     )
     select
       (select count(*) from bound)::int as bound_count,
-      exists (select 1 from presets where id = ${presetId} and status in ('published','hidden')) as is_preset_live,
+      exists (
+        select 1 from presets
+        where id = ${presetId} and status in ('published','hidden') and organization_id = ${organizationId}::bigint
+      ) as is_preset_live,
       1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live
   `;
 }
@@ -348,14 +379,16 @@ export function bindWorkingCopyStatement<Statement>(
  * read, so it writes no audit row and asks no session.
  */
 export function bindingOfStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   designId: string,
 ): Statement {
+  const { sql, organizationId } = scope;
   return sql`
     select b.preset_id
     from preset_working_copies b
     join presets p on p.id = b.preset_id and p.status in ('published','hidden')
-    where b.design_id = ${designId}
+      and p.organization_id = ${organizationId}::bigint
+    where b.design_id = ${designId} and b.organization_id = ${organizationId}::bigint
   `;
 }
 
@@ -366,12 +399,13 @@ export function bindingOfStatement<Statement>(
  * nothing, so it is not gated on the session, and `select ... for update` needs only the column grant `UPDATE` gives.
  */
 export function lockLivePresetsStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
 ): Statement {
+  const { sql, organizationId } = scope;
   return sql`
     select id
     from presets
-    where status in ('published','hidden')
+    where status in ('published','hidden') and organization_id = ${organizationId}::bigint
     order by id
     for update
   `;
@@ -388,9 +422,10 @@ export function lockLivePresetsStatement<Statement>(
  * cannot commit without its row.
  */
 export function setVisibilityStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: SetVisibilityStatementInput,
 ): Statement {
+  const { sql, organizationId } = scope;
   const { presetId, status, audit } = input;
   const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
     input.session,
@@ -407,6 +442,7 @@ export function setVisibilityStatement<Statement>(
         and s.created_at >= a.password_changed_at
         and s.last_seen_at
           + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
     ),
     changed as (
       update presets
@@ -414,19 +450,24 @@ export function setVisibilityStatement<Statement>(
       where id = ${presetId}
         and status <> ${status}::text
         and status in ('published','hidden')
+        and organization_id = ${organizationId}::bigint
         and exists (select 1 from actor)
       returning id
     ),
     inserted as (
-      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
-      select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, null::text, null::text, ${detail}::jsonb
+      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail, organization_id)
+      select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, null::text, null::text, ${detail}::jsonb,
+        ${organizationId}::bigint
       from actor a
       where exists (select 1 from changed)
       returning id
     )
     select
       (select count(*) from changed)::int as changed_count,
-      exists (select 1 from presets where id = ${presetId} and status in ('published','hidden')) as is_present,
+      exists (
+        select 1 from presets
+        where id = ${presetId} and status in ('published','hidden') and organization_id = ${organizationId}::bigint
+      ) as is_present,
       1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live,
       1 / (case when (select count(*) from changed) = (select count(*) from inserted) then 1 else 0 end) as audited
   `;
@@ -444,9 +485,10 @@ export function setVisibilityStatement<Statement>(
  * listed ones exactly when the order matched, and when something was cleared without exactly one audit row.
  */
 export function moveShiftStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: MoveStatementInput,
 ): Statement {
+  const { sql, organizationId } = scope;
   const { expectedOrder, nextOrder, audit } = input;
   const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
     input.session,
@@ -463,11 +505,12 @@ export function moveShiftStatement<Statement>(
         and s.created_at >= a.password_changed_at
         and s.last_seen_at
           + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
     ),
     live_order as (
       select coalesce(array_agg(id order by sort_position asc nulls last, created_at desc, id), '{}'::text[]) as ids
       from presets
-      where status in ('published','hidden')
+      where status in ('published','hidden') and organization_id = ${organizationId}::bigint
     ),
     verdict as (
       select l.ids = ${expectedOrder}::text[] as is_current,
@@ -480,14 +523,16 @@ export function moveShiftStatement<Statement>(
       from verdict v
       where id = any(${nextOrder}::text[])
         and status in ('published','hidden')
+        and organization_id = ${organizationId}::bigint
         and v.is_current
         and v.is_move
         and exists (select 1 from actor)
       returning id
     ),
     inserted as (
-      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
-      select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, null::text, null::text, ${detail}::jsonb
+      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail, organization_id)
+      select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, null::text, null::text, ${detail}::jsonb,
+        ${organizationId}::bigint
       from actor a
       where exists (select 1 from shifted)
       returning id
@@ -512,9 +557,10 @@ export function moveShiftStatement<Statement>(
  * because this one already authorised and audited it.
  */
 export function deleteAndClearStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: DeleteStatementInput,
 ): Statement {
+  const { sql, organizationId } = scope;
   const { presetId, expectedOrder, remaining, audit } = input;
   const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
     input.session,
@@ -531,11 +577,12 @@ export function deleteAndClearStatement<Statement>(
         and s.created_at >= a.password_changed_at
         and s.last_seen_at
           + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
     ),
     live_order as (
       select coalesce(array_agg(id order by sort_position asc nulls last, created_at desc, id), '{}'::text[]) as ids
       from presets
-      where status in ('published','hidden')
+      where status in ('published','hidden') and organization_id = ${organizationId}::bigint
     ),
     verdict as (
       select l.ids = ${expectedOrder}::text[] as is_current
@@ -546,6 +593,7 @@ export function deleteAndClearStatement<Statement>(
       using verdict v
       where id = ${presetId}
         and status in ('published','hidden')
+        and organization_id = ${organizationId}::bigint
         and v.is_current
         and exists (select 1 from actor)
       returning id
@@ -556,19 +604,24 @@ export function deleteAndClearStatement<Statement>(
       from verdict v
       where id = any(${remaining}::text[])
         and status in ('published','hidden')
+        and organization_id = ${organizationId}::bigint
         and v.is_current
         and exists (select 1 from actor)
       returning id
     ),
     inserted as (
-      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
-      select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, null::text, null::text, ${detail}::jsonb
+      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail, organization_id)
+      select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, null::text, null::text, ${detail}::jsonb,
+        ${organizationId}::bigint
       from actor a
       where exists (select 1 from removed)
       returning id
     )
     select v.is_current,
-      exists (select 1 from presets where id = ${presetId} and status in ('published','hidden')) as is_present,
+      exists (
+        select 1 from presets
+        where id = ${presetId} and status in ('published','hidden') and organization_id = ${organizationId}::bigint
+      ) as is_present,
       (select count(*) from removed)::int as deleted_count,
       (select count(*) from cleared)::int as cleared_count,
       (select count(*) from inserted)::int as audited_count,
@@ -594,9 +647,10 @@ export function deleteAndClearStatement<Statement>(
  * therefore rolls the first pass and its audit row back with the batch.
  */
 export function moveSettleStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: MoveSettleStatementInput,
 ): Statement {
+  const { sql, organizationId } = scope;
   const { nextOrder, eventId } = input;
   const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
     input.session,
@@ -612,10 +666,12 @@ export function moveSettleStatement<Statement>(
         and s.created_at >= a.password_changed_at
         and s.last_seen_at
           + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
     ),
     first_pass as (
       select exists (
-        select 1 from staff_audit_events where id = ${eventId}::text and xmin = pg_current_xact_id()::xid
+        select 1 from staff_audit_events
+        where id = ${eventId}::text and xmin = pg_current_xact_id()::xid and organization_id = ${organizationId}::bigint
       ) as has_landed
     ),
     settled as (
@@ -623,6 +679,7 @@ export function moveSettleStatement<Statement>(
       set sort_position = array_position(${nextOrder}::text[], id)
       where id = any(${nextOrder}::text[])
         and status in ('published','hidden')
+        and organization_id = ${organizationId}::bigint
         and (select has_landed from first_pass)
         and exists (select 1 from actor)
       returning id

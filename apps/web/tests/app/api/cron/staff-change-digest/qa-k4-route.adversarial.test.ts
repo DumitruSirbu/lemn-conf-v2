@@ -1,4 +1,4 @@
-import type { KitchenChangeStore } from "@lemnaria/persistence";
+import type { KitchenChangeStore, OrganizationId } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,14 +14,18 @@ import {
   releaseNetwork,
 } from "../../../../lib/server/mail/mail-test-support";
 
+import { directoryOfLemnariaAlone } from "../../../../lib/server/organization/directory-for-tests";
 import {
   DRIVER_FAILURE_MARKER,
   freshAccountWorld,
 } from "../../../../support/account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../../support/lemnaria-organization";
+import { useOrganizationDirectory } from "../../../../support/request-world";
 import {
   currentSeenWorld,
   freshSeenWorld,
   plantSeenKitchen,
+  seenWorldOf,
 } from "../../../../support/staff-seen-world";
 
 // M10 K4, adversarial: the cron route's authentication, what it reads from the request, its stable 503 answers, and
@@ -70,14 +74,19 @@ vi.mock("@/lib/server/mail/create-mail-sender", async (importActual) => {
     },
   };
 });
-vi.mock("@/lib/server/staff/kitchen-change-store-instance", () => ({
-  getKitchenChangeStore: (): KitchenChangeStore => {
-    controls.storeOpens += 1;
-    if (controls.openFails) throw new Error("DRIVER-FAILURE-MARKER-5531");
-    const port = currentSeenWorld().port;
-    return { ...port, ...controls.storeOverrides };
-  },
-}));
+vi.mock("@lemnaria/persistence", async (importOriginal) =>
+  (
+    await import("../../../../support/fake-job-kitchen-change-stores")
+  ).withFakeJobKitchenChangeStores(
+    await importOriginal<typeof import("@lemnaria/persistence")>(),
+    (organization: OrganizationId): KitchenChangeStore => {
+      controls.storeOpens += 1;
+      if (controls.openFails) throw new Error("DRIVER-FAILURE-MARKER-5531");
+      const port = seenWorldOf(organization).port;
+      return { ...port, ...controls.storeOverrides };
+    },
+  ),
+);
 
 const routeModule = await import("@/app/api/cron/staff-change-digest/route");
 const { GET } = routeModule;
@@ -93,6 +102,7 @@ let logged: ReturnType<typeof vi.spyOn>[];
 beforeEach(() => {
   freshAccountWorld();
   freshSeenWorld();
+  useOrganizationDirectory(directoryOfLemnariaAlone());
   Object.assign(controls, {
     storeOpens: 0,
     mailCreations: 0,
@@ -127,6 +137,17 @@ function request(
 }
 
 const authorized = { authorization: `Bearer ${CRON_SECRET}` };
+
+/** The answer of a day that ran for Lemnaria alone, whose run ended as `outcome`. */
+function answerOfLemnaria(
+  status: "done" | "failed",
+  outcome: Record<string, unknown>,
+) {
+  return {
+    status,
+    organizations: [{ organizationId: LEMNARIA_ORGANIZATION_ID, ...outcome }],
+  };
+}
 
 function plantChanged(): void {
   plantSeenKitchen({ revision: "6", customerName: "Ana Popescu" });
@@ -307,7 +328,9 @@ describe("what the route reads of the request", () => {
 
     const answer = await GET(hostile);
 
-    expect(await answer.json()).toEqual({ status: "sent", kitchenCount: 1 });
+    expect(await answer.json()).toEqual(
+      answerOfLemnaria("done", { status: "sent", kitchenCount: 1 }),
+    );
     expect(
       currentSeenWorld()
         .store.heldRounds()
@@ -439,7 +462,7 @@ describe("a failure answers 503 with a stable code and no cause", () => {
     const body = (await answer.json()) as unknown;
 
     expect(answer.status).toBe(503);
-    expect(body).toEqual(expectedBody);
+    expect(body).toEqual(answerOfLemnaria("failed", expectedBody));
     expect(JSON.stringify(body)).not.toContain(DRIVER_FAILURE_MARKER);
     expect(everythingLogged()).not.toContain(DRIVER_FAILURE_MARKER);
     expect(everythingLogged()).not.toContain(CRON_SECRET);
@@ -456,10 +479,12 @@ describe("a failure answers 503 with a stable code and no cause", () => {
     const answer = await GET(request(authorized));
 
     expect(answer.status).toBe(503);
-    expect(await answer.json()).toEqual({
-      status: "failed",
-      errorCode: "DIGEST_STORE_UNAVAILABLE",
-    });
+    expect(await answer.json()).toEqual(
+      answerOfLemnaria("failed", {
+        status: "failed",
+        errorCode: "DIGEST_STORE_UNAVAILABLE",
+      }),
+    );
   });
 
   it("answers 200 for the outcomes that are not failures", async () => {
@@ -469,7 +494,9 @@ describe("a failure answers 503 with a stable code and no cause", () => {
 
     expect(empty.status).toBe(200);
     expect(claimed.status).toBe(200);
-    expect(await claimed.json()).toEqual({ status: "already-claimed" });
+    expect(await claimed.json()).toEqual(
+      answerOfLemnaria("done", { status: "already-claimed" }),
+    );
   });
 });
 
@@ -495,10 +522,12 @@ describe("no value of the environment appears anywhere", () => {
     const body = JSON.stringify(await answer.json());
 
     expect(answer.status).toBe(503);
-    expect(JSON.parse(body)).toEqual({
-      status: "failed",
-      errorCode: "DIGEST_MAIL_UNAVAILABLE",
-    });
+    expect(JSON.parse(body)).toEqual(
+      answerOfLemnaria("failed", {
+        status: "failed",
+        errorCode: "DIGEST_MAIL_UNAVAILABLE",
+      }),
+    );
     expectNoMarkIn(body);
     expectNoMarkIn(everythingLogged());
     expect(currentSeenWorld().store.heldRounds()).toEqual([]);
@@ -520,10 +549,12 @@ describe("no value of the environment appears anywhere", () => {
       const body = JSON.stringify(await answer.json());
 
       expect(answer.status).toBe(503);
-      expect(JSON.parse(body)).toEqual({
-        status: "failed",
-        errorCode: "DIGEST_ORIGIN_UNAVAILABLE",
-      });
+      expect(JSON.parse(body)).toEqual(
+        answerOfLemnaria("failed", {
+          status: "failed",
+          errorCode: "DIGEST_ORIGIN_UNAVAILABLE",
+        }),
+      );
       expectNoMarkIn(body);
       expectNoMarkIn(everythingLogged());
       expect(controls.sent).toEqual([]);
@@ -538,7 +569,9 @@ describe("no value of the environment appears anywhere", () => {
     const answer = await GET(request(authorized));
     const body = JSON.stringify(await answer.json());
 
-    expect(body).toBe(JSON.stringify({ status: "sent", kitchenCount: 1 }));
+    expect(JSON.parse(body)).toEqual(
+      answerOfLemnaria("done", { status: "sent", kitchenCount: 1 }),
+    );
     expectNoMarkIn(JSON.stringify(controls.sent));
     expectNoMarkIn(everythingLogged());
   });

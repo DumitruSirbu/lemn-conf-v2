@@ -14,6 +14,7 @@
 import { plantStaffAccountForTests } from "@lemnaria/persistence";
 import { expect, test } from "@playwright/test";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 import { NOTHING_LEFT, signIn } from "./support/staff-world";
 import {
   mintSessionValue,
@@ -55,6 +56,7 @@ test.beforeAll(async () => {
   world = await plantTranslationsWorld();
   operatorCookieValue = mintSessionValue();
   await plantStaffAccountForTests(world.signedIn.marker, {
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     role: "operator",
     sessionTokenHash: sessionTokenHashOf(operatorCookieValue),
   });

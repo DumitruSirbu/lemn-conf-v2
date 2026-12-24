@@ -5,6 +5,7 @@ import {
   deleteDesignsForTests,
   findDesignIdsForTests,
 } from "../src/delete-designs-for-tests.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   InvalidConnectionUrlError,
   openDatabase,
@@ -19,8 +20,10 @@ import {
   markersFoundOn,
   refusedValuesFor,
 } from "./support/leaked-connection-markers.js";
+import { LISTED_TEST_DATABASE } from "./support/listed-test-database.js";
 
-const ALLOWLISTED_DATABASE = "lemnaria_test";
+const AN_ORGANIZATION = parseOrganizationId(3);
+const ALLOWLISTED_DATABASE = LISTED_TEST_DATABASE;
 const OTHER_APPLICATION_URL =
   "postgresql://appuser:apppw@app-host.invalid/appdb";
 
@@ -44,7 +47,10 @@ const PARSEABLE_BUT_NOT_DRIVER_SHAPED = REFUSED.filter(
 );
 
 const HELPERS = [
-  { name: "deleteDesignsForTests", run: () => deleteDesignsForTests(["id"]) },
+  {
+    name: "deleteDesignsForTests",
+    run: () => deleteDesignsForTests(AN_ORGANIZATION, ["id"]),
+  },
   { name: "findDesignIdsForTests", run: () => findDesignIdsForTests(["id"]) },
 ];
 

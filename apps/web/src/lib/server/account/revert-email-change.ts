@@ -5,6 +5,7 @@ import type { NextResponse } from "next/server";
 import { judgeAccountEmail } from "@lemnaria/configurator-domain";
 import type {
   EmailChangeRevertOutcome,
+  OrganizationId,
   StoredAccount,
 } from "@lemnaria/persistence";
 
@@ -46,6 +47,7 @@ const TOKEN_MEMBER = "token";
 const NEW_PASSWORD_MEMBER = "newPassword";
 
 export interface EmailRevertRequest {
+  readonly organization: OrganizationId;
   readonly bodyText: string;
 }
 
@@ -58,6 +60,7 @@ export interface EmailRevertRequest {
  * token stays whole.
  */
 export async function completeEmailRevert({
+  organization,
   bodyText,
 }: EmailRevertRequest): Promise<NextResponse> {
   const body = parseJsonObject(bodyText);
@@ -65,11 +68,13 @@ export async function completeEmailRevert({
   const token = textMemberOf(body, TOKEN_MEMBER);
   if (!isWellFormedEmailToken(token)) return linkInvalidResponse();
   const tokenHash = sha256Hex(token);
-  const lookup = await getAccountStore().findRevertAddress(tokenHash);
+  const lookup =
+    await getAccountStore(organization).findRevertAddress(tokenHash);
   if (lookup.kind === "none") return linkInvalidResponse();
-  const holder = await getAccountStore().findById(lookup.accountId);
+  const holder = await getAccountStore(organization).findById(lookup.accountId);
   if (holder.kind === "none") return linkInvalidResponse();
   const judgement = await judgeNewPassword({
+    organization,
     password: textMemberOf(body, NEW_PASSWORD_MEMBER),
     email: lookup.email,
     field: NEW_PASSWORD_MEMBER,
@@ -82,15 +87,20 @@ export async function completeEmailRevert({
   }
   const passwordHash = await hashPassword(judgement.password);
   const reverted = await revertOrRecover({
+    organization,
     restored: lookup,
     tokenHash,
     passwordHash,
   });
   if (reverted.kind === "invalid") return linkInvalidResponse();
-  await endEverySessionBestEffort(reverted.accountId);
-  schedulePasswordChangedNotice(reverted);
-  scheduleLeftAddressNotice(reverted);
+  await endEverySessionBestEffort({
+    organization,
+    accountId: reverted.accountId,
+  });
+  schedulePasswordChangedNotice(organization, reverted);
+  scheduleLeftAddressNotice(organization, reverted);
   reportAccountEvent({
+    organizationId: organization,
     event: "email-change-revert",
     outcome: "succeeded",
   });
@@ -121,6 +131,7 @@ class PasswordCheckFailedError extends Error {
 }
 
 interface RevertToComplete {
+  readonly organization: OrganizationId;
   readonly restored: { readonly accountId: string; readonly email: string };
   readonly tokenHash: string;
   readonly passwordHash: string;
@@ -134,17 +145,19 @@ interface RevertToComplete {
  * rethrown for the route's `503`.
  */
 async function revertOrRecover({
+  organization,
   restored,
   tokenHash,
   passwordHash,
 }: RevertToComplete): Promise<EmailChangeRevertOutcome> {
   try {
-    return await getAccountStore().revertEmailChange({
+    return await getAccountStore(organization).revertEmailChange({
       tokenHash,
       passwordHash,
     });
   } catch (failure) {
     const recovered = await revertAlreadyTakenEffect({
+      organization,
       restored,
       passwordHash,
     });
@@ -154,15 +167,17 @@ async function revertOrRecover({
 }
 
 async function revertAlreadyTakenEffect({
+  organization,
   restored,
   passwordHash,
-}: Pick<RevertToComplete, "restored" | "passwordHash">): Promise<
-  EmailChangeRevertOutcome | undefined
-> {
+}: Pick<
+  RevertToComplete,
+  "organization" | "restored" | "passwordHash"
+>): Promise<EmailChangeRevertOutcome | undefined> {
   try {
     const address = judgeAccountEmail(restored.email);
     if (!address.ok) return undefined;
-    const lookup = await getAccountStore().findByNormalForm(
+    const lookup = await getAccountStore(organization).findByNormalForm(
       address.emailNormalForm,
     );
     if (
@@ -190,13 +205,17 @@ async function revertAlreadyTakenEffect({
  * password-changed one, whose remedy leads nowhere there). Best-effort, like the notice to the restored address. The
  * store cannot say what was left after a lost acknowledgement, and then no notice is sent.
  */
-function scheduleLeftAddressNotice({
-  leftEmail,
-  email,
-  locale,
-}: Extract<EmailChangeRevertOutcome, { kind: "reverted" }>): void {
+function scheduleLeftAddressNotice(
+  organization: OrganizationId,
+  {
+    leftEmail,
+    email,
+    locale,
+  }: Extract<EmailChangeRevertOutcome, { kind: "reverted" }>,
+): void {
   if (leftEmail === undefined) return;
   scheduleEmailChangeRevertedNotice({
+    organization,
     leftEmail,
     restoredEmail: email,
     locale,
@@ -208,10 +227,20 @@ function scheduleLeftAddressNotice({
  * committed after it. The address is restored either way, so a failure here is written down and does not change the
  * answer: telling the client "unavailable" for a revert that took effect would send it to a link that no longer works.
  */
-async function endEverySessionBestEffort(accountId: string): Promise<void> {
+async function endEverySessionBestEffort({
+  organization,
+  accountId,
+}: {
+  organization: OrganizationId;
+  accountId: string;
+}): Promise<void> {
   try {
-    await getSessionStore().revokeAllForAccount(accountId);
+    await getSessionStore(organization).revokeAllForAccount(accountId);
   } catch {
-    reportAccountEvent({ event: "session-revoke", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "session-revoke",
+      outcome: "unavailable",
+    });
   }
 }

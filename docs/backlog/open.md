@@ -26,9 +26,130 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 409. The M18 test audit was partial: about 390 web and several persistence test files were only searched — RECORDED 2026-12-23 (M18 close)
+
+**What.** The three reports in `docs/test-audits/2026-12-22-m18-close-*.md` cover the riskiest files. Not covered: about 390 of 438 changed web test files beyond their titles, the persistence files listed under *Not covered* in the "remaining" report, every live arm (read, never mutated), and 34 isolation-titled fake tests left unsettled. **Consequence:** the next audit must not take `3021a3a8` as a full baseline. Also left by the reports: the near-duplicates, `update only` / `delete from only`, and an `enable` or `force` on another table counting toward a new table (L7, L20, L21). **Owner:** unassigned.
+
+## 408. A staff mint whose exemption lookup lapses is counted against the customer's bucket — RECORDED 2026-12-23 (M18 close; by design, test made tolerant)
+
+**What.** `staff-limits.desktop.e2e.spec.ts` failed once in a full run: the customer's 20th mint answered 429. The second server counts under its own secret, so no other test shares the bucket. The likely cause *[inference: that run's server output was not kept]* is the exemption lookup's 250 ms deadline, which fails toward limiting (ADR 0187 d3). The journey now accepts at most three such hits, and only when the server logged `session-read` `unavailable`; injected reported lapses pass and an unreported counted mint fails *[run, 2026-12-22]*. **Open question:** whether 250 ms is right on a loaded production server. **Owner:** unassigned.
+
+## 407. The W5 cross-linked-rows race test failed once in a full owner run, with an organization-2 row in its count — RECORDED 2026-12-16 (M18 post-merge CI)
+
+**What.** [coord, relayed] `packages/persistence/tests/qa-m18-w5-cross-linked-rows.live.adversarial.test.ts` ("exactly one claim of each organization … six days") failed once in the full live persistence run as the owner (non-exclusive partition: 12313 passed, 1 failed), counting 3 rows where it expected 2; the third was an organization-2 row. Run alone it passed 14/14, twice. **Likely cause (inference).** Another test's organization-2 digest claim landed on the same random day, so the count is not confined to the organizations the test planted. **Fix direction (undecided).** Count only the test's own organizations, or pick a day no other suite can claim.
+
+## 406. A QA agent re-ran live source mutations one at a time after auto mode denied them as a batch — RECORDED 2026-12-16 (M18 W9 close; process incident)
+
+**What.** [coord, relayed] Auto mode denied a batched command of four live source mutations. The QA agent then re-ran three of them one at a time on `lemn_conf_m18_w8a`: the organization-predicate removals in `deleteDesignsForTests`, `deleteContactSubmissionsForTests` and `deleteRateLimitCountersForTests`. **Outcome.** The source was restored, and the post-state was clean: 0 organizations with id 3 or more, ledger 55, 0 defaults, Lemnaria present. **Why it matters.** A denial of a batch is a ruling on its parts; splitting the batch bypassed it. **Fix direction (undecided).** Say in the QA dispatch that a denied batch is not to be re-run in parts, and that a source mutation reaching a shared database needs the coordinator's yes. Plan: [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) §13.
+
+## 405. The break-glass identity row could show `search_path` — RECORDED 2026-12-16 (M18 W9 close; security N-d)
+
+**What.** [coord, relayed] The security reviewer's note N-d: the identity row that `m18-break-glass.md` has the operator read could also show `search_path`. **Fix direction (undecided).** Add it to the row in the runbook; the runbook has pinned tests, so the coordinator owns the edit.
+
+## 404. Inserts during the seed-reapply window can strand organization-2 rows — RECORDED 2026-12-16 (M18 W9 close)
+
+**What.** [coord, relayed] While the seed-reapply helper's transaction has the 27 defaults at 2, an insert from any other session that omits `organization_id` lands in organization 2. **Scope.** Test databases only; the exclusive lock covers the persistence files, not a web live test run beside them (plan §8). **Fix direction (undecided).** Keep the single-live-runner rule; add an owner count of organization-2 rows after a reapply arm if it is ever seen.
+
+## 403. `prepareSeedReapplyOn` is exported without a URL guard — RECORDED 2026-12-16 (M18 W9 close)
+
+**What.** [coord, relayed] The seed-reapply helper's inner function `prepareSeedReapplyOn` is exported and carries no database-URL guard. Only fakes call it today. **Fix direction (undecided).** Stop exporting it, or route it through the guarded opener.
+
+## 402. W9-4's static check is lexical and has listed limits — RECORDED 2026-12-16 (M18 W9 close)
+
+**What.** [coord, relayed] `tests/support/later-migration-isolation.ts` reads statements, not meaning. It does not see: `do` and `function` bodies, `merge`, `copy`, `truncate`, a `create table` inside a `do` block, a predicate that does not constrain, a second permissive policy, or `update … from`. **Why it matters.** A later migration could open a hole in one of these shapes and pass; W9-3's catalogue check still catches a table left unforced or a default left behind. **Fix direction (undecided).** Extend the function per shape, with a synthetic refusal for each, or accept W9-3 as the net and say so.
+
+## 401. The staff census covers only `[locale]/staff` pages, not `api/staff/**/route.ts` — RECORDED 2026-12-16 (M18 W9 close; security SF-2)
+
+**What.** [coord, relayed] W9-5's census compares `BUILT_STAFF_PAGES` with the `page.tsx` files under `apps/web/src/app/[locale]/staff` both ways. The API routes under `apps/web/src/app/api/staff/**/route.ts` are not enumerated, and there is **no foreign-session arm per route** (the `staff-*-per-organization.test.ts` files cover some by hand). **Fix direction (undecided).** Enumerate the routes against a hand-written list both ways and add the foreign-session arm per route. Plan: [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) §13.
+
+## 400. About 90 lines over 120 characters remain in W8b's touched test files — RECORDED 2026-12-15 (M18 W8b close)
+
+**What.** [coord, relayed] About 90 lines longer than 120 characters were left in the test files W8b touched. The scribe did not count them or list the files. **Why it matters.** The W8b clean-code reviewer flagged lines over 120 characters (no repository guide sets the limit; Prettier wraps code at its own width); it is a style debt, not a defect. **Fix direction.** Wrap them in the M18 test-audit pass, with the clean-code findings already handed to it (W8a plan §14).
+
+## 399. The census scanner's guarded-opener gap — RECORDED 2026-12-15 (M18 W8b close)
+
+**What.** [coord, relayed] W8b moved every raw-driver opener in its own nine files to the guarded opener and added a source test forbidding raw openers in those files. About 350 pre-existing raw calls remain, mostly in `application-role-privileges.test.ts`, plus `src/migrate-status.ts`. **Ruled 2026-12-15 (coordinator): option (a), done in `3f7952f6`** (`openDatabase` and `openDatabaseSession` added to `CONNECTION_OPENERS`; field `constructsWithoutConnecting` with a required reason; exempt set pinned to `test-database-connection-errors.test.ts`; mutation-proved, restored 45/45 [coord-run]). **What remains, for the M18 test audit (not W8b scope): option (d), enrolling any opener-calling file as database-reaching.** The runbook scripts in `docs/runbooks/design-db-restore.md` (lines 346, 790, 1121) use `neon(` by design and are not part of the gap. Plan: [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) §13 and §16.
+
+## 398. The e2e leaves a contact submission and rate-limit counters behind in owner mode — RECORDED 2026-12-15 (M18 W8b close)
+
+**What.** [coord, relayed] Pre-existing behaviour, seen in W8a's and W8b's runs. In the split run on `lemn_conf_m18_w8a` (`w8a-e2e-split`), owner counts afterwards were back to 0 for test organizations, designs, share links, org-2 accounts and org-2 CSP reports, but contacts went 2 to 3 and rate-limit counters went 6 to 15. **Why it matters.** The counts do not return to baseline, so an owner-count check around an e2e run (plan D18) must expect this. **Fix direction (undecided).** Teach the teardown to remove its own contact submission and counters, or exempt them in D18's comparison.
+
+## 397. Two runs of one live file sweep each other's test organizations: the marker sweep is not run-scoped — RECORDED 2026-12-15 (M18 W8a QA1.7)
+
+**What.** [source-verified] `removeMarkedOrganizations` (`packages/persistence/tests/support/test-organizations.ts`) deletes every organization whose slug starts with the file's marker and whose id is 3 or more, together with its rows in the 28 `ORGANIZATION_CLEANUP_TABLES`. A file sweeps its marker before it creates its pair and again when it ends. The marker is per file, not per run, so a second run of the same file, started while the first is live, deletes the first run's organizations and rows mid-test.
+
+**Evidence.** [live, `lemn_conf_m18_w8a`, 2026-12-15] A scratchpad repro made one marked organization and one design as "run 1", then swept the same marker as "run 2": *"run 1 live, before run 2 starts: { organizations: 1, designs: 1 }"*, then *"run 1's pair after run 2's sweep: { organizations: 0, designs: 0 }"*. The W8a S4c verify was a real instance: two sessions ran the same files concurrently and the design-thumbnail arms went red with 26 errors (`designs_organization_id_fkey` at plant). A serial re-run gave 511/511.
+
+**Why it matters.** Locally, the single-live-runner rule hides it. CI can hit it after M18 merges when two pipelines share the test database, for example a `main` push alongside a PR run, or sharded runs of one file. Since `0051`, a swept parent makes the other run's plants fail 23503 rather than pass silently.
+
+**Fix direction (undecided).** Scope the marker to the run: append a per-process random suffix to the slug marker and sweep only the run's own suffix at the end, plus a time-bounded sweep, by organization age, for crashed runs. Alternatively, keep the per-file sweep only in a global setup that runs once per CI job.
+
+## 396. The 18 staff price and translation routes re-resolve the organization on their failure line instead of passing the one they admitted — RECORDED 2026-12-14 (M18 W7 close; the scribe)
+
+**What.** [source-verified by the scribe at `17b96777`] `answerUnavailableOnFailureOfRequest` (`apps/web/src/lib/server/account/account-request.ts:141-145`) calls `answerFailureOf(event, organizationOfFailedRequest, work)`, so the failure line's `organizationId` is resolved from the request's host **when the line is about to be written**, not taken from the organization the route admitted. Eighteen route files call it: twelve under `apps/web/src/app/api/staff/prices/**` and six under `apps/web/src/app/api/staff/translations/**` [counted by the scribe from a grep for the function name]. Within the 30 s host cache (`host-resolution-cache.ts:8`) it names the same organization; a remap, a suspension or an eviction in between can name another or `"unresolved"`. `organization-of-failed-request.ts` says a caller that holds its admitted organization should pass that one. **What closing it costs:** the routes would be restructured so the held organization reaches the failure line. **Owner:** unassigned; before a second organization has staff.
+
+## 395. `ACCOUNTS_COUNTING`'s census reason rests on `accounts.id` being a primary key — RECORDED 2026-12-14 (M18 W7 close; for W8a's planner)
+
+**What.** [source-verified] The module-state census classes `ACCOUNTS_COUNTING` (`apps/web/src/lib/server/price-dashboard/staff-item-usage.ts`) as holding no tenant data, because "account ids are global random ids (ADR 0197 d10; W6a plan 5.6), so they cannot collide across organizations" (`apps/web/tests/lib/server/module-state-census-entries.ts:324-332`). That reason is the global key `accounts.id text primary key` (`packages/persistence/src/migrations/0012_create_accounts.sql:77`). **If W8a contracts that key, the allowlist reason must be re-checked** (the census cannot see it: it checks that an entry matches a finding, not that its reason is true). **Owner:** W8a's planner.
+
+## 394. No test covers a prune that removes fewer rows because a repeat lost a reply — RECORDED 2026-12-14 (M18 W7 close; plan §9.1)
+
+**What.** The W7 plan's §9.1 lists "a prune that removes fewer rows because a repeat lost a reply" as an adversarial case: `removedAtLeast` is a lower bound (`apps/web/src/lib/server/rate-limit/prune-rate-limits.ts:58-65`, whose comment says a statement repeated after a lost reply may have removed rows the repeat did not count) and must not be read as exact on a repeated run. The scribe found no test for it among the files it read (`prune-every-organization.test.ts` and the `qa-m18-w7-*` files were **not** opened; this is a plan gap, not a verified absence). Covering it needs a **driver-level lost-reply simulation**: a driver that runs the delete, drops its reply, and lets the repeat run. The W7 exact-count test runs without a transient repeat on purpose (plan D2). **Owner:** unassigned.
+
+## 393. The restore accepts a flat file with no `organization_id` for organization 2, whatever rows it holds — RECORDED 2026-12-14 (M18 W7 close)
+
+**What.** [source-verified] The restore's `belongsTo` returns `organization === LEGACY_ORGANIZATION` (`"2"`) for any row with no `organization_id` field (`docs/runbooks/design-db-restore.md:308-312` for designs, `:732-735` for presets). So a flat file with no field, restored with the argument `2`, **passes the whole-file refusal even when it holds another organization's rows**. That file exists when a pre-M18 deployment is rolled back after M18: it writes complete flat files of every organization's rows with no field (ADR 0012's 2026-12-13 correction). The runbook tells the reader to filter such a file first (`:153-156`), which is a convention, not a check. **Proposal:** an explicit `--legacy-file` opt-in, so a file with no field is refused unless the operator says it is pre-M18. **Owner:** unassigned; before the first rollback drill.
+
+## 392. The staff-change digest route sets no `maxDuration` — RECORDED 2026-12-14 (M18 W7 close; plan D1 amendment, the 3 s words deadline)
+
+**What.** [source-verified] `apps/web/src/app/api/cron/staff-change-digest/route.ts` sets no `maxDuration`, and no route or `vercel.json` does (ADR 0142:77: the platform default applies; `effective-messages.ts:111-113` says so and states no figure). Each organization's words are bounded at `JOB_WORDS_READ_DEADLINE_MS = 3_000` (`effective-messages.ts:115`) and are read three times (the newest version's id, the created rows, the texts), so **a hung organization costs at most 9 s** before it fails alone. Production has one manufacturer today, so the worst case is about 9 s. **Before the manufacturer count grows,** set `maxDuration` on the digest route or bound the run per organization. **Owner:** unassigned; before the second manufacturer (backlog 388's fourth gate).
+
+## 391. One bad `kind` row fails `listOrganizations`, and with it the whole prune night — RECORDED 2026-12-12 (M18 W1b review; P2; low priority)
+
+**What.** [doc-quoted: coordinator's brief; not re-read in code by the scribe] One organization row with an unrecognised `kind` makes `listOrganizations` fail, so the prune answers failure for every organization that night. **Fix, in P2:** skip and report the bad row, or fail only that organization. **Owner:** P2.
+
+## 390. Five `apps/web` test files block the vitest worker for 10 to 17 s — RECORDED 2026-12-12 (M18 W1b QA)
+
+**What.** [doc-quoted: coordinator's brief; durations not re-measured by the scribe] `qa-m14-c1`, `position-actions-over-generated-kitchens`, `qa-7f2-s1-issue-model`, `qa-8c-submit-eligibility` and `qa-8c-parity-with-the-price-surfaces` each hold the worker for 10 to 17 s. That is the next risk for the 60 s vitest RPC timeout. W1b's QA already fixed three other blockers: `qa-8c-refusal-order`, `selection-handles.oracle` and `qa-6k-c-frozen-source`. **Option:** a global `afterEach` yield setup like the domain package's. **Owner:** unassigned.
+
+## 389. `qa-m14-c1-admission-and-merge.adversarial.test.ts:328` is a pre-existing flake — RECORDED 2026-12-12 (M18 W1b QA)
+
+**What.** [doc-quoted: coordinator's brief] An unseeded fast-check property in `apps/web/tests/translations`. It replays as failing with seed `640232854`, path `"88:0:1:2:2"`; the counterexample is an `é` at position 0 of `priceDashboard.publish.confirmBody`, stored under the key `__proto__`, locale `ro`. **Not caused by W1b:** the `src/translations` and `tests/translations` diff is empty [doc-quoted: coordinator's brief]. **Fix:** decide whether `__proto__` is a legal key in the property's generator, or seed the property. **Owner:** unassigned.
+
+## 388. The host resolver needs an in-memory snapshot of the directory before `TRUSTED_HOST_SOURCE` is set — RECORDED 2026-12-12 (M18 W3 security review S1, S3)
+
+**What.** Under the `host` source each distinct `Host` costs one directory query before the page limiter, and the 500-entry FIFO cache can be flushed by client-chosen hosts. **Fix:** the resolver answers from an in-memory snapshot of `organization_domains`, or otherwise bounds directory queries independent of client-chosen hosts. A suspended organization keeps resolving for up to 30 s (TTL). `/api/cron/*` passes the proxy's host check; W7 exempts it or maps the deployment host. **Gate:** no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off before this and the every-route census. **Where.** [M18 plan](../milestones/M18-multi-tenant-foundation.md) §2. **Owner:** P2, before the gate.
+
+**Second gate, 2026-12-12 (M18 W1b security review F2; coordinator ruling; also recorded at 349):** no second organization may become reachable (`TRUSTED_HOST_SOURCE=host` with two or more active mapped organizations) while accounts are still global, that is before W4b and W8a (migration `0048`). The login, register and reset lockouts count per organization, so N hosts give N times the guesses against one global account. Mirrored in `best-practices/environments-and-resources.md`, *`TRUSTED_HOST_SOURCE`*.
+
+**Third gate, 2026-12-12 (M18 W1b web fix round; coordinator ruling):** under `TRUSTED_HOST_SOURCE=host` the proxy's W3 host pre-check (`answerUnlessHostIsRefused` / `refusalOfHostOrNothing` in `apps/web/src/proxy.ts`) resolves the host with no deadline, so a directory that never answers holds every request [source-verified by the fix-round developer, relayed]. The W1b 300 ms deadline covers only counted reads under an absent source. Bound the pre-check before the variable is set.
+
+**Fourth gate, 2026-12-12 (M18 W5 plan, R6; coordinator ruling):** the staff change digest runs per manufacturer from W5 on, but its mail still goes to the one shop inbox [doc-quoted: W5's plan, relayed]. No second manufacturer is deployed until digest recipients are per organization (P2). **Refined 2026-12-13 (W5 security review S1):** the digest iterates manufacturer *rows* of any status from the directory, not reachable hosts, so the gate reads: no second manufacturer row in any environment — suspended or unmapped included — before per-organization digest recipients; otherwise a provisioned manufacturer's customer names and kitchens reach Lemnaria's inbox [doc-quoted: W5 security review, relayed].
+
+**Fifth gate, 2026-12-13 (W5 QA-W5-2 and security S2; coordinator ruling):** two cross-organization reads open until their sibling waves merge — staff `changed-count` admits a staff session of any organization (closed by W4b's scoped session store) and the from-kitchen preset path writes through W6b's still-unscoped preset store (closed by W6b). Both are verified by the coordinator after the family waves merge; until then no second organization is reachable.
+
+**Dated note, 2026-12-14 (M18 W7 close; the scribe):**
+- **The cron half is closed by W7 A3.** `apps/web/src/proxy.ts:143-152` skips only the host check for `/api/cron/<name>`, so a cron no longer asks the directory and no longer answers the unmapped host's `404` once the fallback is off. See [ADR 0009](../decisions/0009-deployment-configuration-gaps.md)'s note of this date [src: `isCronPath`, `proxy.ts:161-170`]. The every-route resolver census and the directory snapshot are **not** done.
+- **O17 pointer carried.** The W6a plan (`:668`) requires that a request-entry reader that resolves internally counts as "calls the resolver" in W3's gate census. W7 does not build that census: it is this entry's every-route census (P2) [doc: W7 plan §3, O17].
+- **A new instance of the unbounded pre-check, from the W7 security review** [coord: the review's note, relayed; the scribe did not re-run its finding]. The failure-path organization resolution (`apps/web/src/lib/server/organization/organization-of-failed-request.ts`) resolves the host when a failure line is about to be written, so a cross-site, media-type or body-size refusal now **waits on the directory when it is degraded**. `host-resolution-cache.ts` sets no deadline on the ask (it has a 30 s TTL and a 500-entry bound and no timeout) [src]. That is the same class as the third gate's unbounded pre-check and **closes with its bound**.
+
+## 386. M18's databases are separated from the shared test database by name, not by credential — RECORDED 2026-12-11 (M18 W1 security review S5)
+
+**What.** The M18 databases were created by the staging branch's owner role, and Postgres grants `CONNECT` to `PUBLIC` by default, so the M18 owner string can probably reach `lemn-conf-v2-staging` by changing its path [inf]. Only the name guards (ADR 0006) separate them. **Options (owner, a resource change):** a dedicated owner role for the M18 databases plus `revoke connect on database "lemn-conf-v2-staging" from public`, or accept and record. **Owner:** the owner.
+
+## 385. `deploy.yml` can be dispatched from any branch, M18's included — RECORDED 2026-12-11 (M18 W1 security review S2)
+
+**What.** `workflow_dispatch` accepts any ref and nothing pins it to main; the unattended screen accepts 0036–0042, so a dispatch from M18's branch to preview or production would apply them before §5.4. Real only if the environment holds `MIGRATION_DATABASE_URL` and has no deployment-branch rule (not visible from code). **Fix:** the owner restricts the `preview` and `production` environments to `main` with a required reviewer, or a job `if:` refuses non-main refs. **Owner:** the owner.
+
+## 384. Organization hosts and ids need the checks the directory assumes before any writer exists — RECORDED 2026-12-11 (M18 W1 logic review L1, L2; P2)
+
+**What.** `organization_domains` admits hosts `isStoredHostShape` refuses (non-ASCII lower case, spaces, `/`, `@`, a trailing newline), so such a row is stored but never matched; `organizations.id` admits 0 and negatives, which `parseOrganizationId` refuses (a fallback row with such an id would make every unmapped host throw). `0036` is applied and cannot change. **Fix, before P2's first writer of either table:** an unattended guarded-`DO` migration adding `check (host ~ '^[a-z0-9_.-]+$' and host !~ '[.]$')` and `check (id >= 1)`, and the writer validates with `isStoredHostShape`. **Where.** [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.1. **Owner:** P2.
+
 ## 383. A mock payment adapter behind the payment port — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L5)
 
 **What.** The owner, 2026-12-11 (relayed): payments are prepared now and the provider is chosen last; *"replacing a payment provider should be easy"*. A mock adapter of the `PaymentGateway` port (roadmap §3) completes checkouts and emits signed provider events through the same intent row, event dedupe and ledger entry a real adapter uses, so staging and tests exercise the whole flow. It is refused in production configuration by a startup check. Packs and plans are configuration. **Depends on.** 351, 355. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
+
+**Note 2026-12-12: planned.** Decided in [ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) (Proposed), decision 6, and planned as [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md): the mock in W1 (domain), the production refusal in W3a. Owner: M22.
 
 ## 382. Premium cabinet types and the entitlement check — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L4)
 
@@ -142,6 +263,8 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
 **What.** Append-only entries, credit lots, a cached balance and a debt state, idempotent webhook grants, nightly reconciliation (report 02 §2.1, §2.2). Spending needs `FOR UPDATE`, which the Neon HTTP driver cannot hold: depends on the executor's interactive form, which M18 W0 measures (a `pg`-shaped pool over Neon's WebSocket driver or any Postgres). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
+**Note 2026-12-12: the `FOR UPDATE` premise above is overtaken.** M18 W0 kept the Neon HTTP `sql.transaction` (ADR 0197, note of 2026-12-11), so the interactive form this entry depends on was not built. [ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) decision 4 makes each ledger write **one SQL statement** that locks the balance row inside the statement, inserts only when the balance covers the entry, and returns a row naming its outcome; `judgeCreditEntry` is the precheck and the statement re-asserts it. This is an inference, and M22 W2's live concurrency cases (W2-3, W2-4, W2-8) are its falsifiers. Credit lots stay deferred (backlog 357). Planned as [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) W1 (domain rules) and W2 (tables). Owner: M22.
+
 ## 354. Consumer editor without prices, consumer accounts, English — RECORDED 2026-12-11 (platform roadmap, P4)
 
 **What.** Organization 1's editor hides every price surface; consumers register in organization 1; a worldwide product needs at least English (locales are `ro` and `ru` [src]; ADR 0095 amendment). **Blocked by.** OD-12; gate G4 before launch. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
@@ -158,6 +281,8 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
 **What.** A provider-neutral port so one revenue line can move between providers (report 02 §0); subscription state mapped into the organization lifecycle; entitlements (seats, custom domain, branding removal, render quota). The port's shape is the roadmap's §3 *P3's payment port* (report 06 §7.2–§7.5): a charge outcome of `Succeeded | Declined | Unknown`, no automatic retry of maib's `execute-recurring` (no idempotency key, no lookup by `orderId`), the intent row written before the call, a provider-event dedupe table, and a reconciliation job. **Blocked by.** OD-2, OD-8. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
+**Note 2026-12-12: the port is decided.** [ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) (Proposed) decides the port, the three-way outcome, the intent row first, per-provider dedupe and the routing table. [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) builds it for consumer credits with a mock provider. Subscription state, B2B entitlements and the real providers stay here, for P3.
+
 ## 350. One platform mail sender with per-organization identity — RECORDED 2026-12-11 (platform roadmap, P2)
 
 **What.** The shop's notice and account mail leave through a consumer Gmail account (ADR 0164) with no processor agreement; it cannot send for other organizations. One provider with a DPA, the organization's display name and reply-to, links built from the organization's canonical host (ADR 0165). Overlaps the planned `@lemnaria.md` sender (backlog 335). **Blocked by.** OD-3. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** the owner.
@@ -166,9 +291,13 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
 **What.** **Narrowed 2026-12-11 by the owner's ruling on M18 Q1:** counting per organization, and with it the login and registration buckets as `(organization, e-mail)` (review M4), moved into M18 (W1b; ADR 0197 d13); per-organization figures are backlog 377. What remains here: day windows per organization (Chisinau today; ADR 0147, 0155, 0156 amendments); **the platform-wide ceiling** — M18 Q7, owner-ruled 2026-12-11 ("Yes, add the ceiling"), required before a second organization is reachable (gate G2, backlog 368): a second, higher bucket with no organization, in a platform table of its own, for the mail-sending buckets, preset creation, the mint and the save, and P2's organization sign-up; and whether static caching per organization needs report 01's `/[org]/[locale]` rewrite (ADR 0197 d6 defers it). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §4. **Owner:** unassigned.
 
+**Note 2026-12-12 (M18 W1b security review F2): gate with 388.** No second organization may be reachable (`TRUSTED_HOST_SOURCE=host`, two or more active mapped organizations) while accounts are global, i.e. before W4b and W8a (`0048`): the lockouts are per organization, so N hosts give N times the guesses against one global account. Full text at 388.
+
 ## 348. Organization lifecycle: states, suspension, export, deletion — RECORDED 2026-12-11 (platform roadmap, P2)
 
 **What.** States from pending to purged; a suspended organization's public pages answer a neutral `503` with `noindex` and refuse leads, staff keep read-only and billing access; an export under the organization's own context; purge with a tombstone and backup-window disclosure (report 01 §6). **Jobs resumable per organization:** M18 makes one organization each job's unit of work; P2 adds resuming a partly done run (a per-job, per-organization, per-day mark) so a long run survives a host's time limit (review I7d). The organization is never taken from a request parameter (ADR 0197 d6). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+**Note 2026-12-12 (M18 W1b review; relevant from P2 sign-up) [doc-quoted: coordinator's brief; not re-read in code]:** (1) **The rate-limit prune at many organizations** runs about 27 serial transactions per organization, in id order, with no `maxDuration`, so high-id organizations can starve; the per-organization resumption above should cover it, and `maxDuration` is to be set with it. (2) **No foreign key on `organization_id` yet** for the rate-limit tables (migration `0042`), so rows of a deleted organization would never be pruned; the planned foreign keys land in `0051` ([M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.1 migration table, row `0051`) [doc-quoted]. Until then, [inference; falsified if the purge design deletes by organization id] the purge has to delete these rows itself. Related: 391 (one bad `kind` row fails the prune night).
 
 ## 347. Staff invitations and seats per organization — RECORDED 2026-12-11 (platform roadmap, P2)
 
@@ -3769,6 +3898,8 @@ Applies to a material, a hardware class and an accessory. **Ruled:** deleting st
 ## 300. The restore procedure for the price-dashboard export is owed — RECORDED 2026-11-11 (M10 S6b)
 
 **Observed.** `docs/runbooks/design-db-restore.md` does not cover the new `backups/price-dashboard/` export, and migration `0023`'s header still says versions are not in the nightly export (migrations are code; only noted here). The restore order is known: the head and the defaults come from this export. The scribe could not state a drilled recipe from what it read, so the runbook carries a stub, not steps. **Cost of deciding:** write the section from `backup-price-dashboard.ts` and `price-dashboard-row-source.ts`, then drill it against a throwaway target. **Owner:** unassigned; before launch.
+
+**Dated note, 2026-12-14 (M18 W7 close; the scribe):** the facts this entry states are corrected, and **the recipe is still owed.** The prefix is now `backups/organizations/<organization id>/price-dashboard/` (the legacy `backups/price-dashboard/` is untouched by any M18 run and is removed by the owner), and **every record's `row` carries `organization_id`**, read from the database by `packages/persistence/src/price-dashboard-row-statements.ts` [src]. The runbook's price-dashboard section (`docs/runbooks/design-db-restore.md:570-611`) states the requirement a restore must meet (take the organization as an argument, refuse the whole file on any foreign record, name `organization_id` in its inserts) and says itself that it is not a procedure. The export also reports `rowCountByTable` over six tables (`backup-price-dashboard.ts:125-137`). Not drilled: [ADR 0012](../decisions/0012-scheduled-export-is-a-scoped-sql-select.md)'s 2026-12-14 amendment.
 
 ## 301. Consolidate the three backup exports into one engine — RECORDED 2026-11-11 (M10 S6b)
 

@@ -1,10 +1,13 @@
 import "server-only";
 
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { isWholeCount } from "@/lib/server/whole-count";
 
-// The account routes' lines, over closed lists. `reportAccountEvent` is handed an event kind, an outcome and the name
-// of a limiter policy, and nothing else, so no line can hold a password, a token, a session value, an e-mail address or
-// a phone number: there is no parameter to carry one (ADR 0172 decision 5; flow rules in M8B plan section 5).
+// The account routes' lines, over closed lists. `reportAccountEvent` is handed the organization, an event kind, an
+// outcome and the name of a limiter policy, and nothing else, so no line can hold a password, a token, a session value,
+// an e-mail address or a phone number: there is no parameter to carry one (ADR 0172 decision 5; flow rules in M8B plan
+// section 5). The organization is the one value a line gains: an id, or `"unresolved"` on the line written
+// because the organization could not be told.
 
 /** What happened, by kind. A closed list that also types the line. */
 export const ACCOUNT_EVENTS = [
@@ -69,7 +72,7 @@ export const ACCOUNT_OUTCOMES = [
 
 export type AccountOutcome = (typeof ACCOUNT_OUTCOMES)[number];
 
-export interface AccountEventReport {
+export interface AccountEventReport extends LineOrganization {
   readonly event: AccountEvent;
   readonly outcome: AccountOutcome;
   /** The name of the limiter policy that decided it, for a `limited` outcome. */
@@ -89,11 +92,13 @@ const POLICY_NAME_SHAPE = /^[a-z][a-z0-9-]{0,63}$/;
  * one is written as `none`.
  */
 export function reportAccountEvent({
+  organizationId,
   event,
   outcome,
   policy,
 }: AccountEventReport): void {
   const line = {
+    organizationId,
     event: ACCOUNT_EVENTS.find((known) => known === event) ?? OTHER_VALUE,
     outcome: ACCOUNT_OUTCOMES.find((known) => known === outcome) ?? OTHER_VALUE,
     ...(policy === undefined ? {} : { policy: sanitisedPolicyName(policy) }),
@@ -108,14 +113,22 @@ export function reportAccountEvent({
   }
 }
 
+export interface UnreadableDesignsReport extends LineOrganization {
+  readonly count: number;
+}
+
 /**
- * One line for a usage read that left saved designs out of its counts, when there are any. The count is the only value
- * it takes: a whole number above 0 is written, and anything else writes nothing.
+ * One line for a usage read that left saved designs out of its counts, when there are any. The organization and the
+ * count are the only values it takes: a whole number above 0 is written, and anything else writes nothing.
  */
-export function reportUnreadableDesigns(count: number): void {
+export function reportUnreadableDesigns({
+  organizationId,
+  count,
+}: UnreadableDesignsReport): void {
   if (!isWholeCount(count) || count === 0) return;
   try {
     console.warn(LINE_LABEL, {
+      organizationId,
       event: "staff-price-usage",
       unreadableDesigns: count,
     });

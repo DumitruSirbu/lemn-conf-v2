@@ -12,6 +12,7 @@ import {
   type RateLimitRequest,
 } from "@/lib/server/rate-limit/enforce-rate-limit";
 import type { LimitPolicy } from "@/lib/server/rate-limit/limit-policy";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
@@ -50,6 +51,7 @@ function requestOf(
   },
 ): RateLimitRequest {
   return {
+    organization: LEMNARIA_ORGANIZATION,
     subject: BLOCK,
     digester: readDigester({ DIGEST_SECRET: FAKE_SECRET }),
     policy: THREE_PER_TEN_MINUTES,
@@ -67,7 +69,7 @@ async function hitsAt(store: RateLimitStore, instant: Date, hits: number) {
 
 describe("enforceRateLimit: the length of a window is the policy's data", () => {
   it("counts in ten-minute windows: the fourth hit is refused and the mark's hit is fresh", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
     const lastOfTheWindow = new Date("2026-07-15T12:09:59.999Z");
     await hitsAt(store, lastOfTheWindow, 3);
 
@@ -82,7 +84,7 @@ describe("enforceRateLimit: the length of a window is the policy's data", () => 
   });
 
   it("tells a ten-minute refusal its whole 600 seconds at the window's first millisecond", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
     const first = new Date("2026-07-15T12:10:00.000Z");
     await hitsAt(store, first, 3);
 

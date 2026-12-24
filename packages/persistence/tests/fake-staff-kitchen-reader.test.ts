@@ -3,8 +3,12 @@ import type { StaffKitchenQuery } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 import { describe, expect, it } from "vitest";
 
-import { FakeStaffKitchenReader } from "../src/fake-staff-kitchen-reader.js";
+import {
+  FakeStaffKitchenReader,
+  FakeStaffKitchenReaderTables,
+} from "../src/fake-staff-kitchen-reader.js";
 import type { PlantedStaffKitchen } from "../src/fake-staff-kitchen-reader.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import {
   KITCHEN_SEEN,
   auditRecordOf,
@@ -12,8 +16,13 @@ import {
 import type { DashboardStaffMember } from "./support/dashboard-contract-support.js";
 import { newFakeDashboardWorld } from "./support/fake-dashboard-world.js";
 import {
+  FAKE_ORGANIZATION_A,
+  FAKE_ORGANIZATION_B,
+} from "./support/fake-organizations.js";
+import {
   CURRENT_DESIGN,
   describeStaffKitchenReaderContract,
+  describeStaffKitchenReaderTwoOrganizationContract,
 } from "./support/staff-kitchen-reader-contract.js";
 import type {
   ClientAccount,
@@ -44,11 +53,19 @@ function randomText(alphabet: string, length: number): string {
   ).join("");
 }
 
-function newFakeWorld(): KitchenWorld & {
+/** One organization's world over a database (`tables`) that other organizations' worlds may share. */
+function newFakeWorld(
+  organizationId: OrganizationId = FAKE_ORGANIZATION_A,
+  tables: FakeStaffKitchenReaderTables = new FakeStaffKitchenReaderTables(),
+): KitchenWorld & {
   readonly fake: FakeStaffKitchenReader;
 } {
   const dashboard = newFakeDashboardWorld();
-  const fake = new FakeStaffKitchenReader({ seen: dashboard.changes });
+  const fake = new FakeStaffKitchenReader(
+    organizationId,
+    { seen: dashboard.changes },
+    tables,
+  );
   const marker = randomText(
     "abcdefghijklmnopqrstuvwxyz0123456789",
     MARKER_LENGTH,
@@ -238,6 +255,92 @@ describeStaffKitchenReaderContract("FakeStaffKitchenReader", () =>
   Promise.resolve(newFakeWorld()),
 );
 
+describeStaffKitchenReaderTwoOrganizationContract(
+  "FakeStaffKitchenReader",
+  () => {
+    const tables = new FakeStaffKitchenReaderTables();
+    return Promise.resolve({
+      a: newFakeWorld(FAKE_ORGANIZATION_A, tables),
+      b: newFakeWorld(FAKE_ORGANIZATION_B, tables),
+    });
+  },
+  "is-kept",
+);
+
+describe("FakeStaffKitchenReader: one database of two organizations", () => {
+  const SENT_AT = new Date("2026-10-02T09:00:00.000Z");
+
+  it("refuses to plant an account, a kitchen or a status under an id the other organization holds", () => {
+    const tables = new FakeStaffKitchenReaderTables();
+    const readerA = new FakeStaffKitchenReader(FAKE_ORGANIZATION_A, {}, tables);
+    const readerB = new FakeStaffKitchenReader(FAKE_ORGANIZATION_B, {}, tables);
+    const account = {
+      id: "A".repeat(21),
+      email: "a@example.invalid",
+      name: null,
+      phone: null,
+    };
+    const kitchen = {
+      id: "K".repeat(21),
+      name: null,
+      design: null,
+      accountId: null,
+      sentAt: SENT_AT,
+      updatedAt: SENT_AT,
+      isHidden: false,
+      isDeletedByClient: false,
+    };
+    const status = {
+      designId: kitchen.id,
+      status: "closed",
+      changedByAccountId: account.id,
+      changedAt: SENT_AT,
+    };
+    readerA.plantAccount(account);
+    readerA.plantKitchen(kitchen);
+    readerA.plantStatus(status);
+
+    expect(() => {
+      readerB.plantAccount(account);
+    }).toThrow("held by another organization");
+    expect(() => {
+      readerB.plantKitchen(kitchen);
+    }).toThrow("held by another organization");
+    expect(() => {
+      readerB.plantStatus(status);
+    }).toThrow("held by another organization");
+  });
+
+  it("removes only its own organization's account", async () => {
+    const tables = new FakeStaffKitchenReaderTables();
+    const readerA = new FakeStaffKitchenReader(FAKE_ORGANIZATION_A, {}, tables);
+    const readerB = new FakeStaffKitchenReader(FAKE_ORGANIZATION_B, {}, tables);
+    readerA.plantAccount({
+      id: "A".repeat(21),
+      email: "a@example.invalid",
+      name: null,
+      phone: null,
+    });
+    readerA.plantKitchen({
+      id: "K".repeat(21),
+      name: null,
+      design: null,
+      accountId: "A".repeat(21),
+      sentAt: SENT_AT,
+      updatedAt: SENT_AT,
+      isHidden: false,
+      isDeletedByClient: false,
+    });
+
+    readerB.removeAccount("A".repeat(21));
+    const reading = await readerA.readOne("K".repeat(21));
+
+    expect(reading.kind === "found" && reading.kitchen.client?.id).toBe(
+      "A".repeat(21),
+    );
+  });
+});
+
 describe("FakeStaffKitchenReader: the whole list of an isolated world", () => {
   /** Every combination of the four marks a design can carry. */
   const designMarks: fc.Arbitrary<DesignMarks> = fc.record({
@@ -249,7 +352,7 @@ describe("FakeStaffKitchenReader: the whole list of an isolated world", () => {
   });
 
   function plantMarks(marks: readonly DesignMarks[]) {
-    const fake = new FakeStaffKitchenReader();
+    const fake = new FakeStaffKitchenReader(FAKE_ORGANIZATION_A);
     fake.plantAccount({
       id: "A".repeat(21),
       email: "client@example.invalid",

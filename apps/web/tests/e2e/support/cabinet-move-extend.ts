@@ -36,7 +36,11 @@ import {
 } from "./mirror-flow";
 import { verdictOf } from "./cabinet-move-across-corner";
 import { waitForFirstSave } from "./panel";
-import { openSeededDesign, type SeededDesign } from "./seeded-design";
+import {
+  FIRST_FRAME_FREEZE_TIMEOUT_MS,
+  openSeededDesign,
+  type SeededDesign,
+} from "./seeded-design";
 import {
   frontPointOf,
   pagePointOf,
@@ -320,7 +324,8 @@ async function isSelectedWithinAWhile(
   return (await selectedId(page)) === id;
 }
 
-/** The panel closed and the canvas back at the width the published projection was measured at. */
+/** The panel closed and the canvas back at the width the published projection was measured at. On a page just opened the
+ *  canvas keeps its default 300 px until the first WebGL frame's freeze ends, so the width waits as long as that may take. */
 export async function closePanelAndAwaitFullCanvas(page: Page): Promise<void> {
   if ((await page.getByTestId("editor-panel").count()) > 0) {
     await page.getByTestId("panel-done").click();
@@ -330,7 +335,9 @@ export async function closePanelAndAwaitFullCanvas(page: Page): Promise<void> {
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("the page has no viewport");
   await expect
-    .poll(async () => (await page.locator("canvas").boundingBox())?.width)
+    .poll(async () => (await page.locator("canvas").boundingBox())?.width, {
+      timeout: FIRST_FRAME_FREEZE_TIMEOUT_MS,
+    })
     .toBe(viewport.width);
 }
 

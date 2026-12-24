@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { getDesignClaimRepository } from "@/lib/server/account/design-claim-instance";
 import {
@@ -19,6 +21,7 @@ const NO_CLAIMABLE_DESIGNS = 0;
 
 /** What counting is asked with: the account as the server knows it, and the cookies of the request. */
 export interface ClaimableDesignsAsk {
+  readonly organization: OrganizationId;
   readonly holder: CapabilityHolder;
   readonly cookies: VisitorCookieReader;
 }
@@ -31,7 +34,7 @@ export interface ClaimableDesignsAsk {
 export function claimableVisitorHashOf({
   holder,
   cookies,
-}: ClaimableDesignsAsk): string | undefined {
+}: Pick<ClaimableDesignsAsk, "holder" | "cookies">): string | undefined {
   return isCapabilityHeld(holder, "design.edit.own")
     ? readVisitorHash(cookies)
     : undefined;
@@ -43,7 +46,7 @@ export async function countClaimableDesigns(
 ): Promise<number> {
   const visitorHash = claimableVisitorHashOf(ask);
   if (visitorHash === undefined) return NO_CLAIMABLE_DESIGNS;
-  return getDesignClaimRepository().countClaimable(visitorHash);
+  return getDesignClaimRepository(ask.organization).countClaimable(visitorHash);
 }
 
 /**
@@ -56,7 +59,11 @@ export async function countClaimableDesignsAtSignIn(
   try {
     return await countClaimableDesigns(ask);
   } catch {
-    reportAccountEvent({ event: "claim", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: ask.organization,
+      event: "claim",
+      outcome: "unavailable",
+    });
     return NO_CLAIMABLE_DESIGNS;
   }
 }

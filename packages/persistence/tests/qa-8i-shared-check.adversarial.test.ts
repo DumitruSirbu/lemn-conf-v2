@@ -15,6 +15,7 @@ import {
 } from "../src/contact-submission-store.js";
 import type { ContactSubmissionToRecord } from "../src/contact-submission-store.js";
 import { FakeContactSubmissionStore } from "../src/fake-contact-submission-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { generateDesignId } from "../src/generate-design-id.js";
 import { requireSha256Digest } from "../src/sha256-digest.js";
 import {
@@ -267,7 +268,7 @@ describe("the shared check of a value that is not text", () => {
   });
 
   it("leaves the fake refusing a request recorded under a number, so it is never held under a key its text cannot find", async () => {
-    const store = new FakeContactSubmissionStore();
+    const store = new FakeContactSubmissionStore(FAKE_ORGANIZATION_A);
 
     const refusal = await rejectionOf(
       store.record(aCallbackSubmission(sixteenDigits as unknown as string)),
@@ -742,7 +743,7 @@ describe("the fake draws a proposal exactly when the Neon store does", () => {
   it("uses one proposal for a first record, one for a replay and one for each collision", async () => {
     const drawn: string[] = [];
     const queue = ["LM-AAAAAAAA", "LM-BBBBBBBB", "LM-AAAAAAAA", "LM-CCCCCCCC"];
-    const store = new FakeContactSubmissionStore({
+    const store = new FakeContactSubmissionStore(FAKE_ORGANIZATION_A, {
       proposeReference: () => {
         const proposal = queue.shift() ?? "LM-ZZZZZZZZ";
         drawn.push(proposal);
@@ -786,7 +787,7 @@ describe("the fake draws a proposal exactly when the Neon store does", () => {
 
   it("draws nothing for a request the shared check refuses, a lookup or a mark", async () => {
     let draws = 0;
-    const store = new FakeContactSubmissionStore({
+    const store = new FakeContactSubmissionStore(FAKE_ORGANIZATION_A, {
       proposeReference: () => {
         draws += 1;
         return "LM-AAAAAAAA";
@@ -1290,7 +1291,7 @@ describe("anything a member read throws", () => {
 
     it("leaves the fake's lookUp as the refusal of the request, keeping nothing of it", async () => {
       const refusal = await rejectionOf(
-        new FakeContactSubmissionStore().lookUp(
+        new FakeContactSubmissionStore(FAKE_ORGANIZATION_A).lookUp(
           withMemberRead(lookup, "payloadDigest", throwing(thrown())),
         ),
       );
@@ -1392,7 +1393,7 @@ describe("anything a member read throws", () => {
     });
 
     const thrown = await rejectionOf(
-      new FakeContactSubmissionStore().lookUp(request),
+      new FakeContactSubmissionStore(FAKE_ORGANIZATION_A).lookUp(request),
     );
 
     expect((thrown as Error).message).toBe(MARKER);
@@ -1409,7 +1410,9 @@ describe("anything a member read throws", () => {
     "refuses a mark of an id that is %s as the client request id, reading nothing of it",
     async (_name, id) => {
       const refusal = await rejectionOf(
-        new FakeContactSubmissionStore().markNotified(id as never),
+        new FakeContactSubmissionStore(FAKE_ORGANIZATION_A).markNotified(
+          id as never,
+        ),
       );
 
       expect((refusal as Error).message).toMatch(/client request id/);

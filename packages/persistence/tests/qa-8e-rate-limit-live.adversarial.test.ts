@@ -19,6 +19,7 @@ import {
 
 import { runMigrations } from "../src/migrate.js";
 import { NeonRateLimitStore } from "../src/neon-rate-limit-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import {
   RateLimitStoreError,
   RateLimitWindowConflictError,
@@ -27,6 +28,7 @@ import type {
   RateLimitBucket,
   RateLimitWindow,
 } from "../src/rate-limit-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   describeWhereTheRunIs,
   readConnectionFacts,
@@ -51,6 +53,10 @@ import {
   privilegesHeldOn,
   tablePrivilegesTheServerKnows,
 } from "./support/table-privileges.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes counter rows under random keys and needs the schema intact while it does.
@@ -63,6 +69,7 @@ holdSharedTestSchemaLock();
  * instant in 1990. A prune therefore reaches only rows this file wrote, and its returned count can be asserted exactly.
  */
 const SUITE_NAME = "QA 8E: NeonRateLimitStore (live test database)";
+const SLUG_MARKER = "w1b-qa-8e-live-";
 
 const hasLiveDatabase = isLiveTestDatabaseConfigured;
 if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
@@ -170,14 +177,18 @@ function isStorableText(key: string): boolean {
 
 /**
  * Routes the driver's requests through the real fetch and notes every reply that is not a 200, by its status alone,
- * and every request that got no reply, by its error's name. Nothing of a reply's body or of the request is kept.
+ * and every request that got no reply, by its error's name and the socket's own words for it. Nothing of a reply's body
+ * or of the request is kept. A connection that never opened is kept apart: it sent nothing and the store repeats it
+ * (ADR 0145), so it disturbs no count.
  */
 function watchingHowTheProxyAnswers(): {
   readonly troubles: string[];
+  readonly connectionsNeverOpened: string[];
   restore: () => void;
 } {
   const previous: unknown = neonConfig.fetchFunction;
   const troubles: string[] = [];
+  const connectionsNeverOpened: string[] = [];
   neonConfig.fetchFunction = async (
     ...request: Parameters<typeof fetch>
   ): Promise<Response> => {
@@ -186,16 +197,49 @@ function watchingHowTheProxyAnswers(): {
       if (reply.status !== 200) troubles.push(`HTTP ${String(reply.status)}`);
       return reply;
     } catch (error) {
-      troubles.push(error instanceof Error ? error.name : typeof error);
+      const isNeverOpened = hasNeverOpened(error);
+      (isNeverOpened ? connectionsNeverOpened : troubles).push(
+        nameOfTheFetchFailure(error),
+      );
       throw error;
     }
   };
   return {
     troubles,
+    connectionsNeverOpened,
     restore: () => {
       neonConfig.fetchFunction = previous;
     },
   };
+}
+
+interface SocketFailure {
+  readonly syscall?: string;
+  readonly code?: string;
+  readonly errors?: readonly SocketFailure[];
+}
+
+/** `fetch` keeps the socket's failure on `cause`; Node gathers one for each address of the host it tried. */
+function socketFailuresOf(error: unknown): readonly SocketFailure[] {
+  const cause = (error as { cause?: SocketFailure } | undefined)?.cause;
+  if (cause === undefined) return [];
+  return cause.errors ?? [cause];
+}
+
+function hasNeverOpened(error: unknown): boolean {
+  const failures = socketFailuresOf(error);
+  return (
+    failures.length > 0 &&
+    failures.every((failure) => failure.syscall === "connect")
+  );
+}
+
+function nameOfTheFetchFailure(error: unknown): string {
+  const name = error instanceof Error ? error.name : typeof error;
+  const sockets = socketFailuresOf(error).map(
+    ({ syscall, code }) => `${String(syscall)} ${String(code)}`,
+  );
+  return [name, ...sockets].join(", ");
 }
 
 function rejectionsOf(
@@ -220,8 +264,12 @@ async function outcomeOf(pending: Promise<unknown>): Promise<unknown> {
 
 describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
   const sql = hasLiveDatabase ? neon(liveTestDatabaseUrl) : undefined;
+  // The one test organization this file's rows belong to (never organization 2), made in `beforeAll`.
+  let organization: OrganizationId;
   const store = (): NeonRateLimitStore =>
-    new NeonRateLimitStore(liveTestDatabaseUrl);
+    new NeonRateLimitStore(
+      openScopedExecutor(organization, liveTestDatabaseUrl),
+    );
 
   async function storedRowsOf(keys: readonly string[]): Promise<StoredRow[]> {
     if (sql === undefined) throw new Error("no live test database");
@@ -245,8 +293,8 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
   }): Promise<unknown> {
     if (sql === undefined) throw new Error("no live test database");
     return sql`
-      insert into rate_limit_counters (bucket_key, window_start, window_end, hits)
-      values (${row.key}, ${row.window.startsAt.toISOString()}, ${row.window.endsAt.toISOString()}, ${row.hits})
+      insert into rate_limit_counters (organization_id, bucket_key, window_start, window_end, hits)
+      values (${organization}::bigint, ${row.key}, ${row.window.startsAt.toISOString()}, ${row.window.endsAt.toISOString()}, ${row.hits})
     `;
   }
 
@@ -282,8 +330,8 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
     const starts = buckets.map(({ window }) => window.startsAt.toISOString());
     const ends = buckets.map(({ window }) => window.endsAt.toISOString());
     await sql`
-      insert into rate_limit_counters (bucket_key, window_start, window_end, hits)
-      select seed.bucket_key, seed.window_start, seed.window_end, 1
+      insert into rate_limit_counters (organization_id, bucket_key, window_start, window_end, hits)
+      select ${organization}::bigint, seed.bucket_key, seed.window_start, seed.window_end, 1
       from unnest(${keys}::text[], ${starts}::timestamptz[], ${ends}::timestamptz[])
         as seed (bucket_key, window_start, window_end)
       order by seed.bucket_key desc
@@ -292,6 +340,9 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    organization = (
+      await createTestOrganizations(liveTestDatabaseUrl, SLUG_MARKER)
+    ).a;
     const removed = await deleteRowsAnInterruptedRunLeft();
     console.info(
       `[qa-8e] rows an interrupted run left in this file's era, removed before this run: ${String(removed)}`,
@@ -304,6 +355,9 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
 
   afterAll(async () => {
     await deleteIssuedRows();
+    await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+      "rate_limit_counters",
+    ]);
     const left = await storedRowsOf(keysIssued);
     console.info(
       `[qa-8e] rows left in rate_limit_counters for the ${String(keysIssued.length)} keys this file issued: ${String(left.length)}`,
@@ -339,6 +393,11 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
           oneToN(hits).map(() => limiter.recordHits([bucket])),
         ).finally(transport.restore);
 
+        if (transport.connectionsNeverOpened.length > 0) {
+          console.info(
+            `[qa-8e] connections that never opened, repeated by the store: ${transport.connectionsNeverOpened.join("; ")}`,
+          );
+        }
         // Stated first, so a run the proxy itself disturbed says so and is not read as a lost update.
         expect(transport.troubles).toEqual([]);
         expect(causesOf(rejectionsOf(settled))).toEqual([]);
@@ -1465,7 +1524,7 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
   });
 
   describe("criterion 8: the table holds a digest and a count, and knows nothing of designs", () => {
-    it("has exactly the four columns of a counter", async () => {
+    it("has exactly the four columns of a counter and the organization_id tenant key", async () => {
       if (sql === undefined) throw new Error("no live test database");
 
       const columns = (await sql`
@@ -1478,23 +1537,29 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
       expect(columns).toEqual([
         { column_name: "bucket_key", data_type: "text" },
         { column_name: "hits", data_type: "integer" },
+        // The tenant key M18's migration 0042 added (ADR 0197), not part of a counter's own data.
+        { column_name: "organization_id", data_type: "bigint" },
         { column_name: "window_end", data_type: "timestamp with time zone" },
         { column_name: "window_start", data_type: "timestamp with time zone" },
       ]);
     });
 
-    it("references no other table", async () => {
+    it("references only organizations, through the organization key 0051 added, and no design", async () => {
       if (sql === undefined) throw new Error("no live test database");
 
       const foreignKeys = (await sql`
-        select constraint_name
-        from information_schema.table_constraints
-        where table_schema = 'public'
-          and table_name = 'rate_limit_counters'
-          and constraint_type = 'FOREIGN KEY'
-      `) as { constraint_name: string }[];
+        select fk.conname as constraint_name, fk.confrelid::regclass::text as referenced_table
+        from pg_constraint fk
+        where fk.conrelid = 'public.rate_limit_counters'::regclass
+          and fk.contype = 'f'
+      `) as { constraint_name: string; referenced_table: string }[];
 
-      expect(foreignKeys).toEqual([]);
+      expect(foreignKeys).toEqual([
+        {
+          constraint_name: "rate_limit_counters_organization_id_fkey",
+          referenced_table: "organizations",
+        },
+      ]);
     });
   });
 });

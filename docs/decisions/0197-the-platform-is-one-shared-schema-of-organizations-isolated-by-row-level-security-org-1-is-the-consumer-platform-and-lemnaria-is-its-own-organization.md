@@ -354,3 +354,286 @@ Records read and found to need nothing beyond decision 4's general rule: 0176 (h
   entity. The lifecycle states are the platform's own, mapped from whichever provider P3 adopts.
 - Report 01 §1.3 puts staff, admin and marketing on a different apex from tenant subdomains; the owner's intent D puts
   marketing on the apex and the configurator on a subdomain. Not resolved here: roadmap owner decision OD-5.
+
+## Note 2026-12-11 — M18 W0 decision: the executor is the Neon HTTP `sql.transaction`
+
+Appended to an Accepted record; nothing above changes. Evidence: the measurement report
+[`research/2026-12-platform/m18-w0/REPORT.md`](../research/2026-12-platform/m18-w0/REPORT.md) and the logs beside it
+(PostgreSQL 18.7, `@neondatabase/serverless` 1.1.0, `pg` 8.23.1 in the scratchpad only; every probe from S0.2 on ran as
+the SQL-created `app_m18`). The coordinator re-ran S0.2 and S0.3 with the same results (`rerun-s02-s03.txt`).
+
+**Decision (M18 plan §7, W0 Exit).** S0.2 and S0.3 pass for the HTTP driver, so the exit's condition for the
+`pg`-shaped form is not met: **W3 implements decision 7's executor over the Neon HTTP `sql.transaction`**, array or
+function form (both measured identical). Its interface stays the contract of decision 7, so a later driver changes
+only its inside (ADR 0007's row of the table above). No new dependency: `pg` stays uninstalled.
+
+**Both drivers' evidence** [doc: the report, measured]:
+
+- *Scoping and isolation (S0.2).* For HTTP array, HTTP function and a `pg` `Pool`, on the pooled and the direct host:
+  the context set by the first statement reads `42` in the third; a bare read afterwards reads `""`; 200 concurrent
+  transactions alternating two organizations gave 0 errors, 0 wrong contexts and 0 foreign rows; for HTTP, a bare read
+  after a failed transaction reads `""`. For HTTP the two "hosts" reach the same endpoint [src, in the report].
+- *`pg` reuse (S0.2).* After an explicit `ROLLBACK`, a failed transaction rolled back in `catch`, or a commit, the next
+  borrower reads no organization. **After a JS throw following `set_config` and a `release()` without `ROLLBACK`, the
+  next borrower runs inside the abandoned transaction and reads `42`.** Not used in M18; the rule for any future `pg`
+  path is in the plan §5.5.
+- *Policy (S0.3).* Decision 2's inline policy held in all six executor × host combinations: no context sees 0 rows and
+  its insert is refused 42501; context A cannot see B's rows, updates and deletes 0 of them, and an insert naming B or
+  an update moving a row to B is refused 42501. Error classes for ADR 0146: HTTP `NeonDbError`, `pg` `DatabaseError`,
+  SQLSTATE in `.code`. The `nullif` in the expression is load-bearing (without it, an empty setting fails 22P02).
+- *Grants (S0.4).* The policy needs no `SELECT (organization_id)`. **An upsert whose conflict target lists
+  `organization_id` does**: refused 42501 without it on a policy table and on a table with no RLS, and `on conflict on
+  constraint <name>` refused the same on the policy table; a targetless `on conflict do nothing` succeeded (a targeted
+  `do nothing` was not measured). So `contact_submissions`, the one tenant table whose `SELECT` is granted by column, needs the grant from
+  W5, not W8b; the plan's amendment of this date also records the column-level `INSERT` grants the statement rule
+  reaches. ADR 0153's W5 amendment carries the grant.
+- *Latency (S0.6, laptop, not a serverless figure).* HTTP scoping adds about 3–4 ms at p50; a scoped `pg` read is four
+  round trips (about 180 ms p50 against 44 ms bare).
+- *Retry (S0.7).* ADR 0145's real retry re-sending a committed scoped write left one row under a per-organization key
+  and `on conflict … do nothing`, on all four executor × host runs.
+- *Informational (S0.5, for ADR 0198).* A second `set_config` inside one array re-scopes the statements after it.
+
+**S0.1, the role attributes.** Measured on staging only: `app_m18` — `rolsuper`, `rolbypassrls`, `rolcreaterole`
+false, not in `neon_superuser`, owns no table in `public`; the staging owner `staging-boss` — `rolbypassrls` and
+`rolcreaterole` **true**, member of `neon_superuser`, owns no table in `public`. **Preview and production, and each
+environment's migration role, are owner-run and not measured.** By the plan they are recorded either way, so this
+blocks nothing in W1 to W8a. It matters for I2 (whether a migration's DML after `0054` sees every organization's rows,
+as the staging owner's would) and for W8-4's "no `BYPASSRLS`" on production's `app_designs`: the owner's preview and
+production S0.1 rows are owed **before W8b closes**, and W8b's close is the gate.
+
+## Note 2026-12-12 — M18 W3 close (the scribe)
+
+- **Raw opener** means the connection-opening exports `openApplicationDatabase`, `openDatabase`, `openDatabaseSession`
+  and the driver's `neon`; the census fails a tenant store that imports one.
+- **`parseOrganizationId` is removed from the persistence public index** (supersedes W1's ruling that exported it): an
+  `OrganizationId` is minted only from a directory row.
+- **Gate:** no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off until every route, page and API handler
+  calls `resolveRequestOrganization()` with a census proving it, and the resolver is bounded against client-chosen hosts
+  (backlog 388). Rulings (a) to (h) and the Next 16.4.6 source check: M18 plan §7 W3.
+
+## Note 2026-12-13 — M18 W4a close (the scribe)
+
+Recorded from [`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4 and the branch
+`claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge.
+
+- **R1** is the executor shape agreed with W4b: the statement scope carries `isRetry`; no `isolationLevel` option on the
+  scope. Isolation is passed as a per-call executor option (`mint` and share `issue` use `ReadCommitted`).
+- **R5, R6, R7 are accepted states until `0051`.** R5: with another organization's row planted under the same global
+  `token_hash`, an `issue` or `record` of that token leaves the other row byte-identical and answers `refused` or
+  `taken`; the unscoped sub-select is deliberately not "fixed". R6: a cross-stamped share link opens on neither
+  organization. R7: a view naming another organization's contact request is stored stamped with the caller's
+  organization, because guarding it would need `SELECT (organization_id)` on `contact_submissions`, which is W5's grant.
+- **Targetless upsert rule (R2, as shipped).** The mint's two inserts use `on conflict do nothing` with no target and a
+  read-back that names the organization. The share-link and sent-kitchen-view inserts keep `on conflict (token_hash) do
+  nothing` on the global key (d10).
+- **Owed to W8a:** share `issue` statement (3) on both arms, the mint's two inserts, the view insert, and thumbnail
+  ruling (e).
+- **R9 and the rollback hazard:** until RLS lands a rolled-back deployment's flat backup files hold every organization's
+  rows, not an empty set (see the ADR 0012 amendment of this date).
+- **Amendments of this date:** ADR 0002 (R8), ADR 0012 (R9 to R11), ADR 0114 (R8, R12) and ADR 0145 (R1 to R3).
+
+## Dated note — 2026-12-13, M18 wave W5, on decision 10 (the scribe; commit `43d770fd`; nothing re-run)
+
+The expand-window pattern, as W5 built it [doc-quoted: coordinator rulings, W5 logic review]: until W8a, an `on conflict`
+targets the old key with a guard (`where t.organization_id = excluded.organization_id`) or is `do nothing` plus a
+read-back naming `organization_id`; a cross-organization conflict yields no row and is refused, never success. A 23505 on
+exactly the non-arbiter index is sent once more (two attempts in total). W8a removes this for C4, K2 and K4. The K1
+(`design_id`) and A2 targets are permanent and rely on `designs.id` staying globally unique. W8b asserts the `do update`
+guard is evaluated before the row-security conflict check (inference).
+
+## Dated note — 2026-12-14, M18 wave W7, on decisions 6, 7 and 11 (the scribe; the earlier text is not edited)
+
+Recorded from [`M18-W7-cross-check-plan.md`](../milestones/M18-W7-cross-check-plan.md) §4 (D1, D3, D6, D7 and their
+dated amendments) and the code on branch `claude/m18-w7-cross-check-85309c` at `17b96777`. Tiers: **[plan]** quoted from
+the plan; **[src]** read by the scribe at this commit. The scribe ran no test; the plan's QA and review evidence is not
+restated here.
+
+**D1: the job executor and the context echo (decision 11).** `packages/persistence/src/job-scoped-executor.ts` exports
+`openJobScopedExecutor(organizationId, connectionUrl?)`, which builds an ordinary `ScopedExecutor` over a driver decorated
+by `withContextEcho`. `scoped-executor.ts` and its statement lists are unchanged, and the request paths keep
+`openScopedExecutor` [src; plan D1].
+- **The guard, in the transaction.** Behind the executor's context statement the decorator sends a **guard**: `select
+  (case when current_setting('app.org_id', true) is not distinct from $1::text then '1' else 'context-mismatch'::text
+  end)::int`. It makes Postgres abort the transaction (SQLSTATE `22P02`, message naming `context-mismatch`) unless the
+  context is the job's organization, `NULL` and the empty text included, so **no later statement of that transaction
+  takes effect** (`job-scoped-executor.ts:114`). This is the coordinator's amendment to D1 (prevention, not detection): the
+  batch is one `sql.transaction`, so a check made only after it returned could not stop a prune's `delete`.
+- **The echo.** A third statement reads `current_setting('app.org_id', true)` back. Its reply must be one row naming the
+  organization, or the decorator refuses it; this is the second layer, for a driver that never ran the guard. Both replies
+  are stripped before the executor reads its own (`withoutGuardAndEcho`). The decorator relies on the context statement
+  being first, and refuses a transaction with none.
+- **The latch.** After the first refusal `hasMismatched` stays set and the decorator sends **nothing further**: every later
+  call throws the same error without reaching the database.
+- **A mismatch is never repeated.** It is a `JobContextMismatchError` named `JobContextMismatchError` with code
+  `CONTEXT_MISMATCH`, fixed text kept through the executor's reduced cause; `jobFailureCauseOf` answers
+  `"context-mismatch"` for it or for an error whose `cause` is it. A job reports that code and not the generic `database`
+  [src: `jobFailureCauseOf`, `:146`; the retry classification is the plan's C1.3, not re-read].
+- **Used by** the three backups and the prune and digest routes: `backup-designs.ts`, `backup-presets.ts`,
+  `backup-price-dashboard.ts`, `app/api/cron/prune-rate-limits/route.ts` and `app/api/cron/staff-change-digest/route.ts`
+  [src: grep for `openJobScopedExecutor`].
+- **The digest shares one job executor per organization per run.** `refusedOrganizationsOfOneRun` in
+  `apps/web/src/app/api/cron/staff-change-digest/route.ts:94` opens one executor per organization on first use and gives it
+  to that organization's kitchen-change store **and** to its words' reads
+  (`loadEffectiveMessagesOverJobExecutor`, `apps/web/src/lib/server/translations/effective-messages.ts:569`), so a refusal
+  at any step latches every later step of that organization. The map lives in the call, never in the module.
+- **The words' reads fail closed at a deadline.** `JOB_WORDS_READ_DEADLINE_MS = 3_000`
+  (`effective-messages.ts:115`) is both the newest-version and the texts deadline of a job's loader. A read that does not
+  answer in time throws `OverlayDeadlineExceeded`, which the loader's `mustReachCaller` lets through to the job (`:575`),
+  and the route answers it as that organization's `failureCause` **`"wording-timeout"`**. An organization that refused its
+  context has `failureCause` **`"context-mismatch"`** (`route.ts:43-47`, `:166-169`). Neither is served as the files. The
+  other organizations still run, and the run answers `503`. The pairing with a long deadline is deliberate: a refusal that
+  arrives later than a request would wait must still reach the job, and a read that never answers must not hold the run.
+  The deadline's own consequence for the run's length is in the backlog (the route sets no `maxDuration`).
+- **Not proved on a live database here.** The guard's two live properties (a matching context passes, a mismatched one
+  leaves no later write) are the plan's **[N]** arm on `lemn_conf_m18_test`; this note cites no result for them.
+
+**D3: the log rule (decision 6, the organization is never ambient).** Every structured line a server module writes carries
+`organizationId`; the value is the id or the constant `UNRESOLVED_ORGANIZATION = "unresolved"`
+(`apps/web/src/lib/server/organization/log-organization.ts:8`). Each module's line type extends `LineOrganization`, whose
+`organizationId` is required and never optional (`:18-20`), so a call that names neither does not compile [src]. No
+`AsyncLocalStorage` (M-5).
+- **"Once" lines are once per organization.** `claimFirstLine(written, scope, key)` (`first-line-claim.ts:9`) stores
+  `"<scope>/<key>"`, so one organization's first line never hides another's. It imports nothing because `proxy.ts` may
+  reach no type of the persistence package.
+- **`"unresolved"` is for a line written because the organization could not be told**: the resolver's own failure, and
+  **run-level** lines that belong to no single organization (the amendment to C3.2): a cron's listing failure and the
+  designs backup's rotation of the flat files. A literal `2` is not written for them, which the test
+  `qa-m18-w7-no-default-organization` forbids [plan C3.2 amendment]. The digest route's run line does this at
+  `route.ts:232`; the directory-fallback line of the translations does it at `effective-messages.ts:656`.
+- **Process-level lines are allowlisted with a reason** (the password hasher, the mail senders, Turnstile's test-secret
+  warning, `proxy.ts`'s resolver-unavailable line, a cron's "none listed" line) [plan D3]. The census is
+  `apps/web/tests/lib/server/log-organization-census.test.ts` [src: file exists; body not read].
+- **The failure path resolves the organization late.** `apps/web/src/lib/server/organization/organization-of-failed-request.ts`
+  reads it from the request **only when the line is about to be written**: `organizationOfFailedRequest()` for a route that
+  fails or refuses, `organizationOfAbsorbedFailure()` for a page that answers "unavailable" (Next's own control flow still
+  reaches the framework). A resolution that itself fails is `"unresolved"`. **Caveat (source-verified):** the host answers
+  are cached for `HOST_ANSWER_TTL_MS = 30_000` per directory (`host-resolution-cache.ts:8`), so within 30 s the line names
+  the organization the route ran under, but a remap, a suspension or an eviction in between can name another or none, and the
+  file's own comment says so. A caller that holds its admitted organization passes that one instead.
+- **C3.4 (what a line may not gain).** A line gains `organizationId` and nothing else, never a key, token, e-mail or error
+  message. The one amendment: a cron's organization-listing failure line gains `directoryFailure` (a closed kind) and, only
+  for `misconfigured`, `variable: "DATABASE_URL"`, both fixed text from
+  `apps/web/src/lib/server/organization/directory-failure-fields.ts`, never a value, message or cause. The five jobs'
+  listing lines use it: `backup-designs.ts:576`, `backup-presets.ts:467`, `backup-price-dashboard.ts:619`,
+  `rate-limit/prune-rate-limits.ts:161` and the digest (`staff/run-staff-change-digest-for-manufacturers.ts:109`, written by
+  `route.ts:235`).
+
+**The `misconfigured` directory failure.** `packages/persistence/src/organization-directory.ts:138-173` adds a fourth
+`OrganizationDirectoryFailure`, `"misconfigured"`: the application's connection variable is missing or not a Postgres
+connection string, which a retry never fixes. It is the same `OrganizationDirectoryError` class, named apart
+(`OrganizationDirectoryMisconfiguredError`), and its message names `DATABASE_URL` and never its value. Consequences at
+HEAD: `i18n/request.ts` falls back to the deployed files for any directory failure, `misconfigured` included, and the
+fallback line carries cause `misconfigured` and `organizationId: "unresolved"` (`effective-messages.ts:667`, `:656`); the
+cron listing lines above carry `directoryFailure` and `variable: "DATABASE_URL"`. It is distinct from the host source's
+`HostSourceMisconfiguredError` (`TRUSTED_HOST_SOURCE`, which `i18n/request.ts` rethrows): the directory's failure concerns
+`DATABASE_URL`.
+
+**D6: the cron exemption (decision 6; closes the parent plan's :68-69).** `apps/web/src/proxy.ts:143-152` skips **only the
+host check** (`answerUnlessHostIsRefused`) for a cron path; the header strip and the security headers still run
+(`answerRequest`). The match (`isCronPath`, `:161`) splits the path as the framework normalises it and requires an empty
+leading segment, then `api`, then `cron`, then a **non-empty** fourth part; it never decodes or collapses. So `/API/cron/x`,
+`/api/%63ron/x`, `//api/cron/x`, `/api//cron/x`, `/ro/api/cron/x`, `/api/cronx` and a bare `/api/cron` keep the host check.
+`/api/cron/x/y` passes it, since only the third and fourth parts are read [src: `isCronPath`]. A misconfigured host source
+is still refused before the cron test (`:147`). `CRON_SECRET` stays the routes' only gate (see ADR 0009's note of this
+date). The tests are `apps/web/tests/qa-m18-w7-cron-host-exemption.adversarial.test.ts` [src: file exists; body not read].
+
+**D7: what the module-state census counts as a cache (M-6).** The scanner
+(`apps/web/tests/support/module-state-scanner.ts`) uses the TypeScript compiler API over `apps/web/src/lib/server/**` and
+`proxy.ts`. It counts every top-level `let` or `var`; a `const` initialised by `new`; a `const` initialised by **any call
+not on the short pure list** (`Object.freeze`, `Symbol`, `Symbol.for`), which is how a cache held inside a factory is seen;
+an empty `{}` or `[]` a caller can fill; a `static` class member or default export built the same way; and **any reference
+to `globalThis`**. A `const` that is a function or only literals is not a finding, and neither is what a function body
+builds when it runs [src: `scanModuleState` header comment]. The census
+(`apps/web/tests/lib/server/module-state-census.test.ts`, entries in `module-state-census-entries.ts`) classifies each
+finding as **keyed by organization** (a named test that must exist, be live and name the module), **holds no tenant data**
+(a reason), or **owed**; an unclassified finding is red and so is an entry that matches nothing. **No entry is owed at HEAD**
+(test `has no entry owed to a wave, so the census is closed`). Planted fixtures prove each form is seen.
+
+## Dated note — 2026-12-15, M18 wave W8a, on decisions 10 and 11 (the scribe; the earlier text is not edited)
+
+Recorded from [`M18-W8a-contract-plan.md`](../milestones/M18-W8a-contract-plan.md) (D1 to D12, §5.2, §13, §14) and its
+*W8a close* section, on branch `claude/m18-w8a-contract-fks-02c6ac` at `2a3a0a9d`. **The branch is not merged**; the close
+gates and the dev e2e (W8a-29) have not run. Tiers: **[doc]** quoted from the plan or the coordinator's close brief;
+**[src]** read by the scribe in `packages/persistence/src/migrations/` at this commit; **[inf]** reasoning. The scribe ran
+no test. The counts live in the plan's close section.
+
+**Decision 10, as shipped.** Migrations `0048` to `0053` exist and are the contract [src]. The foreign-key inventory is
+**27 foreign keys to `organizations` plus six composites**; no foreign key was added among the six shape-checked tables
+this decision names, which stay as the decision left them [doc: plan D4, W8a-7]. The six composites are four in `0051`
+(share links and thumbnails to `designs (organization_id, id)`, sessions and e-mail tokens to `accounts (organization_id,
+id)`, each added beside and then replacing the old foreign key) and two in `0052` (views to `contact_submissions
+(organization_id, client_request_id)`, entries to `staff_change_digest_rounds (organization_id, day_key)`) [doc: plan
+§3.6, §3.7]. `designs.id` and `accounts.id` stay global (the decision's own text; plan W8a-11).
+
+**Decision 11, as shipped.**
+- **D2, naming.** Every promotion is `add primary key using index <index>` with **no `CONSTRAINT` clause**, so each new
+  primary key keeps its expand index's name [src: `0052:25,40,47`, `0053:14,22`]. No `<table>_pkey` is reused, so a
+  re-run's `drop constraint if exists <table>_pkey` cannot hit a new key. Each matcher accepts one name.
+- **D3, re-runnable.** Every drop is `if exists`; every add and promotion is a `DO` block guarded on `conname` **and**
+  `conrelid` [src: `0052:12-49`, `0053:10-24`]. Decision 4 of ADR 0042 depends on this; its two limits are on that record.
+- **D5, order.** In `0052` the composite foreign key is added valid beside the old one, the old foreign key is dropped, the
+  old key is dropped, then the index is promoted [src: `0052:12-27`, `:28-42`]. That is the **primary order**, not the
+  plan's fallback (§3.7), which applied only if PostgreSQL refused to promote an index that a foreign key references.
+- **`not null` on the `singleton` columns** whose primary key is dropped (`0049`, `0050`, `0053`) is explicit, because a
+  `check (singleton)` passes a null [src: `0053:18`; doc: plan D7].
+- **Attended.** `0048` to `0053` are the repository's first attended files, named in `migration-safety.test.ts` (D1). The
+  screen reads every file in the checkout, so `deploy.yml` refuses every run from `0048`; see the note on ADR 0096.
+
+**D10's consequence, and one correction.** M18 code deploys at step 2 onto `0036`-`0047`; until step 3 a
+same-organization **race** answers a store error, not its normal answer: four were planned [doc: plan D10]. **A fifth
+case, a single request, is not a race.** A contact request whose freshly drawn reference is already held is refused under
+`0008`'s global `contact_submissions_reference_is_unique`, and the matcher accepts only `0045`'s name, so it answers a
+store error. The odds are about one in 10¹² per stored request (40 random bits) [doc: plan D10 amendment 2026-12-15 and §5.2,
+from the coordinator-run QA1.2 probe at `0047`]. The plan's claim that the single-request paths are unchanged in the window
+is therefore **false for this one path and an inference for every other**: the dev e2e that was to evidence it now runs at
+`0053`, so no run executes W8a's code against `0047` [doc: plan §13, W8a-29]. The five rows are W8b's to carry into the
+deploy runbook's step notes.
+
+**Not shipped by this wave, so not recorded as done:** `0054` and `0055`; the runbook step notes; the per-organization
+cursor seed for a new organization (P2, backlog 343).
+
+## Dated note — 2026-12-15, M18 wave W8b, on decisions 2, 5, 8 and 12 and on the W0 note (the scribe; the earlier text is not edited)
+
+Recorded from [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) (§3, §5, §13, §16) on branch
+`m18-w8b-rls` at `e7f93f79`. **The branch is not merged.** Tiers: **[coord]** measured by the coordinator on 2026-12-15 and
+relayed; **[pg]** the PostgreSQL 18 `CREATE POLICY` manual, as quoted to the plan; the scribe re-ran and re-fetched nothing.
+
+- **The owner bypasses row security; no owner-run result is RLS evidence (decisions 8 and 12).** The owner `staging-boss`
+  has `BYPASSRLS` and **owns all 30 tables** on `lemn_conf_m18_test` and `lemn_conf_m18_w8a` [coord, 2026-12-15]. `FORCE`
+  binds an owner, and `BYPASSRLS` exempts it, so every owner-run green is regression evidence only. Only `app_m18`
+  runs (wrapper mode `w8a-app`) count.
+- **A discrepancy with the W0 note above, recorded with both readings.** That note says the staging owner *"owns no table
+  in `public`"*. It was taken on a database this record **does not identify, so it is recorded as unknown** (Q11). The 2026-12-15 reading is on `m18_test` and `w8a`. The two are not reconciled. Both go to the **open
+  S0.1 gate**.
+- **The S0.1 gate moves (decision 5's context; the W0 note above).** That note made W8b's close the gate for the owner's
+  preview and production rows. W8b closes with it **open** (Q4): it is owed before §5.4 runs on preview or production,
+  and STATUS names it. This overrides the W0 note's *"before W8b closes"* by dated record, not by edit.
+- **`ON CONFLICT DO UPDATE` errors; it does not skip (decision 2).** [pg], and measured as `app_m18` after `0054`
+  [coord]: a conflict naming another organization's row answers 42501. The five guarded upserts answer fail-closed
+  (`unavailable`, 503, or a write refused with reads open, by site); `ON CONFLICT (id) DO NOTHING` on presets gives 0
+  rows and no error; staff `saveStatus` raises 22003. No site turns a normal-path input into a user-visible failure. The
+  per-site table is plan D5's amendment.
+- **Break-glass (decision 5, P1 creates no `BYPASSRLS` role).** Procedure (a), deliberate cross-organization work, uses
+  the **existing** bypassing owner and **creates no role**; within one organization it works inside that organization's
+  context. Procedure (b), the emergency disable, was drilled on `w8a`: 211 ms to disable, 441 ms to re-enable.
+- **The runbook's validity rule is stricter than the plan row's.** It keeps `rolbypassrls` true only; the plan's
+  *"or no table has row security"* was dropped (D8 amendment).
+- **The drill is on `w8a`, not `m18_test` (D16).** The coordinator drills `m18_test` at merge.
+
+## Dated note — 2026-12-16, M18 wave W9, on decisions 2 and 12 (the scribe; the earlier text is not edited)
+
+Recorded from [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) on branch
+`claude/m18-w9-no-default-55ed25`, **not merged**. Figures are [coord, relayed]; the scribe ran nothing.
+
+- **W9-2 is refined (D1): 42501 versus 23502.** After `0055` an insert that omits `organization_id` fails 23502 for a
+  role row security does not bind, and 42501 with the row-security message for one it binds.
+- **D2's exception.** One organization-2 write is allowed, in a rolled-back transaction, so the pre-`0055` run really
+  reaches the default.
+- **W9-1 is the RLS-alone proof under a given context.** It is skipped in CI; its evidence is the `w8a-app` run.
+  **Boundary:** it does not defend against arbitrary SQL as the application role, which can call `set_config` itself.
+- **A fresh session reads `app.org_id` as `""`** (measured on Neon). Production sets the context transaction-local only,
+  through the scoped executor.
+- **W9-3 runs on every push** (the catalogue check, in the persistence jobs, `pnpm ci:local` and pre-push).
+- **Break-glass trade-off (security SF-1).** During a procedure (b) window after `0055`, an insert that omits
+  `organization_id` lands silently in organization 2 rather than failing. This is accepted because pre-M18 code may need
+  to run. The runbook counts organization 2's rows per tenant table before the disable and again after the re-enable (`cc9241ac`); each table that grew, and by how much, goes in the record's reason, never the rows.

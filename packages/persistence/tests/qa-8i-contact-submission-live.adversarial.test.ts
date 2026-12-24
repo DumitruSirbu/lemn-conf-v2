@@ -18,6 +18,9 @@ import { FakeContactSubmissionStore } from "../src/fake-contact-submission-store
 import { generateSubmissionReference } from "../src/generate-submission-reference.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonContactSubmissionStore } from "../src/neon-contact-submission-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { ScopedExecutor, openScopedExecutor } from "../src/scoped-executor.js";
+import type { NeonStatement } from "../src/scoped-executor.js";
 import {
   DIGEST_A,
   DIGEST_B,
@@ -49,6 +52,10 @@ import {
   privilegesHeldWithGrantOption,
   tablePrivilegesTheServerKnows,
 } from "./support/table-privileges.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes rows under ids only it makes and needs the schema intact while it does.
@@ -58,7 +65,8 @@ holdSharedTestSchemaLock();
  * The Neon contact submission store under attack on the live test database, through the store and over the HTTP
  * driver: concurrent records, a record racing a mark, a lost first reply, real refusals fed through the store's
  * translation, the shared check against the table, and the fake beside the Neon store. Every row carries this file's
- * marker in its client request id and is deleted by that marker alone (ADR 0151).
+ * marker in its client request id and belongs to the organization this file makes for itself (id from 3, never
+ * organization 2); `afterAll` deletes that organization's rows and the organization (ADR 0151).
  */
 const SUITE_NAME =
   "NeonContactSubmissionStore under concurrent and hostile use (live test database)";
@@ -67,6 +75,7 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 /** Sixteen characters, so the marker alone is the shortest id the table admits. */
 const TEST_ID_MARKER = "qa-8i-live-test-";
+const SLUG_MARKER = "w5-qa-8i-live-";
 const RACE_TIMEOUT_MS = 300_000;
 const CHECKS_REFUSAL = /^Refusing to use the contact submission store/;
 
@@ -94,13 +103,17 @@ async function rowsHeldFor(clientRequestId: string): Promise<Held[]> {
   return rows.map((row) => row.held);
 }
 
-async function removeRowsCarryingTheTestMarker(): Promise<number> {
-  const removed = await neon(liveTestDatabaseUrl)`
-    delete from contact_submissions
-    where client_request_id like ${`${TEST_ID_MARKER}%`}
-    returning client_request_id
-  `;
-  return removed.length;
+/** The organization this file's rows belong to: made in `beforeAll`, and read only by a test, after it. */
+let organization: OrganizationId;
+
+/** The store over the live database, bound to this file's organization. */
+function newStore(
+  options?: ConstructorParameters<typeof NeonContactSubmissionStore>[1],
+): NeonContactSubmissionStore {
+  return new NeonContactSubmissionStore(
+    openScopedExecutor(organization, liveTestDatabaseUrl),
+    options,
+  );
 }
 
 /** A request whose every stored value names its caller, so a row made of two callers' values is seen. */
@@ -137,13 +150,20 @@ function submissionOfCaller(
   };
 }
 
-/** The columns a request fills, as `to_jsonb` shows them: every column but the reference and the two instants. */
+/** Every column of the table as its owner holds it: the ones the contact feature declared and the tenant key. */
+const EVERY_COLUMN_OF_THE_TABLE = [...ALL_COLUMNS, "organization_id"].sort();
+
+/**
+ * The columns a request fills, as `to_jsonb` shows them: every column but the reference and the two instants, the
+ * tenant key included (the store writes its executor's organization).
+ */
 function columnsFilledBy(submission: ContactSubmissionToRecord): Held {
   const { contact, target, snapshot } = submission;
   const isDesign = target.kind === "design";
   return {
     client_request_id: submission.clientRequestId,
     payload_digest: submission.payloadDigest,
+    organization_id: Number(organization),
     design_id: isDesign ? target.design.id : null,
     design_revision: isDesign ? Number(target.design.revision) : null,
     intent: isDesign ? null : target.intent,
@@ -183,7 +203,7 @@ interface RacingCaller {
 /** A store of its own for each caller, drawing its own proposals and keeping them for the test to read. */
 function newRacingCaller(): RacingCaller {
   const proposals: string[] = [];
-  const store = new NeonContactSubmissionStore(liveTestDatabaseUrl, {
+  const store = newStore({
     proposeReference: () => {
       const proposal = generateSubmissionReference();
       proposals.push(proposal);
@@ -232,17 +252,16 @@ function wereAllInFlightAtOnce(calls: readonly Timed<unknown>[]): boolean {
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
-    const strays = await removeRowsCarryingTheTestMarker();
-    console.info(
-      `[qa-8i-live] removed ${String(strays)} stray test rows before the run`,
-    );
+    ({ a: organization } = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+    ));
   });
 
   afterAll(async () => {
-    const removed = await removeRowsCarryingTheTestMarker();
-    console.info(
-      `[qa-8i-live] removed ${String(removed)} test rows after the run`,
-    );
+    await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+      "contact_submissions",
+    ]);
   });
 
   describe("N concurrent records of one id and one digest", () => {
@@ -451,8 +470,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       id: string,
       markDelaysMs: readonly number[] = MARK_DELAYS_MS,
     ): Promise<Saying[]> {
-      const store = (): ContactSubmissionStore =>
-        new NeonContactSubmissionStore(liveTestDatabaseUrl);
+      const store = (): ContactSubmissionStore => newStore();
       const request = { clientRequestId: id, payloadDigest: DIGEST_A };
       const [records, marks, lookups, ownerReads] = await Promise.all([
         Promise.all(
@@ -513,9 +531,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const isMarked = sayings.some(
         (saying) => saying.call === "mark" && saying.saysNotified === true,
       );
-      const replay = await new NeonContactSubmissionStore(
-        liveTestDatabaseUrl,
-      ).record(aDesignSubmission(id));
+      const replay = await newStore().record(aDesignSubmission(id));
       const [finalRow, ...others] = await rowsHeldFor(id);
 
       expect(contradictionsIn(sayings)).toEqual([]);
@@ -553,9 +569,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         for (let round = 0; round < MARK_RACE_ROUNDS; round += 1) {
           const id = newClientRequestId();
-          await new NeonContactSubmissionStore(liveTestDatabaseUrl).record(
-            aDesignSubmission(id),
-          );
+          await newStore().record(aDesignSubmission(id));
 
           const sayings = await raceOnce(id);
 
@@ -620,9 +634,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       submissionFor: (id: string) => ContactSubmissionToRecord,
     ): Promise<Held> {
       const id = newClientRequestId();
-      await new NeonContactSubmissionStore(liveTestDatabaseUrl).record(
-        submissionFor(id),
-      );
+      await newStore().record(submissionFor(id));
       return comparable((await rowsHeldFor(id))[0]);
     }
 
@@ -643,7 +655,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           rowsBetween = await rowsHeldFor(id);
         });
 
-        const answer = await new NeonContactSubmissionStore(liveTestDatabaseUrl)
+        const answer = await newStore()
           .record(submissionOfCaller(id, 3, DIGEST_A))
           .finally(loss.restore);
         const rows = await rowsHeldFor(id);
@@ -669,7 +681,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       async (reply, point) => {
         const id = newClientRequestId();
         const cleanId = newClientRequestId();
-        const store = new NeonContactSubmissionStore(liveTestDatabaseUrl);
+        const store = newStore();
         await store.record(aDesignSubmission(id));
         await store.record(aDesignSubmission(cleanId));
         await store.markNotified(cleanId);
@@ -706,14 +718,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           "empty-reply",
           "after-the-write-lands",
           async () => {
-            await new NeonContactSubmissionStore(
-              liveTestDatabaseUrl,
-            ).markNotified(id);
+            await newStore().markNotified(id);
             rowsBetween = await rowsHeldFor(id);
           },
         );
 
-        const answer = await new NeonContactSubmissionStore(liveTestDatabaseUrl)
+        const answer = await newStore()
           .record(aDesignSubmission(id))
           .finally(loss.restore);
         const rows = await rowsHeldFor(id);
@@ -740,12 +750,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           const loss = loseTheFirstReply(
             "cold-start-refusal",
             "before-the-write-lands",
-            () =>
-              new NeonContactSubmissionStore(liveTestDatabaseUrl).record(
-                submissionOfCaller(id, 5, twinDigest),
-              ),
+            () => newStore().record(submissionOfCaller(id, 5, twinDigest)),
           );
-          return new NeonContactSubmissionStore(liveTestDatabaseUrl)
+          return newStore()
             .record(submissionOfCaller(id, 6, DIGEST_A))
             .finally(loss.restore);
         };
@@ -801,11 +808,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     function insertAsOwner(row: OwnerInsert): Promise<unknown> {
       return neon(liveTestDatabaseUrl)`
         insert into contact_submissions (
-          client_request_id, reference, design_id, design_revision, payload_digest,
+          organization_id, client_request_id, reference, design_id, design_revision, payload_digest,
           name, phone, phone_normal_form, locality, channel, email, consent_text_version, locale,
           design_document, priced
         ) values (
-          ${row.clientRequestId}, ${row.reference}, ${FAKE_DESIGN_ID}, ${row.revision}::bigint, ${row.digest},
+          ${organization}::bigint, ${row.clientRequestId}, ${row.reference}, ${FAKE_DESIGN_ID}, ${row.revision}::bigint, ${row.digest},
           ${row.name}, ${FAKE_PHONE}, ${FAKE_PHONE}, ${FAKE_LOCALITY}, 'email', ${FAKE_EMAIL}, 'placeholder', 'ro',
           ${FAKE_SNAPSHOT.document}::jsonb, ${JSON.stringify(FAKE_SNAPSHOT.priced)}::jsonb
         )
@@ -880,14 +887,18 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       DIGEST_A,
     ];
 
-    /** The store with its connection replaced by one that raises `refusal`, so the store's own translation runs. */
+    /** The store over an executor whose driver raises `refusal`, so the executor's and the store's translation run. */
     function storeWhoseDriverRaises(
       refusal: unknown,
     ): NeonContactSubmissionStore {
-      const store = new NeonContactSubmissionStore(liveTestDatabaseUrl);
-      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the driver's own error, as captured.
-      Object.assign(store, { sql: () => Promise.reject(refusal) });
-      return store;
+      const sql = neon(liveTestDatabaseUrl);
+      return new NeonContactSubmissionStore(
+        new ScopedExecutor<NeonStatement>(organization, {
+          sql: (strings, ...values) => sql(strings, ...values),
+          // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the driver's own error, as captured.
+          transaction: () => Promise.reject(refusal),
+        }),
+      );
     }
 
     const OPERATIONS: readonly (readonly [
@@ -947,7 +958,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const [holder, refused] = [newClientRequestId(), newClientRequestId()];
       const taken = generateSubmissionReference();
       let draws = 0;
-      const store = new NeonContactSubmissionStore(liveTestDatabaseUrl, {
+      const store = newStore({
         proposeReference: () => {
           draws += 1;
           return taken;
@@ -1053,9 +1064,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const id = newClientRequestId();
         const submission = change(aDesignSubmission(id));
 
-        const recording = await new NeonContactSubmissionStore(
-          liveTestDatabaseUrl,
-        ).record(submission);
+        const recording = await newStore().record(submission);
 
         expect(isAcceptedByTheCheck(submission)).toBe(true);
         expect(recording).toMatchObject({ kind: "stored", isNew: true });
@@ -1072,7 +1081,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const sixCharacters = generateSubmissionReference().slice(3, 9);
       const thirtyTwoCharacters = `TEST-R${randomBytes(13).toString("hex").toUpperCase()}`;
       const proposals = [sixCharacters, thirtyTwoCharacters];
-      const store = new NeonContactSubmissionStore(liveTestDatabaseUrl, {
+      const store = newStore({
         proposeReference: () =>
           proposals.shift() ?? generateSubmissionReference(),
       });
@@ -1155,11 +1164,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const id = newClientRequestId();
         const submission = change(aDesignSubmission(id));
 
-        const refusal = await rejectionOf(
-          new NeonContactSubmissionStore(liveTestDatabaseUrl).record(
-            submission,
-          ),
-        );
+        const refusal = await rejectionOf(newStore().record(submission));
 
         expect(isAcceptedByTheCheck(submission)).toBe(false);
         expect(refusal).not.toBeInstanceOf(ContactSubmissionStoreError);
@@ -1200,9 +1205,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       priced: unknown,
     ): Promise<unknown> {
       const id = newClientRequestId();
-      const recording = await new NeonContactSubmissionStore(
-        liveTestDatabaseUrl,
-      )
+      const recording = await newStore()
         .record({
           ...aDesignSubmission(id),
           snapshot: {
@@ -1329,7 +1332,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("answer every privilege and every column for the table's owner, so a wider grant is not read as the narrow one", async () => {
       const sql = neon(liveTestDatabaseUrl);
-      const everyColumn = [...ALL_COLUMNS].sort();
+      const everyColumn = EVERY_COLUMN_OF_THE_TABLE;
 
       const known = await tablePrivilegesTheServerKnows(sql);
 
@@ -1346,7 +1349,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("answer every privilege and every column as held with grant option for the table's owner, so the grant test's empty lists are not what any connection gets", async () => {
       const sql = neon(liveTestDatabaseUrl);
-      const everyColumn = [...ALL_COLUMNS].sort();
+      const everyColumn = EVERY_COLUMN_OF_THE_TABLE;
 
       const known = await tablePrivilegesTheServerKnows(sql);
 
@@ -1374,16 +1377,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         "the fake",
         (proposeReference) =>
           new FakeContactSubmissionStore(
+            organization,
             proposeReference === undefined ? {} : { proposeReference },
           ),
       ],
       [
         "the Neon store",
         (proposeReference) =>
-          new NeonContactSubmissionStore(
-            liveTestDatabaseUrl,
-            proposeReference === undefined ? {} : { proposeReference },
-          ),
+          newStore(proposeReference === undefined ? {} : { proposeReference }),
       ],
     ];
 

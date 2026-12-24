@@ -28,6 +28,7 @@ import {
   type AuditPageWorld,
 } from "../../../support/staff-audit-world";
 import { signedInAs, type StaffCaller } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -353,7 +354,11 @@ describe("the query", () => {
     );
     expect(console_.everything()).not.toContain(A_VALUE_NO_ONE_ELSE_TYPES);
     expect(console_.accountLines()).toEqual([
-      { event: "staff-audit", outcome: "refused" },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "staff-audit",
+        outcome: "refused",
+      },
     ]);
   });
 
@@ -1183,6 +1188,7 @@ describe("reading the log is itself audited", () => {
     expect(answer.headers.get("retry-after")).toBeNull();
     expect(heldViews()).toEqual([]);
     expect(console_.accountLines()).toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "staff-audit",
       outcome: "unavailable",
     });
@@ -1331,7 +1337,11 @@ describe("a store that cannot answer is 503, never 401 (O18)", () => {
     expect(answer.headers.get("retry-after")).toBeNull();
     expect(console_.everything()).not.toContain(DRIVER_FAILURE_MARKER);
     expect(console_.accountLines()).toEqual([
-      { event: "staff-audit", outcome: "unavailable" },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "staff-audit",
+        outcome: "unavailable",
+      },
     ]);
   });
 
@@ -1471,8 +1481,17 @@ describe("the answers", () => {
     await route.GET(auditRequest({ cookie: session.cookie }));
 
     expect(console_.accountLines()).toEqual([
-      { event: "staff-audit", outcome: "succeeded" },
-      { event: "staff-audit", outcome: "limited", policy: AUDIT_POLICY_NAME },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "staff-audit",
+        outcome: "succeeded",
+      },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "staff-audit",
+        outcome: "limited",
+        policy: AUDIT_POLICY_NAME,
+      },
     ]);
     expect(console_.everything()).not.toContain("administrator@example.test");
     expect(console_.everything()).not.toContain(account.id);

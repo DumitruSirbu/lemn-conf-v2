@@ -28,6 +28,7 @@ import {
   type StaffPresetWorld,
 } from "../../../support/staff-preset-world";
 import { signedInAs } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -278,7 +279,10 @@ describe("an administrator is limited by these two buckets, whatever the exempti
     const { session } = await signedInAs({ role: "administrator" });
     const operator = await signedInAs({ role: "operator" }, "op@example.test");
     const exemptionOf = (cookie: string) =>
-      limitExemptionOf(accountRequest("/x", { cookie }).cookies);
+      limitExemptionOf(
+        LEMNARIA_ORGANIZATION_ID,
+        accountRequest("/x", { cookie }).cookies,
+      );
     expect(hasCapability("administrator", "rate-limit.exempt")).toBe(true);
     expect(await exemptionOf(session.cookie)).toBe(true);
     expect(await exemptionOf(operator.session.cookie)).toBe(

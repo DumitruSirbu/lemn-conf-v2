@@ -6,6 +6,8 @@ import {
   MAX_REFERENCE_PROPOSALS,
 } from "../src/contact-submission-store.js";
 import { NeonContactSubmissionStore } from "../src/neon-contact-submission-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   DIGEST_A,
   FAKE_EMAIL,
@@ -19,15 +21,15 @@ import {
   markersFoundOn,
 } from "./support/leaked-connection-markers.js";
 import {
-  answerWith,
-  driver,
-  failWith,
-  resetDriver,
-} from "./support/mocked-neon-driver.js";
+  answerQueryWith,
+  failQueryWith,
+  queryDriver,
+  resetQueryDriver,
+} from "./support/mocked-neon-query-driver.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
-  (await import("./support/mocked-neon-driver.js")).withMockedDriver(
+  (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
     await importOriginal<object>(),
   ),
 );
@@ -43,16 +45,19 @@ const MARKERS = [FAKE_NAME, FAKE_PHONE, FAKE_EMAIL, CLIENT_REQUEST_ID];
 const LEAKING_TEXT = MARKERS.join(" ");
 const READS_OF_ONE_WALK_AND_ONE_ENCODING = 2;
 const UNIQUE_VIOLATION = "23505";
-const REFERENCE_UNIQUENESS = "contact_submissions_reference_is_unique";
+const REFERENCE_UNIQUENESS =
+  "contact_submissions_organization_reference_unique";
+const ORGANIZATION = parseOrganizationId(4242);
 
 function storeProposing(...proposals: string[]): NeonContactSubmissionStore {
-  return new NeonContactSubmissionStore(WELL_FORMED_UNREACHABLE_VALUE, {
-    proposeReference: () => proposals.shift() ?? REFERENCE,
-  });
+  return new NeonContactSubmissionStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+    { proposeReference: () => proposals.shift() ?? REFERENCE },
+  );
 }
 
-beforeEach(resetDriver);
-afterEach(resetDriver);
+beforeEach(resetQueryDriver);
+afterEach(resetQueryDriver);
 
 describe("a proposal that is not a reference", () => {
   it.each([
@@ -68,14 +73,14 @@ describe("a proposal that is not a reference", () => {
         storeProposing(proposal).record(aDesignSubmission(CLIENT_REQUEST_ID)),
       );
 
-      expect(driver.statements).toEqual([]);
+      expect(queryDriver.transactions).toEqual([]);
       expect((failure as Error).message).toMatch(/reference/);
       expect(markersFoundOn(failure, MARKERS)).toEqual([]);
     },
   );
 
   it("is refused when it is the second draw, after a collision: one statement was sent, and the refusal is the reference's", async () => {
-    failWith(
+    failQueryWith(
       Object.assign(new NeonDbError("collision"), {
         code: UNIQUE_VIOLATION,
         constraint: REFERENCE_UNIQUENESS,
@@ -88,7 +93,7 @@ describe("a proposal that is not a reference", () => {
       ),
     );
 
-    expect(driver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
     expect((failure as Error).message).toMatch(
       /the reference must be 6 to 32 capital letters/,
     );
@@ -161,7 +166,7 @@ describe("a throw of the driver that resists being read", () => {
       ];
 
       for (const call of calls) {
-        failWith(thrown());
+        failQueryWith(thrown());
 
         const failure = await rejectionOf(call());
 
@@ -199,7 +204,7 @@ describe("a reply whose row is not plain data", () => {
   ])(
     "is the store error with no cause for a record answered with %s",
     async (_name, reply) => {
-      answerWith(reply);
+      answerQueryWith(reply);
 
       const failure = await rejectionOf(
         storeProposing(REFERENCE).record(aDesignSubmission(CLIENT_REQUEST_ID)),
@@ -241,7 +246,8 @@ describe("the snapshot the Neon store sends", () => {
   }
 
   function textsSentIn(statementIndex: number): string[] {
-    return (driver.statements[statementIndex]?.values ?? []).filter(
+    const statement = queryDriver.transactions[statementIndex]?.statements[1];
+    return (statement?.values ?? []).filter(
       (value): value is string => typeof value === "string",
     );
   }
@@ -251,7 +257,7 @@ describe("the snapshot the Neon store sends", () => {
   }
 
   it("is the document handed in, byte for byte, and the priced design encoded as JSON.stringify encodes it", async () => {
-    answerWith([recordedRow]);
+    answerQueryWith([recordedRow]);
 
     await storeProposing(REFERENCE).record({
       ...aDesignSubmission(CLIENT_REQUEST_ID),
@@ -275,7 +281,7 @@ describe("the snapshot the Neon store sends", () => {
       }),
     );
 
-    expect(driver.statements).toEqual([]);
+    expect(queryDriver.transactions).toEqual([]);
     expect((failure as Error).message).toMatch(/JSON object/);
   });
 
@@ -292,26 +298,26 @@ describe("the snapshot the Neon store sends", () => {
       }),
     );
 
-    expect(driver.statements).toEqual([]);
+    expect(queryDriver.transactions).toEqual([]);
     expect((failure as Error).message).toMatch(/JSON object/);
   });
 
   it("encodes the priced design once for the request, and sends the same two texts in the statement drawn again after a collision", async () => {
     const { priced, reads } = pricedCountingItsReads();
-    failWith(
+    failQueryWith(
       Object.assign(new NeonDbError("collision"), {
         code: "23505",
-        constraint: "contact_submissions_reference_is_unique",
+        constraint: REFERENCE_UNIQUENESS,
       }),
     );
-    answerWith([{ ...recordedRow, reference: "LM-BBBBBBBB" }]);
+    answerQueryWith([{ ...recordedRow, reference: "LM-BBBBBBBB" }]);
 
     await storeProposing(REFERENCE, "LM-BBBBBBBB").record({
       ...aDesignSubmission(CLIENT_REQUEST_ID),
       snapshot: { document: HANDED_DOCUMENT, priced },
     });
 
-    expect(driver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
     expect(reads()).toBe(READS_OF_ONE_WALK_AND_ONE_ENCODING);
     expect(jsonTextsSentIn(1)).toEqual(jsonTextsSentIn(0));
     expect(jsonTextsSentIn(1)).toEqual([
@@ -333,7 +339,7 @@ describe("the snapshot the Neon store sends", () => {
         return `book-read-${String(reads)}`;
       },
     });
-    answerWith([recordedRow]);
+    answerQueryWith([recordedRow]);
 
     await storeProposing(REFERENCE).record({
       ...aDesignSubmission(CLIENT_REQUEST_ID),
@@ -344,7 +350,7 @@ describe("the snapshot the Neon store sends", () => {
   });
 
   it("sends no snapshot text for a callback", async () => {
-    answerWith([recordedRow]);
+    answerQueryWith([recordedRow]);
     const callback = aDesignSubmission(CLIENT_REQUEST_ID);
 
     await storeProposing(REFERENCE).record({
@@ -417,7 +423,7 @@ describe("a driver failure that reads as the reference's collision", () => {
   it.each(LOOKUP_AND_MARK)(
     "leaves as the store error with its reduced cause when it is raised while the store tries to %s",
     async (operation, run) => {
-      failWith(collisionShapedRefusal());
+      failQueryWith(collisionShapedRefusal());
 
       const failure = await rejectionOf(run(storeProposing(REFERENCE)));
 
@@ -430,13 +436,13 @@ describe("a driver failure that reads as the reference's collision", () => {
         code: UNIQUE_VIOLATION,
       });
       expect(markersFoundOn(failure, MARKERS)).toEqual([]);
-      expect(driver.statements).toHaveLength(1);
+      expect(queryDriver.transactions).toHaveLength(1);
     },
   );
 
   it("is drawn again by a record, and after three leaves as the store error with no cause and no marker", async () => {
     for (let draw = 0; draw < MAX_REFERENCE_PROPOSALS; draw += 1) {
-      failWith(collisionShapedRefusal());
+      failQueryWith(collisionShapedRefusal());
     }
 
     const failure = await rejectionOf(
@@ -448,13 +454,13 @@ describe("a driver failure that reads as the reference's collision", () => {
     expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
     expect((failure as Error).cause).toBeUndefined();
     expect(markersFoundOn(failure, MARKERS)).toEqual([]);
-    expect(driver.statements).toHaveLength(MAX_REFERENCE_PROPOSALS);
+    expect(queryDriver.transactions).toHaveLength(MAX_REFERENCE_PROPOSALS);
   });
 });
 
 describe("a failure that carries the collision's code and constraint and is not the driver's own error", () => {
   it("is no collision to a record: one statement, no second proposal, and the store error with its reduced cause", async () => {
-    failWith(
+    failQueryWith(
       Object.assign(new Error(LEAKING_TEXT), {
         code: UNIQUE_VIOLATION,
         constraint: REFERENCE_UNIQUENESS,
@@ -467,7 +473,7 @@ describe("a failure that carries the collision's code and constraint and is not 
       ),
     );
 
-    expect(driver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
     expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
     expect((failure as Error).cause).toEqual({
       name: "Error",
@@ -481,7 +487,7 @@ describe("a driver failure whose code reads differently the second time", () => 
   it.each(EVERY_OPERATION)(
     "leaves as the store error holding no marker when it first reads as another refusal and then as the details, while the store tries to %s",
     async (operation, run) => {
-      failWith(
+      failQueryWith(
         refusalReading(
           readingInTurn("23514", LEAKING_TEXT),
           () => LEAKING_TEXT,
@@ -495,14 +501,14 @@ describe("a driver failure whose code reads differently the second time", () => 
         operation,
       );
       expect(markersFoundOn(failure, MARKERS)).toEqual([]);
-      expect(driver.statements).toHaveLength(1);
+      expect(queryDriver.transactions).toHaveLength(1);
     },
   );
 
   it.each(EVERY_OPERATION)(
     "leaves as the store error holding no marker when it reads as the collision only on a later read, while the store tries to %s",
     async (operation, run) => {
-      failWith(
+      failQueryWith(
         refusalReading(
           readingInTurn("23514", UNIQUE_VIOLATION),
           () => REFERENCE_UNIQUENESS,
@@ -516,18 +522,18 @@ describe("a driver failure whose code reads differently the second time", () => 
         operation,
       );
       expect(markersFoundOn(failure, MARKERS)).toEqual([]);
-      expect(driver.statements).toHaveLength(1);
+      expect(queryDriver.transactions).toHaveLength(1);
     },
   );
 
   it("is a collision for a record when its first reading says so, whatever it reads as afterwards: the next proposal is sent", async () => {
-    failWith(
+    failQueryWith(
       refusalReading(
         readingInTurn(UNIQUE_VIOLATION, LEAKING_TEXT),
         readingInTurn(REFERENCE_UNIQUENESS, LEAKING_TEXT),
       ),
     );
-    answerWith([
+    answerQueryWith([
       {
         reference: "LM-BBBBBBBB",
         is_new: true,
@@ -546,13 +552,13 @@ describe("a driver failure whose code reads differently the second time", () => 
       isNew: true,
       isNotified: false,
     });
-    expect(driver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
   });
 
   it.each(EVERY_OPERATION)(
     "leaves as the store error holding no marker when reading its code or its constraint throws the details, while the store tries to %s",
     async (_operation, run) => {
-      failWith(
+      failQueryWith(
         refusalReading(
           () => UNIQUE_VIOLATION,
           () => {
@@ -602,7 +608,7 @@ describe("a request whose member throws when the Neon store reads it", () => {
       ),
     ];
 
-    expect(driver.statements).toEqual([]);
+    expect(queryDriver.transactions).toEqual([]);
     expect(
       refusals.map((refusal) =>
         refusal instanceof Error ? refusal.message : "not an error",
@@ -633,7 +639,7 @@ describe("a request whose member throws when the Neon store reads it", () => {
 
     expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
     expect(markersFoundOn(failure, MARKERS)).toEqual([]);
-    expect(driver.statements).toEqual([]);
+    expect(queryDriver.transactions).toEqual([]);
   });
 
   it("refuses a mark of an id that is no text as the client request id, with no statement sent and nothing of it read", async () => {
@@ -645,7 +651,7 @@ describe("a request whose member throws when the Neon store reads it", () => {
 
     expect((refusal as Error).message).toMatch(/client request id/);
     expect(markersFoundOn(refusal, MARKERS)).toEqual([]);
-    expect(driver.statements).toEqual([]);
+    expect(queryDriver.transactions).toEqual([]);
   });
 });
 
@@ -702,7 +708,7 @@ describe("a member read that throws a value which itself throws from every trap"
       ),
     ];
 
-    expect(driver.statements).toEqual([]);
+    expect(queryDriver.transactions).toEqual([]);
     for (const refusal of refusals) {
       expect((refusal as Error).message).toMatch(
         /the request must be plain data/,
@@ -732,8 +738,8 @@ describe("a reply row that throws when it is read", () => {
     "is the store error with no cause and no marker, for a record and for a lookUp: %s",
     async (_name, row) => {
       const store = storeProposing(REFERENCE, REFERENCE);
-      answerWith([row()]);
-      answerWith([row()]);
+      answerQueryWith([row()]);
+      answerQueryWith([row()]);
 
       const failures = [
         await rejectionOf(store.record(aDesignSubmission(CLIENT_REQUEST_ID))),

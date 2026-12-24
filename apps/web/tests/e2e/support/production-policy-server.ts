@@ -65,11 +65,21 @@ export const FAILED_RENDER_SERVER_PORT = 4330;
 export const STAFF_LIMITS_MOBILE_SERVER_PORT = 4331;
 export const STAFF_LIMITS_DESKTOP_SERVER_PORT = 4332;
 
+/** 4333 and 4334: the item lifecycle against the server, at 390 px and at 1440 px. It switches painted MDF, veneer and
+ *  Blum off, and the availability is one object per server, so on the suite's own server a customer spec in another
+ *  worker would be offered a kitchen without them. */
+export const LIFECYCLE_MOBILE_SERVER_PORT = 4333;
+export const LIFECYCLE_DESKTOP_SERVER_PORT = 4334;
+
 /** A developer whose 4322 is taken sets this; a spec that names its own port ignores it. Read when a server starts,
  *  never when the module loads. */
 const PORT_OVERRIDE_VARIABLE = "E2E_PRODUCTION_POLICY_PORT";
 
 const READINESS_PATH = "/ro/d/e2e-readiness-probe";
+const READY_STATUS = 200;
+/** A server whose database cannot be reached answers every page `500`, the design page's own resolution of the request's
+ *  organization being the first read (ADR 0197 decision 6), so `500` is how it says it is up. */
+const UNREACHABLE_DATABASE_READY_STATUS = 500;
 const READY_TIMEOUT_MS = 120_000;
 const POLL_INTERVAL_MS = 500;
 const STOP_TIMEOUT_MS = 10_000;
@@ -144,13 +154,38 @@ export async function startProductionPolicyServer(
       );
     });
   });
-  await Promise.race([waitUntilReady(origin), exited]);
+  await untilReadyOrStopped(
+    child,
+    Promise.race([waitUntilReady(origin, readyStatusOf(options)), exited]),
+  );
   return {
     origin,
     secret,
     output: () => outputOf(written, options),
     stop: () => stopProcess(child),
   };
+}
+
+/** A server that never became ready is stopped before the failure reaches the caller: its `afterAll` holds no handle to
+ *  it, so a child left running would hold the port and fail the next run with "in use". */
+async function untilReadyOrStopped(
+  child: ChildProcess,
+  ready: Promise<void>,
+): Promise<void> {
+  try {
+    await ready;
+  } catch (failure) {
+    await stopProcess(child);
+    throw failure;
+  }
+}
+
+function readyStatusOf({
+  unreachableDatabaseUrl,
+}: ProductionPolicyServerOptions): number {
+  return unreachableDatabaseUrl === undefined
+    ? READY_STATUS
+    : UNREACHABLE_DATABASE_READY_STATUS;
 }
 
 function portOfThisRun(): number {
@@ -276,26 +311,32 @@ async function requirePortFree(port: number): Promise<void> {
   });
 }
 
-async function waitUntilReady(origin: string): Promise<void> {
+async function waitUntilReady(
+  origin: string,
+  readyStatus: number,
+): Promise<void> {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    if (await isAnswering(origin)) return;
+    if (await isAnswering(origin, readyStatus)) return;
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   }
   throw new Error("The production-policy server was not ready in time");
 }
 
-async function isAnswering(origin: string): Promise<boolean> {
+async function isAnswering(
+  origin: string,
+  readyStatus: number,
+): Promise<boolean> {
   try {
     const response = await fetch(`${origin}${READINESS_PATH}`);
-    return response.status === 200;
+    return response.status === readyStatus;
   } catch {
     return false;
   }
 }
 
 async function stopProcess(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null) return;
+  if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise<void>((resolve) => {
     child.once("exit", () => {
       resolve();

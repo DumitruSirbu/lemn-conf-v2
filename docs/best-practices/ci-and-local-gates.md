@@ -438,6 +438,9 @@ lock rather than on a bug. **Which file goes where is computed, not listed:**
 `packages/persistence/tests/support/run-lock-partition.ts` reads each file's registration with the
 census scanner, behind the package scripts `test:exclusive-lock` and `test:non-exclusive-lock`. The
 exclusive files are a serial floor that no shard count shortens; their growth is BACKLOG 307.
+**Since 2026-12-23 the exclusive job is three legs** (`--shard=i/3`) that share one concurrency group, so they still run
+one at a time: the 30 files took 38 minutes in run 51192774107 and passed the 45-minute ceiling in run 51246939741, when
+the same files ran slower. The split gives each leg its own ceiling; it does not shorten the total.
 `pnpm test` and `ci:local` still run the whole suite serially. The split removes waits between a
 run's own jobs, not between runs. **Between CI runs, the two jobs carry repository-wide
 `concurrency` groups with `queue: max` (2026-12-13):** one exclusive job at a time across all runs,
@@ -760,6 +763,16 @@ opened no database. Vercel's Git integration is untouched and is still the deplo
   truncate, a delete or update over existing rows, a column type change, a not-null column with no
   default, a statement Postgres refuses inside a transaction block, or simply a shape nobody
   anticipated — is refused and named.
+
+  Since M18 W8b it has two halves, because the screen reads every file in the checkout and so
+  cannot tell an attended file still waiting from one the owner has already applied. **Static (this
+  command, no database):** every file either clears the screen or is named in
+  `packages/persistence/src/attended-migrations.ts`, and the list names nothing else; it refuses an
+  unlisted refused file, a listed file that clears, and a listed name with no file, and its clean
+  line says the attended files were recognised by name. **Pending (`migrate:attended-pending-check
+  <environment>`, reads the ledger):** the step after the read-back refuses while any listed file is
+  pending, naming it and `docs/runbooks/m18-deploy-order.md`; once the owner has applied them it
+  passes. Both belong to ADR 0096 decision 5.
 
   It was written the other way round first, as a denylist of destructive shapes, and adversarial QA
   broke it seven ways without writing a single unusual statement: every rule had assumed a keyword

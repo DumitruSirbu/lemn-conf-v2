@@ -9,6 +9,7 @@ import {
   findDesignIdsForTests,
 } from "../src/delete-designs-for-tests.js";
 import { deleteRateLimitCountersForTests } from "../src/delete-rate-limit-counters-for-tests.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import { findWriteTokenHashesForTests } from "../src/find-write-token-hashes-for-tests.js";
 import { requireTestRunner } from "../src/require-test-runner.js";
 import {
@@ -16,6 +17,7 @@ import {
   driver,
   resetDriver,
 } from "./support/mocked-neon-driver.js";
+import { LISTED_TEST_URL } from "./support/listed-test-database.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
   (await import("./support/mocked-neon-driver.js")).withMockedDriver(
@@ -25,30 +27,34 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 
 const APPLICATION_URL =
   "postgresql://owner:secret@host.neon.tech/neondb?sslmode=require";
-const TEST_URL = "postgresql://owner:secret@host.neon.tech/lemnaria_test";
+const TEST_URL = LISTED_TEST_URL;
+const AN_ORGANIZATION = parseOrganizationId(3);
 const A_KEY = "a".repeat(64);
 const A_REQUEST_ID = "contact-test-0000000001";
 const THE_MARKERS = ["VITEST", "TEST_WORKER_INDEX", "PLAYWRIGHT_TEST"] as const;
 
 /** Every function that asks the guard, with a call that would send a statement if the guard let it. */
 const CALLERS: readonly [string, () => Promise<unknown>][] = [
-  ["deleteDesignsForTests", () => deleteDesignsForTests(["design-1"])],
+  [
+    "deleteDesignsForTests",
+    () => deleteDesignsForTests(AN_ORGANIZATION, ["design-1"]),
+  ],
   ["findDesignIdsForTests", () => findDesignIdsForTests(["design-1"])],
   [
     "deleteRateLimitCountersForTests",
-    () => deleteRateLimitCountersForTests([A_KEY]),
+    () => deleteRateLimitCountersForTests(AN_ORGANIZATION, [A_KEY]),
   ],
   [
     "findWriteTokenHashesForTests",
-    () => findWriteTokenHashesForTests(["design-1"]),
+    () => findWriteTokenHashesForTests(AN_ORGANIZATION, ["design-1"]),
   ],
   [
     "deleteContactSubmissionsForTests",
-    () => deleteContactSubmissionsForTests([A_REQUEST_ID]),
+    () => deleteContactSubmissionsForTests(AN_ORGANIZATION, [A_REQUEST_ID]),
   ],
   [
     "countContactSubmissionsForTests",
-    () => countContactSubmissionsForTests([A_REQUEST_ID]),
+    () => countContactSubmissionsForTests(AN_ORGANIZATION, [A_REQUEST_ID]),
   ],
 ];
 

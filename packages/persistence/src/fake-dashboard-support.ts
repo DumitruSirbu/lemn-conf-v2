@@ -9,6 +9,7 @@ import type {
   DashboardStoreOperation,
   PublishAuditRecord,
 } from "./m10-ports.js";
+import type { OrganizationId } from "./organization-directory.js";
 import { SessionStoreError } from "./session-store.js";
 import type { SessionStore } from "./session-store.js";
 import { STORED_ACTION_SHAPE } from "./staff-audit-store.js";
@@ -119,6 +120,17 @@ export function isChangedAfterSeen(facts: ChangedAfterSeenFacts): boolean {
   );
 }
 
+/** Refuses a fake wired to another fake of a different organization: the pair would judge across two shops. */
+export function requireSameOrganization(
+  own: OrganizationId,
+  other: { readonly organizationId: OrganizationId },
+  wiredTo: string,
+): void {
+  if (other.organizationId !== own) {
+    throw new Error(`A fake is wired to ${wiredTo} of another organization.`);
+  }
+}
+
 /**
  * A revision that only a successful write advances, as `revision = revision + 1` is in SQL. The count is private and
  * is only ever shown as text.
@@ -149,6 +161,8 @@ export interface HeldDashboardAuditEvent {
   readonly action: DashboardAuditAction;
   readonly designId: string | undefined;
   readonly detail: Readonly<Record<string, unknown>>;
+  /** The organization the writing store is bound to. Absent for a write whose store does not name one yet. */
+  readonly organizationId?: OrganizationId;
 }
 
 /** A prepared row that has passed every refusal and is not yet written. `commit` writes it, once. */
@@ -175,12 +189,25 @@ export interface StageDashboardAuditRequest {
   readonly onlyAdministrators?: boolean;
   /** A write only an operator's or an administrator's live session may make, as Neon's actor test for the seen mark. */
   readonly onlyStaff?: boolean;
+  /** The organization the row is stamped with, as `organization_id` is in the audit insert. */
+  readonly organizationId?: OrganizationId;
 }
+
+/** The one question the ledger asks of its sessions, so a stand-in need not be a whole `SessionStore`. */
+export type LiveSessionLookup = Pick<SessionStore, "findLive">;
 
 export interface FakeDashboardAuditLedgerOptions {
   readonly now?: () => Date;
   /** The session table the actor is taken from, by the liveness test the real statement repeats. */
-  readonly sessions: SessionStore;
+  readonly sessions: LiveSessionLookup;
+  /**
+   * The organization an account belongs to, as `a.organization_id` is in the actor test. A write that names its
+   * organization is refused an actor of another organization, one the lookup does not know, and every actor when the
+   * ledger has no lookup (it fails closed); a write that names none is judged on the session alone.
+   */
+  readonly organizationOfAccount?: (
+    accountId: string,
+  ) => OrganizationId | undefined;
 }
 
 /**
@@ -191,20 +218,25 @@ export interface FakeDashboardAuditLedgerOptions {
 export class FakeDashboardAuditLedger {
   private readonly events: HeldDashboardAuditEvent[] = [];
   private readonly now: () => Date;
-  private readonly sessions: SessionStore;
+  private readonly sessions: LiveSessionLookup;
+  private readonly organizationOfAccount:
+    | ((accountId: string) => OrganizationId | undefined)
+    | undefined;
 
   constructor({
     now = () => new Date(),
     sessions,
+    organizationOfAccount,
   }: FakeDashboardAuditLedgerOptions) {
     this.now = now;
     this.sessions = sessions;
+    this.organizationOfAccount = organizationOfAccount;
   }
 
   async stage(
     request: StageDashboardAuditRequest,
   ): Promise<StagedDashboardAudit> {
-    const { designId } = request;
+    const { designId, organizationId } = request;
     const entry = this.requireAcceptedEntry(request);
     const actorAccountId = await this.liveActorOf(request);
     let isCommitted = false;
@@ -220,6 +252,7 @@ export class FakeDashboardAuditLedger {
           action: entry.action,
           designId,
           detail: { ...entry.detail, ...stamped },
+          ...(organizationId === undefined ? {} : { organizationId }),
         });
       },
     };
@@ -258,14 +291,27 @@ export class FakeDashboardAuditLedger {
     record,
     onlyAdministrators = false,
     onlyStaff = false,
+    organizationId,
   }: StageDashboardAuditRequest): Promise<string> {
     const lookup = await this.findLive(operation, record);
     const isActor =
       lookup.kind !== "none" &&
       (!onlyAdministrators || lookup.account.role === "administrator") &&
-      (!onlyStaff || lookup.account.role !== "client");
+      (!onlyStaff || lookup.account.role !== "client") &&
+      this.isAccountOf(organizationId, lookup.account.id);
     if (!isActor) throw new DashboardStoreError(operation, "not-recorded");
     return lookup.account.id;
+  }
+
+  /** The actor test's `a.organization_id = $org`: true where the write names no organization, false with no lookup to
+   * ask. */
+  private isAccountOf(
+    organizationId: OrganizationId | undefined,
+    accountId: string,
+  ): boolean {
+    if (organizationId === undefined) return true;
+    if (this.organizationOfAccount === undefined) return false;
+    return this.organizationOfAccount(accountId) === organizationId;
   }
 
   private async findLive(

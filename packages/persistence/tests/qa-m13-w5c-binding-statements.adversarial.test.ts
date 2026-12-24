@@ -1,9 +1,10 @@
 import { fc } from "@fast-check/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
+import type { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
 import { StaffPresetStoreError } from "../src/staff-preset-store.js";
 import type { BindWorkingCopyRequest } from "../src/staff-preset-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import {
   ID_SHAPE,
   NAMED_NOT_IDS,
@@ -11,7 +12,6 @@ import {
   idCandidate,
   validId,
 } from "./support/qa-m13-w5c-id-candidates.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
   answerTransactionWith,
@@ -19,6 +19,7 @@ import {
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import { rejectionOf } from "./support/rejection-of.js";
+import { staffStoreOnMockedDriver } from "./support/staff-store-on-mocked-driver.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
   (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
@@ -46,13 +47,33 @@ const PRESET_ID = "P".repeat(21);
 const ROW_OF_A_NEW_BINDING = [
   { bound_count: 1, is_preset_live: true, session_live: 1 },
 ];
-const SQL_PLACEHOLDERS_OF_A_BINDING = 5;
+/**
+ * The binding's values in the order the statement binds them: the session (hash, lifetimes), the organization of the
+ * actor's two tables and of the insert, the design and the preset and the organization of the join, then the preset and
+ * the organization of the presence test.
+ */
+const VALUES_OF_THE_BINDING = [
+  SESSION_HASH,
+  JSON.stringify(LIFETIMES),
+  FAKE_ORGANIZATION_A,
+  FAKE_ORGANIZATION_A,
+  FAKE_ORGANIZATION_A,
+  DESIGN_ID,
+  PRESET_ID,
+  FAKE_ORGANIZATION_A,
+  PRESET_ID,
+  FAKE_ORGANIZATION_A,
+];
+const BOUND_DESIGN_INDEX = 5;
+const BOUND_PRESET_INDEX = 6;
+const PRESENCE_PRESET_INDEX = 8;
+const SQL_PLACEHOLDERS_OF_A_BINDING = VALUES_OF_THE_BINDING.length;
 
 beforeEach(resetQueryDriver);
 afterEach(resetQueryDriver);
 
 function newStore(): NeonStaffPresetStore {
-  return new NeonStaffPresetStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return staffStoreOnMockedDriver();
 }
 
 function bindingOf(changes: Partial<BindWorkingCopyRequest> = {}) {
@@ -81,7 +102,8 @@ function onlySentBinding() {
   if (batch === undefined || others.length > 0) {
     throw new Error("the call did not send exactly one transaction");
   }
-  const [statement, ...more] = batch.statements;
+  const [context, statement, ...more] = batch.statements;
+  expect(context?.values).toEqual([FAKE_ORGANIZATION_A]);
   if (statement === undefined || more.length > 0) {
     throw new Error("the transaction did not carry exactly one statement");
   }
@@ -152,7 +174,7 @@ describe("the ids of a binding, as the store judges them, against the shape of a
     await fc.assert(
       fc.asyncProperty(idCandidate, validId, async (designId, presetId) => {
         resetQueryDriver();
-        answerTransactionWith([ROW_OF_A_NEW_BINDING]);
+        answerTransactionWith([[], ROW_OF_A_NEW_BINDING]);
 
         const outcome = await rejectionOf(
           newStore().bindWorkingCopy(bindingOf({ designId, presetId })),
@@ -160,7 +182,7 @@ describe("the ids of a binding, as the store judges them, against the shape of a
 
         if (ID_SHAPE.test(designId)) {
           expect(outcome).toBe("resolved");
-          expect(onlySentBinding().values[2]).toBe(designId);
+          expect(onlySentBinding().values[BOUND_DESIGN_INDEX]).toBe(designId);
         } else {
           expect(outcome).toBeInstanceOf(StaffPresetStoreError);
           expect(outcome).toMatchObject({
@@ -178,7 +200,7 @@ describe("the ids of a binding, as the store judges them, against the shape of a
     await fc.assert(
       fc.asyncProperty(validId, idCandidate, async (designId, presetId) => {
         resetQueryDriver();
-        answerTransactionWith([ROW_OF_A_NEW_BINDING]);
+        answerTransactionWith([[], ROW_OF_A_NEW_BINDING]);
 
         const outcome = await rejectionOf(
           newStore().bindWorkingCopy(bindingOf({ designId, presetId })),
@@ -186,10 +208,11 @@ describe("the ids of a binding, as the store judges them, against the shape of a
 
         if (ID_SHAPE.test(presetId)) {
           expect(outcome).toBe("resolved");
-          expect(onlySentBinding().values.slice(3)).toEqual([
-            presetId,
-            presetId,
-          ]);
+          const { values } = onlySentBinding();
+          expect([
+            values[BOUND_PRESET_INDEX],
+            values[PRESENCE_PRESET_INDEX],
+          ]).toEqual([presetId, presetId]);
         } else {
           expect(outcome).toMatchObject({
             failure: "invalid-request",
@@ -211,11 +234,15 @@ describe("the ids of a binding, as the store judges them, against the shape of a
         const binding = await newStore().bindingOf(designId);
 
         expect(binding).toEqual({ kind: "none" });
-        expect(queryDriver.statements).toHaveLength(
+        expect(queryDriver.transactions).toHaveLength(
           ID_SHAPE.test(designId) ? 1 : 0,
         );
         if (ID_SHAPE.test(designId)) {
-          expect(queryDriver.statements[0]?.values).toEqual([designId]);
+          expect(queryDriver.transactions[0]?.statements[1]?.values).toEqual([
+            FAKE_ORGANIZATION_A,
+            designId,
+            FAKE_ORGANIZATION_A,
+          ]);
         }
       }),
       { numRuns: 300 },
@@ -269,24 +296,18 @@ describe("the actor of a binding cannot be supplied by the caller", () => {
   };
 
   async function sentAfterBinding(request: object) {
-    answerTransactionWith([ROW_OF_A_NEW_BINDING]);
+    answerTransactionWith([[], ROW_OF_A_NEW_BINDING]);
     await newStore().bindWorkingCopy(request as BindWorkingCopyRequest);
     return onlySentBinding();
   }
 
-  it("sends only the session hash, the lifetimes, the design and the preset (twice), whatever members the request carries", async () => {
+  it("sends only the session hash, the lifetimes, the design, the preset (twice) and the organization, whatever members the request carries", async () => {
     const sent = await sentAfterBinding({
       ...bindingOf(),
       ...INJECTED_MEMBERS,
     });
 
-    expect(sent.values).toEqual([
-      SESSION_HASH,
-      JSON.stringify(LIFETIMES),
-      DESIGN_ID,
-      PRESET_ID,
-      PRESET_ID,
-    ]);
+    expect(sent.values).toEqual(VALUES_OF_THE_BINDING);
     expect(sent.text.split("?").length - 1).toBe(SQL_PLACEHOLDERS_OF_A_BINDING);
   });
 
@@ -300,13 +321,7 @@ describe("the actor of a binding cannot be supplied by the caller", () => {
       }),
     );
 
-    expect(sent.values).toEqual([
-      SESSION_HASH,
-      JSON.stringify(LIFETIMES),
-      DESIGN_ID,
-      PRESET_ID,
-      PRESET_ID,
-    ]);
+    expect(sent.values).toEqual(VALUES_OF_THE_BINDING);
     expect(JSON.stringify(sent.values)).not.toContain(INJECTED_ACCOUNT);
   });
 
@@ -338,15 +353,17 @@ describe("a request read while the caller changes it", () => {
         return reads.preset === 1 ? PRESET_ID : "../changed-after-the-check";
       },
     };
-    answerTransactionWith([ROW_OF_A_NEW_BINDING]);
+    answerTransactionWith([[], ROW_OF_A_NEW_BINDING]);
 
     await newStore().bindWorkingCopy(request);
 
     expect(reads).toEqual({ design: 1, preset: 1 });
-    expect(onlySentBinding().values.slice(2)).toEqual([
+    expect(onlySentBinding().values.slice(BOUND_DESIGN_INDEX)).toEqual([
       DESIGN_ID,
       PRESET_ID,
+      FAKE_ORGANIZATION_A,
       PRESET_ID,
+      FAKE_ORGANIZATION_A,
     ]);
   });
 });
@@ -367,7 +384,7 @@ describe("what the store makes of a reply it cannot have asked for", () => {
   it.each(REPLIES)(
     "reads %s as an unexpected answer and never as a binding",
     async (_name, reply) => {
-      answerTransactionWith([reply]);
+      answerTransactionWith([[], reply]);
 
       const failure = await failureOf(newStore().bindWorkingCopy(bindingOf()));
 

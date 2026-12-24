@@ -46,6 +46,7 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -381,7 +382,11 @@ describe("A8a-2: nothing of the kitchen, its client, its sent copy or its docume
     expect(everything).not.toContain(client.id);
     expect(everything).not.toContain(session.value);
     expect(consoleLines.accountLines()).toEqual([
-      { event: "staff-preset-from-kitchen", outcome: "succeeded" },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "staff-preset-from-kitchen",
+        outcome: "succeeded",
+      },
     ]);
   });
 
@@ -951,6 +956,7 @@ describe("A8a-4: what each save spends, and what fails closed", () => {
     expect(text).not.toContain(DRIVER_FAILURE_MARKER);
     expect(auditRows()).toEqual([]);
     expect(consoleLines.accountLines()).not.toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "staff-preset-from-kitchen",
       outcome: "succeeded",
     });
@@ -1008,6 +1014,7 @@ describe("A8a-4: what each save spends, and what fails closed", () => {
     expect(answer.status).toBe(503);
     expect(auditRows()).toEqual([]);
     expect(consoleLines.accountLines()).not.toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "staff-preset-from-kitchen",
       outcome: "succeeded",
     });
@@ -1025,6 +1032,7 @@ describe("A8a-4: what each save spends, and what fails closed", () => {
     expect(answer.status).toBe(409);
     expect(auditRows()).toEqual([]);
     expect(consoleLines.accountLines()).toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "staff-preset-from-kitchen",
       outcome: "refused",
     });

@@ -1,5 +1,3 @@
-import type { NeonQueryFunction } from "@neondatabase/serverless";
-
 import {
   isRevisionShape,
   storableDefaultsJsonOf,
@@ -27,39 +25,38 @@ import {
   nullableText,
   onlyRow,
   prepareDashboardAudit,
-  readRows,
   requiredBoolean,
   requiredCount,
   requiredText,
   unexpectedAnswer,
-  writeRows,
 } from "./neon-dashboard-store-support.js";
 import { isRecord } from "./neon-row-guards.js";
 import type { Row } from "./neon-row-guards.js";
-import { openApplicationDatabase } from "./open-application-database.js";
-
-type ApplicationSql = NeonQueryFunction<false, false>;
+import { readScoped, writeScoped } from "./scoped-dashboard-rows.js";
+import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
 
 const READ_DEFAULTS = "read the kitchen defaults";
 const SAVE_DEFAULTS = "save the kitchen defaults";
 
 /**
- * `KitchenDefaultsStore` on Neon Postgres (migration `0029`, ADR 0178 A-9). A save is one statement, so the availability
- * head's compare-and-set, the defaults row and the audit row commit together or not at all, and it is never retried. A
- * revision is opaque text: both compare-and-sets are in SQL. The defaults are `unknown` here, so whether an item may be
- * the default is the domain's judgement, made before the call under the same head.
+ * `KitchenDefaultsStore` on Neon Postgres (migration `0029`, ADR 0178 A-9), for the one organization its executor is
+ * bound to. A save is one statement, so the availability head's compare-and-set, the defaults row and the audit row
+ * commit together or not at all, and it is never retried. A revision is opaque text: both compare-and-sets are in SQL.
+ * The defaults are `unknown` here, so whether an item may be the default is the domain's judgement, made before the
+ * call under the same head.
  */
 export class NeonKitchenDefaultsStore implements KitchenDefaultsStore {
-  private readonly sql: ApplicationSql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   async read(): Promise<ReadKitchenDefaultsResult> {
-    const rows = await readRows(READ_DEFAULTS, () =>
-      readKitchenDefaultsStatement(this.sql),
+    const rows = await readScoped(
+      READ_DEFAULTS,
+      this.executor,
+      readKitchenDefaultsStatement,
     );
     return savedDefaultsFrom(onlyRow(rows, READ_DEFAULTS));
   }
@@ -83,8 +80,8 @@ export class NeonKitchenDefaultsStore implements KitchenDefaultsStore {
       detail: request.audit.entry.detail,
       accepts: ["kitchen-defaults-saved"],
     });
-    const rows = await writeRows(SAVE_DEFAULTS, () =>
-      saveKitchenDefaultsStatement(this.sql, {
+    const rows = await writeScoped(SAVE_DEFAULTS, this.executor, (scope) =>
+      saveKitchenDefaultsStatement(scope, {
         expectedRevision,
         expectedAvailabilityRevision,
         defaultsJson,

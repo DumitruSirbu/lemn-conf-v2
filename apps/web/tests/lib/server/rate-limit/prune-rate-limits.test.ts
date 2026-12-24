@@ -5,7 +5,11 @@ import {
   chisinauDateOf,
   chisinauDayOf,
 } from "@/lib/server/rate-limit/chisinau-day";
-import { MINT_DAILY_FIGURE } from "@/lib/server/rate-limit/limit-policy";
+import {
+  effectiveFigureOf,
+  MINT_DAILY_FIGURE,
+  MINT_POLICY,
+} from "@/lib/server/rate-limit/limit-policy";
 import {
   pruneRateLimits,
   type PruneLine,
@@ -17,6 +21,7 @@ import {
   PROCESS_ENV_OR_BUILD_MODE,
   readSource,
 } from "../server-source-support";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 /** A runtime that cannot name the zone, made on demand: the real days otherwise. */
 const zone = vi.hoisted(() => ({ isNameable: true }));
@@ -59,7 +64,7 @@ interface Call {
 
 /** The fake, with every call written down in order and the nth (counting from one) made to fail. */
 function recordingStore(failAtCall?: number) {
-  const store = new FakeRateLimitStore();
+  const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
   const calls: Call[] = [];
   const guarded = {
     pruneExpired: async (cutoff: Date) => {
@@ -89,6 +94,7 @@ async function run(
 ): Promise<{ outcome: PruneOutcome; lines: PruneLine[] }> {
   const lines: PruneLine[] = [];
   const outcome = await pruneRateLimits({
+    organization: LEMNARIA_ORGANIZATION,
     store: guarded,
     instant,
     report: (line) => lines.push(line),
@@ -153,10 +159,8 @@ describe("pruneRateLimits: the steps of one night, in order", () => {
         (start) => start,
       ),
     );
-    expect(reads.map(({ figure }) => figure)).toEqual([
-      MINT_DAILY_FIGURE,
-      MINT_DAILY_FIGURE,
-    ]);
+    const mintFigure = effectiveFigureOf(MINT_POLICY, LEMNARIA_ORGANIZATION);
+    expect(reads.map(({ figure }) => figure)).toEqual([mintFigure, mintFigure]);
   });
 
   it.each([

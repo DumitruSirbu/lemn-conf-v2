@@ -4,7 +4,11 @@ import {
   ITEM_ID_MEMBER_OF_KIND,
   type ItemRef,
 } from "@lemnaria/configurator-domain";
-import { isMintedId, type SaveCredential } from "@lemnaria/persistence";
+import {
+  isMintedId,
+  type OrganizationId,
+  type SaveCredential,
+} from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
@@ -67,6 +71,7 @@ const DEFECT_STATUS_WORD = "unexpected";
  * `GET` writes a marker too.
  */
 export async function editCredentialOf(
+  organization: OrganizationId,
   request: NextRequest,
   id: string,
 ): Promise<SaveCredential | undefined> {
@@ -75,7 +80,7 @@ export async function editCredentialOf(
   if (writeTokenHash !== undefined) {
     return { kind: "write-token", hash: writeTokenHash };
   }
-  const accountId = await editingAccountIdOf(request.cookies);
+  const accountId = await editingAccountIdOf(organization, request.cookies);
   return accountId === undefined ? undefined : { kind: "account", accountId };
 }
 
@@ -151,19 +156,25 @@ function isJsonRequest(request: NextRequest): boolean {
 // ---------------------------------------------------------------------------------------------------------------------
 // The answers
 
+/** The design a notice route answers for, and the organization any line it writes names. */
+export interface NoticeSubject {
+  readonly organization: OrganizationId;
+  readonly id: string;
+}
+
 /** The `GET`'s answer: the notice, or the refusal every route under a design's path gives a caller who may not edit it. */
 export function priceNoticeResponse(
   outcome: PriceNoticeOutcome,
-  id: string,
+  subject: NoticeSubject,
 ): NextResponse {
   if (outcome.kind === "notice") return noticeBody(outcome.notice);
-  return failureResponse(outcome, id);
+  return failureResponse(outcome, subject);
 }
 
 /** The `POST`'s answer. A refusal of the pair is `400` and a state of the data, never a failure to answer. */
 export function acknowledgementResponse(
   outcome: AcknowledgementOutcome,
-  id: string,
+  subject: NoticeSubject,
 ): NextResponse {
   switch (outcome.kind) {
     case "acknowledged":
@@ -176,7 +187,7 @@ export function acknowledgementResponse(
         { field: "availabilityRevision", code: "UNKNOWN_VALUE" },
       ]);
     default:
-      return failureResponse(outcome, id);
+      return failureResponse(outcome, subject);
   }
 }
 
@@ -186,12 +197,21 @@ export function acknowledgementResponse(
  * body, and anything that could not be reached or judged is a `503` with a constant one: no error, cause or driver text is
  * ever serialised, and a rejected read is never folded into the `404`.
  */
-function failureResponse(outcome: FailedOutcome, id: string): NextResponse {
+function failureResponse(
+  outcome: FailedOutcome,
+  { organization, id }: NoticeSubject,
+): NextResponse {
   switch (outcome.kind) {
     case "not-editable":
       return designNotFoundResponse(id);
     case "unreadable":
-      return markedPerCredential(designErrorResponse("load", outcome.error));
+      return markedPerCredential(
+        designErrorResponse({
+          organizationId: organization,
+          operation: "load",
+          error: outcome.error,
+        }),
+      );
     case "defective":
       return NextResponse.json(
         { status: DEFECT_STATUS_WORD },

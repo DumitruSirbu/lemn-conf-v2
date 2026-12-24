@@ -3,9 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DesignThumbnailStoreError } from "../src/design-thumbnail-store.js";
 import type { DesignThumbnailStoreFailure } from "../src/design-thumbnail-store.js";
 import { NeonDesignThumbnailStore } from "../src/neon-design-thumbnail-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
+  everySentQuery,
   failQueryWith,
   queryDriver,
   resetQueryDriver,
@@ -28,6 +31,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * grant of `0030` leaves out.
  */
 const SECRET = "DRIVER-TEXT-SECRET-91d4";
+const ORGANIZATION = parseOrganizationId(3);
 const DESIGN_ID = "D".repeat(21);
 const ACCOUNT_ID = "A".repeat(21);
 const TOKEN_HASH = "ab".repeat(32);
@@ -53,16 +57,31 @@ function normalised(statement: SentQuery): string {
 }
 
 function newStore(): NeonDesignThumbnailStore {
-  return new NeonDesignThumbnailStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonDesignThumbnailStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
+/** The store's own statement: the one a call sent after the executor's context statement, in its one transaction. */
 function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
-  if (statement === undefined || others.length > 0) {
-    throw new Error("the call did not send exactly one lone statement");
+  expect(queryDriver.statements).toHaveLength(0);
+  const [transaction, ...others] = queryDriver.transactions;
+  if (transaction === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one transaction");
   }
-  expect(queryDriver.transactions).toHaveLength(0);
+  const [context, statement, ...rest] = transaction.statements;
+  if (context === undefined || statement === undefined || rest.length > 0) {
+    throw new Error("the transaction did not hold a context and one statement");
+  }
+  expect(normalised(context)).toBe(
+    "select set_config('app.org_id', ?::text, true)",
+  );
+  expect(context.values).toEqual([ORGANIZATION]);
   return statement;
+}
+
+function sentNothing(): void {
+  expect(everySentQuery()).toHaveLength(0);
 }
 
 function aDriverError(code: string) {
@@ -92,14 +111,33 @@ describe("storing a thumbnail", () => {
     await newStore().storeThumbnail(TOKEN_WRITE);
 
     expect(normalised(loneStatement())).toBe(
-      "with matched as ( select d.id, d.revision from designs d where d.id = ? and d.account_id is not null " +
+      "with matched as ( select d.id, d.revision from designs d where d.organization_id = ?::bigint and d.id = ? " +
+        "and d.account_id is not null " +
         "and d.hidden_by_client_at is null and d.deleted_by_client_at is null and d.write_token_hash = ? for share of d ), " +
-        "written as ( insert into design_thumbnails as t (design_id, revision, image, image_type) " +
-        "select m.id, ?::bigint, decode(?::text, 'hex'), ?::text from matched m where m.revision = ?::bigint " +
+        "written as ( insert into design_thumbnails as t (organization_id, design_id, revision, image, image_type) " +
+        "select ?::bigint, m.id, ?::bigint, decode(?::text, 'hex'), ?::text from matched m where m.revision = ?::bigint " +
         "on conflict (design_id) do update set revision = excluded.revision, image = excluded.image, " +
-        "image_type = excluded.image_type, captured_at = now() where t.revision < excluded.revision returning t.design_id ) " +
+        "image_type = excluded.image_type, captured_at = now() where t.revision < excluded.revision " +
+        "and t.organization_id = excluded.organization_id returning t.design_id ) " +
         "select exists (select 1 from matched) as is_matched, " +
         "exists (select 1 from matched m where m.revision = ?::bigint) as is_current",
+    );
+  });
+
+  it("names its organization in the design it matches, the row it inserts and the guard on the row it would replace", async () => {
+    answerQueryWith([{ is_matched: true, is_current: true }]);
+
+    await newStore().storeThumbnail(TOKEN_WRITE);
+
+    const text = normalised(loneStatement());
+    expect(text).toContain(
+      "from designs d where d.organization_id = ?::bigint",
+    );
+    expect(text).toContain(
+      "(organization_id, design_id, revision, image, image_type)",
+    );
+    expect(text).toContain(
+      "where t.revision < excluded.revision and t.organization_id = excluded.organization_id",
     );
   });
 
@@ -125,8 +163,10 @@ describe("storing a thumbnail", () => {
     expect(normalised(tokenArm)).toContain("and d.write_token_hash = ?");
     expect(normalised(tokenArm)).not.toMatch(/d\.account_id = \?/);
     expect(tokenArm.values).toEqual([
+      ORGANIZATION,
       DESIGN_ID,
       TOKEN_HASH,
+      ORGANIZATION,
       "7",
       IMAGE_HEX,
       "image/webp",
@@ -136,8 +176,10 @@ describe("storing a thumbnail", () => {
     expect(normalised(accountArm)).toContain("and d.account_id = ?");
     expect(normalised(accountArm)).not.toContain("write_token_hash");
     expect(accountArm.values).toEqual([
+      ORGANIZATION,
       DESIGN_ID,
       ACCOUNT_ID,
+      ORGANIZATION,
       "7",
       IMAGE_HEX,
       "image/webp",
@@ -217,7 +259,7 @@ describe("storing a thumbnail", () => {
   ] as const)("answers none and sends nothing for %s", async (_name, write) => {
     expect(await newStore().storeThumbnail(write)).toEqual({ kind: "none" });
 
-    expect(queryDriver.statements).toHaveLength(0);
+    sentNothing();
   });
 
   it.each([
@@ -232,7 +274,7 @@ describe("storing a thumbnail", () => {
   ] as const)("refuses %s before any statement", async (_name, write) => {
     await failureOf(() => newStore().storeThumbnail(write), "invalid-request");
 
-    expect(queryDriver.statements).toHaveLength(0);
+    sentNothing();
   });
 
   it("retries after a lost acknowledgement, because a repeat of a held revision writes nothing", async () => {
@@ -243,7 +285,7 @@ describe("storing a thumbnail", () => {
       kind: "stored",
     });
 
-    expect(queryDriver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
   });
 
   it.each([
@@ -282,9 +324,15 @@ describe("loading an owner's thumbnail", () => {
     expect(normalised(statement)).toBe(
       "select encode(t.image, 'hex') as image_hex, t.image_type, t.revision::text as revision " +
         "from design_thumbnails t join designs d on d.id = t.design_id " +
-        "where d.id = ? and d.account_id = ? and d.hidden_by_client_at is null and d.deleted_by_client_at is null",
+        "where t.organization_id = ?::bigint and d.organization_id = ?::bigint and d.id = ? and d.account_id = ? " +
+        "and d.hidden_by_client_at is null and d.deleted_by_client_at is null",
     );
-    expect(statement.values).toEqual([DESIGN_ID, ACCOUNT_ID]);
+    expect(statement.values).toEqual([
+      ORGANIZATION,
+      ORGANIZATION,
+      DESIGN_ID,
+      ACCOUNT_ID,
+    ]);
   });
 
   it("reads no row as none and a row as the picture, bytes and type and revision", async () => {
@@ -362,6 +410,6 @@ describe("loading an owner's thumbnail", () => {
       kind: "none",
     });
 
-    expect(queryDriver.statements).toHaveLength(0);
+    sentNothing();
   });
 });
