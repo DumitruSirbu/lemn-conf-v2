@@ -75,11 +75,17 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 the public app's process could still, with the new login:
 
 - create any number of new organizations and take their names;
-- read and change pending sign-ups, e-mail addresses included;
+- read and change pending sign-ups, e-mail addresses included, and change used ones;
+- see how many organizations exist and when each was created. You were told the login can't read existing organizations'
+  data; this is the one exception;
+- do everything the app's own login can already do today, which includes signing in as an existing administrator without
+  the password. The new login does not add this, and the database guard does not prevent it;
+- stop all sign-ups until you repair them, by taking organization ids in advance or by changing the login's own password
+  or settings;
 - attach a web address nobody has claimed yet to an organization they made. So every Lemnaria address must be registered
   before the login is switched on.
 
-They could not reach an existing organization through it, once the database guard is built and tested (probe P7).
+They could not add anything to an existing organization through the new login itself, once the database guard is applied and tested (probe P7).
 
 ## C. Texts waiting for your approval
 

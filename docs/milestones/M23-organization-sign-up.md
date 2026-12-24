@@ -547,7 +547,7 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
   (`42501`, "permission denied"), whatever the context. An insert into any guarded table for
   an **existing** organization, under its own context, is refused by the database guard (`P0001`), Lemnaria included. An
   insert into a tenant table for an organization created in the same transaction, under another context or none, is
-  refused by row security (`42501`, "row-level security"). The test tells the three apart by code and message. (The guard runs first, so row
+  refused by row security (`42501`, "row-level security"; the nine guarded tables that have it, not `organization_domains`). The test tells the three apart by code and message. (The guard runs first, so row
   security can only be seen on a new organization.)
 - **W4-4** The same link submitted twice at the same time provisions once, and both requests answer the redirect; with
   two different passwords, the administrator's hash is exactly one of the two. A live
@@ -621,6 +621,32 @@ equivalent, 36 holes closed (`911d152e`).
 - **Operations.** The nightly prune's failure must **alert**. ADR 0201 d6's "about 48 hours" for an unconfirmed sign-up's
   personal data (line 200) holds only while the prune runs. Deleted rows stay in the database's point-in-time history, and
   **the privacy text must say so.**
+
+#### W4: conditions before the Neon provisioning store is connected (2026-12-24)
+
+From the adversarial tests and the logic and security reviews of the store and of `0060`. Recommended; the owner has not
+ruled. The store is built and unwired.
+
+- **One pair of variables, one database.** `DATABASE_URL` (the live directory) and `PROVISIONING_DATABASE_URL` (the store)
+  must reach the same database, checked when the store is connected: otherwise a slug taken in one is free in the other. The
+  store itself refuses any role but `app_provisioning` before it sends a batch.
+- **Every host Lemnaria serves is in `organization_domains` first**, and `0060` is applied first (ADR 0201 d5).
+- **Someone hears a failure.** The caller passes `onAttemptFailure`, which logs synchronously and feeds an alert, and logs a
+  rejected `readLink` or `provisionOrganization` itself. A link for the platform's own host that reaches provisioning is
+  logged too: the hold should have refused it.
+- **Time limits.** No read and no batch has a deadline. The attempt and the settlement get separate ones: one shared limit
+  could cut off the settlement after a commit.
+- **Limit attempts before the password is hashed.** Each submit of a live link draws an id and may send a batch.
+- **Web tests use a store that can fail.** The in-memory store never rejects and has no `onAttemptFailure`, so the routes'
+  failure paths need fault injection or a rejecting stand-in.
+- **The routes:** only a `POST` provisions, a `GET` may at most read the link; "go to login" creates no session; the route
+  hashes the token itself and never takes a hash from the client.
+- **One module imports the store.** The census that today expects none gets that one entry, and one by the name
+  `NeonProvisioningStore`, because a re-export from the package's index hides an importer from it. The role check sits in the
+  id draw, so **a second path that sends such a batch without that draw (M20's invitations) needs its own check**; consider
+  requiring `session_user` as well.
+- `NeonLiveNameDirectory` opens its connection when it is constructed and throws there without `DATABASE_URL`; the store
+  opens on first use.
 
 ### W5 Sign-up surface
 

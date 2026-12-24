@@ -367,11 +367,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(grants).toEqual([]);
     });
 
-    it("has no schema named app, no function in public, no row-level security, no policy and no user trigger on either table", async () => {
+    it("has no schema named app, no function in public but 0060's guard, no row-level security, no policy and no user trigger on either table but 0060's guard on the host map", async () => {
       const [facts] = (await sql.query(
         `select
            (select count(*)::int from pg_namespace where nspname = 'app') as app_schemas,
-           (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace) as public_functions,
+           (select count(*)::int from pg_proc
+             where pronamespace = 'public'::regnamespace
+               and proname <> 'refuse_provisioning_insert_for_an_existing_organization') as public_functions,
            (select count(*)::int from pg_class
              where oid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)
                and (relrowsecurity or relforcerowsecurity)) as secured_tables,
@@ -379,7 +381,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
              where polrelid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)) as policies,
            (select count(*)::int from pg_trigger
              where tgrelid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)
-               and not tgisinternal) as user_triggers`,
+               and not tgisinternal
+               and not (tgname = 'provisioning_insert_guard' and tgrelid = 'public.organization_domains'::regclass)
+          ) as user_triggers`,
       )) as Row[];
 
       expect(facts).toEqual({

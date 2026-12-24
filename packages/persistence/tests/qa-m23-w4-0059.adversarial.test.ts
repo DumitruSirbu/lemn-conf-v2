@@ -1205,7 +1205,8 @@ describe("the grants section of the runbook for 0059", () => {
       "## For `0059_create_organization_signups.sql`",
     );
     if (start === -1) throw new Error("no 0059 section in the runbook");
-    return document.slice(start);
+    const end = document.indexOf("\n## ", start);
+    return end === -1 ? document.slice(start) : document.slice(start, end);
   }
 
   interface Grant {

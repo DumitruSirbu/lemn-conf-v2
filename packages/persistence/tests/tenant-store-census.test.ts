@@ -37,16 +37,20 @@ function owedTo(wave: string, ...files: string[]): Opener[] {
 
 const ALLOWLIST: readonly Opener[] = [
   // Not tenant stores: the openers themselves, the executor, the host directory, the platform's rate-limit counter
-  // and the public sign-up store (tables with no organization), the migration runner's status reader and the
-  // test-database guard.
+  // and the public sign-up store (tables with no organization), the provisioning role's opener and its store, which
+  // creates the organization every tenant row belongs to, the live directory read of the names a settlement
+  // checks, the migration runner's status reader and the test-database guard.
   ...owedTo(
     PLATFORM,
     "open-database.ts",
     "open-application-database.ts",
+    "open-provisioning-database.ts",
     "scoped-executor.ts",
     "job-scoped-executor.ts",
     "neon-organization-directory.ts",
+    "neon-live-name-directory.ts",
     "neon-platform-rate-limit-store.ts",
+    "neon-provisioning-store.ts",
     "neon-public-sign-up-store.ts",
     "migrate.ts",
     "migrate-status.ts",
@@ -192,10 +196,12 @@ const QUERY_FUNCTION_ALLOWLIST: readonly Opener[] = [
     PLATFORM,
     "open-database.ts",
     "open-application-database.ts",
+    "open-provisioning-database.ts",
     "scoped-executor.ts",
     "test-database-url.ts",
     "migrate-status.ts",
     "neon-organization-directory.ts",
+    "neon-live-name-directory.ts",
     "neon-platform-rate-limit-store.ts",
   ),
 ];

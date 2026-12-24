@@ -53,8 +53,8 @@ interface ProvisioningStep {
  * step of this list): `provisioningStatements` appends it, and is the one way these statements are built, so that none
  * is sent without it.
  *
- * That the guard aborts the whole batch, and what a second submit then sees, is probe P6 and stays owed: this list
- * shows an order and not a behaviour. The step modules export their builders, and a test keeps every other src module
+ * That the guard aborts the whole batch, and what a second submit then sees, is shown on a database by the Neon store's
+ * live tests (probe P6): this list shows an order and not a behaviour. The step modules export their builders, and a test keeps every other src module
  * from importing them, so no module builds one step alone; `PROVISIONING_STEPS` shows the names.
  */
 const STEPS = [

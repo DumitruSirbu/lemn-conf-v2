@@ -10,6 +10,7 @@ import ts from "typescript";
  */
 export const RAW_OPENER_NAMES: readonly string[] = [
   "openApplicationDatabase",
+  "openProvisioningDatabase",
   "openDatabase",
   "openDatabaseSession",
   "neon",
@@ -18,6 +19,7 @@ export const RAW_OPENER_NAMES: readonly string[] = [
 /** The modules whose every value import is a raw opener, whatever it is called in the importing file. */
 const OPENER_MODULES: readonly string[] = [
   "open-application-database",
+  "open-provisioning-database",
   "open-database",
 ];
 

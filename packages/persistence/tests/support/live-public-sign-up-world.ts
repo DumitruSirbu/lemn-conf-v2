@@ -18,9 +18,9 @@ import { insertOrganization, randomSlugSuffix } from "./test-organizations.js";
  * The public side of the sign-up contract on the real table: the sign-up store under test, and the owner's views and
  * controls the checks need (a count by slug, a row's state, a row made older, the removal of this world's rows).
  *
- * **The provisioning store is a stand-in.** No Neon provisioning store exists yet, and some public checks consume a row
- * to see what the public side does with a consumed one. The stand-in does what the provisioning batch's last step does to
- * the row (sets `consumed_at` and `organization_id`, erases both addresses) over an organization it makes with a slug of
+ * **The provisioning store is a stand-in.** This world connects as the application role, not as `app_provisioning`, and
+ * some public checks consume a row to see what the public side does with a consumed one. The stand-in does what the
+ * provisioning batch's last step does to the row (sets `consumed_at` and `organization_id`, erases both addresses) over an organization it makes with a slug of
  * its own marker, as the owner. It proves nothing about provisioning.
  *
  * A world speaks only of rows it held: it records the id and the token hash of every row it sends, and counts, ages and

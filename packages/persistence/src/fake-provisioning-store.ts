@@ -12,7 +12,9 @@ import { requirePasswordHashShape } from "./password-hash-shape.js";
 import { requirePrivacyNoticeVersionShape } from "./privacy-notice-version-shape.js";
 import {
   PROVISION_OPERATION,
+  READ_LINK_OPERATION,
   readingOfLink,
+  requireLinkTokenHash,
   settleLink,
 } from "./provisioning-store.js";
 import type {
@@ -71,6 +73,7 @@ export class FakeProvisioningStore implements ProvisioningStore {
   }: ProvisioningRequest): Promise<ProvisioningOutcome> {
     requirePasswordHashShape(passwordHash, PROVISION_OPERATION);
     requirePrivacyNoticeVersionShape(consentVersion, PROVISION_OPERATION);
+    requireLinkTokenHash(tokenHash, PROVISION_OPERATION);
     const row = this.findByTokenHash(tokenHash);
     if (row === undefined) return this.settle(tokenHash);
     if (this.isLive(row) && this.isPlatformSignUpHost(row.slug)) {
@@ -223,7 +226,8 @@ export class FakeProvisioningStore implements ProvisioningStore {
   }
 
   /** Reads a link's state in the settlement's order and with its rules; it sends no batch and writes nothing. */
-  readLink(tokenHash: string): Promise<LinkReading> {
+  async readLink(tokenHash: string): Promise<LinkReading> {
+    requireLinkTokenHash(tokenHash, READ_LINK_OPERATION);
     return readingOfLink(this.readsOf(tokenHash), this.options.tenantApex);
   }
 

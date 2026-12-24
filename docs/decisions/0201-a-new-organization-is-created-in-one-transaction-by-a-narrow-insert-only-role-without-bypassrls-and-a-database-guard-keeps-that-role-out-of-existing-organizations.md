@@ -254,7 +254,30 @@ with the caller's rights must read `xmin` to compare transactions (see the note 
 without the grant `42501`; with it, `xmin = pg_current_xact_id()::xid and created_at = now()` holds for an organization
 inserted in the same transaction and not for an existing one. P0 to P5 pass
 ([report](../research/2026-12-platform/m23-w0/REPORT.md)). P4a shows only that the role cannot read; it no longer shows
-isolation by context.
+isolation by context. **`organization_domains` has no row security**, so a row for an organization created in the same
+transaction is accepted there under another context or none [measured]; decision 5's sentence on the policy refusing a
+foreign context holds for the other nine guarded tables.
+
+**Dated note, 2026-12-24: limits missing from *What remains*, found by the adversarial test and the review of `0060`.**
+*What remains* was not described to the owner at the acceptance (*Status*, *Open*), and neither were these; all are put to
+them on M23's owner page. None reaches an existing organization's rows; each needs control of the public process. Whoever
+has it can also:
+
+- **stop sign-ups until the owner repairs them.** By inserting organizations under ids ahead of the sequence: a sign-up that
+  draws such an id fails on the primary key and creates nothing, and a planted block fails every sign-up until the sequence
+  is moved past it [measured for single ids, 2026-12-24, rolled back; the block is inference]. Or, as any Postgres login
+  role can, by changing the role's own session defaults, which survive a new password [measured, rolled back], or its own
+  password [PostgreSQL's manual, `ALTER ROLE`; not tried]. The guard still refuses in each case;
+- **alter used sign-up rows** as well as pending ones, because the `UPDATE` grant is by column and not by row: point one at
+  another organization, or mark it unused again [measured, rolled back]. That person then loses the way from the old link
+  to the login page. No organization is opened: the store never acts on that reference, and the slug is already taken
+  [inference from decision 4's table];
+- **read the id and the creation time of every organization**, which the guard and the seeds need. The owner was told the
+  login "can't read ... existing organizations' data"; this is the exception.
+
+The guard names the role by `current_user`, so **no role is ever made a member of `app_provisioning` that inherits its
+grants**: it would insert under its own name and the guard would let it. The measurements are the test session's rolled-back transactions
+on `lemn_conf_m23_test`, recorded only here: `tests/qa-m23-w4-0060*` holds none of these three.
 
 ## Alternatives considered
 

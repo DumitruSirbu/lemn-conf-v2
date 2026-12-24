@@ -907,7 +907,7 @@ const provisioningSide: readonly ContractCheck[] = [
         ...Object.entries(links).map(
           ([state, { tokenHash }]): [string, string] => [state, tokenHash],
         ),
-        ["an unknown link", `no-such-token-${RUN_TAG}`],
+        ["an unknown link", tokenHashOf(`no-such-token-${RUN_TAG}`)],
       ];
       const batchesBefore = await world.batchesSent();
       const organizationsBefore = await world.organizationIds();
@@ -1001,7 +1001,7 @@ const provisioningSide: readonly ContractCheck[] = [
         HOURS_A_ROW_LIVES * MS_PER_HOUR + MS_PER_MINUTE,
       );
       const links = [
-        ["an unknown link", `no-such-token-${RUN_TAG}`],
+        ["an unknown link", tokenHashOf(`no-such-token-${RUN_TAG}`)],
         ["a consumed link", consumed.tokenHash],
         ["an expired link", expired.tokenHash],
       ] as const;
@@ -1029,6 +1029,38 @@ const provisioningSide: readonly ContractCheck[] = [
       expect(await world.signUpOf(expired.tokenHash)).toMatchObject({
         isConsumed: false,
       });
+    },
+  },
+  {
+    name: "a token hash that is not a digest rejects both calls, names no value, and changes nothing",
+    run: async (makeWorld) => {
+      const world = await makeWorld();
+      const batchesBefore = await world.batchesSent();
+
+      for (const malformed of ["not-a-digest", "", "A".repeat(64)]) {
+        const failures = await Promise.all(
+          [
+            world.provisioning.readLink(malformed),
+            world.provisioning.provisionOrganization(
+              provisioningRequestOf(malformed),
+            ),
+          ].map((call: Promise<unknown>) =>
+            call.then(
+              () => undefined,
+              (error: unknown) => error,
+            ),
+          ),
+        );
+
+        for (const failure of failures) {
+          expect(failure, malformed).toBeInstanceOf(Error);
+          if (malformed !== "")
+            expect(inspect(failure)).not.toContain(malformed);
+        }
+      }
+
+      expect(await world.batchesSent()).toBe(batchesBefore);
+      expect(await world.organizationIds()).toEqual([]);
     },
   },
   {
@@ -1207,7 +1239,7 @@ const provisioningSide: readonly ContractCheck[] = [
       });
       expect(
         await world.provisioning.provisionOrganization(
-          provisioningRequestOf(`no-such-token-${RUN_TAG}`),
+          provisioningRequestOf(tokenHashOf(`no-such-token-${RUN_TAG}`)),
         ),
       ).toEqual({
         kind: "link-expired",

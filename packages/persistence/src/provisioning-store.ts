@@ -1,7 +1,18 @@
+import { requireSha256Digest } from "./sha256-digest.js";
 import type { ExecutionOptions } from "./scoped-executor.js";
 
 /** The operation a refused password hash names when provisioning refuses it. */
 export const PROVISION_OPERATION = "provision an organization";
+
+export const READ_LINK_OPERATION = "read a link";
+
+/** The route hashes the link's token itself, so any other shape is a caller's mistake and rejects, never a dead link. */
+export function requireLinkTokenHash(
+  tokenHash: unknown,
+  operation: string,
+): void {
+  requireSha256Digest(tokenHash, "sign-up link token hash", operation);
+}
 
 /**
  * What the visitor who followed a verification link is told. The union is closed and each member is named for the
@@ -71,6 +82,9 @@ export interface ProvisioningStore {
    *
    * A store checks its two hosts when it is made, with `requireProvisioningStoreHosts` (`tenant-apex-shape.ts`): the
    * fake does, and the Neon store must call the same one.
+   *
+   * A token hash that is not a SHA-256 digest (`requireLinkTokenHash`) rejects this call and `readLink` alike, before any
+   * read.
    *
    * What the Neon store owes beyond the fake:
    * - `requirePasswordHashShape(passwordHash, PROVISION_OPERATION)` and

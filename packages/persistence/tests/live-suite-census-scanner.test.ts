@@ -234,6 +234,8 @@ describe("the scanner's connection reader, on synthetic trees", () => {
     "NeonOrganizationDirectory",
     "NeonPlatformRateLimitStore",
     "NeonPublicSignUpStore",
+    "NeonProvisioningStore",
+    "NeonLiveNameDirectory",
   ])(
     "finds the store %s, which connects on first use, constructed in a file that should connect nowhere",
     (store) => {
@@ -249,6 +251,8 @@ describe("the scanner's connection reader, on synthetic trees", () => {
     "NeonOrganizationDirectory",
     "NeonPlatformRateLimitStore",
     "NeonPublicSignUpStore",
+    "NeonProvisioningStore",
+    "NeonLiveNameDirectory",
   ])(
     "finds a live file that builds %s only through a support module, so the support module is a connecting one",
     (store) => {

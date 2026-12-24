@@ -71,11 +71,12 @@ At merge time, confirm that the file texts of those keys are still the ones the 
 
 1. **Preflight.** `select to_regclass('public.organization_settings')`, the same for `platform_rate_limit_counters` and for
    `organization_signups`, each answers null. `migrate:status <label>` reads `behind`.
-2. **Apply.** `pnpm --filter @lemnaria/persistence run migrate <label>`, then `migrate:status <label>`: level, version 59.
-   The run applies `0056` to `0059`; the runner has no "up to" flag, so `0059` is not applied apart from the others.
+2. **Apply.** `pnpm --filter @lemnaria/persistence run migrate <label>`, then `migrate:status <label>`: level, version 60.
+   The run applies every file the ledger lacks through `0060`; the runner has no "up to" flag. Step 1's preflight is for a
+   database that has none of them. On one that is at 59, only `0060` runs and the preflight of the runbook's `0060`
+   section replaces it. Its read-back is used in both cases.
 3. **Grants**, as the owner: every earlier grant section of the grants runbook in its order, then the two of the `0057`
-   and `0058` section, then the three of the `0059` section (`app_designs` only: `app_provisioning` does not exist, and
-   its grants are a later step of their own). Without the earlier ones the privilege file is red for unrelated reasons.
+   and `0058` section, then the three of the `0059` section, then `app_provisioning`'s own section. Without the earlier ones the privilege file is red for unrelated reasons.
 4. **Read-back:** step 3 of that section.
 5. **Owner files** (`TEST_DATABASE_URL`):
    - `pnpm exec vitest run tests/migration-0056.live.test.ts tests/neon-organization-directory.live.test.ts`
@@ -94,6 +95,10 @@ At merge time, confirm that the file texts of those keys are still the ones the 
    The six new arms (settings privileges, platform counter privileges, sign-up table privileges, the platform statements
    planned as the role, the sign-up form's statements planned as the role, the host directory with `is_canonical`) must
    run and pass, not skip.
+   **As the provisioning role** (`PROVISIONING_DATABASE_URL` as well): 
+   `pnpm exec vitest run tests/migration-0060.provisioning-role.live.test.ts tests/qa-m23-w4-0060.provisioning-role.live.test.ts tests/qa-m23-w4-provisioning-store.provisioning-role.live.test.ts`, then on its own
+   `pnpm exec vitest run tests/neon-provisioning-store.provisioning-role.live.test.ts` (probes P6 to P8; its contract
+   prunes every expired sign-up in the table).
 7. **Settings restore drill**, by hand from a real export file, as `docs/runbooks/design-db-restore.md` says. Then its
    "never run" mark goes.
 8. **The whole e2e run** on M23's own database, no host source, the e2e flag as the suite sets it, from `apps/web`:
@@ -158,4 +163,4 @@ as one multi-statement query; that an empty `locales` is refused by `organizatio
   test databases. M18's `eb4eb104` deletes the list on its side, so the file ends as M18 has it. `ALLOWED_TEST_DATABASE_NAMES` in `test-database-url.ts` is widened back; the revert should do that, so
   check it.
 
-W4's provisioning probes P0 to P8 are not in this list: they need the owner's role and stay with the parent plan's E3 and E7.
+W4's probes P0 to P5 passed on 2026-12-24 ([report](../research/2026-12-platform/m23-w0/REPORT.md)); P6 to P8 are step 6's two provisioning files.

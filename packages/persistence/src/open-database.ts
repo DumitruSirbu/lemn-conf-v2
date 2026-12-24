@@ -4,6 +4,7 @@ import type { NeonQueryFunction } from "@neondatabase/serverless";
 export type ConnectionVariableName =
   | "DATABASE_URL"
   | "MIGRATION_DATABASE_URL"
+  | "PROVISIONING_DATABASE_URL"
   | "TEST_DATABASE_URL";
 
 /** The closed set of reasons an entry point refuses a string. Each has one constant sentence: nothing of the value is in

@@ -35,6 +35,7 @@ import { LISTED_NAMES, SWEEP, anyValue } from "./support/qa-8b-swept-values.js";
 const VARIABLES: readonly ConnectionVariableName[] = [
   "DATABASE_URL",
   "MIGRATION_DATABASE_URL",
+  "PROVISIONING_DATABASE_URL",
   "TEST_DATABASE_URL",
 ];
 const REFUSALS: readonly ConnectionRefusal[] = [

@@ -810,6 +810,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M23 W3 I (W3-2): runs the single-counter contract on platform_rate_limit_counters, whose prunes reach every row of an era; shows the window check through do update, a refused request counting nothing, concurrent counts, opposite lock orders beside a prune, and the platform bucket beside two organizations' own; writes under random digests and sweeps its two eras and its keys, so no other file of that table runs beside it",
   },
+  "migration-0060.provisioning-role.live.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M23 W4 (probe P7): as the provisioning role (PROVISIONING_DATABASE_URL, beside the owner's and the application role's URLs, one test database), reads the role's exact grants as itself and shows every read, update and delete of a tenant table refused for lack of a grant; once 0060 is applied shows the guard refusing every guarded table for an existing organization, in transactions it always rolls back; the owner commits only organizations of the marker m23guard and removes them before and after; calls no runner and creates no role",
+  },
+  "qa-m23-w4-0060.provisioning-role.live.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "adversarial QA of M23 W4's migration 0060 as the provisioning role (PROVISIONING_DATABASE_URL, beside the owner's and the application role's URLs, one test database): makes an organization in the role's own transaction and attacks another with multi-row, merge, view, DO-block and prepared inserts, shows the guard answering before row security, reads the row counts a silently skipped seed would hide, and, as the owner switched to the role in a rolled-back transaction, an old created_at beside this transaction's xmin and a sign-up pointed at Lemnaria; commits only one organization of its own marker and removes it; skips until the owner has applied 0060",
+  },
   "neon-public-sign-up-store.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",
@@ -821,6 +833,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "exclusive",
     reason:
       "adversarial QA of M23 W4 early: builds the races of the sign-up store on organization_signups on purpose (an owner transaction that changes a row and sleeps in pg_sleep while the store holds, takes over and prunes), stores only rows of random ids and token hashes of its own and removes them by id, makes stand-in organizations of its own marker (ids from 3) and removes them by it, creates no role; its prunes delete every expired row of a table no other file may write beside it, so it runs alone",
+  },
+  "neon-provisioning-store.provisioning-role.live.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M23 W4: as the provisioning role (PROVISIONING_DATABASE_URL, with the application role and the owner beside it, all three for one test database), runs the provisioning half of the sign-up contract and probes P6 and P8 on the real tables; commits rows under slugs of its own marker m23pv- and a tag of the run, plants other organizations as the owner by running the real batch (ids from 3), makes only its own sign-up rows older by id, and removes sign-up rows, tenant rows, domains and organizations by that marker after the file and after each check; calls no runner and creates no role; its public-side prune deletes every expired row of the sign-up table whoever made it, so it is run alone, as the application-role file beside it is",
+  },
+  "qa-m23-w4-provisioning-store.provisioning-role.live.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "adversarial QA of M23 W4's Neon provisioning store as the provisioning role (PROVISIONING_DATABASE_URL, with the application role and the owner beside it, all three for one test database): draws ids from the sequence, ages a link out and takes a slug or a host between the store's read and its batch, provisions five submits of one link at once, and hands a store the application role's connection string; commits rows under slugs of its own marker m23qa- and a tag of the run (ids from 3), runs no prune, ages only its own sign-up rows by token hash, and removes sign-up rows, tenant rows, domains and organizations by that marker before and after, counting what is left; calls no runner and creates no role",
   },
   "neon-public-sign-up-store.application-role.test.ts": {
     gate: "DATABASE_URL",

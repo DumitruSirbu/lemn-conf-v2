@@ -157,6 +157,16 @@ See `docs/decisions/0006-tests-never-touch-the-application-database.md` and
 **Proposed, not set.** Nothing here exists in any environment until the owner creates it, and no agent creates, reads or
 prints it. This guide previously carried no such list; the plan's *Proposed variables* table is the fuller one.
 
+### `PROVISIONING_DATABASE_URL` (M23 W4; the owner is asked before it is set anywhere)
+
+- **What it is.** The connection string of `app_provisioning`, the one login that may create an organization
+  ([ADR 0201](../decisions/0201-a-new-organization-is-created-in-one-transaction-by-a-narrow-insert-only-role-without-bypassrls-and-a-database-guard-keeps-that-role-out-of-existing-organizations.md)).
+  One module reads it (`open-provisioning-database.ts`, held by a census). Never the owner's string and never
+  `DATABASE_URL`'s: the store refuses any other role. It reaches the same database as that deployment's `DATABASE_URL`.
+- **Before it is set:** `0060` is applied and every host Lemnaria serves there is in `organization_domains`
+  ([runbook](../runbooks/applying-a-table-migration-and-its-application-role-grant.md)).
+- **Set on no deployment (2026-12-24).** M23's test database has one, in an untracked file of M23's worktree.
+
 ### `DIGEST_SECRET` (decided by the owner 2026-10-08: *"lets add this secret"*, then *"lets use same secret"*)
 
 - **What it is.** One secret that keys two digests: every rate-limit bucket key (8F, 8G, 8K) and the contact request's

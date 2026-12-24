@@ -73,6 +73,8 @@ const CONNECTION_OPENERS: ReadonlySet<string> = new Set([
   "NeonOrganizationDirectory",
   "NeonPlatformRateLimitStore",
   "NeonPublicSignUpStore",
+  "NeonProvisioningStore",
+  "NeonLiveNameDirectory",
   "runMigrations",
   "applyMigrations",
   "createNeonDesignRowSource",
