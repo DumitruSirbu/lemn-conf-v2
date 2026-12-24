@@ -14,8 +14,10 @@ beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md
 3. **Done on the test database (2026-12-23):** `0001` to `0059` and the grants, read back.
 4. **Done, except the settings restore drill:** every database test M23 owes passes there
    ([`M23-owed-database-checks.md`](M23-owed-database-checks.md)).
-5. **Create the role `app_provisioning`** and its grants (E3), and set its variable `PROVISIONING_DATABASE_URL`.
-6. **Run the probes P0 to P8** (E7). P0 to P5 come before W4 is dispatched; P6 to P8 need the sign-up table.
+5. **Done on the test database (2026-12-24, your "Yes, create it"):** the role `app_provisioning` and its grants. Every
+   database of the staging project lists the role; it holds grants on `lemn_conf_m23_test` only. **Yours:** the role on
+   preview and production, and its variable `PROVISIONING_DATABASE_URL` on a deployment, after every host is mapped there.
+6. **Probes P0 to P5 pass (2026-12-24).** P6 to P8 are being built with W4.
 7. **Done on the test database (2026-12-24):** `0059`, the sign-up table, and its grants. Preview and production are yours.
 8. **Before the merge, apply to preview and then production**: the migrations, the grants and Lemnaria's settings row,
    in the order of the deploy runbook. Before that, list Lemnaria's published overrides of `brand` and of the 18 mail keys

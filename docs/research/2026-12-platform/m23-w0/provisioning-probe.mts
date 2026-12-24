@@ -57,7 +57,7 @@ const EXPECTED_PRIVILEGES: readonly string[] = [
   "organization_signups SELECT(consumed_at,default_locale,display_name,email,email_normal_form,expires_at,id,locales,organization_id,slug,token_hash)",
   "organization_signups UPDATE(consumed_at,email,email_normal_form,organization_id)",
   "organizations INSERT(display_name,id,kind,slug)",
-  "organizations SELECT(created_at,id)",
+  "organizations SELECT(created_at,id,xmin)",
   "price_book_draft INSERT(base_version_id,changes,organization_id,revision,singleton)",
   "price_book_versions INSERT(book,change_count,change_summary,id,label,note,organization_id,published_by_account_id,sequence_number)",
   "translation_draft INSERT(changes,organization_id,revision,singleton)",

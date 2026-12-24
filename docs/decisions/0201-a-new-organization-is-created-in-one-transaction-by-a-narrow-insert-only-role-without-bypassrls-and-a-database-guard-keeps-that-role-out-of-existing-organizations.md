@@ -247,6 +247,15 @@ cannot; a row security policy could, and this table has none, so the accepted ri
 it. The table refuses a row that expires more than 168 hours after it is made, because the application role may write
 `expires_at`; the 24 hours of Q16 stay the code's rule.
 
+**Dated note, 2026-12-24: the role exists on M23's test database, and the guard reads `xmin`.** The owner allowed the role
+("Yes, create it"), for `lemn_conf_m23_test`; its connection string is in an untracked file of M23's worktree and is set on no
+deployment. **Decision 2 gains one column:** `SELECT (id, created_at, xmin)` on `organizations`, because a trigger that runs
+with the caller's rights must read `xmin` to compare transactions (see the note on `xmin` below). Measured as the role:
+without the grant `42501`; with it, `xmin = pg_current_xact_id()::xid and created_at = now()` holds for an organization
+inserted in the same transaction and not for an existing one. P0 to P5 pass
+([report](../research/2026-12-platform/m23-w0/REPORT.md)). P4a shows only that the role cannot read; it no longer shows
+isolation by context.
+
 ## Alternatives considered
 
 - **The `BYPASSRLS` role of ADR 0197 d5, loaded by the public process.** Rejected. It would read and write every
@@ -279,9 +288,9 @@ it. The table refuses a row that expires more than 168 hours after it is made, b
 
 ## What stays an inference
 
-The probe files exist and **have not been run**
-([script](../research/2026-12-platform/m23-w0/provisioning-probe.mts)). M23 W4 may not be dispatched before P0 to P5 pass
-on M23's test database.
+P0 to P5 **passed on M23's test database on 2026-12-24**
+([script](../research/2026-12-platform/m23-w0/provisioning-probe.mts),
+[results](../research/2026-12-platform/m23-w0/REPORT.md)). P6 to P8 are owed.
 
 | Claim | Falsified by |
 | --- | --- |
