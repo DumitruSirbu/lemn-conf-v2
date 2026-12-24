@@ -12,6 +12,9 @@ applied by hand, never by the pipeline). Preview and production receive nothing 
 `MIGRATION_DATABASE_URL` is set in your shell for that environment and is never printed, pasted or written into the
 session record. Delete nothing and overwrite nothing to make a check pass: report what you saw and let the owner decide.
 
+**Executed 2026-12-24 on both environments** (production last, 19:01:39 UTC). The record is ADR 0197's note of that date.
+This page is kept as the procedure that ran; do not run it again.
+
 ## How to read this runbook
 
 - Every refusal is a sentence that begins **Stop**. Where one applies and its condition is not met, do not run the next
@@ -35,7 +38,10 @@ step 1b. Merging with production not expanded puts M18 code on a database that l
 After steps 3 to 5 on preview, the preview deployments of branches that do not contain M18 stop working until they are
 rebased, because preview deployments share that database (ADR 0054).
 
-## The open gate: S0.1 (owner-run, **not met**)
+## The open gate: S0.1 (owner-run, met 2026-12-24)
+
+*Measured by the owner on 2026-12-24 on preview and production (ADR 0197's note of that date). The text below is the gate
+as it stood before that.*
 
 S0.1 is the role attributes on preview and production: whether each environment's migration role holds `BYPASSRLS`, and
 the attributes of its application role (ADR 0197, W0 note, S0.1). It was measured on staging only. **It is an open M18
@@ -205,11 +211,16 @@ pnpm --filter @lemnaria/persistence run migrate:status <environment>
 Apply the M18 grant sections of `docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md`, each as
 its own section says, and quote each read-back:
 
+- `## For 0036_create_organizations.sql (M18 wave W1, added 2026-12-11)`
 - `## For M18 wave W6b: the presets' organization column (added 2026-12-13)`
 - `## For M18 W4b: INSERT (organization_id) on accounts (M18 wave W4b, added 2026-12-13)`
 - `## M18 W5 column grants (§5.4 step 1b)`
 - `## For the price dashboard's INSERT (organization_id) grants (M18 wave W6a, added 2026-12-13)`
 - `## For M18 wave W6b: the translations' organization column (added 2026-12-14)`
+
+*The first section was added on 2026-12-24, during the go-live: this list had left it out. Without its two `GRANT SELECT`
+statements the application role cannot read `organizations` or `organization_domains`, so no request resolves its
+organization.*
 
 M18 code needs them: without them the contact upsert and every insert on a column-`INSERT` table answer 42501.
 

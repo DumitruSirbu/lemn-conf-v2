@@ -637,3 +637,28 @@ Recorded from [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan
 - **Break-glass trade-off (security SF-1).** During a procedure (b) window after `0055`, an insert that omits
   `organization_id` lands silently in organization 2 rather than failing. This is accepted because pre-M18 code may need
   to run. The runbook counts organization 2's rows per tenant table before the disable and again after the re-enable (`cc9241ac`); each table that grew, and by how much, goes in the record's reason, never the rows.
+
+## Dated note — 2026-12-24, M18 is live (decisions 5, 8, 11 and 12; the earlier text is not edited)
+
+Run by the owner with [`m18-deploy-order.md`](../runbooks/m18-deploy-order.md); the coordinator prepared the commands, read
+each output the owner pasted, and at the owner's request made the merge [run, 2026-12-24, UTC].
+
+- **S0.1 is measured on both environments, and the gate is met.** Postgres 18.7. The owner roles, `lemn-conf-staging-role`
+  (preview) and `lemn-conf-v2-boss` (production), have `rolbypassrls` and `rolcreaterole` true, are members of
+  `neon_superuser`, and own the 28 tables `public` held before `0036`. `app_designs` has `rolsuper`, `rolbypassrls`,
+  `rolcreaterole` and `neon_superuser` membership all false on both, and owns no table: row security binds it.
+- **The order that ran.** T0 17:59:50 (preview) and 17:59:54 (production). `0036` to `0047` from the tag `m18-expand`:
+  preview 18:00:58 (13 s), production 18:10:27 (14 s). Grants, then the merge of PR #28 at 18:38:14 (`71a37d0e`), read back
+  as the live deployment's commit. `0048` to `0055`: preview 18:52:14 (18 s), production 19:01:18 (21 s).
+- **After, on both:** ledger 55 and level; 27 of 27 tenant tables as the catalogue query expects; no `organization_id`
+  default; 33 violation counts of 0; no orphan row; every exact table's recount equal to T0's, and none moved.
+- **A gap in the runbook, found before it did harm.** Step 1b's list left out `0036`'s two `GRANT SELECT` statements on
+  `organizations` and `organization_domains`. They were issued with the other 14, and the list now names them.
+- **The exports' row counts were not recorded.** Step 0 asks for them. All three exports answered 200, which the code gives
+  only for a complete walk; the owner accepted that and a Neon branch of each database instead ("Yes, skip the counts").
+- **The privilege test as `app_designs`: 99 passed, 1 failed, the same on both.** The failure is the e-mail-change store's
+  confirm (42501 on `accounts`): `UPDATE (email, email_normal_form)` is withheld on purpose (runbook step 4b, ADR 0172) and
+  `EMAIL_CHANGE_ENABLED` is false. The test stops there, so that store's later statements were not planned as this role.
+- **In use.** On production after `0055`, a sign-in, a new design, its save and a save as preset answered 200 or 201, with no
+  error in the log.
+- **Kept until the owner retires them:** the Neon branches `before-m18-preview` and `before-m18-production`.
