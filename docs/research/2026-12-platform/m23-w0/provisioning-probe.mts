@@ -1,11 +1,12 @@
 /**
- * M23 W0 item 1 (plan §5.4). NOT RUN: gates E1 and E2 are unmet. Expected output: `REPORT.md`, "Item 1".
+ * M23 W0 item 1 (plan §5.4). Runs as `app_provisioning` itself, whose grants are ADR 0201 decision 2 as its dated notes
+ * change it, and not as the separate probe role `provisioning-probe-owner-setup.sql` describes: that role was never made.
  *
  * Every write is inside a transaction that ends in a division by zero, so nothing is kept but sequence gaps. A probe
  * passes on the SQLSTATE that ends it: `22012` means every statement before the division was accepted.
  *
  * Run from `packages/persistence`, after `pnpm run build:deps`, with PROVISIONING_PROBE_DATABASE_URL set in the shell to
- * the probe role's connection string: `pnpm exec tsx ../../docs/research/2026-12-platform/m23-w0/provisioning-probe.mts`
+ * the role's connection string: `pnpm exec tsx ../../docs/research/2026-12-platform/m23-w0/provisioning-probe.mts`
  */
 import { SAMPLE_PRICE_BOOK } from "../../../../packages/configurator-domain/src/index.js";
 import {
@@ -30,7 +31,7 @@ type Sql = ReturnType<typeof openDatabase>;
 const URL_VARIABLE = "PROVISIONING_PROBE_DATABASE_URL";
 /** By name, not from the shared allowlist: after M23 merges that list holds the shared staging database again. */
 const PROBE_DATABASE = "lemn_conf_m23_test";
-const PROBE_ROLE = "app_provisioning_probe";
+const PROBE_ROLE = "app_provisioning";
 const ACCOUNT_ID = "m23w0ProbeAccount0001";
 const VERSION_ID = "m23w0ProbeVersion0001";
 /** Has the PHC shape the column checks and is the hash of nothing. */
@@ -38,7 +39,6 @@ const UNUSABLE_PASSWORD_HASH =
   "$argon2id$v=19$m=1,t=1,p=1$AAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAA";
 
 const ALL_ACCEPTED = "22012";
-const ASSERTION_FAILED = "2201F";
 const REFUSED = "42501";
 
 interface Ending {
@@ -53,10 +53,13 @@ const EXPECTED_PRIVILEGES: readonly string[] = [
   "csp_report_cursor INSERT(last_number,organization_id,singleton)",
   "kitchen_defaults INSERT(defaults,organization_id,revision,singleton)",
   "organization_domains INSERT(host,is_canonical,kind,organization_id,verified_at)",
+  "organization_settings INSERT(default_locale,display_name,locales,notification_address,organization_id)",
+  "organization_signups SELECT(consumed_at,default_locale,display_name,email,email_normal_form,expires_at,id,locales,organization_id,slug,token_hash)",
+  "organization_signups UPDATE(consumed_at,email,email_normal_form,organization_id)",
   "organizations INSERT(display_name,id,kind,slug)",
+  "organizations SELECT(created_at,id)",
   "price_book_draft INSERT(base_version_id,changes,organization_id,revision,singleton)",
   "price_book_versions INSERT(book,change_count,change_summary,id,label,note,organization_id,published_by_account_id,sequence_number)",
-  "price_book_versions SELECT(organization_id)",
   "translation_draft INSERT(changes,organization_id,revision,singleton)",
   "translation_versions INSERT(change_count,id,organization_id,reviews,sequence_number,texts)",
 ];
@@ -80,7 +83,8 @@ function openProbeConnection(): Sql {
 
 async function assertReachedAsProbeRole(sql: Sql): Promise<void> {
   const [row] = await sql`
-    select current_database() as database, current_user::text as role, rolsuper, rolbypassrls, rolcreaterole, rolinherit,
+    select current_database() as database, current_user::text as role, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolinherit,
+      (select count(*) from pg_auth_members where member = me.oid)::int as memberships,
       (select count(*) from pg_class where relowner = me.oid)::int as owned,
       (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity and c.relforcerowsecurity)::int as forced_tables
@@ -88,16 +92,17 @@ async function assertReachedAsProbeRole(sql: Sql): Promise<void> {
   console.info(`identity ${JSON.stringify(row)}`);
   const isSafe =
     row?.["database"] === PROBE_DATABASE && row?.["role"] === PROBE_ROLE;
-  if (!isSafe) throw new Error("Not the probe role on the probe database.");
+  if (!isSafe) throw new Error("Not the provisioning role on the probe database.");
   const isNarrow =
     [
       row["rolsuper"],
       row["rolbypassrls"],
       row["rolcreaterole"],
+      row["rolcreatedb"],
       row["rolinherit"],
-    ].every((held) => held === false) && row["owned"] === 0;
+    ].every((held) => held === false) && row["owned"] === 0 && row["memberships"] === 0;
   report(
-    "P0 the role is narrow and owns nothing",
+    "P0 the role is narrow, belongs to no other role and owns nothing",
     isNarrow,
     JSON.stringify({ isNarrow }),
   );
@@ -113,10 +118,6 @@ const contextOf = (sql: Sql, id: OrganizationId | ""): NeonStatement =>
   sql`select set_config('app.org_id', ${String(id)}, true)`;
 
 const rollBack = (sql: Sql): NeonStatement => sql`select 1 / 0`;
-
-const assertVersionCount = (sql: Sql, expected: number): NeonStatement => sql`
-  select power(case when (select count(organization_id) from price_book_versions where organization_id >= 3
-    and organization_id = any(current_setting('probe.ids')::bigint[])) = ${expected}::int then 1 else 0 end, -1)`;
 
 async function endingOf(
   sql: Sql,
@@ -258,26 +259,19 @@ async function probeIsolation(sql: Sql): Promise<void> {
   const mine = await nextOrganizationId(sql);
   const other = await nextOrganizationId(sql);
   const planted = [
-    sql`select set_config('probe.ids', ${`{${String(mine)},${String(other)}}`}, true)`,
     contextOf(sql, mine),
     insertOrganization(sql, mine),
     insertVersion(sql, mine),
   ];
 
-  const reads = await endingOf(sql, [
+  const read = await endingOf(sql, [
     ...planted,
-    assertVersionCount(sql, 1),
-    contextOf(sql, other),
-    assertVersionCount(sql, 0),
-    contextOf(sql, ""),
-    assertVersionCount(sql, 0),
-    contextOf(sql, mine),
-    assertVersionCount(sql, 1),
+    sql`select count(organization_id) from price_book_versions`,
   ]);
   report(
-    `P4a a planted row is seen only under its own context (${ASSERTION_FAILED} would be a leak)`,
-    reads.code === ALL_ACCEPTED,
-    JSON.stringify(reads),
+    "P4a the role cannot read back even the row it just planted: it has no grant to read",
+    read.code === REFUSED && !read.isPolicyRefusal,
+    JSON.stringify(read),
   );
 
   const foreign = await endingOf(sql, [
