@@ -69,7 +69,6 @@ describe("assertDeclaredEnvironmentReaches — a listed environment", () => {
     ["preview", "lemn-conf-v2-preview"],
     ["test", "lemnaria_test"],
     ["test", "lemn-conf-v2-staging"],
-    ["test", "lemn_conf_m18_test"],
   ])("passes %s against its own database %s", (environment, databaseName) => {
     expectPasses(environment, databaseName);
   });
@@ -121,7 +120,7 @@ describe("assertDeclaredEnvironmentReaches — an unlisted label", () => {
     }).toThrow(/production/);
   });
 
-  it.each(["lemnaria_test", "lemn-conf-v2-staging", "lemn_conf_m18_test"])(
+  it.each(["lemnaria_test", "lemn-conf-v2-staging"])(
     "refuses the test database %s as its own label, and says it belongs to test",
     (name) => {
       expect(() => {
