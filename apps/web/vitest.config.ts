@@ -21,6 +21,7 @@ export default defineConfig({
       "./tests/support/vitest.setup.ts",
       "./tests/support/organization-settings.setup.ts",
       "./tests/support/platform-ceiling.setup.ts",
+      "./tests/support/signup-services.setup.ts",
     ],
     // A public origin and a database as a developer's shell might export them, set before the setup file runs, so that the
     // setup's clearing of them is exercised on every run (`tests/support/vitest-setup-environment.test.ts`). The origin

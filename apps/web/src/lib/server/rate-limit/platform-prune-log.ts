@@ -1,7 +1,7 @@
 import type { PlatformPruneLine } from "@/lib/server/rate-limit/prune-rate-limits";
 
 /** Grepped for in a platform log view, so it is one literal and not assembled: the organizations' prune lines carry it
- *  too, so one search finds the whole night. */
+ *  too, so one search finds every counter's line of the night; the sign-ups' line has the label `[signup]`. */
 export const PRUNE_LOG_LABEL = "[rate-limit]";
 
 /**

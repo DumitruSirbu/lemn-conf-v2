@@ -105,6 +105,7 @@ describe("GET /api/cron/prune-rate-limits: the platform step", () => {
       "organizations",
       "platform",
       "removedAtLeast",
+      "signUps",
       "status",
     ]);
     expect(body.platform).toEqual({ status: "pruned", removedAtLeast: 0 });

@@ -846,4 +846,13 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
   ),
   ...ORGANIZATION_SETTINGS_STATE_ENTRIES,
   ...PLATFORM_CEILING_STATE_ENTRIES,
+  binding(
+    "signup/signup-services.ts",
+    "services",
+    "let",
+    NO_VIA,
+    noTenantData(
+      "The platform's sign-up services, made on first use: today the public side's store over the platform's own sign-up table. The store object keeps a connection and no row. A construction that throws is not kept.",
+    ),
+  ),
 ];

@@ -89,12 +89,16 @@ function resultOf(status: "pruned" | "failed", removedAtLeast: number) {
 /** The platform counter here is the setup's empty fake: its step runs and removes nothing, and the answer says so. */
 const NOTHING_PRUNED_ON_THE_PLATFORM = { status: "pruned", removedAtLeast: 0 };
 
+/** The sign-up table here is the setup's empty fake: its step runs and removes nothing, and the answer says so. */
+const NOTHING_PRUNED_OF_SIGN_UPS = { status: "pruned", removedAtLeast: 0 };
+
 function okOf(removedAtLeast: number) {
   return {
     status: "ok",
     removedAtLeast,
     organizations: resultOf("pruned", removedAtLeast),
     platform: NOTHING_PRUNED_ON_THE_PLATFORM,
+    signUps: NOTHING_PRUNED_OF_SIGN_UPS,
   };
 }
 
@@ -105,6 +109,7 @@ function failedOf(removedAtLeast: number) {
     removedAtLeast,
     organizations: resultOf("failed", removedAtLeast),
     platform: NOTHING_PRUNED_ON_THE_PLATFORM,
+    signUps: NOTHING_PRUNED_OF_SIGN_UPS,
   };
 }
 

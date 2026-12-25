@@ -737,6 +737,8 @@ describe("QA part B: an allowlist entry whose reason can stop holding is pinned 
       "@/lib/server/rate-limit/platform-prune-log",
       "@/lib/server/rate-limit/platform-rate-limit-store-instance",
       "@/lib/server/rate-limit/prune-rate-limits",
+      "@/lib/server/signup/signup-log",
+      "@/lib/server/signup/signup-services",
     ],
     "api/cron/staff-change-digest/route.ts": [
       "@lemnaria/persistence",

@@ -129,6 +129,7 @@ describe("the body of the night, as a monitor would read it", () => {
             "organizations",
             "platform",
             "removedAtLeast",
+            "signUps",
             "status",
           ]);
           expect(body.platform).toEqual({

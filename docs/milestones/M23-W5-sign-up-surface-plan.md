@@ -227,6 +227,17 @@ result is in the body beside the others; its failure is `503` `SIGNUP_PRUNE_FAIL
 and the organizations and the platform counter are still pruned. Until it runs nightly, ADR 0201 d6's "about 48 hours"
 does not hold [doc: ADR 0201:203-207 and parent W4 requirements, *Operations*].
 
+**As built, W4b-S4 (2026-12-25).** `removedAtLeast` and `status` of the night still speak of counters only; the sign-ups
+have a member of their own. When only the sign-up step fails, the top `errorCode` is `SIGNUP_PRUNE_FAILED`; when the
+counters fail too, it stays `RATE_LIMIT_PRUNE_FAILED` and `signUps.errorCode` names the other. Both codes are in the body
+only, never in a log line: a **log** alert looks for `[signup] signup-prune-failed`. `tests/app/organization-census.test.ts`
+pins the route's imports and gained the two modules. **Before this deploys**, `0059` and its grants must be on the
+environment, or the cron answers `503` every night. **For W5-S3:** the three stores are built independently, so that a
+provisioning store or live directory that cannot be made never fails the nightly prune. W5-S3 adds the test; today's pins the single store. D5's `try` is the caller's step.
+**Known limit:**
+no step of the night has a deadline, so a sign-up delete that never answers ends the request at the platform's own limit,
+after every counter was pruned but with no body and no `[signup]` line; a hung platform step did the same before.
+
 ## 7. Slices
 
 Order and lanes are in §8. Production-file counts exclude paired tests (WORKFLOW, *Scope discipline*).
@@ -393,7 +404,7 @@ Owner or coordinator, never an implementer; variables are add-only and never pri
    adds the line.
 4. **DNS** (E4): `signup` and the proxied wildcard; every explicit name of the zone in `reserved-subdomains.ts`.
 5. **Turnstile** (E5): `sirbu.xyz` in the widget's hostnames; one siteverify answer observed on a subdomain.
-6. **An alert** on `[signup] provisioning-attempt-failed`, `[signup] provisioning-unsettled` and `SIGNUP_PRUNE_FAILED`
+6. **An alert** on `[signup] provisioning-attempt-failed`, `[signup] provisioning-unsettled` and `[signup] signup-prune-failed`
    (Vercel log alert or drain), and on the prune cron's non-2xx.
 7. **Deployment, push, merge**; the browser pass and captures on `sirbu.xyz` at 390×844 (parent §11).
 

@@ -147,6 +147,11 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       reason:
         "One constant warning that the fake sender is in use: the process.",
     },
+    "lib/server/signup/signup-log.ts": {
+      kind: "allowlisted",
+      reason:
+        "The platform's sign-up lines under `[signup]`: a closed set of an event and counts, written for a night or a visitor of the platform's own sign-up host, where no organization exists yet or is the visitor's. A line holds no address, name, slug, token, host or error text, and the writer copies the typed fields alone.",
+    },
     ...ORGANIZATION_SETTINGS_LOG_CLASSIFICATIONS,
     ...PLATFORM_CEILING_LOG_CLASSIFICATIONS,
   };

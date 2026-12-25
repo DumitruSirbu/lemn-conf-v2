@@ -18,6 +18,7 @@ import {
 import { utcWindowOf } from "@/lib/server/rate-limit/utc-window";
 
 import { ACME, BETA, LEMNARIA } from "../organization/directory-for-tests";
+import { QUIET_SIGNUP_PRUNE_TARGET } from "../../../support/quiet-signup-prune-target";
 
 // W3-5 offline, on fakes: the night's platform step removes the platform counter's expired windows with the
 // organizations' cutoffs, after them, and each side is pruned whatever the other does.
@@ -208,6 +209,7 @@ async function nightOf(options: {
         },
         report: (line: PlatformPruneLine) => platformLines.push(line),
       },
+      signUps: QUIET_SIGNUP_PRUNE_TARGET,
     });
   return { run, stores, organizationLines, platformLines, order };
 }
@@ -363,6 +365,7 @@ describe("pruneEveryOrganization with a platform step (D10)", () => {
           throw new Error("the line cannot be written");
         },
       },
+      signUps: QUIET_SIGNUP_PRUNE_TARGET,
     });
 
     expect(outcome.status).toBe("failed");

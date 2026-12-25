@@ -32,16 +32,21 @@ const THE_STORE = `${THE_STORE_MODULE}.ts`;
 const THE_PACKAGE_INDEX = "packages/persistence/src/index.ts";
 
 /**
- * The three Neon classes of the sign-up (M-4): only the one wiring module of the web app may name them, and it is added
- * to this census by name in the slice that writes it. Until then, no file under any app's `src` names any of them.
- * They are named, not imported from a module, because the web app imports the package's root, so a census of importers
- * would see only `index.ts`.
+ * The three Neon classes of the sign-up (M-4): only the one wiring module of the web app may name them, and each is
+ * added to this census by name in the slice that gives the module that class. They are named, not imported from a
+ * module, because the web app imports the package's root, so a census of importers would see only `index.ts`.
+ * The public store is the module's first (W4b-S4); the other two follow with the sign-up surface and until then no file
+ * under any app's `src` names them.
  */
+const THE_WIRING_MODULE = "apps/web/src/lib/server/signup/signup-services.ts";
 const SIGN_UP_CLASSES_NAMED_BY_THE_WIRING_MODULE_ALONE = [
   "NeonProvisioningStore",
   "NeonPublicSignUpStore",
   "NeonLiveNameDirectory",
 ] as const;
+const SIGN_UP_CLASSES_THE_WIRING_MODULE_NAMES_TODAY: readonly string[] = [
+  "NeonPublicSignUpStore",
+];
 
 /** The `src` of every package and of every app, found on disk: an app added later is scanned without a change here. */
 const SOURCE_ROOTS = sourceRootsUnder(REPOSITORY_ROOT);
@@ -152,7 +157,7 @@ describe("the census of who names the sign-up's Neon classes in an app", () => {
   });
 
   it.each(SIGN_UP_CLASSES_NAMED_BY_THE_WIRING_MODULE_ALONE)(
-    "finds no file under any app's src that names %s: the wiring module that may is not written yet",
+    "finds %s in no app file other than the wiring module, and there only once it is wired",
     (className) => {
       const sites = APP_SOURCE_ROOTS.flatMap((root) =>
         variableSitesUnder(join(REPOSITORY_ROOT, root), className).map(
@@ -161,11 +166,36 @@ describe("the census of who names the sign-up's Neon classes in an app", () => {
       );
 
       expect(
-        sites,
-        `${className} is named in an app. Only the web app's one wiring module may name it, and it is added to this census by name.`,
-      ).toEqual([]);
+        filesNaming(sites),
+        `${className} is named outside the web app's one wiring module, or the module no longer names it. Only that module may, and it is added to this census by name.`,
+      ).toEqual(
+        SIGN_UP_CLASSES_THE_WIRING_MODULE_NAMES_TODAY.includes(className)
+          ? [THE_WIRING_MODULE]
+          : [],
+      );
     },
   );
+
+  it("finds the wiring module naming the public store as the import and the one construction, and in no other way", () => {
+    const sites = APP_SOURCE_ROOTS.flatMap((root) =>
+      variableSitesUnder(
+        join(REPOSITORY_ROOT, root),
+        "NeonPublicSignUpStore",
+      ).map((site) => `${root}/${site}`),
+    );
+
+    expect(sites).toHaveLength(2);
+    const source = readFileSync(
+      join(REPOSITORY_ROOT, THE_WIRING_MODULE),
+      "utf8",
+    );
+    expect(source).toMatch(
+      /^import \{ NeonPublicSignUpStore \} from "@lemnaria\/persistence";$/m,
+    );
+    expect(source.match(/new NeonPublicSignUpStore\(\)/g)).toHaveLength(1);
+    expect(source).not.toMatch(/^export\b.*NeonPublicSignUpStore/m);
+    expect(source).not.toMatch(/\bexport\s*\{[^}]*NeonPublicSignUpStore/);
+  });
 
   it.each(SIGN_UP_CLASSES_NAMED_BY_THE_WIRING_MODULE_ALONE)(
     "finds %s exported by the package's index under its own name, once, and the index re-exporting nothing by `export *`",
@@ -183,7 +213,27 @@ describe("the census of who names the sign-up's Neon classes in an app", () => {
     },
   );
 
-  const PLANTED = "NeonProvisioningStore";
+  const PLANTED = "NeonPublicSignUpStore";
+  const OTHER_FILE = "apps/web/src/lib/server/signup/another-module.ts";
+
+  /** The judge the real census applies: the files of an app's `src` that name the class, wherever they are. */
+  function filesNamingIn(sources: Readonly<Record<string, string>>): string[] {
+    return filesNaming(
+      Object.entries(sources).flatMap(([path, source]) =>
+        variableSitesIn(source, PLANTED, path).map(
+          (site) => `${path}: ${site}`,
+        ),
+      ),
+    );
+  }
+
+  const WIRING_SOURCE = `import { ${PLANTED} } from "@lemnaria/persistence";\nconst store = new ${PLANTED}();`;
+
+  it("passes the wiring module alone", () => {
+    expect(filesNamingIn({ [THE_WIRING_MODULE]: WIRING_SOURCE })).toEqual([
+      THE_WIRING_MODULE,
+    ]);
+  });
 
   it.each([
     ["a named import", `import { ${PLANTED} } from "@lemnaria/persistence";`],
@@ -217,9 +267,17 @@ describe("the census of who names the sign-up's Neon classes in an app", () => {
       `import * as persistence from "@lemnaria/persistence";\nconst Store = persistence["${PLANTED}"];`,
     ],
     ["a use of the name", `const Store = ${PLANTED};`],
-  ])("flags %s", (_name, source) => {
-    expect(variableSitesIn(source, PLANTED).length).toBeGreaterThan(0);
-  });
+  ])(
+    "fails a second file that has %s, beside the wiring module",
+    (_name, source) => {
+      expect(
+        filesNamingIn({
+          [THE_WIRING_MODULE]: WIRING_SOURCE,
+          [OTHER_FILE]: source,
+        }),
+      ).toEqual([OTHER_FILE, THE_WIRING_MODULE]);
+    },
+  );
 
   it.each([
     ["a comment", `// ${PLANTED}\n/* ${PLANTED} */`],
@@ -274,6 +332,13 @@ describe("what the census recognises in a source", () => {
     expect(variableSitesIn(source, VARIABLE)).toEqual([]);
   });
 });
+
+/** The files among `sites` (each `<path>: <site>`), once each, sorted. */
+function filesNaming(sites: readonly string[]): string[] {
+  return [
+    ...new Set(sites.map((site) => site.slice(0, site.indexOf(": ")))),
+  ].sort();
+}
 
 interface ExportOfName {
   readonly exportedAs: string;

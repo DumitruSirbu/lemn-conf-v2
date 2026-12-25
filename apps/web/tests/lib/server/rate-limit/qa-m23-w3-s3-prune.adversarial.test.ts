@@ -14,6 +14,7 @@ import {
 } from "@/lib/server/rate-limit/prune-rate-limits";
 
 import { ACME, BETA, LEMNARIA } from "../organization/directory-for-tests";
+import { QUIET_SIGNUP_PRUNE_TARGET } from "../../../support/quiet-signup-prune-target";
 
 /**
  * M23 W3 S3, adversarial: the night's platform step. Every store here is a script that answers a count, so what a night
@@ -121,6 +122,7 @@ function nightOver(options: {
       },
       report: (line: PlatformPruneLine) => log.platformLines.push(line),
     },
+    signUps: QUIET_SIGNUP_PRUNE_TARGET,
   };
   return { run: () => pruneEveryOrganization(request), log };
 }

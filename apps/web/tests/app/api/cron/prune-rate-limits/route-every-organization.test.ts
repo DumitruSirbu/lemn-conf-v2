@@ -91,6 +91,7 @@ describe("GET /api/cron/prune-rate-limits: every organization, each under its ow
         removedAtLeast: 2,
       })),
       platform: { status: "pruned", removedAtLeast: 0 },
+      signUps: { status: "pruned", removedAtLeast: 0 },
     });
   });
 
@@ -154,6 +155,7 @@ describe("GET /api/cron/prune-rate-limits: every organization, each under its ow
       removedAtLeast: 0,
       organizations: [],
       platform: { status: "pruned", removedAtLeast: 0 },
+      signUps: { status: "pruned", removedAtLeast: 0 },
     });
   });
 

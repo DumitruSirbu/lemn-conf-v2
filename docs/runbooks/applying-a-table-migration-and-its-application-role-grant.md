@@ -3091,9 +3091,11 @@ table of the same name without a word, so a table that is already there is stopp
 over. `0059` is unattended: it is not one of the files the attended-pending check waits for.
 
 **Nothing blocks a deploy that lacks it.** As for `0057` and `0058`, no check anywhere refuses a merge that arrives
-before `0059` is applied. The code that holds a sign-up is not wired yet; once it is, on a database without the table
-every request of the sign-up form fails, and nothing else reads the table [inf: from the statements, which are the
-only code that names it]. Every live test suite that removes test organizations deletes from the table, so those need
+before `0059` is applied. **So apply it, with its grants, before the code that prunes sign-ups is deployed (M23 W4b-S4,
+2026-12-25):** without them the nightly `/api/cron/prune-rate-limits` answers `503` with `SIGNUP_PRUNE_FAILED` and
+writes `[signup] signup-prune-failed`, every night, though every counter is still pruned. The code that holds a sign-up
+is not wired yet; once it is, every request of the sign-up form fails there too [inf: from the statements, which are
+the only code that names the table]. Every live test suite that removes test organizations deletes from the table, so those need
 it applied.
 
 **The foreign key and its lock.** The key to `organizations` makes the table's creation take a lock on `organizations`
