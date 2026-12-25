@@ -246,9 +246,10 @@ developer and the QA to Opus also? The agents, I mean."* `configurator-developer
 verify-visual and review-clean-code. The Codex cards already ran these two roles on `gpt-5.6-sol`, the Opus mapping
 (`docs/agents/README.md`), so the two sets are equivalent again.
 
-**Owner ruling, 2026-12-25: every role moves to 5.6.** *"if Opus use 5.6 and if Sonnet also use Sonnet 5.6. So
-move to 5.6."* The role cards now pin `claude-opus-5-6` and `claude-sonnet-5-6`; this replaces the version numbers in
-the two rulings above, not which role runs on which family. The Codex cards in `docs/agents/` are unchanged.
+**Owner ruling, 2026-12-25: role cards use the `opus` and `sonnet` aliases.** *"it's possible just to set Opus on
+Sonnet and it automatically will choose the latest one."* This replaces the pinned model IDs in the two rulings above,
+not which role runs on which family. An alias resolves to the latest model the installed Claude Code knows, so keep it
+up to date. The Codex cards in `docs/agents/` are unchanged.
 
 ## Spending review effort well
 
