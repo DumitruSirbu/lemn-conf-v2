@@ -83,7 +83,7 @@ The contact submissions store relies on decision 2's retry: a repeated statement
 
 ## Note — 2026-12-13: the designs family retries through the scoped executor (M18 W4a, decisions R1, R2, R3)
 
-Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4) and
+Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/done/M18-W4a-designs-plan.md) §4) and
 the code on branch `claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge. Decisions 1 to 3 are unchanged.
 
 - **R1.** The executor hands the attempt to the statement builder as `scope.isRetry`, so the retry-only relaxations

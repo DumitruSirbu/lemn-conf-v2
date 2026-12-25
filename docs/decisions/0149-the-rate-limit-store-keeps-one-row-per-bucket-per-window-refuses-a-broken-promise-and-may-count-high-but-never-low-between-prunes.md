@@ -215,7 +215,7 @@ under the thirty-two bytes of `DIGEST_SECRET`, with length-marked parts and a cl
 
 "One row per bucket per window in a platform-wide table" is amended in three places
 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
-d9, d13; its table, row 0149) [doc-quoted]. Sources for what follows: the [M18 plan](../milestones/M18-multi-tenant-foundation.md)
+d9, d13; its table, row 0149) [doc-quoted]. Sources for what follows: the [M18 plan](../milestones/done/M18-multi-tenant-foundation.md)
 §5.2, §6 W1b row, §7 *W1b* criteria and *W1b status, 2026-12-12*; commit `cd7fffb1` [doc-quoted; the scribe ran nothing].
 
 1. **Rows carry `organization_id`.** The upsert names it, and its `do update` carries

@@ -145,7 +145,7 @@ The buckets this record defines count per organization, and each figure is the g
 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 d13; table, row 0157 (buckets)) [doc-quoted]. As built: the digest leads with the organization, and the figure is read
 through `effectiveFigureOf(policy, organization)`, which answers the default for every organization in M18
-[doc-quoted: [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.2, §6 W1b, §7 *W1b status, 2026-12-12*; commit
+[doc-quoted: [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §5.2, §6 W1b, §7 *W1b status, 2026-12-12*; commit
 `cd7fffb1`; the scribe ran nothing]. "The book" is the organization's book: that part is W5's note on this record.
 Nothing here is superseded.
 

@@ -327,7 +327,7 @@ refused (`503` for the site). Nothing in this record is superseded. Owner-side r
 organization leads the fields, so the same network block has a separate bucket in each organization
 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 d13; its table, row 0155). The network source (`CLIENT_NETWORK_SOURCE`, `HEADER_OF_SOURCE`) is **unchanged**.
-[doc-quoted: the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.2 and §6 W1b item 2; "leads" is the
+[doc-quoted: the [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §5.2 and §6 W1b item 2; "leads" is the
 coordinator's statement for this task, [relayed]; commit `cd7fffb1`.]
 
 **Where W1b differs from what ADR 0197's table anticipated** [doc-quoted: plan §7 W3 ruling (a), *Amended 2026-12-12

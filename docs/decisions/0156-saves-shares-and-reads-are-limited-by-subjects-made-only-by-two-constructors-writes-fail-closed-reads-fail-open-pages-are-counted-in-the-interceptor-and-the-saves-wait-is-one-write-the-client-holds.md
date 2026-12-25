@@ -138,4 +138,4 @@ Counting is per organization ([ADR 0197](0197-the-platform-is-one-shared-schema-
 before the limiter, for counted page reads only. Decision 4's 300 ms deadline now covers resolution and the limiter
 **together**; a resolution timeout or a directory failure serves the page uncounted, as a limiter failure already does.
 Nothing else here is superseded. Record: the amendment to W3 ruling (a) in the
-[M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 (coordinator ruling, from the W1b logic and security reviews).
+[M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §7 (coordinator ruling, from the W1b logic and security reviews).

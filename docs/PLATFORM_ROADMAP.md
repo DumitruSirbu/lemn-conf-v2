@@ -8,7 +8,7 @@ default provider; revised again for the owner's launch-first ruling (§0: launch
 provider, the real provider last). Author: the architect, from the owner's intent (relayed by the
 coordinator) and the eight research reports in [`research/2026-12-platform/`](research/2026-12-platform/README.md). **This is a program plan, not a
 record of anything built.** Only the next milestone is planned in detail:
-[`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) (phase P1). Every other
+[`milestones/M18-multi-tenant-foundation.md`](milestones/done/M18-multi-tenant-foundation.md) (phase P1). Every other
 phase is a backlog entry per work item ([`backlog/open.md`](backlog/open.md), entries 342–377 and 380–383) until it is planned.
 A dated ADR beats anything here.
 
@@ -30,7 +30,7 @@ architect's recommendation, to be planned one milestone at a time per §1 I].
 
 | # | Milestone | Draws from | Delivers | Waits on |
 | --- | --- | --- | --- | --- |
-| L1 | **M18 Multi-tenant foundation** (P1, planned, unchanged) | M18 plan | `organization_id` everywhere, RLS backstop, host → organization, Lemnaria as organization 2; no visible change | Nothing (M17 merged 2026-12-11, gate E2) |
+| L1 | **M18 Multi-tenant foundation** (P1, **done, live 2026-12-24**) | M18 plan | `organization_id` everywhere, RLS backstop, host → organization, Lemnaria as organization 2; no visible change | Nothing (M17 merged 2026-12-11, gate E2) |
 | L2 | **Organization sign-up and onboarding** | P2: backlog 343, 344, 347, 350; the creation half of 342; 380 | Sign-up with verified e-mail; the organization and its owner account created together; slug and subdomain; **language selection from the platform's list (380)**; staff invitations; a minimal platform admin that creates, approves and suspends organizations | OD-3, OD-4, OD-15 answered 2026-12-11 (hosting mail, `sirbu.xyz` for testing, open sign-up behind Turnstile and rate limits) |
 | L3 | **Organization admin** | P2: 346 (name and logo only); 381 | The existing staff dashboard, per organization: sent kitchens, its own price book, presets and settings; a new organization starts from a seeded price-book template; translations stay with the platform admin | L2 |
 | L4 | **Consumer organization 1 with free limits** | P4: 354, 356; 382 | Consumer accounts and the no-price editor; daily free limits (generations, renders when P6 lands); **one entitlement check** — "may this account do X?" — used by every gated action; premium cabinet types shown locked | L1; English added as a locale (OD-12 answered: en, ro, ru) |
@@ -96,7 +96,7 @@ Sizes are rough wave counts at this repository's ≤5-items-per-wave discipline 
 
 | Phase | Goal | Depends on | Blocked by owner decisions | Size | Research |
 | --- | --- | --- | --- | --- | --- |
-| **P1 Multi-tenant foundation** (M18) | Organizations, `organization_id` everywhere, RLS, scoped persistence, host → organization, Lemnaria as organization 2, no visible change | M17 merged (recommended) | ADR 0197 acceptance; M18 Q2–Q4 (Q1, Q5 and Q6 answered 2026-12-11: rate limits counted per organization with global default figures and a per-organization override seam; databases in the staging branch; no soak) | **13 waves, planned** | 01 §3, §4, §7; 07 §1, §3.6 |
+| **P1 Multi-tenant foundation** (M18) | Organizations, `organization_id` everywhere, RLS, scoped persistence, host → organization, Lemnaria as organization 2, no visible change | M17 merged (recommended) | ADR 0197 acceptance; M18 Q2–Q4 (Q1, Q5 and Q6 answered 2026-12-11: rate limits counted per organization with global default figures and a per-organization override seam; databases in the staging branch; no soak) | **Done, live 2026-12-24** | 01 §3, §4, §7; 07 §1, §3.6 |
 | **P2 Organization self-service** | Sign-up and onboarding, super-admin, subdomains, custom domains, branding and settings (with Lemnaria's shop number, moved from M18, and the Turnstile hostname per organization), staff invitations, lifecycle and suspension, export and deletion, per-organization limit overrides (backlog 377) and limit windows, the platform ceiling if ruled (M18 Q7), mail, jobs resumable per organization, a forwarded-host source for an edge | P1; gate G2 before the first external organization | OD-3 mail, OD-4 domain, OD-5 topology, OD-6 hosting | 12–16 | 01 §1, §2, §5, §6; 03 §6.2; 07 §3 |
 | **P3 B2B billing** | The payment port below, subscriptions and entitlements, maib v1 recurring and PayByLink, a merchant-of-record rail, reconciliation, dunning tied to the lifecycle | P2 (lifecycle) | OD-1 entity, OD-2 provider, OD-6 (maib's registered server IP), OD-8 tier prices | 5–7 | 02 §0, §1, §4; 06 §2, §7; 08 |
 | **P4 Consumer organization 1** | The no-price consumer editor, consumer accounts, a credit ledger, the free daily allowance, credit packs and the withdrawal flow | P1; P3's payment port; gate G4 | OD-1, OD-2, OD-7 credits, OD-12 languages | 8–10 | 02 §2, §3; 03 §3.4, §4; 08 §3, §4(a), §6 |

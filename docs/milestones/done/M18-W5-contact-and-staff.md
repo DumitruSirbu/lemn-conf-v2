@@ -1,5 +1,8 @@
 # M18 W5 — Contact and staff (wave plan)
 
+> **Closed 2026-12-24, archived. Do not read this to act.** M18 is merged (PR #28, `71a37d0e`) and live on preview and
+> production. Live knowledge: ADR 0197 and [`STATUS.md`](../../STATUS.md).
+
 **Status:** Planned, 2026-12-12. Written by the architect at `WORKFLOW.md` step 1, in worktree
 `claude/m18-w5-contact-staff-766a43`, at `6bf9eaee` (the expands commit `4cf9edf7` is on it).
 **Parent plan:** [M18-multi-tenant-foundation.md](M18-multi-tenant-foundation.md), referred to below as **the plan**. W5 is one of
@@ -658,5 +661,5 @@ organization) [source-verified: recent log in the session context]. Not committe
 ### 14.6 Documentation updates
 
 ADR notes appended (append only): 0153 (amendment), 0157, 0150, 0173, 0180, 0185, 0178, 0197 (decision 10). Not edited by
-the scribe, by instruction: `docs/STATUS.md`, `docs/milestones/M18-multi-tenant-foundation.md`, `docs/BACKLOG.md`,
+the scribe, by instruction: `docs/STATUS.md`, `docs/milestones/done/M18-multi-tenant-foundation.md`, `docs/BACKLOG.md`,
 `docs/decisions/README.md`; the coordinator records W5 there at merge.

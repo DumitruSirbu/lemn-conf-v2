@@ -165,3 +165,8 @@ Local development resolves `localhost` through the absent `TRUSTED_HOST_SOURCE` 
 with the variable absent every host resolves to the fallback and no header is read, so no host mapping is needed for
 `localhost`. See [ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 and the M18 plan §7 W3.
+
+## Dated note — 2026-12-24 (M18 go-live; this record's table is not edited)
+
+The table gives `lemn-conf-v2-boss` as the role in `PREVIEW_OWNER_DATABASE_URL`. The preview owner role measured on
+2026-12-24 is **`lemn-conf-staging-role`**; `lemn-conf-v2-boss` is production's.

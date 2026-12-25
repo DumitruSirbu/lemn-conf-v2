@@ -357,7 +357,7 @@ The report endpoint's bucket counts per organization, and its figure is the glob
 d13; table, row 0161) [doc-quoted]. The route itself now works per organization too: it resolves the request's host to
 an organization before it limits or stores, and the stored ring and cursor are that organization's (see
 [ADR 0162](0162-csp-reports-are-kept-in-a-fixed-size-table-of-our-own-marked-by-the-server-that-wrote-them-and-written-best-effort-after-the-limiter-allows-them.md)'s
-amendment of the same date). Sources: [M18 plan](../milestones/M18-multi-tenant-foundation.md) §6 W1b items 3 and 4, §7
+amendment of the same date). Sources: [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §6 W1b items 3 and 4, §7
 *W1b status, 2026-12-12*; commit `cd7fffb1`; the scribe ran nothing. That resolution precedes the limiter in this route
 is **inference** from item 3's "resolver first" for the proxy's page limiter; falsified by the route's source. The mode
 constant and the policy are unchanged.

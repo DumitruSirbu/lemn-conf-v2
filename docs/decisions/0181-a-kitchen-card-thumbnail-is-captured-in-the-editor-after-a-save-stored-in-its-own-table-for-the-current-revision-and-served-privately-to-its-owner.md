@@ -256,6 +256,6 @@ The thumbnail upload buckets (d5) and the read route's fail-open bucket (d6) cou
 the global default an override may replace
 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 d13; table, row 0181) [doc-quoted]. As built: the digest leads with the organization and the figure is read through
-`effectiveFigureOf(policy, organization)` [doc-quoted: [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.2,
+`effectiveFigureOf(policy, organization)` [doc-quoted: [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §5.2,
 §6 W1b; commit `cd7fffb1`; the scribe ran nothing]. That the thumbnail store itself is per organization is W3's pilot,
 not this note; its write-over-another-organization's-row case is W3 ruling (e) in the plan's §7.

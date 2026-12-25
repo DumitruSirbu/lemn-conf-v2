@@ -1143,7 +1143,7 @@ the organization, so an address locked out of sign-in in organization A is not l
 M18 review's M4 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 d13; table, row 0172 (limits)) [doc-quoted]. The figures are read through `effectiveFigureOf(policy, organization)`,
 which answers the default for every organization in M18. The named M4 case is the plan's criterion T-1 [doc-quoted:
-[M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 *W1b*; §7 *W1b status, 2026-12-12*, commit `cd7fffb1`; the
+[M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §7 *W1b*; §7 *W1b status, 2026-12-12*, commit `cd7fffb1`; the
 scribe ran nothing and did not read the test]. In P1 only organization 2 resolves, so no second organization can yet
 exercise it on a live host.
 
@@ -1155,7 +1155,7 @@ record. The Turnstile hostname check is P2's.
 Where this record says an account, a session or an e-mail token is looked up, it is now looked up **within the
 request's organization** ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 d4, d7). Evidence tiers: **[coord]** the coordinator's 2026-12-13 hand-off, relayed, which the scribe did not re-run;
-**[src]** read by the scribe at this commit; **[plan]** the [W4b plan](../milestones/M18-W4b-accounts-plan.md).
+**[src]** read by the scribe at this commit; **[plan]** the [W4b plan](../milestones/done/M18-W4b-accounts-plan.md).
 
 - **Scope.** Every account, session and e-mail-change statement runs under the scoped executor and names
   `organization_id` [coord; plan §5]. Sign-in, register, reset, verify, e-mail change and the account's kitchens look up
@@ -1196,7 +1196,7 @@ organization):
 
 ## Dated note, 2026-12-14, on decision 5 — an account line may also carry `organizationId`, or `"unresolved"` (M18 W7, D3; the scribe; the earlier text is not edited)
 
-Recorded from the [W7 plan](../milestones/M18-W7-cross-check-plan.md) (§4 D3) and
+Recorded from the [W7 plan](../milestones/done/M18-W7-cross-check-plan.md) (§4 D3) and
 `apps/web/src/lib/server/account/account-log.ts` at `17b96777` [src]. The scribe ran no test.
 
 Decision 5 (and the file's own header, which cites it) bounds what an account line may hold: an event kind, an outcome and

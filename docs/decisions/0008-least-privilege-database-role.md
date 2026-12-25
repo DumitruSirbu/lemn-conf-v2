@@ -108,7 +108,7 @@ M7 wave 7E3c adds `design_share_links` (migration `0006`). By this record's *"gr
 
 ## Note — 2026-12-15: M18 wave W8b, row-level security and the application role (the scribe; the earlier text is not edited)
 
-From [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) §11 and §16, branch `m18-w8b-rls` at `e7f93f79`, **not merged**. The scribe ran nothing; figures are [coord, relayed].
+From [`M18-W8b-rls-and-deploy-plan.md`](../milestones/done/M18-W8b-rls-and-deploy-plan.md) §11 and §16, branch `m18-w8b-rls` at `e7f93f79`, **not merged**. The scribe ran nothing; figures are [coord, relayed].
 
 - **What W8b asserts of the application role** (plan W8b-7): it holds no `BYPASSRLS`, owns no relation, and has no grant
   outside `public`. All three are in `packages/persistence/tests/application-role-privileges.test.ts`: the role-attribute

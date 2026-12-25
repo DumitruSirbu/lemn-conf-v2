@@ -58,6 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -153,6 +154,8 @@ describe("the order of the checks", () => {
     const { session } = await signedInClient();
     limiterLedger.refusing.set(READ_POLICY_NAME, 120);
     world.calls.length = 0;
+    // Retry-After counts down in whole seconds, so three answers across a second boundary would differ.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
 
     const signedIn = await GET(listRequest({ cookie: session.cookie }));
     const anonymous = await GET(listRequest());

@@ -274,7 +274,7 @@ d6's four caps, among them the preset-creation cap *"counted once over every cal
 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 d13; its table, row 0187) [doc-quoted]. As built in W1b: the cap buckets' digests lead with the organization and their
 figures are read through `effectiveFigureOf(policy, organization)`, the seam, which answers the default for every
-organization in M18 [doc-quoted: the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.2, §6 W1b; commit
+organization in M18 [doc-quoted: the [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §5.2, §6 W1b; commit
 `cd7fffb1`; the scribe ran nothing].
 
 **The consequence this amendment names:** the resources the caps guard (one mail sender, one database, one Blob quota)

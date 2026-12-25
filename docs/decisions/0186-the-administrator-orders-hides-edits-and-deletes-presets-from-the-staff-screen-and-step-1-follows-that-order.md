@@ -382,7 +382,7 @@ v4's "Cu insulă" sample is not a product shape.
 The preset routes' buckets count per organization, and each figure is the global default an override may replace
 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 d13; table, row 0186) [doc-quoted]. As built: the digest leads with the organization and the figure is read through
-`effectiveFigureOf(policy, organization)` [doc-quoted: [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.2,
+`effectiveFigureOf(policy, organization)` [doc-quoted: [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §5.2,
 §6 W1b; commit `cd7fffb1`; the scribe ran nothing]. The preset-creation cap is one of the four caps
 [ADR 0187](0187-staff-are-exempt-from-the-customer-limits-four-shared-resource-caps-stay-and-the-new-staff-preset-routes-have-their-own.md)
 amends today. *"`sort_position` unique per organization"* is W6b's amendment, not this note.

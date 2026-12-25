@@ -187,13 +187,13 @@ describe("the deploy-order runbook (W8b-14)", () => {
     ]);
   });
 
-  it("names the pipeline's refusal, the S0.1 gate as open, and no URL", () => {
+  it("names the pipeline's refusal, the S0.1 gate as met, and no URL", () => {
     expect(runbook).toContain("migrate:attended-pending-check <environment>");
     expect(flatRunbook).toContain(
       "refuses (exit 1) while an attended file is pending",
     );
     expect(flatRunbook).toContain("S0.1");
-    expect(flatRunbook).toContain("**not met**");
+    expect(flatRunbook).toContain("S0.1 (owner-run, met 2026-12-24)");
     expect(runbook).not.toContain("://");
   });
 
@@ -275,7 +275,10 @@ describe("the deploy-order runbook (W8b-14)", () => {
       (match[1] ?? "").replaceAll("`", ""),
     );
 
-    expect(named).toHaveLength(5);
+    expect(named).toHaveLength(6);
+    expect(named).toContain(
+      "## For 0036_create_organizations.sql (M18 wave W1, added 2026-12-11)",
+    );
     for (const heading of named) {
       expect(grantsHeadings).toContain(heading);
     }

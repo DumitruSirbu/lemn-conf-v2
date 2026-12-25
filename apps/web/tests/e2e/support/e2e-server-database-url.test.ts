@@ -9,11 +9,10 @@ import {
 const OWNER_PASSWORD = "owner-secret-9f3a";
 const APPLICATION_PASSWORD = "application-secret-7c21";
 
-const TEST_URL = `postgres://owner:${OWNER_PASSWORD}@ep-test.example.invalid/lemn_conf_m18_test`;
-const APPLICATION_ROLE_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/lemn_conf_m18_test`;
-// The archive commit after M18's merge takes `lemn_conf_m18_test` off the allowlist; this one stays on it.
+const TEST_URL = `postgres://owner:${OWNER_PASSWORD}@ep-test.example.invalid/lemn-conf-v2-staging`;
+const APPLICATION_ROLE_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/lemn-conf-v2-staging`;
 const OTHER_ALLOWED_DATABASE_NAME = "lemnaria_test";
-const OTHER_HOST_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-elsewhere.example.invalid/lemn_conf_m18_test`;
+const OTHER_HOST_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-elsewhere.example.invalid/lemn-conf-v2-staging`;
 const NOT_ALLOWLISTED_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/production_like`;
 const UNPARSABLE = `not a url ${APPLICATION_PASSWORD}`;
 
@@ -89,7 +88,7 @@ describe("the DATABASE_URL the e2e server is started with", () => {
   });
 
   it("refuses an override that names a different database on the same host", () => {
-    const override = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/lemn_conf_m18_other`;
+    const override = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/lemn_conf_other`;
 
     expect(refusalOf(override)).toContain(E2E_SERVER_DATABASE_URL_VARIABLE);
   });

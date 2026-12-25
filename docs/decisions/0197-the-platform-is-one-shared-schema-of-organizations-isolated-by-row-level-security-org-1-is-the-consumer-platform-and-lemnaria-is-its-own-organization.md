@@ -3,7 +3,7 @@
 Status: **Accepted — 2026-12-11, by the owner ("Accept ADR 0197", relayed).** From here it changes only by dated
 amendment. Before acceptance: Proposed 2026-12-11, revised in place the same day after an independent review
 ([`research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md`](../research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md);
-disposition in the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §12) and the owner's ruling on its
+disposition in the [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §12) and the owner's ruling on its
 finding B1. Not yet accepted, so revised rather than amended. Decisions 1, 3 and 4 restate the owner's intent and
 ruling (relayed), and decision 2's layering is the owner's ruling; the rest are the architect's design, which the
 owner accepts or amends. Nothing is built. **Revised in place again the same day** for the owner's rulings on M18 Q1
@@ -11,7 +11,7 @@ owner accepts or amends. Nothing is built. **Revised in place again the same day
 become tenant tables) and Q6 (no soak between the deploy steps): decisions 9, 11, 12 and 13 and the amendment table.
 Date: 2026-12-11
 Type: Decision (owner intent, relayed; architect's design) + Finding (the single-tenant records this changes)
-Milestone: Platform roadmap phase P1, milestone M18 ([plan](../milestones/M18-multi-tenant-foundation.md);
+Milestone: Platform roadmap phase P1, milestone M18 ([plan](../milestones/done/M18-multi-tenant-foundation.md);
 [roadmap](../PLATFORM_ROADMAP.md))
 
 **Evidence tiers.** **[owner]** the owner in chat, 2026-12-11, relayed by the coordinator. **[src]** read in this
@@ -36,7 +36,7 @@ What the code is today [src]:
 
 - **27 tables** in `packages/persistence/src/migrations/0001`–`0035`, plus the runner's own `schema_migrations`
   ledger (`migration-ledger.ts:15`). None carries an organization. The list, by family, is in the
-  [M18 plan](../milestones/M18-multi-tenant-foundation.md) §3.
+  [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §3.
 - **One application role, `app_designs`** (ADR 0008), granted per table and, on `contact_submissions`, per column
   (ADR 0153). Grants are applied by the owner after each migration, by runbook, not by a migration file.
 - **The runtime uses only Neon's HTTP driver** (`open-database.ts:66`, `neon(connectionUrl)`). Each Neon store calls
@@ -413,7 +413,7 @@ production S0.1 rows are owed **before W8b closes**, and W8b's close is the gate
 
 ## Note 2026-12-13 — M18 W4a close (the scribe)
 
-Recorded from [`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4 and the branch
+Recorded from [`M18-W4a-designs-plan.md`](../milestones/done/M18-W4a-designs-plan.md) §4 and the branch
 `claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge.
 
 - **R1** is the executor shape agreed with W4b: the statement scope carries `isRetry`; no `isolationLevel` option on the
@@ -443,7 +443,7 @@ guard is evaluated before the row-security conflict check (inference).
 
 ## Dated note — 2026-12-14, M18 wave W7, on decisions 6, 7 and 11 (the scribe; the earlier text is not edited)
 
-Recorded from [`M18-W7-cross-check-plan.md`](../milestones/M18-W7-cross-check-plan.md) §4 (D1, D3, D6, D7 and their
+Recorded from [`M18-W7-cross-check-plan.md`](../milestones/done/M18-W7-cross-check-plan.md) §4 (D1, D3, D6, D7 and their
 dated amendments) and the code on branch `claude/m18-w7-cross-check-85309c` at `17b96777`. Tiers: **[plan]** quoted from
 the plan; **[src]** read by the scribe at this commit. The scribe ran no test; the plan's QA and review evidence is not
 restated here.
@@ -551,7 +551,7 @@ finding as **keyed by organization** (a named test that must exist, be live and 
 
 ## Dated note — 2026-12-15, M18 wave W8a, on decisions 10 and 11 (the scribe; the earlier text is not edited)
 
-Recorded from [`M18-W8a-contract-plan.md`](../milestones/M18-W8a-contract-plan.md) (D1 to D12, §5.2, §13, §14) and its
+Recorded from [`M18-W8a-contract-plan.md`](../milestones/done/M18-W8a-contract-plan.md) (D1 to D12, §5.2, §13, §14) and its
 *W8a close* section, on branch `claude/m18-w8a-contract-fks-02c6ac` at `2a3a0a9d`. **The branch is not merged**; the close
 gates and the dev e2e (W8a-29) have not run. Tiers: **[doc]** quoted from the plan or the coordinator's close brief;
 **[src]** read by the scribe in `packages/persistence/src/migrations/` at this commit; **[inf]** reasoning. The scribe ran
@@ -594,7 +594,7 @@ cursor seed for a new organization (P2, backlog 343).
 
 ## Dated note — 2026-12-15, M18 wave W8b, on decisions 2, 5, 8 and 12 and on the W0 note (the scribe; the earlier text is not edited)
 
-Recorded from [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) (§3, §5, §13, §16) on branch
+Recorded from [`M18-W8b-rls-and-deploy-plan.md`](../milestones/done/M18-W8b-rls-and-deploy-plan.md) (§3, §5, §13, §16) on branch
 `m18-w8b-rls` at `e7f93f79`. **The branch is not merged.** Tiers: **[coord]** measured by the coordinator on 2026-12-15 and
 relayed; **[pg]** the PostgreSQL 18 `CREATE POLICY` manual, as quoted to the plan; the scribe re-ran and re-fetched nothing.
 
@@ -622,7 +622,7 @@ relayed; **[pg]** the PostgreSQL 18 `CREATE POLICY` manual, as quoted to the pla
 
 ## Dated note — 2026-12-16, M18 wave W9, on decisions 2 and 12 (the scribe; the earlier text is not edited)
 
-Recorded from [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) on branch
+Recorded from [`M18-W9-no-default-plan.md`](../milestones/done/M18-W9-no-default-plan.md) on branch
 `claude/m18-w9-no-default-55ed25`, **not merged**. Figures are [coord, relayed]; the scribe ran nothing.
 
 - **W9-2 is refined (D1): 42501 versus 23502.** After `0055` an insert that omits `organization_id` fails 23502 for a
@@ -637,3 +637,28 @@ Recorded from [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan
 - **Break-glass trade-off (security SF-1).** During a procedure (b) window after `0055`, an insert that omits
   `organization_id` lands silently in organization 2 rather than failing. This is accepted because pre-M18 code may need
   to run. The runbook counts organization 2's rows per tenant table before the disable and again after the re-enable (`cc9241ac`); each table that grew, and by how much, goes in the record's reason, never the rows.
+
+## Dated note — 2026-12-24, M18 is live (decisions 5, 8, 11 and 12; the earlier text is not edited)
+
+Run by the owner with [`m18-deploy-order.md`](../runbooks/m18-deploy-order.md); the coordinator prepared the commands, read
+each output the owner pasted, and at the owner's request made the merge [run, 2026-12-24, UTC].
+
+- **S0.1 is measured on both environments, and the gate is met.** Postgres 18.7. The owner roles, `lemn-conf-staging-role`
+  (preview) and `lemn-conf-v2-boss` (production), have `rolbypassrls` and `rolcreaterole` true, are members of
+  `neon_superuser`, and own the 28 tables `public` held before `0036`. `app_designs` has `rolsuper`, `rolbypassrls`,
+  `rolcreaterole` and `neon_superuser` membership all false on both, and owns no table: row security binds it.
+- **The order that ran.** T0 17:59:50 (preview) and 17:59:54 (production). `0036` to `0047` from the tag `m18-expand`:
+  preview 18:00:58 (13 s), production 18:10:27 (14 s). Grants, then the merge of PR #28 at 18:38:14 (`71a37d0e`), read back
+  as the live deployment's commit. `0048` to `0055`: preview 18:52:14 (18 s), production 19:01:18 (21 s).
+- **After, on both:** ledger 55 and level; 27 of 27 tenant tables as the catalogue query expects; no `organization_id`
+  default; 33 violation counts of 0; no orphan row; every exact table's recount equal to T0's, and none moved.
+- **A gap in the runbook, found before it did harm.** Step 1b's list left out `0036`'s two `GRANT SELECT` statements on
+  `organizations` and `organization_domains`. They were issued with the other 14, and the list now names them.
+- **The exports' row counts were not recorded.** Step 0 asks for them. All three exports answered 200, which the code gives
+  only for a complete walk; the owner accepted that and a Neon branch of each database instead ("Yes, skip the counts").
+- **The privilege test as `app_designs`: 99 passed, 1 failed, the same on both.** The failure is the e-mail-change store's
+  confirm (42501 on `accounts`): `UPDATE (email, email_normal_form)` is withheld on purpose (runbook step 4b, ADR 0172) and
+  `EMAIL_CHANGE_ENABLED` is false. The test stops there, so that store's later statements were not planned as this role.
+- **In use.** On production after `0055`, a sign-in, a new design, its save and a save as preset answered 200 or 201, with no
+  error in the log.
+- **Kept until the owner retires them:** the Neon branches `before-m18-preview` and `before-m18-production`.
