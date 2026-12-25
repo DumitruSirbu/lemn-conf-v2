@@ -1,5 +1,7 @@
 # Claude Design brief — staff kitchen page: the cabinet list ("Lista corpurilor")
 
+> **Archived 2026-12-25. Do not read this to act.** A one-time Claude Design brief; the staff cabinet list shipped with M12. Live knowledge: ADR 0185.
+
 Paste everything below the line into Claude Design, and attach these files so the new frames share the existing look:
 `Lemnaria Cont Lot 3.dc.html` (the staff area; frame S3, "Bucătăria clientului · doar citire", is the page this brief
 extends), `Lemnaria Dashboard.dc.html` (frame D10B, "Pagina bucătăriei": the same page with the "Trimisă / Actuală"

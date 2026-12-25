@@ -20,7 +20,9 @@ This file is an index only, split 2026-09-06 because the combined file had grown
 lines. Nothing was deleted or rewritten — every entry below lives in full, unedited except for
 status corrections, in one of these two files:
 
-- **[`docs/backlog/open.md`](backlog/open.md)** — everything still open. Read this one. Ordered with
+- **[`docs/backlog/open.md`](backlog/open.md)** — everything still open. It is very large: **do not read it
+  whole.** Find the entry number in the table below, then search for its `## <number>.` heading and read that
+  entry only. Ordered with
   items an owner or architect has already ruled or scheduled first, then fully undecided items, then
   an appendix pointing at findings whose full record lives elsewhere (`STATUS.md`, an ADR, a
   milestone).
@@ -71,7 +73,7 @@ status corrections, in one of these two files:
 | 38 | `resolveFinishesTheTierDoesNotOffer`'s `Set<DesignPlacement>` is membership by object identity | resolved.md |
 | 39 | `wearsAFinishTheMaterialDoesNotOffer` and `wearing` are duplicated verbatim, twice | resolved.md |
 | 40 | Comments naming a schema-version number go stale silently | resolved.md |
-| 41 | The sink, its bowl and its faucet do not follow the cabinet-depth setting | open.md — ruled 2026-09-07 (ADR 0098), awaiting a wave |
+| 41 | The sink, its bowl and its faucet do not follow the cabinet-depth setting | resolved.md — shipped and closed 2026-09-08 (ADR 0098) |
 | 42 | `tall-pantry`'s door-leaf/handle declaration should be pinned separately | open.md |
 | 43 | Wave 6A2's own files carry no literal pin on the seeded row's rendered name | open.md |
 | 44 | A vacuous test in `cabinet-depth-sweep.parity.test.ts` calls no production code | resolved.md — closed 2026-09-06 (this pass), test no longer present |
@@ -120,11 +122,11 @@ status corrections, in one of these two files:
 | 87 | Visual J6 — a never-saved design's absent share section is unreachable via the UI, covered only by a DOM test | open.md — found 2026-09-23 by M7 wave 7E3c's visual pass; no owner, no phase |
 | 88 | SEC-7E3b.1 — an attacker's rows planted under a fixated value move into the victim's identity on rotation | open.md — found 2026-09-23 by M7 wave 7E3b's security review (R4); owner to decide: record or prefer browser-minted rows on resume |
 | 89 | R2.2 / SEC-7E3b.2 — the create-design lock covers only the mint `POST`; a save-vs-rotation race can revert the jar to a value owning nothing | open.md — found 2026-09-23 by M7 wave 7E3b's logic and security reviews independently; recorded to tell the owner, not fixed. **Measured 2026-10-09** (relayed, QA-run): 12 of 100 rounds under eight workers, 1 of 10 in a whole `CI=1` run, so "plausibly rare" no longer holds; two proposed fixes, the owner's decision; not established on a CI runner. **Now Q35 (2026-10-09, wave 8F): recorded, not decided; three options (a, b, c), the architect recommends (c); 0 of 100 rounds with the limiter is not a fix; blocks 8T's gate unless the owner accepts the residual** |
-| 90 | SEC-7E3b.3 — the rotation `UPDATE` has no rate limit | open.md — found 2026-09-23 by M7 wave 7E3b's security review; deferred to M8's limiter (ADR 0114 decision 7) |
+| 90 | SEC-7E3b.3 — the rotation `UPDATE` has no rate limit | resolved.md — closed 2026-10-09 by M8 wave 8F (ADR 0155 d6) |
 | 91 | There is no full-height oven column without a microwave | open.md — owner, 2026-09-29 (M7B Q-U3, relayed); recorded at ADR 0110 Amendment N; not in M7B, no owner, no phase |
 | 92 | The largest storable design row grows to 523,972 bytes | open.md — found 2026-09-29 by M7B wave U1's security review (S1.1, Low); ADR 0019 SEC-001/DB-002's accepted risk should be re-measured; deferred to M8's launch gate |
 | 93 | No per-shape empty-column count check bounds an L/straight document's wall-C entries | open.md — found 2026-09-29 by M7B wave U1's security review (S1.2, Low); optional, not built, no owner, no phase |
-| 94 | AC6's mirror-equivariance property ran on arbitrary U documents, not generated U kitchens | open.md — **CLOSED 2026-09-29 by M7B wave U2**: the property re-ran on real `buildUShellDesign` outputs (200 samples plus ~80 boundary rooms), 0 findings, voids mirroring |
+| 94 | AC6's mirror-equivariance property ran on arbitrary U documents, not generated U kitchens | resolved.md — closed 2026-09-29 by M7B wave U2 |
 | 95 | The A∩C corner sweep also fires a mark-severity finding on L/straight documents with a stray wall-C span | open.md — found 2026-09-29 by M7B wave U1's logic review (R1.4, disagreement not a bug); AC2 not at risk; gating on `wallsOf` is optional, not done, no owner, no phase |
 | 96 | The engine's minimum-kitchen figures omit the 100 mm reserve, so they cannot be switched on as a gate | open.md — found 2026-09-30 at M7B wave U3b's close-out; latent (`isRequired: false`), U6 brings the approved 1000; no owner until U6 |
 | 97 | Generation below the approved ceiling floor (2200) throws for every shape | open.md — found 2026-09-30 at M7B wave U3b's close-out; a U throws from 1900 (RQ7's hood), the L succeeds at 2000; unreachable under approved heights; no owner, no phase |
@@ -144,18 +146,18 @@ status corrections, in one of these two files:
 | 111 | On the 900 px desktop card the back confirmation's text is left-aligned and its buttons centred | open.md — found 2026-10-02 by C1 S3's QA; the owner asked for the buttons only; no owner |
 | 112 | The settings confirmation's alignment has no unit-level guard | open.md — found 2026-10-02 by C1 S3's QA; only the browser specs catch it; not scheduled |
 | 113 | The shared confirmation component still lives under `apps/web/src/settings/` | open.md — recorded 2026-10-02; move when a third asker appears |
-| 114 | Two e2e helpers break on the generated top row | open.md — found 2026-10-02 by C3 S1's QA; **closed 2026-10-06, fixed in `fecd430` (CE S1)** |
+| 114 | Two e2e helpers break on the generated top row | resolved.md — closed 2026-10-06, fixed in `fecd430` |
 | 115 | The 2600 mm top-row line is derived in two places | open.md — recorded 2026-10-02 by C3 S1; pinned by QA; not scheduled |
 | 116 | A refused top-row insert becomes a `not_placed` step with no customer-visible reason | open.md — recorded 2026-10-02 by C3 S1; not observed in the census |
 | 117 | The remote test database drops connections intermittently (a share-POST 500, a persistence lock test) | open.md — found 2026-10-06 by the pre-push gate; unexplained; no owner |
 | 118 | Dev-scope advisories in the lockfile (tinypool, js-yaml, brace-expansion, braces, vitest); extends 102 | open.md — found 2026-10-06 by the security review; not scheduled, no owner |
 | 119 | A client transition probes write access for the design being left | open.md — found 2026-10-06 by CE S2; harmless (the answer is dropped); a fix is production code; owner's call |
 | 120 | The first WebGL frame can hold "Se verifică accesul" for seconds on a slow device | open.md — found 2026-10-06 by CE S2; a product question, not a defect; no owner |
-| 121 | F1 — `scripts/gates/boundary.sh` matches a driver import on one line only | **Closed 2026-10-08 by M8 wave 8D3** (`b5aed77` … `be4ffe2`); follow-ups 136 to 138. Found 2026-10-07 by M8 8B's QA |
+| 121 | F1 — `scripts/gates/boundary.sh` matches a driver import on one line only | resolved.md — closed 2026-10-08 by M8 wave 8D3; follow-ups 136 to 138 |
 | 122 | F5 — a session close that never returns hangs `applyMigrations` | open.md — found 2026-10-07 by M8 8B's QA; unmeasured; the coordinator, before 8S, after the owner approves a measurement |
 | 123 | F6 — do Neon's connection strings carry `sslrootcert` or a sibling? | open.md — recorded 2026-10-07; a documentation read, the coordinator's |
 | 124 | QA18 (census blind to a second `Client` through the opener), "Finding …" journal comments in three test files, and two 8C review nits in `review-model.ts` | open.md — recorded 2026-10-07; low priority, no owner. Gained 2026-10-08 (8D): two long comments in `use-honour-arrival.ts`, an unattributed line beside the locale chip at 1440 px, the Russian top-bar title truncated, the chip's height |
-| 125 | Three e2e specs fail under `CI=1`, uninvestigated | open.md — found 2026-10-07 by M8 8A S1. **TRIAGED and closed 2026-10-09** (`m8-e2e-triage` at `af55c16`, relayed): one product defect (the two-tab race, entry 89), one test fault (the top-bar Control/Meta click, entry 161), the lock spec's failure not reproduced; nothing else failed in a whole `CI=1` run of 677 |
+| 125 | Three e2e specs fail under `CI=1`, uninvestigated | resolved.md — triaged and closed 2026-10-09; residue 161, the defect stays in 89 |
 | 126 | The price bar and the breakdown print "De la 0 MDL" for a kitchen holding only customer-supplied bodies | open.md — found 2026-10-07 by M8 8C's QA (QA1); what such a kitchen should show is the owner's; no phase |
 | 127 | No test pins the Russian wording of any leaf, project-wide | open.md — found 2026-10-07 by M8 8C's QA (a surviving mutation); no owner, no phase |
 | 128 | The editor shows a save conflict only inside the panel; an editor with nothing selected says nothing | open.md — found 2026-10-08 by M8 8D's QA (QA11); M4's open question; a product question first, no phase |
@@ -177,29 +179,29 @@ status corrections, in one of these two files:
 | 144 | Any export of contact data neutralises a leading `=`, `+`, `-` or `@` | open.md — recorded 2026-10-08 at 8H's close; trigger: an export is built |
 | 145 | A web-suite run failed once (1 of 6227), unidentified | open.md — seen once in five runs 2026-10-08; a possible recurrence with a name added 2026-10-08 (`client-write-path.adversarial`, not established to be the same test); **a second named sighting 2026-10-09** (`plan-preview-model.facing-labels.test.ts:255`, a test-side cause: seed the property; no recurrence needed); **seen flaky again during 8U/8V, 2026-10-17 [relayed]**; trigger: a recurrence |
 | 146 | Count the stored design ids that lack the generator's shape, before 8L S2 | open.md — recorded 2026-10-08; **resolved by owner ruling 2026-10-12 (nothing in production; ADR 0159 Amendment A); the owner must still confirm no production data exists at merge time** |
-| 147 | `e2e-shard-budget` failed at `ee834b6` and the pre-push hook runs it | open.md — **closed 2026-10-08**, owner chose option 1, fixed in `8aba717` (the file split); residue is 153 |
-| 148 | A metres field and a dangling separator (`3,` `,5`): refuse, or read as a value? | open.md — **closed 2026-10-08**, ruled by the owner ("no separator should be accepted"), pinned in `eaef634`; the URL question is 154 |
+| 147 | `e2e-shard-budget` failed at `ee834b6` and the pre-push hook runs it | resolved.md — closed 2026-10-08, fixed in `8aba717`; residue 153 |
+| 148 | A metres field and a dangling separator (`3,` `,5`): refuse, or read as a value? | resolved.md — closed 2026-10-08 by owner ruling, pinned in `eaef634`; the URL question is 154 |
 | 149 | The empty `test.fixme` in `global-settings-apply.e2e.spec.ts` is the only record of an unasserted behaviour (row 2881) | open.md — fixme deleted 2026-10-08 (`eaef634`, owner's choice); **the gap stays open**: no browser route reaches a detached probe |
 | 150 | A third copy of the undeclared-or-offers check, `withoutAFinishTheMaterialRefuses`, without the schema check | open.md — found 2026-10-08 by the D3 logic review; a drift risk; trigger: that function is next opened |
 | 151 | `DESIGN_ENVELOPE_BYTES` is public through `export *` for one test | open.md — recorded 2026-10-08; the owner approved the export; trigger: a second reader or a surface trim |
 | 152 | Single-guard behaviours were not collected; the two-tab lock's desktop rounds were removed | open.md — recorded 2026-10-08; trigger: the next test audit |
-| 153 | The desktop e2e ceiling stays 70 with a largest shard of 67; the gate script's comment and three test comments name the deleted spec | open.md — **closed 2026-10-08**: ceiling 70 to 67 and the comments fixed in `18283a8` |
+| 153 | The desktop e2e ceiling stays 70 with a largest shard of 67; the gate script's comment and three test comments name the deleted spec | resolved.md — closed 2026-10-08, fixed in `18283a8` |
 | 154 | Should the room URL carry millimetres instead of metres? | open.md — recorded 2026-10-08; undecided; the owner's; trigger: the URL's wire form is next touched |
 | 155 | The only consent text version in code is `"placeholder"` (`packages/configurator-domain/src/contact/contact-fields.ts:26`): a launch item | open.md — recorded 2026-10-09 at M8 8I's close; the owner's consent text (Q7); trigger: before launch (M9) |
 | 156 | The boundary gate (`scripts/gates/boundary.sh`) does not catch a test importing another package's tests by relative path | open.md — found 2026-10-09 in 8I's review (C-R1.1), fixed in the one file; trigger: the next change to the gate |
 | 157 | For the milestone-close test audit: 8I's QA files restate six cases the developer's tests hold, file sizes and other nits | open.md — recorded 2026-10-09 at M8 8I's close; trigger: the M8 close audit (ADR 0152 Amendment A) |
 | 158 | The mail tests' fixtures are duplicated between the developer's and QA's files (fake key and addresses, fetch stubs, notice fixtures, the dressed-kitchen fixture) | open.md — recorded 2026-10-09 at M8 8J's close (JC-R1.12, JC-R1.18); trigger: 8K's first test that needs them |
 | 159 | For the milestone-close test audit: 8J's restated pairs, the nits and JC-R1.20/1.21, with the file sizes at review | open.md — recorded 2026-10-09 at M8 8J's close; trigger: the M8 close audit (ADR 0152 Amendment A) |
-| 160 | The mail adapter's answer mapping moves to its own module | open.md — recorded 2026-10-09 at M8 8J's close (JC-R1.8); **closed 2026-10-17: the Gmail adapter's answer table is its own module, `mail/smtp-answer.ts` (8J2 S1 `b51899a6`; ADR 0164 d5)** |
-| 161 | The Control/Meta-click spec's URL wait is a test fault; the two-tab helpers hide the status of a lockout | open.md — recorded 2026-10-09 by the triage of 125; **closed 2026-10-09, fixed in `c5432da`** |
+| 160 | The mail adapter's answer mapping moves to its own module | resolved.md — closed 2026-10-17 by 8J2 |
+| 161 | The Control/Meta-click spec's URL wait is a test fault; the two-tab helpers hide the status of a lockout | resolved.md — closed 2026-10-09, fixed in `c5432da` |
 | 162 | A pixel comparison in `qa-8d-review-scene…e2e.spec.ts:188` flickered once in a whole `CI=1` run | open.md — recorded 2026-10-09 at M8 8F's close; trigger: a recurrence, or the M8 test audit |
 | 163 | A tap on Continuă immediately after Step 1 loads does nothing (before hydration) | open.md — recorded 2026-10-09 (visual verifier); a product question; no owner |
 | 164 | One unidentified `404` resource appears on Step 1 in every run | open.md — recorded 2026-10-09 (visual verifier); not established what; no owner |
 | 165 | Both e2e harness servers listen on every interface | open.md — recorded 2026-10-09 (security F-S2.4); trigger: loopback only, measured on its own |
 | 166 | The environment type and its own-member read are written three times across mail, digest and network | open.md — recorded 2026-10-09 (clean-code FC-R1.9); trigger: the fourth reader, 8G or 8K |
 | 167 | For the milestone-close test audit: 8F's restated pairs and remaining should-fix and nits | open.md — recorded 2026-10-09 at M8 8F's close; trigger: the M8 close audit (ADR 0152 Amendment A) |
-| 168 | A design returned to by Back or Forward is shown from the page's kept copy, older than the stored one, and as saved (C2-1; with GL-R4.1, the same path for a failure's backoff) | open.md — found 2026-10-10 by M8 8G's QA; **closed 2026-10-12 by M8 wave 8K2** (`5f0d93f6` … `7d282603`, ADR 0158); QA's two tests pass unmarked |
-| 169 | The coalescer's two long functions and its one invariant kept in four places | open.md — recorded 2026-10-10 at M8 8G's close (GC-R3.10); **closed 2026-10-12 by M8 8K2 S2 (`7b16568a`)** |
+| 168 | A design returned to by Back or Forward is shown from the page's kept copy, older than the stored one, and as saved (C2-1; with GL-R4.1, the same path for a failure's backoff) | resolved.md — closed 2026-10-12 by M8 wave 8K2 (ADR 0158) |
+| 169 | The coalescer's two long functions and its one invariant kept in four places | resolved.md — closed 2026-10-12 by M8 wave 8K2 S2 |
 | 170 | A save's deciding policy is named by a closure's side effect | open.md — recorded 2026-10-10 (GC-R3.7); trigger: a third step, which 8K's judge may be |
 | 171 | `isSavePaused` narrows only the time; answer the time itself | open.md — recorded 2026-10-10 (GC-R4.1); **predicate closed 2026-10-12 by M8 8K2 S2 (`1087f45b`)**; the two nits are S3's item 4 and 184 |
 | 172 | For the milestone-close test audit: 8G's renames blocked by two `qa-*` pins, and the rest | open.md — recorded 2026-10-10 (GC-R3.9 to R3.11, nits); trigger: the M8 close audit (ADR 0152 Amendment A) |
@@ -293,7 +295,7 @@ status corrections, in one of these two files:
 | 260 | A `generation-model.ts` comment about a 900x2200 room reading "nu poate fi inclus" may be stale (unverified) | open.md — recorded 2026-10-17 (M8C F1b) |
 | 261 | DOM-003's deferred clean-ups in the width commands (index row added 2026-10-18; entry dated 2026-10-18) | open.md — LOW |
 | 262 | Back from 1D, 1E or 1F lands on 1A (pre-existing; a product question) | open.md — recorded 2026-10-18 (M8C close-out) |
-| 263 | Frame 1E mock-up deviations: no count line, no price or chips on the cards | open.md — recorded 2026-10-18 (M8C close-out); resolved by decision 2026-10-18 (v2 mockup, ADR 0104 Amendment G), delivery in M8D W1; moves to resolved.md when W1 ships |
+| 263 | Frame 1E mock-up deviations: no count line, no price or chips on the cards | resolved.md — resolved by decision 2026-10-18 (ADR 0104 Amendment G); M8D has shipped |
 | 264 | `identifierSchema` character sets (a domain wave) | open.md — recorded 2026-10-18 (M8C close-out) |
 | 265 | An in-flight mint after Înapoi from 1F completes (pre-existing, observed once) | open.md — recorded 2026-10-18 (M8C close-out) |
 | 266 | Desktop e2e shard 2 is at its 67 ceiling | open.md — recorded 2026-10-18 (M8C close-out) |
@@ -320,7 +322,7 @@ status corrections, in one of these two files:
 | 287 | Staff path guard may compare undecoded path segments (encoded staff URL could miss `X-Robots-Tag` / `Cache-Control: private`) | open.md — recorded 2026-10-26; Low, unconfirmed, predates M10 |
 | 288 | `enumerableFieldsOf` does not see an accessor defined on a prototype | open.md — recorded 2026-10-26; gap not yet characterised |
 | 289 | A fail-closed account-bucket refusal logs the same `[account]` line as a store failure | open.md — recorded 2026-10-27; Low, diagnostics, predates M10 |
-| 290 | A digest name of only tabs, NBSP or zero-width characters shows blank instead of falling back to the reference (`btrim` strips only U+0020) | open.md — recorded 2026-10-27; Info; **resolved 2026-11-11 by K4 (`79036b28`)** |
+| 290 | A digest name of only tabs, NBSP or zero-width characters shows blank instead of falling back to the reference (`btrim` strips only U+0020) | resolved.md — resolved 2026-11-11 by K4 (`79036b28`) |
 | 291 | The C4 replacement sheet offers a colour that `replaceColour` refuses (pinned by an `it.fails`) | open.md — recorded 2026-11-11 from M10's Z2 audit; architect to rule |
 | 292 | `creation-after-deletions.property.test.ts:155` pins a refusal that has no record | open.md — recorded 2026-11-11 from M10's Z2 audit; architect to rule |
 | 293 | One desktop e2e fails once per full run and passes when repeated | open.md — recorded 2026-11-11 at M10's Z gate; no cause; related 117, 211 |
@@ -370,7 +372,7 @@ status corrections, in one of these two files:
 | 337 | M14 (translations) owed items: restore drill, 1440x900 visual pass, F3, large components; one unmerged commit on `claude/m14-translations` | open.md — recorded 2026-12-11 (carried from the archived plan) |
 | 338 | M15 §14 items 4 and 6 still with the owner at the last record | open.md — recorded 2026-12-11 (carried from the archived plan) |
 | 339 | M16 §12 item 8: stored preset rows get no rewrite by default | open.md — recorded 2026-12-11 (carried from the archived plan) |
-| 340 | ADR number 0195 used twice: main's open-fronts record and the unmerged M17 branch's | open.md — recorded 2026-12-11; owner: whoever merges M17; 0196 reserved for M17, platform ADRs start at 0197 (dated note 2026-12-11) — resolved 2026-12-11 (M17 merged as PR #26 with ADR 0196) |
+| 340 | ADR number 0195 used twice: main's open-fronts record and the unmerged M17 branch's | resolved.md — resolved 2026-12-11: M17 merged with ADR 0196 |
 | 341 | Three docs-only commits on `feat/login-register` (a Lot 3 staff test audit) are not on main | open.md — recorded 2026-12-11 |
 | 342 | Platform super-admin, impersonation, the platform role | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
 | 343 | Organization sign-up and onboarding | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
@@ -440,6 +442,7 @@ status corrections, in one of these two files:
 | 407 | The W5 cross-linked-rows race test failed once with an organization-2 row in its count | open.md — recorded 2026-12-16 (M18 post-merge CI); flaky, passes alone |
 | 408 | A staff mint whose exemption lookup lapses (250 ms) is counted against the customer's bucket | open.md — recorded 2026-12-23 (M18 close); by design, e2e made tolerant |
 | 409 | The M18 test audit was partial: about 390 web and several persistence test files only searched | open.md — recorded 2026-12-23 (M18 close) |
+| 430 | Two M10 release-note items were owed and had no backlog entry | open.md — recorded 2026-12-25 (documentation clean-up); not re-checked |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

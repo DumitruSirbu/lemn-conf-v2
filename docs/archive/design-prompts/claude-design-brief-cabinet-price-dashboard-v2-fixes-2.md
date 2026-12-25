@@ -1,5 +1,7 @@
 # Claude Design brief — Dashboard v2, fix round 2: disabling an item kitchens use
 
+> **Archived 2026-12-25. Do not read this to act.** A one-time Claude Design brief; the price dashboard shipped with M10. Live knowledge: the mockups in `docs/design/mockups/` and ADRs 0175 to 0178.
+
 Attach: `Lemnaria Dashboard v2.dc.html` (price-v3 version, reviewed 2026-10-25), `Lemnaria Configurator Mobil.dc.html`
 and `Lemnaria Cont Lot 3.dc.html`. Section 3 (changed after sending, no lock): ADR 0062's fifth 2026-10-25 amendment,
 backlog 286.

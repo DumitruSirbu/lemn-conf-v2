@@ -2,8 +2,8 @@
 
 This folder holds the plans of milestones that are still open. It is the plan and its ordering, not the
 current state. As of 2026-12-11 every milestone through M16, plus the open-fronts view (PR #25, ADR 0195), has
-shipped to main and is archived; the next phase is the platform expansion, whose program is
-[`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) and whose first milestone, M18, is done (live 2026-12-24).
+shipped to main and is archived. M17, M18 (live 2026-12-24) and M19 have shipped since. The current phase is the
+platform expansion, whose program is [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md).
 
 - **[`../STATUS.md`](../STATUS.md) is the source of truth for status.** The status column below was brought up to
   date on 2026-12-11 from `git log refs/remotes/origin/main --merges`; if the two disagree, STATUS wins.
@@ -24,12 +24,10 @@ it open. Deviating is a decision to record in `../decisions/`.
 | [M9](M9-delivery-preparation.md) | Delivery preparation: hosting, providers, the launch gate. Inherits M8's waves 8R, 8S. | Proposed stub; no plan, no waves |
 | [M8B login back-off](M8B-login-backoff-design.md) | Follow-up to the shipped accounts: failed attempts only, a growing delay, a day ceiling. | Planned, nothing built (source-verified by the coordinator, 2026-12-11: no back-off code) |
 | [M8B mail sender `@lemnaria.md`](M8B-mail-sender-lemnaria-md.md) | Follow-up to the shipped accounts: mail under the domain provider's SMTP. | Planned, nothing built (the only SMTP sender is Gmail, source-verified by the coordinator, 2026-12-11) |
-| M17 (move over the corner) | Built, audited and gated on branch `m17-move-over-the-corner`, 12 commits ahead of main; plan and ADR are on that branch, not here. | **In progress on its branch, not merged** (coordinator, 2026-12-11). Its ADR is numbered 0195, colliding with main's; see backlog 340 |
-| [M18](done/M18-multi-tenant-foundation.md) | Platform phase P1, multi-tenant foundation: organizations, `organization_id` on every tenant table, RLS, host to organization, Lemnaria as organization 2, organization 1 (consumer) empty; no visible change. Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) (phases P2 to P9 are backlog 342 to 377). | **Done**, archived, live 2026-12-24 (PR #28) |
-| [M23](M23-organization-sign-up.md) | Launch step L2 (roadmap §0): organization sign-up on its own host, verify first, then one transaction creates the organization, its first administrator, its `slug.sirbu.xyz` mapping and its per-organization seed rows (the singletons M18 W8a enables, a price book from the platform template); languages per organization; the platform rate-limit ceiling; Lemnaria's single-shop values made per organization; a command-line suspend. Proposes amending ADR 0197 d5 and ADR 0172 d7 (a provisioning role, no `BYPASSRLS`). | **Planned** 2026-12-12; nothing built; 7 waves (W0 to W6); entry gate: M18 merged and its §5.4 applied |
+| [M23](M23-organization-sign-up.md) | Launch step L2 (roadmap §0): organization sign-up on its own host, verify first, then one transaction creates the organization, its first administrator, its `slug.sirbu.xyz` mapping and its per-organization seed rows (the singletons M18 W8a enables, a price book from the platform template); languages per organization; the platform rate-limit ceiling; Lemnaria's single-shop values made per organization; a command-line suspend. Proposes amending ADR 0197 d5 and ADR 0172 d7 (a provisioning role, no `BYPASSRLS`). | **Planned** 2026-12-12; being built on `claude/m23-organization-sign-up-1e51ff`, not merged; 7 waves (W0 to W6); entry gate (M18 merged and its §5.4 applied) met 2026-12-24 |
 | [M20](M20-organization-admin.md) | Launch step L3: the staff dashboard per organization: navigation gated by organization kind, translations moved to the platform organization (organization 1's overlay read by every organization), empty states, settings (name, languages, notification address, shop phone, logo), team invitations, and the route-level IDOR suite. | **Planned** 2026-12-12; nothing built; 7 waves (W1 to W7); entry gate: M23 merged |
-| [M21](M21-consumer-organization-free-limits-and-premium-cabinet-types.md) | Roadmap L4: organization 1's consumer accounts, one entitlement check, premium cabinet types shown locked, a daily free allowance counted at the mint, the no-price editor, English. Manufacturers unchanged. | **Planned** 2026-12-12; 6 waves; W1 (domain only) implemented (`b5f2d9fc`), merged into `m18-multi-tenant-foundation` 2026-12-12; W3 onward wait on M18 |
-| [M22](M22-credit-ledger-and-payment-port-with-a-mock-provider.md) | Roadmap L5: the append-only credit ledger (the only balance), the `PaymentGateway` port, a mock adapter refused in production, checkout, callback, reconciliation, spends wired to M21. ADR 0200. | **Planned** 2026-12-12; 6 waves (W1, W2, W3a, W3b, W4, W5); W1 (domain only) implemented (`b5f2d9fc`), merged into `m18-multi-tenant-foundation` 2026-12-12; W2 onward wait on M18 |
+| [M21](M21-consumer-organization-free-limits-and-premium-cabinet-types.md) | Roadmap L4: organization 1's consumer accounts, one entitlement check, premium cabinet types shown locked, a daily free allowance counted at the mint, the no-price editor, English. Manufacturers unchanged. | **Planned** 2026-12-12; 6 waves; W1 (domain only) implemented (`b5f2d9fc`), merged into `m18-multi-tenant-foundation` 2026-12-12; W3 onward not started |
+| [M22](M22-credit-ledger-and-payment-port-with-a-mock-provider.md) | Roadmap L5: the append-only credit ledger (the only balance), the `PaymentGateway` port, a mock adapter refused in production, checkout, callback, reconciliation, spends wired to M21. ADR 0200. | **Planned** 2026-12-12; 6 waves (W1, W2, W3a, W3b, W4, W5); W1 (domain only) implemented (`b5f2d9fc`), merged into `m18-multi-tenant-foundation` 2026-12-12; W2 onward not started |
 
 ## Done milestones
 
@@ -48,7 +46,8 @@ All are archived in [`done/`](done/README.md) and must not be read.
 | M8C | M8D | M10 reports: m10-c4, m10-hydration-418, m10-z1 |
 | M11 (PR #17) | M12 (direct push) | M13 (PR #18) |
 | M14 (PR #19) | M15 (PR #23) | M16 (PR #24) |
-| migration-environment-safety-check | | |
+| migration-environment-safety-check | M17 (PR #26) | M18 (PR #28) |
+| M19 (PRs #32, #33) | | |
 
 ## Phase sequence and why it holds
 

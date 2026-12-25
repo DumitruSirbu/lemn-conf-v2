@@ -7,8 +7,9 @@ organization) and Q6 (no soak), and for report 08 (international payments) with 
 default provider; revised again for the owner's launch-first ruling (§0: launch for feedback, payments behind a mocked
 provider, the real provider last). Author: the architect, from the owner's intent (relayed by the
 coordinator) and the eight research reports in [`research/2026-12-platform/`](research/2026-12-platform/README.md). **This is a program plan, not a
-record of anything built.** Only the next milestone is planned in detail:
-[`milestones/M18-multi-tenant-foundation.md`](milestones/done/M18-multi-tenant-foundation.md) (phase P1). Every other
+record of anything built.** M18 (phase P1) is done:
+[`milestones/M18-multi-tenant-foundation.md`](milestones/done/M18-multi-tenant-foundation.md). The launch milestones of §0
+are planned as M23, M20, M21 and M22 in [`milestones/`](milestones/README.md). Every other
 phase is a backlog entry per work item ([`backlog/open.md`](backlog/open.md), entries 342–377 and 380–383) until it is planned.
 A dated ADR beats anything here.
 

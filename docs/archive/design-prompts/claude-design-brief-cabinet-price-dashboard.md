@@ -1,5 +1,7 @@
 # Claude Design brief — manufacturer dashboard: cabinet catalogue and price book
 
+> **Archived 2026-12-25. Do not read this to act.** A one-time Claude Design brief; the price dashboard shipped with M10. Live knowledge: the mockups in `docs/design/mockups/` and ADRs 0175 to 0178.
+
 Paste everything below the line into Claude Design, and attach these files so the new frames share the existing look:
 `Lemnaria Cont Lot 1.dc.html` and `ContBlocks.dc.html` (the account pages: the closest visual language to an
 administration surface), `Lemnaria Configurator Desktop.dc.html` (for the cabinet pictures and the price-bar style), and

@@ -1,5 +1,7 @@
 # Claude Design prompt — Traduceri, revision 2 (owner rulings of 2026-11-29)
 
+> **Archived 2026-12-25. Do not read this to act.** A one-time Claude Design brief; the translations screens shipped with M14. Live knowledge: `docs/design/mockups/Traduceri.dc.html` and ADR 0188.
+
 Paste everything below the line into Claude Design. Attach: `Lemnaria Dashboard v2.dc.html` (shell, nav, tables, forms,
 notices, dialogs, badges, „Paletă provizorie”), `ContBlocks.dc.html` (do not edit) and `ContBlocks2.dc.html` (new blocks
 go here only), and the existing `Traduceri.dc.html` (the old Lot 3 sketch, which this prompt **replaces**). Also attach
