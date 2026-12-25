@@ -97,6 +97,7 @@ not a new ruling on what those decisions are for.
 | A7 | Page counting on the sign-up host needs a platform-ceiling judge, which `proxy()` can reach only through a new dynamic import; W5-S2 may add neither that nor a file (found while building W5-S2) | **Counting moves to W5-S4b**, with the first listed page: one new module `SRV/rate-limit/signup-page-count.ts`, one dynamic import in `WEB/proxy.ts` beside the page count of the tenant hosts, and the pinned number of dynamic imports in the route-tree test raised by one. Both files are declared excess there. No page is served uncounted: none is listed before S4b |
 | A8 | `/api/csp-reports` is not on the exact list, so a policy report from a sign-up page ends at the proxy's empty `404` (found while building W5-S2) | **Accepted.** A stored report belongs to an organization and the sign-up host has none. W5-S4b leaves `report-uri` out of the sign-up pages' policy, so no browser posts to a dead address |
 | A9 | The proxy's matcher skips paths that end like a file (`/ro/x.png`), so on the sign-up host they reached the tenant layout and the resolver, and a sign-up host outside the apex got Lemnaria's 404 page (found by QA on a production build) | **The resolver itself answers `not-found` for the sign-up host**, before any directory is asked (`organization-of-request.ts`, over `isSignUpHost` of `signup-surface.ts`). The matcher is not changed: it serves every existing host. Such a path answers the framework's bare `404` |
+| A10 | §5's submit row made the mail after the address ceiling counted, so a deployment that could not send answered `503` to a new address and `202` to one past its ceiling (a difference an observer could use), and every `503` of ours spent a visitor's allowance. Review of W5-S4a (M1, L2) | **The token and the mail are made right after the name's availability, before either ceiling counts.** Both are made from memory (a random token, a catalogue read from the bundle, a sender built from the environment): no read, no write, no network, proven by the order test (nothing is recorded between the mint and the sender, and no request leaves). A fault of ours is then `503` for every address, and no ceiling has been spent. **A platform ceiling is added:** `signup-submit-by-platform`, counted per whole platform, **PROVISIONAL 100 a UTC day** (a quarter of the mail's 400), judged right after the address ceiling allows and before the hold, so that only a request that would send a mail is counted. Past it, or when it cannot be judged: `503` `unavailable` for every address, with `[signup] signup-platform-ceiling-reached` once per process (or `signup-ceiling-unavailable`). `0058` accepts it: its bucket key is a SHA-256 digest of the ceiling's name and subject, with no list of purposes in the table or in the stores, so `0056` to `0060` are unchanged. The owner's answer changes one constant |
 
 ## 4. The seams (task item 2)
 
@@ -127,6 +128,8 @@ and the D6 deadlines' defaults (constants in persistence).
 | The mail could not be built, or its send was refused or failed | the submit path | `[signup] verification-mail-not-sent` reason |
 | A sign-up ceiling could not be judged, so the request was answered `503` | `signup-ceiling.ts`, once per process, purpose and cause | `[signup] signup-ceiling-unavailable` purpose, cause (a closed cause; a refusal past the ceiling writes nothing) |
 | The availability answer was `unanswerable` | the availability route, once per process, question and error type | `[signup] availability-unanswerable` question (`sign-up-store` or `live-directory`), errorType (a clamped type name, or `late`; never a message; nothing when the answer is still `taken`) |
+| The platform's share of sign-up mails for the day is spent (A10) | the submit route, once per process | `[signup] signup-platform-ceiling-reached`, the event alone. A platform ceiling that cannot be judged is the existing `signup-ceiling-unavailable` with purpose `signup-submit-by-platform` |
+| A submission failed past its guards and was answered `503` (a hold the database refused, a store that could not be made, anything else) | the submit route, once per process and per stage, type name and SQLSTATE | `[signup] submission-failed` stage (`hold` or `other`), errorType (a clamped type name), sqlState (accepted by its shape, else `null`); never a message, a constraint name or a value; a framework control-flow throw is rethrown and written nowhere. Added 2026-12-25 after the review of the availability route rejected a silent `503` |
 | The sign-up prune failed | the prune step | `[signup] signup-prune-failed` removedAtLeast; and the route's `503` `SIGNUP_PRUNE_FAILED` |
 
 **An operator is alerted** by the cron's `503` (the prune) and by nothing else that the repository has. Provisioning
@@ -195,8 +198,9 @@ Figures are W3's, **provisional, owner has not ruled** (Q7) [src: `SRV/rate-limi
 | --- | --- | --- | --- |
 | Page reads on the sign-up host | proxy branch, before the page | `signup-page-by-block`, 300 an hour | **Served** after 300 ms, one line: a page is worth more than its count (as every page read, ADR 0156) |
 | `POST /api/signup/availability` (on blur or 400 ms after typing stops, never per key) | surface → cross-site, JSON, body cap → ceiling → `judgeSignUpAvailability` (store first, then the live directory) | `signup-availability-by-block`, 60 an hour | `503`; the form shows `signUp.availability.unanswerable`, never "available" |
-| `POST /api/signup/submit` | surface → cross-site, JSON, 8 KiB cap → **block ceiling** → Turnstile (expected host `PLATFORM_SIGNUP_HOST`) → `judgeSignUp` on the server → availability again (a taken name is answered here, the same for every address) → **address ceiling** on the e-mail's normal form → mint the token (256 bits, `SRV/account/email-token.ts:10-14, 42-45`) → build the mail → `holdName`, sent once (D17 for a lost reply) → `202` → mail queued after the response | block: 5 a Chișinău day; address: 3 a Chișinău day | `503`, nothing held, nothing sent (writes fail closed: ADR 0172 D5; `SRV/rate-limit/refusal-of-write-limit.ts:43-45`) |
+| `POST /api/signup/submit` | surface → cross-site, JSON, 8 KiB cap → **block ceiling** → Turnstile (expected host `PLATFORM_SIGNUP_HOST`) → `judgeSignUp` on the server → availability again (a taken name is answered here, the same for every address) → mint the token (256 bits, `SRV/account/email-token.ts:10-14, 42-45`) → build the mail and make the sender, from memory (A10) → **address ceiling** on the e-mail's normal form → **platform ceiling** (A10) → `holdName`, sent once (D17 for a lost reply) → `202` → mail queued after the response | block: 5 a Chișinău day; address: 3 a Chișinău day; platform: 100 a UTC day (provisional) | `503`, nothing held, nothing sent (writes fail closed: ADR 0172 D5; `SRV/rate-limit/refusal-of-write-limit.ts:43-45`) |
 | Past the address ceiling | — | — | The same `202` and inbox state; nothing held or sent (parent §5.3 step 3) |
+| Past the platform ceiling | — | — | `503` `unavailable` for every address; nothing held or sent; `[signup] signup-platform-ceiling-reached` once per process (A10) |
 | `POST /api/signup/verify/read` and `/confirm` | surface → cross-site, JSON, 8 KiB cap → **verify ceiling** → token shape (`isWellFormedEmailToken`) → `readLink` → (confirm only) `judgeConfirmation` against the row's address → terms version equal to the page's → breach check (platform scope) → **hash** → `provisionOrganization` | `signup-verify-by-block`, 20 an hour; read and confirm each count one | `503`, nothing read, judged or hashed |
 | Verification mail | inside both mail factories | `mail-sent`, 400 a UTC day | **Sent uncounted**, one line (W3 D8; `SRV/mail/platform-mail-ceiling.ts:14`) |
 | Directory miss | resolver, D12 | `directory-miss-by-block`, 60 an hour | **No lookup**: the candidate host answers `404` for that request; the next snapshot (≤ 30 s) serves it |
@@ -249,6 +253,45 @@ the configured sign-up host and never from the request: `Host: signup.x/anything
 request's own spelling must not reach a link. The two lines added to §4.2 are written for every `503` of the route, once
 for each cause or question.
 
+**As built, W5-S4a part 2 (2026-12-25).** `POST /api/signup/submit` runs §5's order in `submit-sign-up.ts`; the hold and its
+lost-reply rule are in `signup-hold.ts`, the mail's preparation, queueing and send in `signup-verification-delivery.ts`,
+both ceilings in `signup-ceiling.ts` (`judgeBlockCeiling`, `judgeAddressCeiling`) and the availability ports in
+`signup-availability-ports.ts`, which both routes use. The Turnstile action `signup` is in `src/signup/` so the S4b form
+can import it. **The wire answers**, each a code with no sentence and `private, no-store`: `202 check-inbox` (a new
+sign-up, an address past its ceiling, a lost hold reply, a failed or unqueued mail), `409 taken` (also a name taken
+between the check and the hold), `400 invalid-input` with `issues` of `{ field, code }` (the form's reasons, `RESERVED` or
+`INVALID` for the subdomain, `MALFORMED` for an address the mail cannot be written to), `403 challenge-failed`, `429
+rate-limited` past the network's ceiling, `503 unavailable`. **The hold** is sent once and bounded by a **provisional**
+5,000 ms (`SIGN_UP_HOLD_DEADLINE_MS`; the store has no deadline), and a reply later than that counts as lost. **Every
+driver error with no SQLSTATE counts as a lost reply** (a refused connection, a proxy's 5xx and an exhausted cold-start
+refusal included, though those ran nothing), because persistence keeps nothing that tells them apart; a flag from the
+store would. **So do the SQLSTATEs that say the outcome is unknown** (amended 2026-12-25): class `08` (connection
+exceptions), `40003`, `57P01`, `57P02` and `57P03`; every other SQLSTATE rolled the batch back and stays a refusal, `503`
+with one `submission-failed` line. The visitor is then told `202`, the mail is sent and one `hold-reply-lost` line is
+written. **The mail is
+always Romanian**, in words and link, whatever the sign-up's default language (D15); the row keeps the chosen one.
+**An address past its ceiling is not indistinguishable** from one that is held, since it skips the hold: it answers
+faster, its name still reads `available` afterwards, and a repeat of the same name answers `202` and not `409`. All follow
+from the order of §5. (Until A10 it also answered `202` in a mail outage where others got `503`; the mail is now made
+before either ceiling counts, so that difference is gone, and a platform past its share is `503` for every address.) **What that shows** is that an address
+had several sign-up attempts today, never whether it has an account (the ceiling counts hits whoever the address
+belongs to). **Three submits silence an address's own sign-up for the day** (figure 3 per Chisinau day, D4): a visitor who
+mistypes their name three times with the same address is answered `202` and sent nothing until the next day. The security
+review of 2026-12-25 accepts both as documented; the owner may prefer an honest refusal (question in
+`M23-blocked-and-owner-questions.md`). **Cloudflare being unreachable lets a request on**, as for every
+account form (ADR 0172 Amendment E, item 5), because both of this route's ceilings run and fail closed. `verifyTurnstile`
+keeps its loopback-e2e test-secret rule, which this slice neither adds nor removes. **The route's deadlines add up to
+21 s** before the response (the network's ceiling 3 s, Cloudflare 3 s, the name's two questions asked one after the other
+2 s each, the address's ceiling 3 s, the platform's 3 s and the hold's provisional 5 s) and the mail in `after()` adds 1 s
+for the mail ceiling and up to 10 s for the send, which the function's limit also bounds: **32 s if every step ran to its
+deadline and still succeeded**, under the route's `maxDuration = 60`. The deployment must allow 60, to be checked at
+switch-on (§11). The availability
+route needs none: its block ceiling (3 s) and its two questions (2 s each, one after the other) end within 7 s, far inside
+any platform default. A failure of ours past the guards is `503` and one
+`submission-failed` line; a failure value that breaks `unstable_rethrow` itself (a cause getter that throws, a cause that
+loops, a trapping proxy) ends in that `503` as well, and only a throw that is the failure or one of its causes is
+rethrown as the framework's signal.
+
 ## 7. Slices
 
 Order and lanes are in §8. Production-file counts exclude paired tests (WORKFLOW, *Scope discipline*).
@@ -276,7 +319,7 @@ Order and lanes are in §8. Production-file counts exclude paired tests (WORKFLO
 | W4b-S4 | A live row deleted; a prune failure answered `200` | An unconfirmed address is kept about 48 hours, and a failure is seen |
 | W5-S1 | Lemnaria's expected hostname changed; a challenge passed on another host's token | Each host proves its own visitors, and Lemnaria's check is unchanged |
 | W5-S2 | Any change on an existing host other than A3's two; a sign-up-host request reaching the resolver or a tenant page; a file under `app/`; a dynamic import or a wait added to `proxy()` | The sign-up host is a world of its own, off unless fully configured |
-| W5-S4a | A `signUp` key listed on the staff screen, admitted as an override, or sent to a page off the sign-up host; a new visible text | The words exist only where sign-up is served |
+| W5-S4a | A `signUp` key in a catalogue, a provider's messages, a staff row or an override off the sign-up host; a new visible text. **Amended 2026-12-25:** the staff translations screen's script bundle may carry `messages/ro.json` whole (its client modules import it, which predates this slice; the words are public text, no page shows them and no row or override can hold them), pinned to exactly the modules known today | The words exist only where sign-up is served |
 | W5-S3 to S5 | Anything hashed or held before the limits; an answer that differs for a known address; a `GET` that provisions; a path listed before its page exists | Only a person who holds the inbox creates the organization, once |
 
 ## 8. Run order and parallel work
@@ -424,7 +467,9 @@ Owner or coordinator, never an implementer; variables are add-only and never pri
 5. **Turnstile** (E5): `sirbu.xyz` in the widget's hostnames; one siteverify answer observed on a subdomain.
 6. **An alert** on `[signup] provisioning-attempt-failed`, `[signup] provisioning-unsettled` and `[signup] signup-prune-failed`
    (Vercel log alert or drain), and on the prune cron's non-2xx.
-7. **Deployment, push, merge**; the browser pass and captures on `sirbu.xyz` at 390×844 (parent §11).
+7. **Function limit** (W5-S4a, 2026-12-25): the submit route sets `maxDuration = 60` for a worst case of 32 s; read back at
+   switch-on that the deployment's plan allows it.
+8. **Deployment, push, merge**; the browser pass and captures on `sirbu.xyz` at 390×844 (parent §11).
 
 ## 12. Acceptance criteria
 
@@ -465,8 +510,8 @@ This plan's own:
 - **SU-9** (amended 2026-12-25, A2) On the sign-up host, `/ru/signup` and `/ru/signup/verify` answer `307` to the `/ro`
   page with the same query (parsed parameters compared) once that page is listed; any other `/ru/...` path is the
   proxy's empty `404`.
-- **SU-11** (2026-12-25, A1) From W5-S4a, no `signUp` key is in `DEPLOYED_KEYS`, on the staff translations screen, or in
-  any catalogue `i18n/request.ts` returns off the sign-up host, which is the full catalogue less that namespace; an override for a `signUp` key
+- **SU-11** (2026-12-25, A1) From W5-S4a, no `signUp` key is in `DEPLOYED_KEYS`, on the staff translations screen (its
+  bundle may carry the file, §7, amended 2026-12-25), or in any catalogue `i18n/request.ts` returns off the sign-up host, which is the full catalogue less that namespace; an override for a `signUp` key
   is refused `unknown-key`.
 
 ## 13. Where this plan departs from the parent, and contradictions found

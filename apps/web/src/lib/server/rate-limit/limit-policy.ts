@@ -1143,6 +1143,13 @@ const PLATFORM_DAY_MINUTES = 1440;
  */
 const PLATFORM_SIGNUP_SUBMIT_PER_BLOCK_DAY_FIGURE = 5;
 const PLATFORM_SIGNUP_SUBMIT_PER_ADDRESS_DAY_FIGURE = 3;
+/**
+ * The owner's figure (2026-12-25, `M23-blocked-and-owner-questions.md`, Q-S4a-1): the sign-ups the whole platform may
+ * send a verification mail for in a UTC day. The mail budget (`PLATFORM_MAIL_PER_DAY_FIGURE`) is
+ * shared by every organization, and plus-tagged addresses from many network blocks could spend it all on sign-ups, so
+ * sign-up has a share of its own, a quarter of it. Counted only for a request that would send a mail.
+ */
+const PLATFORM_SIGNUP_SUBMIT_PER_PLATFORM_DAY_FIGURE = 100;
 const PLATFORM_SIGNUP_AVAILABILITY_PER_BLOCK_HOUR_FIGURE = 60;
 const PLATFORM_SIGNUP_VERIFY_PER_BLOCK_HOUR_FIGURE = 20;
 const PLATFORM_SIGNUP_PAGE_PER_BLOCK_HOUR_FIGURE = 300;
@@ -1173,6 +1180,15 @@ export const SIGNUP_SUBMIT_BY_ADDRESS_CEILING = ceilingOf(
     figure: PLATFORM_SIGNUP_SUBMIT_PER_ADDRESS_DAY_FIGURE,
     window: CHISINAU_DAY,
     countedPer: "address",
+  },
+);
+
+export const SIGNUP_SUBMIT_BY_PLATFORM_CEILING = ceilingOf(
+  "platform-signup-submit-by-platform",
+  {
+    figure: PLATFORM_SIGNUP_SUBMIT_PER_PLATFORM_DAY_FIGURE,
+    window: utcMinutes(PLATFORM_DAY_MINUTES),
+    countedPer: "whole-platform",
   },
 );
 
@@ -1224,10 +1240,11 @@ export const E2E_MAIL_SENT_CEILING = ceilingOf("platform-mail-sent-e2e", {
   countedPer: "whole-platform",
 });
 
-/** What a platform ceiling is asked for: only these seven, and a name outside them is no ceiling. */
+/** What a platform ceiling is asked for: only these eight, and a name outside them is no ceiling. */
 export type PlatformCeilingPurpose =
   | "signup-submit-by-block"
   | "signup-submit-by-address"
+  | "signup-submit-by-platform"
   | "signup-availability-by-block"
   | "signup-verify-by-block"
   | "signup-page-by-block"
@@ -1251,6 +1268,9 @@ const CEILING_TWINS_OF_PURPOSE: Readonly<
   ),
   "signup-submit-by-address": sameCeilingInProduction(
     SIGNUP_SUBMIT_BY_ADDRESS_CEILING,
+  ),
+  "signup-submit-by-platform": sameCeilingInProduction(
+    SIGNUP_SUBMIT_BY_PLATFORM_CEILING,
   ),
   "signup-availability-by-block": sameCeilingInProduction(
     SIGNUP_AVAILABILITY_BY_BLOCK_CEILING,

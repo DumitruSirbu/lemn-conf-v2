@@ -211,6 +211,7 @@ describe("the three callers of the factories (the interim S4, S5 and S7b closed)
       "app/api/cron/staff-change-digest/route.ts",
       "lib/server/account/queue-account-mail.ts",
       "lib/server/contact/contact-mail-ports.ts",
+      "lib/server/signup/signup-verification-delivery.ts",
     ]);
   });
 });

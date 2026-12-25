@@ -14,8 +14,9 @@ import {
  * that names the deployment's mail recipient, the deployment's public origin or the deployment's mail identity, with
  * the reason each one may. The scan (`mail-origin-census-scan.ts`) is a pure function over a map of path to text, so
  * the planted files below show it fails for a new reader. A reader that is added later is added to `READERS` with its
- * reason (the verification mail of sign-up, which has no organization and uses the sign-up host's origin, is the first
- * one expected). Names assembled at run time and imports whose specifier is computed are not seen.
+ * reason. The verification mail of sign-up was expected to be the first; it is none, since it goes out under the
+ * platform's own name with a link on the sign-up host its caller read, and names nothing of the deployment's (the last
+ * test of the real tree holds it, and the delivery and the submit that call it, to that). Names assembled at run time and imports whose specifier is computed are not seen.
  */
 interface Reader {
   readonly symbols: readonly Symbol[];
@@ -64,11 +65,6 @@ const READERS: Readonly<Record<string, Reader>> = {
     ],
     reason:
       "the one module that resolves an organization's origin, recipient and identity, and the only one that passes the deployment's",
-  },
-  "lib/server/mail/signup-verification-mail.ts": {
-    symbols: ["deploymentIdentity"],
-    reason:
-      "the sign-up verification mail has no organization: it goes out as the deployment's own identity, handed back with the message and given to no sender here; its link's host is the sign-up host the caller read",
   },
   "lib/server/mail/fake-mail-sender.ts": {
     symbols: ["deploymentIdentity"],
@@ -145,7 +141,6 @@ function passedOutsideTheIdentityModule(files: Files): string[] {
 const DEPLOYMENT_MAY_BE_NAMED_IN = [
   "lib/server/mail/mail-identity.ts",
   "lib/server/organization/organization-mail-identity.ts",
-  "lib/server/mail/signup-verification-mail.ts",
   "lib/server/mail/fake-mail-sender.ts",
 ];
 
@@ -178,6 +173,26 @@ describe("every reader of the deployment's recipient, origin and identity, read 
     for (const file of Object.keys(READERS)) {
       expect(Object.keys(TREE), file).toContain(file);
     }
+  });
+
+  it("holds the sign-up verification mail and the submit that sends it to none of the deployment's names: the platform's own name, a link on the sign-up host", () => {
+    const signUpPath = [
+      "lib/server/mail/signup-verification-mail.ts",
+      "lib/server/signup/submit-sign-up.ts",
+      "lib/server/signup/signup-verification-delivery.ts",
+    ];
+
+    for (const file of signUpPath) {
+      expect(TREE, file).toHaveProperty([file]);
+      expect(readersOf({ [file]: TREE[file] ?? "" }), file).toEqual({});
+    }
+    expect(
+      readersOf({
+        "lib/server/signup/signup-verification-delivery.ts": `${TREE["lib/server/signup/signup-verification-delivery.ts"] ?? ""}\nreadPublicOrigin(process.env);`,
+      }),
+    ).toEqual({
+      "lib/server/signup/signup-verification-delivery.ts": ["readPublicOrigin"],
+    });
   });
 
   it("has no module outside the identity module that hands the deployment's recipient or identity on", () => {

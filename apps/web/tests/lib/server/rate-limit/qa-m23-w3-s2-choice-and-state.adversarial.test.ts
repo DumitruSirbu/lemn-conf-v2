@@ -35,6 +35,7 @@ function ABSENT(): symbol {
 const PURPOSES: readonly PlatformCeilingPurpose[] = [
   "signup-submit-by-block",
   "signup-submit-by-address",
+  "signup-submit-by-platform",
   "signup-availability-by-block",
   "signup-verify-by-block",
   "signup-page-by-block",
@@ -200,7 +201,7 @@ describe("S2 choosePlatformCeiling and choosePolicy read one environment the sam
     [Symbol("mail-sent")],
     [{}],
   ])(
-    "answers the purpose %s that is not one of the seven as no choice, without a throw, and as choosePolicy answers its own",
+    "answers the purpose %s that is not one of the eight as no choice, without a throw, and as choosePolicy answers its own",
     (purpose) => {
       const environment = { [E2E_RATE_LIMIT_POLICY_FLAG]: "1" };
 

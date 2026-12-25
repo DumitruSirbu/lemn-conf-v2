@@ -41,6 +41,11 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
       "Sign-up host only; resolves no organization (parent 5.1). Off, or on any other host, every method answers what `api/[...unmatched]` answers; on the sign-up host it asks the platform's own tables and counter.",
   },
   {
+    path: "api/signup/submit/route.ts",
+    reason:
+      "Sign-up host only; resolves no organization (parent 5.1). Off, or on any other host, every method answers what `api/[...unmatched]` answers; on the sign-up host it asks the platform's own tables, counter and mail sender, for a sign-up that has no organization yet.",
+  },
+  {
     path: "[locale]/[...unmatched]/page.tsx",
     reason: ALWAYS_NOT_FOUND_REASON,
   },

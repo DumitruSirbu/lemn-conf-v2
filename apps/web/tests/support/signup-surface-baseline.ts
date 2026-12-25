@@ -312,8 +312,8 @@ async function downstreamOf(
 }
 
 /** At HEAD no route is named under `/api/signup` or `/{locale}/signup`, so those fall to the two catch-alls. Since W5-S3
- *  the availability address has a route of its own, which answers every request on a host that is not the sign-up host
- *  as the catch-all does: the baseline calls it, and the answer it records is the catch-all's, written out in the test. */
+ *  the availability address has a route of its own, and since W5-S4a the submit address (`SIGN_UP_ROUTES`): each answers
+ *  every request on a host that is not the sign-up host as the catch-all does, and the baseline calls it. */
 const API_PREFIX = "/api/";
 const ACCOUNT_LOGIN_PATH = /^\/(ro|ru)\/account\/login$/;
 
@@ -339,17 +339,30 @@ function digestOf(failure: unknown): string {
     : "an error with no digest";
 }
 
-const AVAILABILITY_PATH = "/api/signup/availability";
+type SignUpRouteHandlers = Pick<
+  typeof import("@/app/api/signup/availability/route"),
+  "GET" | "POST"
+>;
 
-/** The route that answers `pathname`, called as the framework calls it: the availability route for its own address, with
+/** The routes named under `/api/signup`, loaded when called. */
+const SIGN_UP_ROUTES: Readonly<
+  Record<string, () => Promise<SignUpRouteHandlers>>
+> = {
+  "/api/signup/availability": () =>
+    import("@/app/api/signup/availability/route"),
+  "/api/signup/submit": () => import("@/app/api/signup/submit/route"),
+};
+
+/** The route that answers `pathname`, called as the framework calls it: a named sign-up route for its own address, with
  *  the request itself, and the catch-all for every other address under `/api/`. */
 async function answeredByRouteTree(
   baseline: BaselineRequest,
   host: string,
   pathname: string,
 ): Promise<Response> {
-  if (pathname === AVAILABILITY_PATH) {
-    const handlers = await import("@/app/api/signup/availability/route");
+  const named = SIGN_UP_ROUTES[pathname];
+  if (named !== undefined) {
+    const handlers = await named();
     const request = requestOf(baseline, host);
     return baseline.method === "GET" ? handlers.GET() : handlers.POST(request);
   }

@@ -1,6 +1,7 @@
 import type { AttemptFailureFact, AttemptStage } from "@lemnaria/persistence";
 
 import { claimFirstLine } from "@/lib/server/organization/first-line-claim";
+import { isSqlState } from "@/lib/server/signup/sql-state";
 import type {
   AvailabilityQuestion,
   QuestionFailure,
@@ -74,6 +75,46 @@ export interface AvailabilityUnanswerableLine {
   readonly errorType: string;
 }
 
+/** Why a verification mail did not go out, a closed word and never a message: no sender could be made, the mail could
+ *  not be built, it could not be queued after the response, or the send was refused or failed. */
+export type VerificationMailFailure =
+  | "no-sender"
+  | "not-built"
+  | "not-queued"
+  | "send-failed";
+
+/** The submit's mail did not go out. The visitor was told "check your inbox" (or, for the first two, that the service is
+ *  unavailable): the line is how an operator learns of it. */
+export interface VerificationMailNotSentLine {
+  readonly event: "verification-mail-not-sent";
+  readonly reason: VerificationMailFailure;
+}
+
+/** A name was held and the answer to the hold never arrived, so the row may or may not be stored. The visitor is told
+ *  "check your inbox" and the mail is sent (plan D17). No field: nothing of the row is the line's to carry. */
+export interface HoldReplyLostLine {
+  readonly event: "hold-reply-lost";
+}
+
+/** The platform's share of sign-up mails for the day is spent, so every sign-up is answered `503` until it renews. */
+export interface PlatformCeilingReachedLine {
+  readonly event: "signup-platform-ceiling-reached";
+}
+
+/** Where a submission's `503` of ours came from: the hold of the name, or any other step past the guards. */
+export type SubmissionStage = "hold" | "other";
+
+/**
+ * The submit route met a failure of ours past its guards and answered `503`: where it stopped, the error's type name
+ * and its SQLSTATE when it has one by its shape (`null` otherwise). Never a message, a constraint name or a value.
+ */
+export interface SubmissionFailedLine {
+  readonly event: "submission-failed";
+  readonly stage: SubmissionStage;
+  readonly errorType: string;
+  readonly sqlState: string | null;
+}
+
 /**
  * Every line written about the platform's sign-up, a closed set so that nothing a visitor typed or the process derived
  * can be written: no address, slug, company name, token, host or error text, only an event, a closed word, a type name
@@ -86,7 +127,11 @@ export type SignUpLine =
   | PlatformHostLinkReachedProvisioningLine
   | SurfaceMisconfiguredLine
   | SignUpCeilingUnavailableLine
-  | AvailabilityUnanswerableLine;
+  | AvailabilityUnanswerableLine
+  | VerificationMailNotSentLine
+  | HoldReplyLostLine
+  | SubmissionFailedLine
+  | PlatformCeilingReachedLine;
 
 /**
  * Writes a sign-up line, field by field, so a value that a cast smuggled onto the object is never written. These lines
@@ -103,6 +148,7 @@ export function writeSignUpLine(line: SignUpLine): void {
 const PLATFORM_SCOPE = "the platform";
 const announcedCeilingFailures = new Set<string>();
 const announcedAvailabilityFailures = new Set<string>();
+const announcedSubmissionFailures = new Set<string>();
 
 /**
  * Writes that a sign-up ceiling could not be judged, once for the process and for each ceiling and cause, so that
@@ -116,6 +162,26 @@ export function reportCeilingUnavailable(
     const key = `${purpose}/${cause}`;
     if (claimFirstLine(announcedCeilingFailures, PLATFORM_SCOPE, key)) {
       writeSignUpLine({ event: "signup-ceiling-unavailable", purpose, cause });
+    }
+  });
+}
+
+const PLATFORM_CEILING_REACHED_KEY = "signup-submit-by-platform/reached";
+
+/**
+ * Writes that the platform's share of sign-up mails is spent, once for the process, so that the operator knows why every
+ * sign-up is answered `503`. It shares the set of the ceilings' faults under a key no cause can take. Never throws.
+ */
+export function reportPlatformCeilingReached(): void {
+  quietly(() => {
+    if (
+      claimFirstLine(
+        announcedCeilingFailures,
+        PLATFORM_SCOPE,
+        PLATFORM_CEILING_REACHED_KEY,
+      )
+    ) {
+      writeSignUpLine({ event: "signup-platform-ceiling-reached" });
     }
   });
 }
@@ -146,10 +212,58 @@ const UNKNOWN_ERROR_TYPE = "UnknownError";
 /** The type name of what was thrown, or `UnknownError`: the name is free text on an error a dependency made, and a
  *  line must not carry text a stranger could choose. The same rule as the backup stages' error names. */
 function clampedErrorTypeOf(thrown: unknown): string {
-  const name: unknown = thrown instanceof Error ? thrown.name : typeof thrown;
+  return clampedTypeName(thrown instanceof Error ? thrown.name : typeof thrown);
+}
+
+function clampedTypeName(name: unknown): string {
   return typeof name === "string" && ERROR_TYPE_PATTERN.test(name)
     ? name
     : UNKNOWN_ERROR_TYPE;
+}
+
+/**
+ * Writes why the submit route answered `503`, once for the process and for each stage, type name and SQLSTATE, so that
+ * traffic cannot flood the log with what an outage already said. A store's error keeps only a reduced cause (a type name
+ * and a code), which is read in place of the error's own name; nothing else of it is read, so a message, a constraint
+ * name or a value never reaches the line. Never throws.
+ */
+export function reportSubmissionFailure(
+  stage: SubmissionStage,
+  failure: unknown,
+): void {
+  quietly(() => {
+    const { errorType, sqlState } = reducedFactsOf(failure);
+    const key = `${stage}/${errorType}/${sqlState ?? "none"}`;
+    if (claimFirstLine(announcedSubmissionFailures, PLATFORM_SCOPE, key)) {
+      writeSignUpLine({
+        event: "submission-failed",
+        stage,
+        errorType,
+        sqlState,
+      });
+    }
+  });
+}
+
+function reducedFactsOf(failure: unknown): {
+  errorType: string;
+  sqlState: string | null;
+} {
+  const cause = failure instanceof Error ? failure.cause : undefined;
+  const source = isObject(cause) ? cause : failure;
+  const name = isObject(source) ? source.name : undefined;
+  const code = isObject(source) ? source.code : undefined;
+  return {
+    errorType:
+      typeof name === "string"
+        ? clampedTypeName(name)
+        : clampedErrorTypeOf(failure),
+    sqlState: isSqlState(code) ? code : null,
+  };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }
 
 /** The store's hook for a failed attempt: it never throws, whatever it is handed or the transport does. */
@@ -199,6 +313,19 @@ function fieldsOf(line: SignUpLine): Record<string, unknown> {
         event: line.event,
         question: line.question,
         errorType: line.errorType,
+      };
+    case "verification-mail-not-sent":
+      return { event: line.event, reason: line.reason };
+    case "hold-reply-lost":
+      return { event: line.event };
+    case "signup-platform-ceiling-reached":
+      return { event: line.event };
+    case "submission-failed":
+      return {
+        event: line.event,
+        stage: line.stage,
+        errorType: line.errorType,
+        sqlState: line.sqlState,
       };
     default:
       return unreadable(line);

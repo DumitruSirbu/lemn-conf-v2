@@ -316,6 +316,38 @@ describe("the lines about what could not be judged or answered", () => {
     ]);
   });
 
+  it("writes that the platform's share of sign-up mails is spent as its event alone, and nothing a cast added", () => {
+    const calls = writtenFields(() => {
+      log.writeSignUpLine({
+        ...SMUGGLED,
+        event: "signup-platform-ceiling-reached",
+      } as unknown as SignUpLine);
+    });
+
+    expect(calls).toEqual([
+      ["[signup]", { event: "signup-platform-ceiling-reached" }],
+    ]);
+    expect(JSON.stringify(calls)).not.toMatch(/marker/i);
+  });
+
+  it("writes that the platform's share is spent once for the process, apart from the ceilings' own faults", () => {
+    const calls = writtenFields(() => {
+      for (let again = 0; again < 5; again += 1) {
+        log.reportPlatformCeilingReached();
+      }
+      log.reportCeilingUnavailable("signup-submit-by-platform", "store-failed");
+    });
+
+    expect(calls.map(([, fields]) => fields)).toEqual([
+      { event: "signup-platform-ceiling-reached" },
+      {
+        event: "signup-ceiling-unavailable",
+        purpose: "signup-submit-by-platform",
+        cause: "store-failed",
+      },
+    ]);
+  });
+
   it("writes a ceiling's failure once for the process and for each purpose and cause", () => {
     const calls = writtenFields(() => {
       for (let again = 0; again < 5; again += 1) {
@@ -481,5 +513,69 @@ describe("the lines about what could not be judged or answered", () => {
         thrown: hostile,
       });
     }).not.toThrow();
+  });
+});
+
+describe("the submit route's two lines", () => {
+  const REASONS = [
+    "no-sender",
+    "not-built",
+    "not-queued",
+    "send-failed",
+  ] as const;
+
+  it.each(REASONS)(
+    "writes `verification-mail-not-sent` for %s as an event and the closed word, and nothing a cast added",
+    (reason) => {
+      const calls = writtenFields(() => {
+        writeSignUpLine({
+          event: "verification-mail-not-sent",
+          reason,
+          ...SMUGGLED,
+        } as unknown as SignUpLine);
+      });
+
+      expect(calls).toEqual([
+        ["[signup]", { event: "verification-mail-not-sent", reason }],
+      ]);
+      expect(JSON.stringify(calls)).not.toMatch(/marker/i);
+    },
+  );
+
+  it("writes `hold-reply-lost` as its event alone, and nothing a cast added", () => {
+    const calls = writtenFields(() => {
+      writeSignUpLine({
+        event: "hold-reply-lost",
+        ...SMUGGLED,
+      } as unknown as SignUpLine);
+    });
+
+    expect(calls).toEqual([["[signup]", { event: "hold-reply-lost" }]]);
+    expect(JSON.stringify(calls)).not.toMatch(/marker/i);
+  });
+
+  it("writes `submission-failed` as its four fields alone, and nothing a cast added", () => {
+    const calls = writtenFields(() => {
+      writeSignUpLine({
+        event: "submission-failed",
+        stage: "hold",
+        errorType: "NeonDbError",
+        sqlState: "23505",
+        ...SMUGGLED,
+      } as unknown as SignUpLine);
+    });
+
+    expect(calls).toEqual([
+      [
+        "[signup]",
+        {
+          event: "submission-failed",
+          stage: "hold",
+          errorType: "NeonDbError",
+          sqlState: "23505",
+        },
+      ],
+    ]);
+    expect(JSON.stringify(calls)).not.toMatch(/marker/i);
   });
 });

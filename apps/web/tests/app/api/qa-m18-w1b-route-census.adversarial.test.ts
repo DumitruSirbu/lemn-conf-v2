@@ -515,7 +515,7 @@ describe.each(ROUTES.map((route) => [route.directory, route] as const))(
 const CRON_DIRECTORY_PREFIX = "api/cron/";
 /**
  * The sign-up host's handlers that exist, by name and with the reason each never resolves an organization (M23 W5). A
- * handler added by a later slice (submit, verify read, verify confirm) is on no list until its slice adds it here, so
+ * handler added by a later slice (verify read, verify confirm) is on no list until its slice adds it here, so
  * this census runs it against a suspended host and fails it if it neither resolves nor is listed. That it resolves
  * nothing off the sign-up host is held here; what it reads on the sign-up host is held by that handler's own tests.
  */
@@ -523,6 +523,10 @@ const SIGN_UP_HANDLER_REASONS: ReadonlyMap<string, string> = new Map([
   [
     "api/signup/availability",
     "the availability handler answers the catch-all's 404 on any host that is not the sign-up host, before it asks anything",
+  ],
+  [
+    "api/signup/submit",
+    "the submit handler answers the catch-all's 404 on any host that is not the sign-up host, before it asks anything",
   ],
 ]);
 const UNMATCHED_CATCH_ALLS: ReadonlySet<string> = new Set([

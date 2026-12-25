@@ -892,6 +892,15 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     ),
   ),
   binding(
+    "signup/signup-log.ts",
+    "announcedSubmissionFailures",
+    "new",
+    "Set",
+    noTenantData(
+      "The stages, type names and SQLSTATEs of the submit route's failures that have been written down in this process, so each is written once. It holds a closed stage word, a clamped type name and a code accepted by its shape, never a message, a constraint name, an address or a slug, and no organization.",
+    ),
+  ),
+  binding(
     "signup/signup-services.ts",
     "announcedVariables",
     "new",

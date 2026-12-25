@@ -77,6 +77,9 @@ const MESSAGES: Record<string, unknown> = {
   ...roMessages,
   ...nested(MAIL_WORDS),
 };
+type HostileMessages = Record<string, unknown> & {
+  signUp: { mail: { subject: string } };
+};
 const INPUT: SignUpVerificationMailInput = {
   recipient: "owner@acme.example.test",
   locale: "ro",
@@ -613,8 +616,8 @@ async function composedThrough(mail: SignUpVerificationMail) {
   return { outcome, composed: maker.composed[0], made: maker.transportsMade() };
 }
 
-describe("the message through the library's own composer, as the deployment's identity", () => {
-  it("is one From (the configured sender, no display name), one To, no Reply-To, no Cc or Bcc, one envelope recipient", async () => {
+describe("the message through the library's own composer, under the platform's name", () => {
+  it("is one From (the platform's name on the configured sender), one To, no Reply-To, no Cc or Bcc, one envelope recipient", async () => {
     const mail = build();
 
     const { outcome, composed } = await composedThrough(mail);
@@ -627,7 +630,7 @@ describe("the message through the library's own composer, as the deployment's id
     expect(countOf(headers, "cc")).toBe(0);
     expect(countOf(headers, "bcc")).toBe(0);
     expect(mailboxOf(valueOf(headers, "from"))).toEqual({
-      name: undefined,
+      name: "Furniture Builder",
       address: "Orders.Desk@mail.example.com",
     });
     expect(mailboxOf(valueOf(headers, "to")).address).toBe(
@@ -729,8 +732,8 @@ describe("the message through the library's own composer, as the deployment's id
   });
 
   it("is refused before the library, with no transport made, when the words put a line break in the subject", async () => {
-    const hostile = structuredClone(MESSAGES);
-    hostile.brand = "Acme\r\nBcc: x@y.test";
+    const hostile = structuredClone(MESSAGES) as HostileMessages;
+    hostile.signUp.mail.subject = "Acme\r\nBcc: x@y.test";
 
     const mail = build({ messages: hostile });
     const { outcome, made, composed } = await composedThrough(mail);
@@ -740,9 +743,10 @@ describe("the message through the library's own composer, as the deployment's id
     expect(composed).toBeUndefined();
   });
 
-  it("writes a Subject whose encoded words, read as a reader reads them, say what the builder wrote (a `=?` in the brand is the case)", async () => {
-    const hostile = structuredClone(MESSAGES);
-    hostile.brand = "Acme =?utf-8?B?WFhY?=";
+  it("writes a Subject whose encoded words, read as a reader reads them, say what the builder wrote (a `=?` in the subject's own words is the case)", async () => {
+    const hostile = structuredClone(MESSAGES) as HostileMessages;
+    // eslint-disable-next-line no-restricted-syntax -- the diacritic is what makes the library encode the whole subject, which is the case under test.
+    hostile.signUp.mail.subject = "Confirmă Acme =?utf-8?B?WFhY?=";
 
     const mail = build({ messages: hostile });
     const { composed } = await composedThrough(mail);

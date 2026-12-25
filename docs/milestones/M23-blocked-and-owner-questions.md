@@ -70,6 +70,8 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 | Used sign-ups are kept 7 days, without the address or the password | Yes | ADR 0201 |
 | The shop's real phone number | Yours to give: the one in the code is a placeholder | `apps/web/src/shop/shop-phone.ts` |
 | Accept ADR 0198 and ADR 0202 | 0202 is built on, not ruled | STATUS |
+| Q-S4a-1 How many sign-ups a day the whole platform may send a verification mail for | **Answered 2026-12-25: "100 is good"** (relayed by the M18 session). 100 a UTC day (a quarter of the 400 mails a day the one mailbox allows), counted only for a request that would send a mail and answered `503` for everyone past it. Built | W5 plan A10, `limit-policy.ts` |
+| Q-S4a-2 What a visitor is told past three attempts for one address in a day | **Today:** "check your inbox", with nothing sent, the same as a first attempt, so the answer reveals nothing. An honest "too many attempts" would reveal nothing the repeat does not already reveal (the visitor has just made the attempts), and would stop a visitor who mistyped their company name three times from waiting for a mail that never comes. **Kept as it is until you answer** | W5 plan §6, As built, W5-S4a part 2 |
 
 **What was not described to you when you accepted ADR 0201** (its decision 5, *What remains*). Someone who took control of
 the public app's process could still, with the new login:

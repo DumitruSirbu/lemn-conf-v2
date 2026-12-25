@@ -9,6 +9,7 @@ import {
 } from "@/lib/server/mail/signup-verification-mail";
 import roMessages from "@/messages/ro.json";
 import ruMessages from "@/messages/ru.json";
+import { PLATFORM_NAME } from "@/signup/platform-name";
 import proposals from "@/signup/signup-message-proposals.json";
 
 // eslint-disable-next-line no-restricted-imports -- the sign-up lifetime is persistence's and not exported from its entry point; the mail is held to the same figure.
@@ -16,7 +17,7 @@ import { SIGN_UP_LIFETIME_HOURS } from "../../../../../../packages/persistence/s
 import { leafAt, type Catalogue } from "../../../support/catalogues";
 import { readSource } from "../server-source-support";
 
-// The sign-up verification mail: a pure builder with no route, no sender and no caller. Its words are the approved
+// The sign-up verification mail: a pure builder with no route and no sender (`signup-verification-delivery.ts` calls it). Its words are the approved
 // proposals, which the tests merge into the published catalogue the way a caller will; the catalogue holds the same words.
 const TOKEN = "Zx9_-".repeat(8) + "abc";
 const SIGN_UP_HOST = "signup.example.test";
@@ -43,6 +44,15 @@ const MESSAGES: Record<string, unknown> = {
   ...roMessages,
   ...nested(MAIL_WORDS),
 };
+
+/** The catalogue with some of the `signUp.mail` words replaced, and nothing else changed. */
+function withMailWords(words: Record<string, string>): Record<string, unknown> {
+  const { signUp } = MESSAGES as { signUp: { mail: Record<string, string> } };
+  return {
+    ...MESSAGES,
+    signUp: { ...signUp, mail: { ...signUp.mail, ...words } },
+  };
+}
 
 const INPUT: SignUpVerificationMailInput = {
   recipient: "owner@acme.example.test",
@@ -164,14 +174,41 @@ describe("the hosts", () => {
 });
 
 describe("the recipient and the identity", () => {
-  it("goes to the one address, as the deployment's own identity, handed back with the message", () => {
+  it("goes to the one address, under the platform's own name and no Reply-To, handed back with the message", () => {
     const result = build();
 
     expect(result.addressing).toEqual({
       recipient: { kind: "address", address: "owner@acme.example.test" },
-      identity: { kind: "deployment" },
+      identity: { kind: "organization", displayName: PLATFORM_NAME },
     });
+    expect(PLATFORM_NAME).toBe("Furniture Builder");
     expect(Object.keys(result).sort()).toEqual(["addressing", "message"]);
+  });
+
+  it("never says the deployed shop's name, in the subject, the text, the html or the sender, whatever the catalogue's brand is", () => {
+    const { message, addressing } = build({
+      messages: { ...MESSAGES, brand: "Lemnaria" },
+    });
+
+    const everything = JSON.stringify([message, addressing]);
+
+    expect(everything).not.toMatch(/lemnaria/i);
+    expect(message.subject).toContain(PLATFORM_NAME);
+    expect(message.text).toContain(`configurator ${PLATFORM_NAME}`);
+    expect(message.html).toContain(
+      `Trimis din configuratorul ${PLATFORM_NAME}`,
+    );
+  });
+
+  it("reads no brand from the catalogue: another brand there, or none, makes the same mail", () => {
+    const withoutBrand = Object.fromEntries(
+      Object.entries(MESSAGES).filter(([name]) => name !== "brand"),
+    );
+
+    expect(build({ messages: { ...MESSAGES, brand: "Another" } })).toEqual(
+      build(),
+    );
+    expect(build({ messages: withoutBrand })).toEqual(build());
   });
 
   it.each([
@@ -263,17 +300,19 @@ describe("nothing the visitor typed", () => {
 });
 
 describe("the html", () => {
-  it("escapes what the words and the footer carry, in the body and in the title, and the text does not", () => {
-    const brand = 'A & B "C" > D';
-    const { message } = build({ messages: { ...MESSAGES, brand } });
+  it("escapes what the words carry, in the body and in the title, and the text does not", () => {
+    const hostile = 'A & B "C" > D';
+    const { message } = build({
+      messages: withMailWords({ subject: hostile, intro: hostile }),
+    });
 
-    expect(message.html).not.toContain(brand);
+    expect(message.html).not.toContain(hostile);
     expect(message.html).toContain("A &amp; B &quot;C&quot; &gt; D");
     expect(message.html).toContain(
       `<title>${message.subject.replace("&", "&amp;").replace(/"/g, "&quot;").replace(">", "&gt;")}</title>`,
     );
-    expect(message.text).toContain(brand);
-    expect(message.subject).toContain(brand);
+    expect(message.text).toContain(hostile);
+    expect(message.subject).toBe(hostile);
   });
 
   it("is one document in the account mails' layout, in the mail's language", () => {
@@ -286,11 +325,7 @@ describe("the html", () => {
 });
 
 describe("the words", () => {
-  const PUBLISHED = [
-    "brand",
-    "accountMail.noReply",
-    "accountMail.linkFallback",
-  ];
+  const PUBLISHED = ["accountMail.noReply", "accountMail.linkFallback"];
 
   function without(
     dottedKey: string,
@@ -362,6 +397,7 @@ describe("the module", () => {
       "@/lib/server/mail/account-mail-messages",
       "@/lib/server/mail/mail-identity",
       "@/lib/server/mail/plain-mailbox",
+      "@/signup/platform-name",
       "next-intl",
     ]);
     expect(code).not.toMatch(

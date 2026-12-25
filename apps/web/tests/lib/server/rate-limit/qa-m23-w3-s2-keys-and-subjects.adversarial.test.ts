@@ -25,6 +25,7 @@ import {
   ALL_LIMIT_POLICIES,
   isOwnCeiling,
   isOwnPolicy,
+  MAIL_SENT_CEILING,
   PLATFORM_CEILINGS,
   SIGNUP_SUBMIT_BY_ADDRESS_CEILING,
   SIGNUP_SUBMIT_BY_BLOCK_CEILING,
@@ -170,7 +171,7 @@ describe("S2 keys: no two buckets share a key unless they are one bucket (ADR 01
       }
     }
 
-    expect(platformKeys.size).toBe(23);
+    expect(platformKeys.size).toBe(24);
     expect(organizationKeys.size).toBe(
       ALL_LIMIT_POLICIES.length * 3 * SUBJECTS.length,
     );
@@ -181,8 +182,8 @@ describe("S2 keys: no two buckets share a key unless they are one bucket (ADR 01
 
   it("keeps a ceiling's key the same for every call of the same subject, whole platform included, and a policy's key apart for each organization", async () => {
     const [first, second] = [
-      await keyOfCeiling(theOf(PLATFORM_CEILINGS[6]), subjectOfWholePlatform()),
-      await keyOfCeiling(theOf(PLATFORM_CEILINGS[6]), subjectOfWholePlatform()),
+      await keyOfCeiling(MAIL_SENT_CEILING, subjectOfWholePlatform()),
+      await keyOfCeiling(MAIL_SENT_CEILING, subjectOfWholePlatform()),
     ];
     const subject = subjectOfWholePlatform();
     const [third, fourth] = [
@@ -294,8 +295,8 @@ describe("S2 subjects: only a subject a constructor made, of the kind a ceiling 
       }
     }
 
-    expect(counted).toBe(23);
-    expect(refused).toBe(PLATFORM_CEILINGS.length * SUBJECTS.length - 23);
+    expect(counted).toBe(24);
+    expect(refused).toBe(PLATFORM_CEILINGS.length * SUBJECTS.length - 24);
   });
 
   it.each(SUBJECTS)(

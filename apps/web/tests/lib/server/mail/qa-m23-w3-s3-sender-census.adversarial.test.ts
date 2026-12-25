@@ -226,7 +226,7 @@ describe("every way a mail leaves the app, read from the source tree", () => {
     ).toEqual([]);
   });
 
-  it("names the three callers of the factories the plan names, so a fourth caller is read before it is trusted", () => {
+  it("names the four callers of the factories (the sign-up's mail delivery is the fourth), so a fifth caller is read before it is trusted", () => {
     const callers = Object.entries(TREE)
       .filter(
         ([file, text]) =>
@@ -240,6 +240,7 @@ describe("every way a mail leaves the app, read from the source tree", () => {
       "app/api/cron/staff-change-digest/route.ts",
       "lib/server/account/queue-account-mail.ts",
       "lib/server/contact/contact-mail-ports.ts",
+      "lib/server/signup/signup-verification-delivery.ts",
     ]);
   });
 

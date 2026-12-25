@@ -13,16 +13,12 @@ import {
 } from "@/lib/server/account/account-responses";
 import {
   judgeSignUpAvailability,
-  type SignUpAvailabilityPorts,
   type SignUpHosts,
 } from "@/lib/server/organization/signup-availability";
 import { NO_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { judgeBlockCeiling } from "@/lib/server/signup/signup-ceiling";
-import { reportAvailabilityUnanswerable } from "@/lib/server/signup/signup-log";
-import {
-  getSignUpServices,
-  readSignUpSurface,
-} from "@/lib/server/signup/signup-services";
+import { portsOfTheServices } from "@/lib/server/signup/signup-availability-ports";
+import { readSignUpSurface } from "@/lib/server/signup/signup-services";
 import { isSignUpHost } from "@/lib/server/signup/signup-surface";
 import type { SignUpAvailability } from "@/signup/signup-availability-answer";
 
@@ -92,23 +88,6 @@ async function availabilityAnswerTo(
     portsOfTheServices(),
   );
   return availabilityResponse(availability);
-}
-
-/** Each port reads its service inside its own question, so a service that cannot be made is that question's failure
- *  and the answer is `unanswerable`, never `available`. */
-function portsOfTheServices(): SignUpAvailabilityPorts {
-  return {
-    signUps: {
-      isNameHeld: (slug) => getSignUpServices().signUps.isNameHeld(slug),
-    },
-    directory: {
-      holdsSlugOrHost: (names) =>
-        getSignUpServices().liveNames.holdsSlugOrHost(names),
-    },
-    onUnanswerable: (failures) => {
-      failures.forEach(reportAvailabilityUnanswerable);
-    },
-  };
 }
 
 /** `200` with the code of the judgement; `503` for `unanswerable`, which the form shows as unanswerable. */

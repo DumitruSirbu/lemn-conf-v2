@@ -21,6 +21,7 @@ function ceilingConstant(binding: string): CensusEntry {
 export const PLATFORM_CEILING_STATE_ENTRIES: readonly CensusEntry[] = [
   ceilingConstant("SIGNUP_SUBMIT_BY_BLOCK_CEILING"),
   ceilingConstant("SIGNUP_SUBMIT_BY_ADDRESS_CEILING"),
+  ceilingConstant("SIGNUP_SUBMIT_BY_PLATFORM_CEILING"),
   ceilingConstant("SIGNUP_AVAILABILITY_BY_BLOCK_CEILING"),
   ceilingConstant("SIGNUP_VERIFY_BY_BLOCK_CEILING"),
   ceilingConstant("SIGNUP_PAGE_BY_BLOCK_CEILING"),

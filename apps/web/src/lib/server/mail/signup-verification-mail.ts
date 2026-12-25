@@ -10,12 +10,13 @@ import {
   type AccountMailContent,
   type MailParts,
 } from "@/lib/server/mail/account-mail-messages";
-import {
-  DEPLOYMENT_MAIL_IDENTITY,
-  type DeliverableMailRecipient,
-  type ShopMailAddressing,
+import type {
+  DeliverableMailRecipient,
+  MailSenderIdentity,
+  ShopMailAddressing,
 } from "@/lib/server/mail/mail-identity";
 import { asciiMailboxOf } from "@/lib/server/mail/plain-mailbox";
+import { PLATFORM_NAME } from "@/signup/platform-name";
 
 /**
  * What the verification mail is made from. Nothing the visitor typed is in the mail except the address it is sent to,
@@ -28,13 +29,15 @@ export interface SignUpVerificationMailInput {
   readonly signUpHost: string;
   /** How long the link lasts, in hours: the sign-up lifetime, which the caller passes and this module does not copy. */
   readonly lifetimeHours: number;
-  /** The catalogue of the mail's language: the published one for `brand` and the two footer sentences, plus the words. */
+  /** The catalogue of the mail's language: the deployed one, for the four `signUp.mail` sentences and the two footer
+   *  sentences. Its own `brand` is never read: the mail speaks as the platform (`PLATFORM_NAME`). */
   readonly messages: Readonly<Record<string, unknown>>;
 }
 
 export interface SignUpVerificationMail {
   readonly message: AccountMailContent;
-  /** The mail goes out as the deployment's own identity, to the one address: it has no organization yet. */
+  /** The mail goes out as the platform's own identity (`PLATFORM_NAME` on the deployment's one mailbox), to the one
+   *  address: it has no organization yet. */
   readonly addressing: ShopMailAddressing<DeliverableMailRecipient>;
 }
 
@@ -58,13 +61,23 @@ const KEYS = {
   note: "signUp.mail.note",
 } as const;
 
-/** Every key of the new words the builder reads; the published ones are `brand` and the two `accountMail` footers. */
+/** Every key of the sign-up words the builder reads; the two `accountMail` footers are the account mail's own. */
 export const SIGN_UP_VERIFICATION_MAIL_KEYS = [
   KEYS.subject,
   KEYS.intro,
   KEYS.action,
   KEYS.note,
 ] as const;
+
+/**
+ * Who the sign-up mail says it is from: the platform's name on the deployment's one mailbox, with no Reply-To (nobody
+ * answers it). It is the identity type's named form, since the type has no other that carries a name; the platform is
+ * no organization, and the deployment's bare identity would show the mailbox alone.
+ */
+const SIGN_UP_MAIL_IDENTITY: MailSenderIdentity = Object.freeze({
+  kind: "organization",
+  displayName: PLATFORM_NAME,
+});
 
 const LONGEST_HOST_LENGTH = 253;
 const PUBLIC_HOST =
@@ -94,7 +107,7 @@ export function buildSignUpVerificationMail(
     input.token,
   );
   const translate = translatorOf(locale, input.messages);
-  const brand = translate("brand");
+  const brand = PLATFORM_NAME;
   const parts: MailParts = {
     subject: translate(KEYS.subject, { brand }),
     intro: translate(KEYS.intro, { brand }),
@@ -113,7 +126,7 @@ export function buildSignUpVerificationMail(
     },
     addressing: {
       recipient: { kind: "address", address },
-      identity: DEPLOYMENT_MAIL_IDENTITY,
+      identity: SIGN_UP_MAIL_IDENTITY,
     },
   };
 }
@@ -134,7 +147,8 @@ type Translate = (
   values?: Readonly<Record<string, string | number>>,
 ) => string;
 
-/** The words are not in the typed catalogue yet, so the translator is asked by key as a string. */
+/** The catalogue's keys are typed for the pages that read them; this module asks by key as a string, so a key that is
+ *  missing is thrown as the translator's own failure and no mail is made of it. */
 function translatorOf(
   locale: string,
   messages: Readonly<Record<string, unknown>>,
