@@ -13,6 +13,15 @@ import {
   signUpRowOfLinkStatement,
   slugOfLinkStatement,
 } from "./provisioning-link-statements.js";
+import {
+  ATTEMPT_DEADLINE_MS,
+  AttemptDeadlineError,
+  SETTLEMENT_DEADLINE_MS,
+  SettlementDeadlineError,
+  requireDeadlineMilliseconds,
+  runWithinDeadline,
+} from "./provisioning-deadline.js";
+import type { Deadline } from "./provisioning-deadline.js";
 import { requireProvisioningRole } from "./provisioning-role.js";
 import {
   ProvisioningStoreError,
@@ -39,6 +48,14 @@ import { sendRepeatedUnder } from "./repeat-policy.js";
 import { scopedExecutorOver } from "./scoped-executor.js";
 import type { NeonStatement } from "./scoped-executor.js";
 import { requireProvisioningStoreHosts } from "./tenant-apex-shape.js";
+
+export {
+  ProvisioningDatabaseMismatchError,
+  ProvisioningDatabaseUrlMissingError,
+  isProvisioningConnectionConfigured,
+  provisioningConnectionState,
+} from "./open-provisioning-database.js";
+export type { ProvisioningConnectionState } from "./open-provisioning-database.js";
 
 type ProvisioningSql = ReturnType<typeof openProvisioningDatabase>;
 type StatementOf = (
@@ -92,6 +109,20 @@ export interface NeonProvisioningStoreOptions {
    * is dropped and cannot change the outcome. A rejected `readLink` makes no report: it is the caller's to log.
    */
   readonly onAttemptFailure?: (fact: AttemptFailureFact) => void;
+  /**
+   * Told, at most once for a provisioning call, that a live link whose host is the platform's own sign-up host reached
+   * the attempt: the hold refuses such a name, so a link for it means the hold was bypassed or changed. Nothing is sent
+   * for it and the visitor is told "taken". Called with nothing, so there is nothing of the link to leak. A throw or a
+   * rejected promise from the hook is dropped, as `onAttemptFailure`'s is. `readLink` makes no report.
+   *
+   * Silent when the attempt fails before it has read the row and the settlement then answers "taken": rare, and the next
+   * submit of the link reports it.
+   */
+  readonly onPlatformHostLink?: () => void;
+  /** How long the attempt (read the row, draw the id, send the batch) may take. Defaults to `ATTEMPT_DEADLINE_MS`. */
+  readonly attemptDeadlineMs?: number;
+  /** How long the settlement, or a `readLink`, may take, from its own start. Defaults to `SETTLEMENT_DEADLINE_MS`. */
+  readonly settlementDeadlineMs?: number;
 }
 
 /**
@@ -101,6 +132,16 @@ export interface NeonProvisioningStoreOptions {
 interface LinkRow {
   readonly signUpId: string | undefined;
   readonly state: SignUpRowState;
+}
+
+/** Where the attempt has got to, written by the attempt and read when its deadline passes or a step fails. */
+interface AttemptProgress {
+  stage: AttemptStage;
+}
+
+interface AttemptRun {
+  readonly signal: AbortSignal;
+  readonly progress: AttemptProgress;
 }
 
 /**
@@ -120,16 +161,38 @@ interface LinkRow {
  * empty reply (a repeat of the draw only skips a number); the batch is never repeated.
  *
  * Its connection, its options and its steps are `#private`, so nothing outside the class can reach the connection string
- * or the connection. A read has no deadline. The role the connection is, is checked by the draw of the id (a draw-stage
- * failure of `ProvisioningRoleError`, with no batch sent), and not when the store is made.
+ * or the connection. The attempt and the settlement each have a deadline and each their own `AbortSignal` (see
+ * `runWithinDeadline`): a deadline that ends the attempt is reported as a stage and an `AttemptDeadlineError` and the
+ * link is then settled from the row, so a batch that committed anyway is the login; one that ends the settlement rejects
+ * the call, since the row has not been read. Neither deadline is raced from outside the store, where it could end a
+ * settlement after a commit. The role the connection is, is checked by the draw of the id, which reads `current_user` and
+ * `session_user` (a draw-stage failure of `ProvisioningRoleError`, with no batch sent), and not when the store is made.
+ * When the connection comes from `PROVISIONING_DATABASE_URL`, opening it also checks that it names the application's
+ * database (`ProvisioningDatabaseMismatchError`, a read-stage failure with nothing sent).
  */
 export class NeonProvisioningStore implements ProvisioningStore {
   readonly #options: NeonProvisioningStoreOptions;
+  readonly #attemptDeadline: Deadline;
+  readonly #settlementDeadline: Deadline;
   #sql: ProvisioningSql | undefined;
 
   constructor(options: NeonProvisioningStoreOptions) {
     requireProvisioningStoreHosts(options);
     this.#options = options;
+    this.#attemptDeadline = {
+      milliseconds: requireDeadlineMilliseconds(
+        "attemptDeadlineMs",
+        options.attemptDeadlineMs ?? ATTEMPT_DEADLINE_MS,
+      ),
+      expiredWith: () => new AttemptDeadlineError(),
+    };
+    this.#settlementDeadline = {
+      milliseconds: requireDeadlineMilliseconds(
+        "settlementDeadlineMs",
+        options.settlementDeadlineMs ?? SETTLEMENT_DEADLINE_MS,
+      ),
+      expiredWith: () => new SettlementDeadlineError(),
+    };
   }
 
   async provisionOrganization({
@@ -150,44 +213,69 @@ export class NeonProvisioningStore implements ProvisioningStore {
 
   async readLink(tokenHash: string): Promise<LinkReading> {
     requireLinkTokenHash(tokenHash, READ_LINK_OPERATION);
-    try {
-      return await readingOfLink(
-        this.#settlementReadsOf(tokenHash),
+    return this.#withinSettlementDeadline(READ_LINK_OPERATION, (signal) =>
+      readingOfLink(
+        this.#settlementReadsOf(tokenHash, signal),
         this.#options.tenantApex,
-      );
-    } catch (failure) {
-      throw storeFailureFrom(READ_LINK_OPERATION, failure);
-    }
+      ),
+    );
   }
 
   /**
    * Sends the batch for a live link, once, and never reports why it did not land: the row says whether it did. Nothing
-   * is sent for a link that is absent, consumed or expired, or whose host is the platform's own. A failure is not
-   * thrown but handed back as a fact, for `provisionOrganization` to report if the visitor is then told "try again".
+   * is sent for a link that is absent, consumed or expired, or whose host is the platform's own. A failure, the
+   * attempt's deadline included, is not thrown but handed back as a fact, for `provisionOrganization` to report if the
+   * visitor is then told "try again".
    */
   async #attemptBatch(
     request: ProvisioningRequest,
   ): Promise<AttemptFailureFact | undefined> {
-    let stage: AttemptStage = "read";
+    const progress: AttemptProgress = { stage: "read" };
     try {
-      const { signUpId, state } = await this.#readLinkRow(request.tokenHash);
-      if (signUpId === undefined || !this.#isWorthABatch(state)) return;
-      stage = "draw";
-      const organizationId = await this.#allocateOrganizationId();
-      stage = "send";
-      await this.#sendBatch(signUpId, organizationId, request);
+      await runWithinDeadline(this.#attemptDeadline, (signal) =>
+        this.#runAttempt(request, { signal, progress }),
+      );
     } catch (failure) {
-      return attemptFailureFactOf(stage, failure);
+      return attemptFailureFactOf(progress.stage, failure);
     }
   }
 
+  /**
+   * The attempt's three steps. Each looks at the signal before it goes on, the batch's send included: when the deadline
+   * has passed and an earlier step's transport did not stop, the answer that comes late must not draw an id or send a
+   * batch.
+   */
+  async #runAttempt(
+    request: ProvisioningRequest,
+    { signal, progress }: AttemptRun,
+  ): Promise<void> {
+    const { signUpId, state } = await this.#readLinkRow(
+      request.tokenHash,
+      signal,
+    );
+    signal.throwIfAborted();
+    if (signUpId === undefined || state.kind !== "live") return;
+    if (this.#isPlatformHost(state.slug)) {
+      this.#reportPlatformHostLink();
+      return;
+    }
+    progress.stage = "draw";
+    const organizationId = await this.#allocateOrganizationId(signal);
+    signal.throwIfAborted();
+    progress.stage = "send";
+    await this.#sendBatch(signUpId, organizationId, { request, signal });
+  }
+
   /** The next id of `organizations`, as its own statement: the executor needs an id before it can be built. */
-  async #allocateOrganizationId(): Promise<OrganizationId> {
-    const rows = await this.#rowsOf(ALLOCATE_OPERATION, (tag) =>
-      allocateOrganizationIdStatement(tag),
+  async #allocateOrganizationId(signal: AbortSignal): Promise<OrganizationId> {
+    const rows = await this.#rowsOf(
+      ALLOCATE_OPERATION,
+      (tag) => allocateOrganizationIdStatement(tag),
+      signal,
     );
     const row = onlyRowOf(ALLOCATE_OPERATION, rows);
     requireProvisioningRole(row["connected_role"]);
+    requireProvisioningRole(row["session_role"]);
     const id = parseOrganizationId(row["organization_id"]);
     if (id < FIRST_NEW_ORGANIZATION_ID) {
       throw new ProvisioningStoreError(ALLOCATE_OPERATION);
@@ -218,34 +306,26 @@ export class NeonProvisioningStore implements ProvisioningStore {
   }
 
   #reportAttemptFailure(fact: AttemptFailureFact): void {
-    // Typed as returning anything: a hook written as `async` returns a promise, which must not escape unhandled.
-    const hook = this.#options.onAttemptFailure as
-      | ((fact: AttemptFailureFact) => unknown)
-      | undefined;
-    if (hook === undefined) return;
-    try {
-      const returned = hook({ ...fact });
-      if (isPromiseLike(returned)) {
-        Promise.resolve(returned).catch(() => undefined);
-      }
-    } catch {
-      // A hook that fails cannot change what the visitor is told.
-    }
+    callHookSafely(this.#options.onAttemptFailure, { ...fact });
   }
 
-  #isWorthABatch(state: SignUpRowState): boolean {
+  #reportPlatformHostLink(): void {
+    callHookSafely(this.#options.onPlatformHostLink);
+  }
+
+  #isPlatformHost(slug: string): boolean {
     return (
-      state.kind === "live" &&
-      hostOf(state.slug, this.#options.tenantApex) !==
-        this.#options.platformSignUpHost
+      hostOf(slug, this.#options.tenantApex) ===
+      this.#options.platformSignUpHost
     );
   }
 
   async #sendBatch(
     signUpId: string,
     organizationId: OrganizationId,
-    { passwordHash, consentVersion }: ProvisioningRequest,
+    { request, signal }: { request: ProvisioningRequest; signal: AbortSignal },
   ): Promise<void> {
+    const { passwordHash, consentVersion } = request;
     const mintId = this.#options.mintId ?? generateAccountId;
     const input = {
       signUpId,
@@ -257,33 +337,51 @@ export class NeonProvisioningStore implements ProvisioningStore {
     };
     await scopedExecutorOver(organizationId, this.#connection()).queryAll(
       (scope) => provisioningStatements(scope, input),
-      PROVISIONING_SEND_OPTIONS,
+      { ...PROVISIONING_SEND_OPTIONS, signal },
     );
   }
 
   /** The settlement: the slug, then the directory, then the row last, in the order `settleLink` makes them. */
-  async #settle(tokenHash: string): Promise<ProvisioningOutcome> {
-    try {
-      return await settleLink(
-        this.#settlementReadsOf(tokenHash),
+  #settle(tokenHash: string): Promise<ProvisioningOutcome> {
+    return this.#withinSettlementDeadline(SETTLE_OPERATION, (signal) =>
+      settleLink(
+        this.#settlementReadsOf(tokenHash, signal),
         this.#options.tenantApex,
-      );
+      ),
+    );
+  }
+
+  /**
+   * Answers what `answerFrom` answers, in a deadline of its own that starts now, and rejects with the store's own error
+   * for any failure, the deadline's included. The settlement is never answered from the attempt's signal.
+   */
+  async #withinSettlementDeadline<Answer>(
+    operation: string,
+    answerFrom: (signal: AbortSignal) => Promise<Answer>,
+  ): Promise<Answer> {
+    try {
+      return await runWithinDeadline(this.#settlementDeadline, answerFrom);
     } catch (failure) {
-      throw storeFailureFrom(SETTLE_OPERATION, failure);
+      throw storeFailureFrom(operation, failure);
     }
   }
 
-  #settlementReadsOf(tokenHash: string): SettlementReads {
+  #settlementReadsOf(tokenHash: string, signal: AbortSignal): SettlementReads {
     return {
-      slugOfLink: () => this.#slugOfLink(tokenHash),
-      directoryHolds: (slug) => this.#directoryHolds(slug),
-      signUpRow: async () => (await this.#readLinkRow(tokenHash)).state,
+      slugOfLink: () => this.#slugOfLink(tokenHash, signal),
+      directoryHolds: (slug) => this.#directoryHolds(slug, signal),
+      signUpRow: async () => (await this.#readLinkRow(tokenHash, signal)).state,
     };
   }
 
-  async #slugOfLink(tokenHash: string): Promise<string | undefined> {
-    const rows = await this.#rowsOf(READ_ROW_OPERATION, (tag) =>
-      slugOfLinkStatement(tag, tokenHash),
+  async #slugOfLink(
+    tokenHash: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const rows = await this.#rowsOf(
+      READ_ROW_OPERATION,
+      (tag) => slugOfLinkStatement(tag, tokenHash),
+      signal,
     );
     if (rows.length === 0) return undefined;
     return textOf(
@@ -292,32 +390,39 @@ export class NeonProvisioningStore implements ProvisioningStore {
     );
   }
 
-  #directoryHolds(slug: string): Promise<boolean> {
+  /** The directory takes no signal: the settlement's deadline is raced against it, and a late answer is not used. */
+  #directoryHolds(slug: string, signal: AbortSignal): Promise<boolean> {
+    signal.throwIfAborted();
     const host = hostOf(slug, this.#options.tenantApex);
     if (host === this.#options.platformSignUpHost) return Promise.resolve(true);
     return this.#options.directory.holdsSlugOrHost({ slug, host });
   }
 
-  async #readLinkRow(tokenHash: string): Promise<LinkRow> {
-    const rows = await this.#rowsOf(READ_ROW_OPERATION, (tag) =>
-      signUpRowOfLinkStatement(tag, tokenHash),
+  async #readLinkRow(tokenHash: string, signal: AbortSignal): Promise<LinkRow> {
+    const rows = await this.#rowsOf(
+      READ_ROW_OPERATION,
+      (tag) => signUpRowOfLinkStatement(tag, tokenHash),
+      signal,
     );
     return linkRowOf(rows);
   }
 
+  /** Nothing is sent once `signal` has aborted, and a send in flight, or waiting to be repeated, is ended by it. */
   async #rowsOf(
     operation: string,
     build: (tag: StatementOf) => NeonStatement,
+    signal: AbortSignal,
   ): Promise<readonly Row[]> {
+    signal.throwIfAborted();
     const sql = this.#connection();
     const send = async (): Promise<unknown> => {
-      const rows: unknown = await build((strings, ...values) =>
-        sql(strings, ...values),
-      );
+      const statement = build((strings, ...values) => sql(strings, ...values));
+      statement.opts = { fetchOptions: { signal } };
+      const rows: unknown = await statement;
       return rows;
     };
     const reply = await sendRepeatedUnder(
-      { policy: "any-transient", signal: undefined },
+      { policy: "any-transient", signal },
       send,
     );
     return rowsOfReply(operation, reply);
@@ -406,6 +511,27 @@ function attemptFailureFactOf(
 ): AttemptFailureFact {
   const { name, code } = reducedCauseKeepingCodeOf(failure);
   return { stage, errorType: name, sqlState: code };
+}
+
+/**
+ * Calls an operator's hook so that nothing it does reaches the caller: a throw is dropped, and so is the rejection of a
+ * promise it returns (a hook written as `async`), which must not escape unhandled. A hook that fails cannot change what
+ * the visitor is told.
+ */
+function callHookSafely<Arguments extends unknown[]>(
+  hook: ((...parameters: Arguments) => unknown) | undefined,
+  ...parameters: Arguments
+): void {
+  if (hook === undefined) return;
+  try {
+    // Typed as returning anything: a hook written as `async` returns a promise.
+    const returned = hook(...parameters);
+    if (isPromiseLike(returned)) {
+      Promise.resolve(returned).catch(() => undefined);
+    }
+  } catch {
+    // Dropped on purpose, see above.
+  }
 }
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {

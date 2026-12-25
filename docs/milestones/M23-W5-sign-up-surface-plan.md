@@ -232,6 +232,21 @@ coordinator in the order below. Persistence live runs are serialised on `lemn_co
 | 2 | W4b-S3, W5-S2 | S3 owns `log-organization-census-entries.ts` in this group; W5-S2 owns `organization-census-allowlist.ts` and must not touch the log entries |
 | 3 | W4b-S4 | then serial: W5-S3 → W5-S4 → W5-S5 → W5-S6. S4 and S5 share the message files and the census allowlist |
 
+**One tree, not three (2026-12-25).** A hook keeps this session's agents from writing in another worktree, so slices run
+in this worktree. Two run at once only when one stays in `packages/persistence` and the other in `apps/web`; group 2 is
+therefore serial.
+
+**Conditions from the reviews of W4b-S1 and S2 (2026-12-25), for the slices that use them:**
+
+- **W5-S3:** the wiring module passes the store only `tenantApex`, `platformSignUpHost`, `directory`, `onAttemptFailure`
+  and `onPlatformHostLink`, and a test asserts it: `connectionUrl` skips the one-database check, `mintId` replaces the id
+  generator, and the deadline options can switch the deadlines off. Hooks log the fact's three fields or a fixed line,
+  never a `message`. A logged attempt failure does not prove that no organization was made: a batch can commit after the
+  settlement has read the row, and the next submit then ends at the login.
+- **W4b-S3:** `readHostEntry` has no signal, so an abandoned read may repeat in the background; give it one, or accept the
+  extra reads in writing. Call it only for a normalised candidate the admission port allowed, under the 1,000 ms limit;
+  treat a suspended entry as the snapshot does; `unexpected-answer` is a failed read, never an absent host.
+
 ## 9. Tests: failures in web tests, and e2e on `lemn_conf_m23_test` (task item 5)
 
 **Web tests.** A setup file `WT/support/signup.setup.ts` mocks `@/lib/server/signup/signup-services` per test, as the

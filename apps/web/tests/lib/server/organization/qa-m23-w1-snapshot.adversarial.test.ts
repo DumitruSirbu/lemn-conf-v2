@@ -9,6 +9,7 @@ import type {
   HostResolution,
   Organization,
   OrganizationId,
+  UnmappedHost,
 } from "@lemnaria/persistence";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -100,6 +101,12 @@ class ScriptedSource implements SnapshotSource {
     this.reads += 1;
     const next = this.script.shift();
     return next === undefined ? Promise.resolve(FULL_DIRECTORY) : next();
+  }
+
+  readHostEntry(): Promise<HostDirectoryEntry | UnmappedHost> {
+    return Promise.reject(
+      new Error("the snapshot must not ask for one host entry"),
+    );
   }
 
   resolveHost(): Promise<HostResolution> {

@@ -3,7 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
 import { NeonOrganizationDirectory } from "../src/neon-organization-directory.js";
-import { EVERY } from "../src/organization-directory.js";
+import {
+  EVERY,
+  UNMAPPED_HOST,
+  isUnmappedHost,
+} from "../src/organization-directory.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
@@ -27,6 +31,7 @@ const SUITE_NAME = "organization directory listing (live test database)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 const SLUG_MARKER = "w1b-list-live-";
+const ENTRY_SLUG_MARKER = "w4b-entry-live-";
 const CONSUMER_ORGANIZATION_ID = 1;
 const OTHER_STATUS = "suspended";
 const FALLBACK_ORGANIZATION_ID = 2;
@@ -210,6 +215,90 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       expect(fromTheHostDirectory.filter(isNamed)).toEqual(
         listed.filter(isNamed),
+      );
+    });
+  });
+  /**
+   * `readHostEntry` against the test database: the one statement's joins return the whole entry of the organization
+   * that maps the asked host, a suspended organization keeps its status, and a host nothing maps is absent although
+   * organization 2 is the fallback. The pair is this describe's own (marker `w4b-entry-live-`), so the pair above stays
+   * unmapped for its own assertions; `afterAll` removes it and its hosts.
+   */
+  describe("readHostEntry", () => {
+    let entryOrganizations: TestOrganizationPair;
+    const entryHostSuffix = randomSlugSuffix();
+    const CANONICAL_HOST = `canonical-${entryHostSuffix}.example`;
+    const OTHER_HOST = `www-${entryHostSuffix}.example`;
+    const SUSPENDED_HOST = `suspended-${entryHostSuffix}.example`;
+    const UNMAPPED_CANDIDATE = `unmapped-${entryHostSuffix}.example`;
+
+    beforeAll(async () => {
+      entryOrganizations = await createTestOrganizations(
+        liveTestDatabaseUrl,
+        ENTRY_SLUG_MARKER,
+      );
+      const sql = neon(liveTestDatabaseUrl);
+      await sql`
+        update organizations set status = ${OTHER_STATUS} where id = ${entryOrganizations.b}
+      `;
+      await sql`
+        insert into organization_domains (host, organization_id, kind, is_canonical)
+        values (${CANONICAL_HOST}, ${entryOrganizations.a}, 'custom', true),
+               (${OTHER_HOST}, ${entryOrganizations.a}, 'custom', false),
+               (${SUSPENDED_HOST}, ${entryOrganizations.b}, 'custom', false)
+      `;
+    });
+
+    afterAll(async () => {
+      if (!isLiveTestDatabaseConfigured) return;
+      await removeMarkedOrganizations(liveTestDatabaseUrl, ENTRY_SLUG_MARKER);
+    });
+
+    it("answers the whole entry of the organization, all its hosts and its canonical one, when a host that is not canonical is asked", async () => {
+      const entry = await directory().readHostEntry(OTHER_HOST);
+
+      expect(entry).toMatchObject({
+        organization: { id: entryOrganizations.a, status: "active" },
+        hosts: [CANONICAL_HOST, OTHER_HOST],
+        isFallbackForUnmappedHosts: false,
+        canonical: { kind: "host", host: CANONICAL_HOST },
+      });
+    });
+
+    it("answers a suspended organization with its status untouched", async () => {
+      expect(await directory().readHostEntry(SUSPENDED_HOST)).toMatchObject({
+        organization: { id: entryOrganizations.b, status: OTHER_STATUS },
+        hosts: [SUSPENDED_HOST],
+      });
+    });
+
+    it("answers UNMAPPED_HOST for an unmapped host, a slug and a first label, though organization 2 is the fallback, and agrees with the fallback-answering read it differs from", async () => {
+      const slugOfA = (
+        await directory().listOrganizations({ kinds: EVERY, statuses: EVERY })
+      ).find(({ id }) => id === entryOrganizations.a)?.slug;
+
+      expect(await directory().readHostEntry(UNMAPPED_CANDIDATE)).toBe(
+        UNMAPPED_HOST,
+      );
+      expect(
+        isUnmappedHost(await directory().readHostEntry(slugOfA ?? "")),
+      ).toBe(true);
+      expect(
+        isUnmappedHost(
+          await directory().readHostEntry(`canonical-${entryHostSuffix}`),
+        ),
+      ).toBe(true);
+      expect(await directory().resolveHost(UNMAPPED_CANDIDATE)).toMatchObject({
+        id: FALLBACK_ORGANIZATION_ID,
+      });
+    });
+
+    it("answers UNMAPPED_HOST for a host that is not of the stored shape (upper case, a port)", async () => {
+      expect(
+        await directory().readHostEntry(CANONICAL_HOST.toUpperCase()),
+      ).toBe(UNMAPPED_HOST);
+      expect(await directory().readHostEntry(`${CANONICAL_HOST}:443`)).toBe(
+        UNMAPPED_HOST,
       );
     });
   });

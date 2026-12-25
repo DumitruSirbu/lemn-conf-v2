@@ -14,6 +14,7 @@ import type {
   Organization,
   OrganizationDirectory,
   OrganizationFilter,
+  UnmappedHost,
 } from "./organization-directory.js";
 
 /** What a fake directory is told: the organizations, and which host names which of them by id. */
@@ -40,7 +41,8 @@ export interface FakeDomain {
  *
  * It reads an organization with the rule the Neon directory reads a row by, so a test plants an unreadable one by
  * handing in a field the table would refuse (a kind of `"tenant" as never`): `resolveHost` and `listOrganizations`
- * then throw `unexpected-answer` for it, and `readHostDirectory` marks it `"unreadable"`, as Neon does.
+ * then throw `unexpected-answer` for it (`readHostEntry` too), and `readHostDirectory` marks it `"unreadable"`, as Neon
+ * does.
  */
 export class FakeOrganizationDirectory
   implements OrganizationDirectory, HostDirectorySource
@@ -99,6 +101,22 @@ export class FakeOrganizationDirectory
       .map((organization) => this.entryOf(organization));
   }
 
+  // eslint-disable-next-line @typescript-eslint/require-await -- the Neon directory's promise, with nothing to wait for.
+  async readHostEntry(
+    host: string,
+  ): Promise<HostDirectoryEntry | UnmappedHost> {
+    const mapped = isStoredHostShape(host)
+      ? this.fakeOrganizationMappedTo(host)
+      : undefined;
+    if (mapped === undefined) return UNMAPPED_HOST;
+    readableOrThrow(mapped);
+    const entry = this.entryOf(mapped);
+    if (entry.organization === "unreadable") {
+      throw new OrganizationDirectoryError("unexpected-answer");
+    }
+    return entry;
+  }
+
   private entryOf(organization: FakeOrganization): HostDirectoryEntry {
     return hostDirectoryEntryOf({
       organization,
@@ -110,9 +128,13 @@ export class FakeOrganizationDirectory
   }
 
   private organizationMappedTo(host: string): Organization | undefined {
-    const organizationId = this.organizationIdByHost.get(host);
-    const found = this.organizations.find(({ id }) => id === organizationId);
+    const found = this.fakeOrganizationMappedTo(host);
     return found === undefined ? undefined : readableOrThrow(found);
+  }
+
+  private fakeOrganizationMappedTo(host: string): FakeOrganization | undefined {
+    const organizationId = this.organizationIdByHost.get(host);
+    return this.organizations.find(({ id }) => id === organizationId);
   }
 
   private fallbackOrganization(): Organization | undefined {

@@ -11,12 +11,14 @@ import type { StatementTag } from "./preset-statements.js";
 
 /**
  * The next organization id, drawn on its own: a gap after a failed batch is harmless. It also says which role the
- * connection is, so the store can refuse any connection that is not the one migration 0060's guard names.
+ * connection is twice over, `current_user` (the role migration 0060's guard names) and `session_user` (the role that
+ * logged in), so the store can refuse any connection where either is not that role: a login that switched role would
+ * satisfy the first alone.
  */
 export function allocateOrganizationIdStatement<Statement>(
   sql: StatementTag<Statement>,
 ): Statement {
-  return sql`select nextval('public.organizations_id_seq')::text as organization_id, current_user::text as connected_role`;
+  return sql`select nextval('public.organizations_id_seq')::text as organization_id, current_user::text as connected_role, session_user::text as session_role`;
 }
 
 /** The slug of the row this link names, whatever its state: the first read of a settlement. */

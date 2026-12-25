@@ -1,22 +1,26 @@
 // As the provisioning role, on the test database (M23 W4, unwired): the Neon provisioning store runs the provisioning half of the sign-up contract that the fakes pass, and probes P6 (the real batch, its rollback at every statement, two submits of one link) and P8 (a lost reply, a batch that never landed, a taken name, an expired and an unknown link). Three credentials: the owner (MIGRATION_DATABASE_URL) plants other organizations by running the real batch, reads rows back, makes sign-up rows older and removes what the file made; the application role (DATABASE_URL) holds the names and reads the directory; the provisioning role (PROVISIONING_DATABASE_URL) is the store under test. This file commits rows. Every slug starts with `m23pv-` and a tag of the run, and the clean-up removes, in order, the sign-up rows, the tenant rows, the domains and the organizations, after the file and after each check, a failing one included. It calls no migration runner, creates no role and applies no migration, so it holds with or without the guard of migration 0060. The prune of the public side's contract deletes every expired row of the sign-up table, so it is run alone.
 import { randomBytes } from "node:crypto";
 
+import { parsePriceBook } from "@lemnaria/configurator-domain";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { generateAccountId } from "../src/generate-account-id.js";
 import { NeonLiveNameDirectory } from "../src/neon-live-name-directory.js";
+import { NeonPriceBookStore } from "../src/neon-price-book-store.js";
 import { NeonProvisioningStore } from "../src/neon-provisioning-store.js";
 import { openProvisioningDatabase } from "../src/open-provisioning-database.js";
 import {
   PROVISIONING_STEPS,
   provisioningStatements,
 } from "../src/provisioning-batch.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import type { OrganizationId } from "../src/organization-directory.js";
 import type { ProvisioningInput } from "../src/provisioning-batch.js";
 import type { NewSignUp } from "../src/provisioning-sign-up-store.js";
 import { PROVISIONING_SEND_OPTIONS } from "../src/provisioning-store.js";
 import {
   ScopedExecutorError,
+  openScopedExecutor,
   scopedExecutorOver,
 } from "../src/scoped-executor.js";
 import { drawOrganizationId } from "./support/draw-organization-id.js";
@@ -505,6 +509,39 @@ describe.skipIf(!isConfigured)(
           ]);
           expect(faults.sentBatches.length).toBe(batchesBefore);
           expect(await world.organizationIds()).toEqual([]);
+        },
+        CHECK_TIMEOUT_MS,
+      );
+    });
+
+    describe("W4-5, the database half: the organization the store made has a price book", () => {
+      it(
+        "answers an active version, number 1, to the application role under the new organization's context",
+        async () => {
+          const world = await makeWorld();
+          const signUp = await heldSignUp(world, "w45book");
+          expect(
+            await world.provisioning.provisionOrganization(
+              provisioningRequestOf(signUp.tokenHash),
+            ),
+          ).toMatchObject({ kind: "go-to-login" });
+          const [organizationId] = await world.organizationIds();
+
+          const reading = await new NeonPriceBookStore(
+            openScopedExecutor(
+              parseOrganizationId(organizationId),
+              connections.applicationUrl,
+            ),
+          ).readActive();
+
+          if (reading.kind !== "found") {
+            throw new Error("the new organization has no active price book");
+          }
+          const { version } = reading;
+          expect(version.sequenceNumber).toBe(1);
+          // `readActivePriceBook` refuses a stored book whose own `version` is not its version's id.
+          expect(version.book).toMatchObject({ version: version.versionId });
+          expect(parsePriceBook(version.book).ok).toBe(true);
         },
         CHECK_TIMEOUT_MS,
       );

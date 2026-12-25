@@ -1,7 +1,8 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -28,9 +29,23 @@ const THE_READER = "open-provisioning-database.ts";
 const THE_OPENER_MODULE = "open-provisioning-database";
 const THE_STORE_MODULE = "neon-provisioning-store";
 const THE_STORE = `${THE_STORE_MODULE}.ts`;
+const THE_PACKAGE_INDEX = "packages/persistence/src/index.ts";
+
+/**
+ * The three Neon classes of the sign-up (M-4): only the one wiring module of the web app may name them, and it is added
+ * to this census by name in the slice that writes it. Until then, no file under any app's `src` names any of them.
+ * They are named, not imported from a module, because the web app imports the package's root, so a census of importers
+ * would see only `index.ts`.
+ */
+const SIGN_UP_CLASSES_NAMED_BY_THE_WIRING_MODULE_ALONE = [
+  "NeonProvisioningStore",
+  "NeonPublicSignUpStore",
+  "NeonLiveNameDirectory",
+] as const;
 
 /** The `src` of every package and of every app, found on disk: an app added later is scanned without a change here. */
 const SOURCE_ROOTS = sourceRootsUnder(REPOSITORY_ROOT);
+const APP_SOURCE_ROOTS = SOURCE_ROOTS.filter((root) => root.startsWith("apps"));
 
 describe("the census of PROVISIONING_DATABASE_URL", () => {
   it.each(SOURCE_ROOTS)("scans %s, which exists and holds scripts", (root) => {
@@ -71,7 +86,7 @@ describe("the census of who opens the provisioning connection", () => {
     expect(importers).toEqual([`packages/persistence/src/${THE_STORE}`]);
   });
 
-  it("finds no importer of the provisioning store today: it is unwired, and W5's one wiring module is the only one to add", () => {
+  it("finds the package's index, and no other file, importing the provisioning store: it is exported there for the app's one wiring module", () => {
     const importers = SOURCE_ROOTS.flatMap((root) =>
       importersOfModuleUnder(join(REPOSITORY_ROOT, root), THE_STORE_MODULE).map(
         (path) => `${root}/${path}`,
@@ -80,8 +95,8 @@ describe("the census of who opens the provisioning connection", () => {
 
     expect(
       importers,
-      "A module imports neon-provisioning-store. W5's one wiring module is the only importer to add here, and it is added to this list by name; any other importer opens the sign-up's credential from a second place.",
-    ).toEqual([]);
+      "A module imports neon-provisioning-store. The package's index is the only importer; the web app reaches the store through it, and the census below names who may name the class.",
+    ).toEqual([THE_PACKAGE_INDEX]);
   });
 
   it.each([
@@ -131,6 +146,100 @@ describe("the census of who opens the provisioning connection", () => {
   });
 });
 
+describe("the census of who names the sign-up's Neon classes in an app", () => {
+  it("scans at least the web app's src", () => {
+    expect(APP_SOURCE_ROOTS).toContain(join("apps", "web", "src"));
+  });
+
+  it.each(SIGN_UP_CLASSES_NAMED_BY_THE_WIRING_MODULE_ALONE)(
+    "finds no file under any app's src that names %s: the wiring module that may is not written yet",
+    (className) => {
+      const sites = APP_SOURCE_ROOTS.flatMap((root) =>
+        variableSitesUnder(join(REPOSITORY_ROOT, root), className).map(
+          (site) => `${root}/${site}`,
+        ),
+      );
+
+      expect(
+        sites,
+        `${className} is named in an app. Only the web app's one wiring module may name it, and it is added to this census by name.`,
+      ).toEqual([]);
+    },
+  );
+
+  it.each(SIGN_UP_CLASSES_NAMED_BY_THE_WIRING_MODULE_ALONE)(
+    "finds %s exported by the package's index under its own name, once, and the index re-exporting nothing by `export *`",
+    (className) => {
+      const index = readFileSync(
+        join(REPOSITORY_ROOT, THE_PACKAGE_INDEX),
+        "utf8",
+      );
+
+      expect(exportSpecifiersNamed(index, className)).toEqual([
+        { exportedAs: className, isAliased: false },
+      ]);
+      expect(hasAnExportAll(index)).toBe(false);
+      expect(variableSitesIn(index, className)).toHaveLength(1);
+    },
+  );
+
+  const PLANTED = "NeonProvisioningStore";
+
+  it.each([
+    ["a named import", `import { ${PLANTED} } from "@lemnaria/persistence";`],
+    [
+      "an aliased import",
+      `import { ${PLANTED} as Store } from "@lemnaria/persistence";`,
+    ],
+    [
+      "a type-only import",
+      `import type { ${PLANTED} } from "@lemnaria/persistence";`,
+    ],
+    [
+      "an inline type import",
+      `import { type ${PLANTED} } from "@lemnaria/persistence";`,
+    ],
+    ["a re-export", `export { ${PLANTED} } from "@lemnaria/persistence";`],
+    [
+      "an aliased re-export",
+      `export { ${PLANTED} as Store } from "@lemnaria/persistence";`,
+    ],
+    [
+      "a destructured dynamic import",
+      `const { ${PLANTED} } = await import("@lemnaria/persistence");`,
+    ],
+    [
+      "a property of a dynamic import",
+      `const store = new (await import("@lemnaria/persistence")).${PLANTED}(options);`,
+    ],
+    [
+      "an index of a namespace import",
+      `import * as persistence from "@lemnaria/persistence";\nconst Store = persistence["${PLANTED}"];`,
+    ],
+    ["a use of the name", `const Store = ${PLANTED};`],
+  ])("flags %s", (_name, source) => {
+    expect(variableSitesIn(source, PLANTED).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["a comment", `// ${PLANTED}\n/* ${PLANTED} */`],
+    ["another class", `import { NeonPublicSignUpStoreFake } from "x";`],
+    ["a longer name that starts alike", `const ${PLANTED}Options = {};`],
+  ])("does not flag %s", (_name, source) => {
+    expect(variableSitesIn(source, PLANTED)).toEqual([]);
+  });
+
+  it("finds an aliased export in a planted index, and an export-all", () => {
+    expect(
+      exportSpecifiersNamed(
+        `export { ${PLANTED} as Store } from "./x.js";`,
+        PLANTED,
+      ),
+    ).toEqual([{ exportedAs: "Store", isAliased: true }]);
+    expect(hasAnExportAll(`export * from "./x.js";`)).toBe(true);
+  });
+});
+
 describe("what the census recognises in a source", () => {
   it.each([
     ["an index of process.env", `const url = process.env["${VARIABLE}"];`],
@@ -165,3 +274,41 @@ describe("what the census recognises in a source", () => {
     expect(variableSitesIn(source, VARIABLE)).toEqual([]);
   });
 });
+
+interface ExportOfName {
+  readonly exportedAs: string;
+  readonly isAliased: boolean;
+}
+
+/** The export specifiers of `source` whose local name is `name`, with the name each is exported as. */
+function exportSpecifiersNamed(source: string, name: string): ExportOfName[] {
+  const found: ExportOfName[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isExportSpecifier(node) &&
+      (node.propertyName ?? node.name).text === name
+    ) {
+      found.push({
+        exportedAs: node.name.text,
+        isAliased: node.propertyName !== undefined,
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("index.ts", source, ts.ScriptTarget.Latest, true));
+  return found;
+}
+
+/** Whether `source` re-exports a whole module, which would hide every name it holds from a census by name. */
+function hasAnExportAll(source: string): boolean {
+  const file = ts.createSourceFile(
+    "index.ts",
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  return file.statements.some(
+    (statement) =>
+      ts.isExportDeclaration(statement) && statement.exportClause === undefined,
+  );
+}

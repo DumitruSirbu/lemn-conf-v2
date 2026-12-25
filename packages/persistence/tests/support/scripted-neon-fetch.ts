@@ -52,6 +52,7 @@ const originalFetchFunction: unknown = neonConfig.fetchFunction;
 
 export function resetScriptedFetch(): void {
   requestLog.length = 0;
+  requestSignals.length = 0;
   script.length = 0;
   lastConnectionString = undefined;
 }
@@ -61,7 +62,17 @@ export function connectionStringOfTheLastRequest(): string | undefined {
   return lastConnectionString;
 }
 
-export function installScriptedFetch(): void {
+/** What each request's `signal` was, in the order sent: `undefined` for a request the driver was given no signal for. */
+export const requestSignals: (AbortSignal | undefined)[] = [];
+
+/**
+ * Replaces the driver's network call. A request that was given a signal is ended with the signal's reason when it aborts,
+ * as a real `fetch` is, unless the test says its transport ignores the abort (`honoursAbort: false`): the transport then
+ * answers when its responder does, and the caller's own deadline is what ends the wait.
+ */
+export function installScriptedFetch({
+  honoursAbort = true,
+}: { readonly honoursAbort?: boolean } = {}): void {
   neonConfig.fetchFunction = async (url: string, init: RequestInit) => {
     new Request(url, init);
     lastConnectionString = (init.headers as Record<string, string>)[
@@ -69,10 +80,30 @@ export function installScriptedFetch(): void {
     ];
     const request = requestOf(init.body as string);
     requestLog.push(request);
+    requestSignals.push(init.signal ?? undefined);
     const responder = script.shift();
     if (responder === undefined) throw new Error("the test scripted no reply");
-    return responder(request);
+    const answer = Promise.resolve(responder(request));
+    return honoursAbort && init.signal
+      ? Promise.race([answer, abortedWith(init.signal)])
+      : answer;
   };
+}
+
+function abortedWith(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    const rejectWithReason = (): void => {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a signal's reason may be anything.
+      reject(signal.reason);
+    };
+    if (signal.aborted) {
+      rejectWithReason();
+      return;
+    }
+    signal.addEventListener("abort", rejectWithReason, {
+      once: true,
+    });
+  });
 }
 
 export function restoreFetch(): void {
@@ -118,6 +149,35 @@ export function coldStartReply(): Responder {
 
 export function emptyBodyReply(): Responder {
   return () => new Response("", { status: 200 });
+}
+
+/** A request that is never answered: only an abort of its signal, if the transport honours one, ends it. */
+export function neverAnswers(): Responder {
+  return () => new Promise<Response>(() => undefined);
+}
+
+/** A request that is answered as `responder` answers, but only after `milliseconds` on the (possibly faked) clock. */
+export function answersAfter(
+  milliseconds: number,
+  responder: Responder,
+): Responder {
+  return (request) =>
+    new Promise<Response>((resolve) => {
+      setTimeout(() => {
+        resolve(responder(request));
+      }, milliseconds);
+    });
+}
+
+/** A request that is answered with a failure only after the caller has stopped waiting for it. */
+export function failsLater(milliseconds: number, failure: unknown): Responder {
+  return () =>
+    new Promise<Response>((_resolve, reject) => {
+      setTimeout(() => {
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a transport may fail with anything.
+        reject(failure);
+      }, milliseconds);
+    });
 }
 
 /** A request that never reached an answer: the way `fetch` fails when the network does. */

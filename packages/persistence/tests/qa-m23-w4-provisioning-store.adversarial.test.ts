@@ -18,7 +18,12 @@ import { generateAccountId } from "../src/generate-account-id.js";
 import type { LiveNameDirectory } from "../src/live-name-directory.js";
 import { NeonLiveNameDirectory } from "../src/neon-live-name-directory.js";
 import { NeonProvisioningStore } from "../src/neon-provisioning-store.js";
-import { openProvisioningDatabase } from "../src/open-provisioning-database.js";
+import { InvalidConnectionUrlError } from "../src/open-database.js";
+import {
+  ProvisioningDatabaseMismatchError,
+  ProvisioningDatabaseUrlMissingError,
+  openProvisioningDatabase,
+} from "../src/open-provisioning-database.js";
 import { PROVISIONING_STEPS } from "../src/provisioning-batch.js";
 import { PROVISIONING_ROLE_NAME } from "../src/provisioning-role.js";
 import { ProvisioningStoreError } from "../src/provisioning-store-error.js";
@@ -373,7 +378,7 @@ describe("what each read asks of the database", () => {
     expect(slugRead?.params).toEqual([TOKEN_HASH]);
     expect(rowRead?.params).toEqual([TOKEN_HASH]);
     expect(draw?.text).toBe(
-      "select nextval('public.organizations_id_seq')::text as organization_id, current_user::text as connected_role",
+      "select nextval('public.organizations_id_seq')::text as organization_id, current_user::text as connected_role, session_user::text as session_role",
     );
     expect(draw?.params).toEqual([]);
   });
@@ -742,8 +747,8 @@ describe("the id drawn for the organization", () => {
       {
         ...drawReplyOf("5"),
         rows: [
-          ["5", PROVISIONING_ROLE_NAME],
-          ["6", PROVISIONING_ROLE_NAME],
+          ["5", PROVISIONING_ROLE_NAME, PROVISIONING_ROLE_NAME],
+          ["6", PROVISIONING_ROLE_NAME, PROVISIONING_ROLE_NAME],
         ],
       },
       { fields: [["other", TEXT_OID]], rows: [["5"]] },
@@ -1180,14 +1185,22 @@ describe("what an operator can learn from a refusal to settle", () => {
     );
   });
 
-  it.each(["", "   ", "\n"])(
-    "a variable that is %j is refused where it is read, naming the variable and never falling back to DATABASE_URL",
-    (value) => {
+  it.each([
+    ["", ProvisioningDatabaseUrlMissingError],
+    ["   ", InvalidConnectionUrlError],
+    ["\n", InvalidConnectionUrlError],
+  ] as const)(
+    "a variable that is %j is refused where it is read, naming the variable, by its own error and never as a mismatch with DATABASE_URL",
+    (value, refusal) => {
       vi.stubEnv("PROVISIONING_DATABASE_URL", value);
       vi.stubEnv("DATABASE_URL", WELL_FORMED_UNREACHABLE_VALUE);
 
+      expect(() => openProvisioningDatabase()).toThrow(refusal);
       expect(() => openProvisioningDatabase()).toThrow(
         /PROVISIONING_DATABASE_URL/,
+      );
+      expect(() => openProvisioningDatabase()).not.toThrow(
+        ProvisioningDatabaseMismatchError,
       );
     },
   );

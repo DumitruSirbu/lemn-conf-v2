@@ -358,6 +358,161 @@ describe("a call that sends no batch", () => {
   });
 });
 
+describe("the platform-host hook", () => {
+  const PLATFORM_SLUG = "join";
+
+  function storeWithPlatformHostHook(
+    hook: (...args: unknown[]) => unknown,
+  ): NeonProvisioningStore {
+    return new NeonProvisioningStore({
+      tenantApex: TENANT_APEX,
+      platformSignUpHost: PLATFORM_SIGN_UP_HOST,
+      directory,
+      connectionUrl: WELL_FORMED_UNREACHABLE_VALUE,
+      onPlatformHostLink: hook as () => void,
+    });
+  }
+
+  function answersAPlatformHostLink(): void {
+    answerWith(
+      rowsReply(rowOfLink("live", PLATFORM_SLUG)),
+      rowsReply({ fields: [["slug", TEXT_OID]], rows: [[PLATFORM_SLUG]] }),
+      rowsReply(rowOfLink("live", PLATFORM_SLUG)),
+    );
+  }
+
+  it("is told once, with no argument, when a live link for the platform's own host reaches the attempt, and nothing is drawn or sent", async () => {
+    answersAPlatformHostLink();
+    const told: unknown[][] = [];
+
+    const outcome = await storeWithPlatformHostHook((...args) => {
+      told.push(args);
+    }).provisionOrganization(request);
+
+    expect(told).toEqual([[]]);
+    expect(outcome).toEqual({ kind: "address-taken" });
+    expect(orderSent()).toEqual(["read-row", "read-slug", "read-row"]);
+  });
+
+  it.each([
+    [
+      "a live link for another host",
+      () => {
+        answerWith(
+          readsOfRow("live"),
+          drawsId,
+          landsTheBatch,
+          readsSlug,
+          readsOfRow("consumed"),
+        );
+      },
+    ],
+    [
+      "a consumed link",
+      () => {
+        answerWith(readsOfRow("consumed"), readsSlug, readsOfRow("consumed"));
+      },
+    ],
+    [
+      "an expired link",
+      () => {
+        answerWith(readsOfRow("expired"), readsSlug, readsOfRow("expired"));
+      },
+    ],
+    [
+      "an unknown link",
+      () => {
+        answerWith(
+          rowsReply(NO_LINK),
+          rowsReply({ fields: [["slug", TEXT_OID]], rows: [] }),
+        );
+      },
+    ],
+  ])("is not told for %s", async (_name, script) => {
+    script();
+    const hook = vi.fn();
+
+    await storeWithPlatformHostHook(hook).provisionOrganization(request);
+
+    expect(hook).not.toHaveBeenCalled();
+  });
+
+  it("is not told by readLink, which provisions nothing", async () => {
+    answerWith(
+      rowsReply({ fields: [["slug", TEXT_OID]], rows: [[PLATFORM_SLUG]] }),
+      rowsReply(rowOfLink("live", PLATFORM_SLUG)),
+    );
+    const hook = vi.fn();
+
+    const reading = await storeWithPlatformHostHook(hook).readLink(TOKEN_HASH);
+
+    expect(reading).toEqual({ kind: "address-taken" });
+    expect(hook).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "throws",
+      () => {
+        throw new Error("hook failed");
+      },
+    ],
+    [
+      "returns a promise that rejects",
+      () => Promise.reject(new Error("hook failed")),
+    ],
+    [
+      "returns a thenable that throws when it is read",
+      () => ({
+        get then(): never {
+          throw new Error("hook failed");
+        },
+      }),
+    ],
+  ])(
+    "cannot change what the visitor is told when it %s, and leaves no unhandled rejection",
+    async (_how, hook) => {
+      answersAPlatformHostLink();
+      const unhandled: unknown[] = [];
+      const record = (reason: unknown): void => {
+        unhandled.push(reason);
+      };
+      process.on("unhandledRejection", record);
+
+      try {
+        const outcome =
+          await storeWithPlatformHostHook(hook).provisionOrganization(request);
+        await new Promise((resume) => setImmediate(resume));
+
+        expect(outcome).toEqual({ kind: "address-taken" });
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off("unhandledRejection", record);
+      }
+    },
+  );
+
+  it("is a different hook from the attempt's: a platform-host link is not an attempt failure", async () => {
+    answersAPlatformHostLink();
+    const facts: AttemptFailureFact[] = [];
+
+    await new NeonProvisioningStore({
+      tenantApex: TENANT_APEX,
+      platformSignUpHost: PLATFORM_SIGN_UP_HOST,
+      directory,
+      connectionUrl: WELL_FORMED_UNREACHABLE_VALUE,
+      onAttemptFailure: (fact) => {
+        facts.push(fact);
+      },
+      onPlatformHostLink: () => {
+        throw new Error("hook failed");
+      },
+    }).provisionOrganization(request);
+
+    expect(facts).toEqual([]);
+  });
+});
+
 describe("a call whose arguments the table would refuse", () => {
   const badHashes = [
     "",
@@ -661,6 +816,75 @@ describe("a store without a usable connection", () => {
       name: "ProvisioningDatabaseUrlMissingError",
     });
     expect(requestLog).toEqual([]);
+  });
+
+  it("refuses a PROVISIONING_DATABASE_URL that names another database than DATABASE_URL: a read-stage failure of the typed error, nothing sent, neither value named", async () => {
+    const facts: AttemptFailureFact[] = [];
+    vi.stubEnv(
+      "PROVISIONING_DATABASE_URL",
+      "postgres://role_one:secretone@ep-one-111111.region.example.invalid/databaseone",
+    );
+    vi.stubEnv(
+      "DATABASE_URL",
+      "postgres://role_two:secrettwo@ep-two-222222.region.example.invalid/databasetwo",
+    );
+    const store = new NeonProvisioningStore({
+      tenantApex: TENANT_APEX,
+      platformSignUpHost: PLATFORM_SIGN_UP_HOST,
+      directory,
+      onAttemptFailure: (fact) => {
+        facts.push(fact);
+      },
+    });
+
+    const failure = await rejectionOf(store.provisionOrganization(request));
+
+    expect(failure).toBeInstanceOf(ProvisioningStoreError);
+    expect((failure as Error).cause).toEqual({
+      name: "ProvisioningDatabaseMismatchError",
+    });
+    expect(facts).toEqual([
+      {
+        stage: "read",
+        errorType: "ProvisioningDatabaseMismatchError",
+        sqlState: undefined,
+      },
+    ]);
+    expect(requestLog).toEqual([]);
+    const leaked = [
+      "role_one",
+      "secretone",
+      "ep-one",
+      "databaseone",
+      "role_two",
+      "secrettwo",
+      "ep-two",
+      "databasetwo",
+    ];
+    expect(markersFoundOn(failure, leaked)).toEqual([]);
+    expect(JSON.stringify(facts)).not.toMatch(/ep-|database(one|two)|secret/);
+  });
+
+  it("refuses again on every call, as the first refusal opened nothing to keep", async () => {
+    vi.stubEnv(
+      "PROVISIONING_DATABASE_URL",
+      "postgres://role_one:secretone@ep-one-111111.region.example.invalid/databaseone",
+    );
+    vi.stubEnv("DATABASE_URL", "");
+    const store = newStore(null);
+
+    const first = await rejectionOf(store.readLink(TOKEN_HASH));
+    vi.stubEnv(
+      "DATABASE_URL",
+      "postgres://role_two:secrettwo@ep-one-111111-pooler.region.example.invalid/databaseone",
+    );
+    answerWith(readsSlug, readsOfRow("live"));
+    const second = await store.readLink(TOKEN_HASH);
+
+    expect((first as Error).cause).toEqual({
+      name: "ProvisioningDatabaseMismatchError",
+    });
+    expect(second.kind).toBe("ready");
   });
 
   it("refuses a connection string that is not one, naming none of it", async () => {
@@ -1108,7 +1332,7 @@ describe("the role the connection is", () => {
       const facts: AttemptFailureFact[] = [];
       answerWith(
         readsOfRow("live"),
-        rowsReply(drawReplyOf("42", connectedRole)),
+        rowsReply(drawReplyOf("42", { connectedRole })),
         readsSlug,
         readsOfRow("live"),
       );
@@ -1131,9 +1355,72 @@ describe("the role the connection is", () => {
   );
 
   it.each([
+    ["the owner's", "neondb_owner"],
+    ["the application's", "app_m18"],
+    ["a differently cased provisioning role", "APP_PROVISIONING"],
+    ["empty", ""],
+    ["null", null],
+  ] as const)(
+    "refuses a connection whose current user is the role but whose session user is %s: no batch is sent and the hook names the error alone",
+    async (_name, sessionRole) => {
+      const facts: AttemptFailureFact[] = [];
+      answerWith(
+        readsOfRow("live"),
+        rowsReply(drawReplyOf("42", { sessionRole })),
+        readsSlug,
+        readsOfRow("live"),
+      );
+
+      const outcome = await storeWithHook(facts).provisionOrganization(request);
+
+      expect(outcome).toEqual({ kind: "try-again" });
+      expect(transactions()).toEqual([]);
+      expect(facts).toEqual([
+        {
+          stage: "draw",
+          errorType: "ProvisioningRoleError",
+          sqlState: undefined,
+        },
+      ]);
+      if (sessionRole !== null && sessionRole !== "") {
+        expect(JSON.stringify(facts)).not.toContain(sessionRole);
+      }
+    },
+  );
+
+  it("draws the id and reads both roles in one statement, so no second statement can be answered by another connection", async () => {
+    answerWith(
+      readsOfRow("live"),
+      drawsId,
+      landsTheBatch,
+      readsSlug,
+      readsOfRow("consumed"),
+    );
+
+    await newStore().provisionOrganization(request);
+
+    const draw = driverRequests().find(({ statements }) =>
+      statements[0]?.text.includes("nextval"),
+    );
+    expect(draw?.statements).toHaveLength(1);
+    expect(draw?.statements[0]?.text).toContain("current_user::text");
+    expect(draw?.statements[0]?.text).toContain("session_user::text");
+  });
+
+  it.each([
     [
       "no role column",
       { fields: [["organization_id", TEXT_OID]], rows: [["42"]] },
+    ],
+    [
+      "no session role column",
+      {
+        fields: [
+          ["organization_id", TEXT_OID],
+          ["connected_role", TEXT_OID],
+        ],
+        rows: [["42", PROVISIONING_ROLE_NAME]],
+      },
     ],
     [
       "a role of the wrong type",
@@ -1141,8 +1428,9 @@ describe("the role the connection is", () => {
         fields: [
           ["organization_id", TEXT_OID],
           ["connected_role", 23],
+          ["session_role", TEXT_OID],
         ],
-        rows: [["42", "7"]],
+        rows: [["42", "7", PROVISIONING_ROLE_NAME]],
       },
     ],
   ] as const)(
@@ -1166,7 +1454,7 @@ describe("the role the connection is", () => {
     const facts: AttemptFailureFact[] = [];
     answerWith(
       readsOfRow("live"),
-      rowsReply(drawReplyOf("not an id", "app_m18")),
+      rowsReply(drawReplyOf("not an id", { connectedRole: "app_m18" })),
       readsSlug,
       readsOfRow("live"),
     );

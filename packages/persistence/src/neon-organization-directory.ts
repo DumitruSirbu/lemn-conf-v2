@@ -21,6 +21,7 @@ import type {
   Organization,
   OrganizationDirectory,
   OrganizationFilter,
+  UnmappedHost,
 } from "./organization-directory.js";
 import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 
@@ -76,6 +77,18 @@ export class NeonOrganizationDirectory
   async readHostDirectory(): Promise<HostDirectory> {
     const rows = await this.rowsOf(() => hostDirectoryStatement(this.sql));
     return hostDirectoryFrom(rows);
+  }
+
+  /**
+   * The entry of the organization that maps `host`: one statement that finds the host and reads back every host of its
+   * organization, so `hosts` and `canonical` are whole whichever of them was asked. No fallback branch.
+   */
+  async readHostEntry(
+    host: string,
+  ): Promise<HostDirectoryEntry | UnmappedHost> {
+    if (!isStoredHostShape(host)) return UNMAPPED_HOST;
+    const rows = await this.rowsOf(() => hostEntryStatement(this.sql, host));
+    return hostEntryFrom(rows, host);
   }
 
   private async rowsOf(
@@ -145,6 +158,18 @@ function hostDirectoryStatement(sql: ApplicationSql) {
     from organizations o
     left join organization_domains d on d.organization_id = o.id
     order by o.id
+  `;
+}
+
+/** The asked host's organization, joined to all of that organization's host rows: the columns of the whole read. */
+function hostEntryStatement(sql: ApplicationSql, host: string) {
+  return sql`
+    select o.id::text as id, o.slug, o.kind, o.display_name, o.status,
+      o.is_fallback_for_unmapped_hosts, d.host, d.is_canonical
+    from organization_domains asked
+    join organizations o on o.id = asked.organization_id
+    join organization_domains d on d.organization_id = o.id
+    where asked.host = ${host}
   `;
 }
 
@@ -219,4 +244,26 @@ function entryOf({
     canonicalHosts,
     isFallbackForUnmappedHosts,
   });
+}
+
+/**
+ * No row is an unmapped host. Anything else must be exactly one readable organization whose own hosts, all text,
+ * include the host asked; the inner joins give a row to no organization without a host.
+ */
+function hostEntryFrom(
+  rows: readonly Row[],
+  host: string,
+): HostDirectoryEntry | UnmappedHost {
+  if (rows.length === 0) return UNMAPPED_HOST;
+  if (rows.some(({ host: hostOfRow }) => typeof hostOfRow !== "string")) {
+    throw new OrganizationDirectoryError("unexpected-answer");
+  }
+  const [entry, ...others] = hostDirectoryFrom(rows);
+  const isWhole =
+    entry !== undefined &&
+    others.length === 0 &&
+    entry.organization !== "unreadable" &&
+    entry.hosts.includes(host);
+  if (!isWhole) throw new OrganizationDirectoryError("unexpected-answer");
+  return entry;
 }

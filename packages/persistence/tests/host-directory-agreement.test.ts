@@ -6,14 +6,19 @@ import type {
   FakeOrganizationDirectoryContents,
 } from "../src/fake-organization-directory.js";
 import { NeonOrganizationDirectory } from "../src/neon-organization-directory.js";
-import { parseOrganizationId } from "../src/organization-directory.js";
+import {
+  UNMAPPED_HOST,
+  parseOrganizationId,
+} from "../src/organization-directory.js";
 import type {
   HostDirectory,
+  HostDirectoryEntry,
   OrganizationKind,
 } from "../src/organization-directory.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
+  queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 
@@ -312,5 +317,115 @@ describe("the Neon and the fake directory read one host directory", () => {
     expect(fromNeon).toEqual(expected);
     expect(fromFake).toEqual(expected);
     expect(fromNeon).toEqual(fromFake);
+  });
+});
+
+/**
+ * What the one-host statement returns for `host`: the rows of the organization that maps it, one per host of its own,
+ * and nothing for a host nothing maps (it has no fallback branch, so the fallback's rows are never played back).
+ */
+function oneHostRowsOf(
+  contents: FakeOrganizationDirectoryContents,
+  host: string,
+) {
+  const owner = contents.domains.find((domain) => domain.host === host);
+  if (owner === undefined) return [];
+  return joinRowsOf(contents).filter(
+    (row) => row.id === String(owner.organizationId),
+  );
+}
+
+describe("the Neon and the fake directory read one host entry", () => {
+  const entryOfNorth = ({ expected }: Scenario) =>
+    expected.find(({ hosts }) => hosts.includes("north.example"));
+  const MAPPED_ENTRY_SCENARIO = SCENARIOS.filter(
+    (scenario) =>
+      entryOfNorth(scenario) !== undefined &&
+      entryOfNorth(scenario)?.organization !== "unreadable",
+  );
+
+  it.each(MAPPED_ENTRY_SCENARIO)(
+    "$name: north.example answers the entry the host directory holds, and a host nothing maps answers UNMAPPED_HOST",
+    async (scenario) => {
+      const { contents } = scenario;
+      const fake = new FakeOrganizationDirectory(contents);
+      const neon = new NeonOrganizationDirectory(WELL_FORMED_UNREACHABLE_VALUE);
+      const expectedEntry: HostDirectoryEntry | undefined =
+        entryOfNorth(scenario);
+      answerQueryWith(oneHostRowsOf(contents, "north.example"));
+
+      const fromNeon = await neon.readHostEntry("north.example");
+      const fromFake = await fake.readHostEntry("north.example");
+      resetQueryDriver();
+      answerQueryWith(oneHostRowsOf(contents, "new.example"));
+      const unmappedFromNeon = await neon.readHostEntry("new.example");
+
+      expect(fromNeon).toEqual(expectedEntry);
+      expect(fromFake).toEqual(expectedEntry);
+      expect(unmappedFromNeon).toBe(UNMAPPED_HOST);
+      expect(await fake.readHostEntry("new.example")).toBe(UNMAPPED_HOST);
+    },
+  );
+
+  const CONTENTS_WITH_A_FALLBACK: FakeOrganizationDirectoryContents = {
+    organizations: [LEMNARIA, NORTH],
+    domains: [{ host: "north.example", organizationId: NORTH.id }],
+  };
+
+  it.each(["North.example", "north.example:443", "north.example."])(
+    "answers UNMAPPED_HOST for %j, which is not a stored host, in both, and the Neon one sends nothing",
+    async (host) => {
+      answerQueryWith(oneHostRowsOf(CONTENTS_WITH_A_FALLBACK, "north.example"));
+
+      const fromNeon = await new NeonOrganizationDirectory(
+        WELL_FORMED_UNREACHABLE_VALUE,
+      ).readHostEntry(host);
+      const fromFake = await new FakeOrganizationDirectory(
+        CONTENTS_WITH_A_FALLBACK,
+      ).readHostEntry(host);
+
+      expect(fromNeon).toBe(UNMAPPED_HOST);
+      expect(fromFake).toBe(UNMAPPED_HOST);
+      expect(queryDriver.statements).toHaveLength(0);
+    },
+  );
+
+  it.each(["north", "north.other.example"])(
+    "answers UNMAPPED_HOST for %j, a slug or another host sharing its first label, in both, though a fallback exists",
+    async (host) => {
+      answerQueryWith(oneHostRowsOf(CONTENTS_WITH_A_FALLBACK, host));
+
+      const fromNeon = await new NeonOrganizationDirectory(
+        WELL_FORMED_UNREACHABLE_VALUE,
+      ).readHostEntry(host);
+      const fromFake = await new FakeOrganizationDirectory(
+        CONTENTS_WITH_A_FALLBACK,
+      ).readHostEntry(host);
+
+      expect(fromNeon).toBe(UNMAPPED_HOST);
+      expect(fromFake).toBe(UNMAPPED_HOST);
+    },
+  );
+
+  it("refuses an organization neither directory can read, in both, as unexpected-answer", async () => {
+    const contents: FakeOrganizationDirectoryContents = {
+      organizations: [withKind(NORTH, "tenant")],
+      domains: [{ host: "north.example", organizationId: NORTH.id }],
+    };
+    answerQueryWith(oneHostRowsOf(contents, "north.example"));
+
+    const fromNeon = new NeonOrganizationDirectory(
+      WELL_FORMED_UNREACHABLE_VALUE,
+    ).readHostEntry("north.example");
+    const fromFake = new FakeOrganizationDirectory(contents).readHostEntry(
+      "north.example",
+    );
+
+    await expect(fromNeon).rejects.toMatchObject({
+      failure: "unexpected-answer",
+    });
+    await expect(fromFake).rejects.toMatchObject({
+      failure: "unexpected-answer",
+    });
   });
 });

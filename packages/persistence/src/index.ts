@@ -734,3 +734,61 @@ export type {
 } from "./organization-settings.js";
 export { FakePlatformRateLimitStore } from "./fake-platform-rate-limit-store.js";
 export { NeonPlatformRateLimitStore } from "./neon-platform-rate-limit-store.js";
+export {
+  NeonProvisioningStore,
+  ProvisioningDatabaseMismatchError,
+  ProvisioningDatabaseUrlMissingError,
+  isProvisioningConnectionConfigured,
+  provisioningConnectionState,
+} from "./neon-provisioning-store.js";
+export type {
+  AttemptFailureFact,
+  AttemptStage,
+  NeonProvisioningStoreOptions,
+  ProvisioningConnectionState,
+} from "./neon-provisioning-store.js";
+export { NeonPublicSignUpStore } from "./neon-public-sign-up-store.js";
+export { NeonLiveNameDirectory } from "./neon-live-name-directory.js";
+export type {
+  DirectoryNames,
+  LiveNameDirectory,
+} from "./live-name-directory.js";
+export {
+  ATTEMPT_DEADLINE_MS,
+  AttemptDeadlineError,
+  SETTLEMENT_DEADLINE_MS,
+  SettlementDeadlineError,
+} from "./provisioning-deadline.js";
+export {
+  ProvisioningStoreError,
+  isProvisioningStoreError,
+} from "./provisioning-store-error.js";
+export { ProvisioningRoleError } from "./provisioning-role.js";
+export type {
+  LinkReading,
+  ProvisioningOutcome,
+  ProvisioningRequest,
+  ProvisioningStore,
+  ReadyLink,
+} from "./provisioning-store.js";
+export {
+  CONSUMED_SIGN_UP_KEPT_DAYS,
+  SIGN_UP_LIFETIME_HOURS,
+  SignUpStoreError,
+} from "./provisioning-sign-up-store.js";
+export type {
+  HoldNameOutcome,
+  NewSignUp,
+  PublicSignUpStore,
+} from "./provisioning-sign-up-store.js";
+export { FakeProvisioningStore } from "./fake-provisioning-store.js";
+export type { FakeProvisioningStoreOptions } from "./fake-provisioning-store.js";
+export { FakeProvisioningSignUpStore } from "./fake-provisioning-sign-up-store.js";
+export {
+  FakeDatabaseError,
+  FakeProvisioningDatabase,
+} from "./fake-provisioning-database.js";
+export type {
+  FakeSignUpRow,
+  InjectedFailureKind,
+} from "./fake-provisioning-database.js";

@@ -114,10 +114,11 @@ export type UnmappedHost = typeof UNMAPPED_HOST;
 
 export type HostResolution = Organization | UnmappedHost;
 
+/** Also tells {@link UNMAPPED_HOST} from a host directory entry, which has no `kind` of its own. */
 export function isUnmappedHost(
-  resolution: HostResolution,
+  resolution: HostResolution | HostDirectoryEntry,
 ): resolution is UnmappedHost {
-  return resolution.kind === UNMAPPED_HOST.kind;
+  return "kind" in resolution && resolution.kind === UNMAPPED_HOST.kind;
 }
 
 /**
@@ -269,9 +270,22 @@ function compareByCodeUnit(left: string, right: string): number {
   return left < right ? -1 : 1;
 }
 
-/** Every organization, of any status, with the hosts mapped to it, in one read. Plain data only. */
+/** Plain data only. */
 export interface HostDirectorySource {
+  /** Every organization, of any status, with the hosts mapped to it, in one read. */
   readHostDirectory(): Promise<HostDirectory>;
+
+  /**
+   * The whole entry of the one organization that maps `host`, in one statement, or {@link UNMAPPED_HOST} when none
+   * does. The whole host is matched, never a slug or a first label. It never answers the fallback organization for an
+   * unmapped host (the fallback's own mapped host answers, with its flag `true`), so a caller can tell "this host is
+   * mapped" from "this host would be served by the fallback". A suspended organization is answered with its status, as
+   * an entry of {@link readHostDirectory} is. A host that is not of the stored shape (see {@link isStoredHostShape})
+   * maps nothing and is never sent to the database. A reply that is not one readable organization with the asked host
+   * among its own is refused with `unexpected-answer`, never read as absent: unlike the whole read, an organization
+   * that breaks the directory's rules is not answered as `"unreadable"`, because this read has no neighbours to spare.
+   */
+  readHostEntry(host: string): Promise<HostDirectoryEntry | UnmappedHost>;
 }
 
 const LONGEST_HOST_LENGTH = 253;

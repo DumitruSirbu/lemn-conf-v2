@@ -699,7 +699,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "lists organizations and reads the host directory over two organizations it creates (ids from 3, one mapped to three hosts) and asserts on those and on ids 1 and 2 alone, never a whole-table figure, removes the two and their hosts when it finishes and needs the schema intact (M18 wave W1b, M23 W1 S1)",
+      "lists organizations and reads the host directory and one host entry over the organizations it creates (two under one marker, one mapped to three hosts; two under the marker w4b-entry-live-, mapped to three hosts, one suspended; ids from 3) and asserts on those and on ids 1 and 2 alone, never a whole-table figure, removes them and their hosts when it finishes and needs the schema intact (M18 wave W1b, M23 W1 S1, M23 W4b S2)",
   },
   "neon-rate-limit-totals.live.test.ts": {
     gate: "live test database",

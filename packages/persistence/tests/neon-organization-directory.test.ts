@@ -7,6 +7,7 @@ import {
   EVERY,
   OrganizationDirectoryError,
   UNMAPPED_HOST,
+  isStoredHostShape,
 } from "../src/organization-directory.js";
 import type { OrganizationDirectoryFailure } from "../src/organization-directory.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
@@ -675,6 +676,238 @@ describe("reading the host directory", () => {
         () => newDirectory().readHostDirectory(),
         "unexpected-answer",
       );
+    });
+  });
+});
+
+describe("reading one host entry", () => {
+  const ONE_HOST_STATEMENT =
+    "select o.id::text as id, o.slug, o.kind, o.display_name, o.status, o.is_fallback_for_unmapped_hosts, d.host, d.is_canonical " +
+    "from organization_domains asked join organizations o on o.id = asked.organization_id " +
+    "join organization_domains d on d.organization_id = o.id where asked.host = ?";
+
+  /** One row of the statement: the organization's columns, the fallback flag and one of ITS hosts. */
+  function entryRow(
+    host: unknown,
+    fields: Record<string, unknown> = {},
+    isCanonical = false,
+  ) {
+    return {
+      ...NORTH_ROW,
+      is_fallback_for_unmapped_hosts: false,
+      host,
+      is_canonical: isCanonical,
+      ...fields,
+    };
+  }
+
+  it("is one read joining the asked host back to every host of its organization, with the host as its only value", async () => {
+    answerQueryWith([entryRow("north.example")]);
+
+    await newDirectory().readHostEntry("north.example");
+
+    const statement = loneStatement();
+    expect(normalised(statement)).toBe(ONE_HOST_STATEMENT);
+    expect(statement.values).toEqual(["north.example"]);
+  });
+
+  it("never reads the fallback: its statement names no fallback branch and no union", async () => {
+    answerQueryWith([]);
+
+    await newDirectory().readHostEntry("unmapped.example");
+
+    const text = normalised(loneStatement());
+    expect(text).not.toContain("union");
+    expect(text).not.toContain("where o.is_fallback_for_unmapped_hosts");
+    expect(text).not.toContain("left join");
+  });
+
+  it("answers UNMAPPED_HOST, never null, for a host nothing maps, however a fallback organization exists", async () => {
+    answerQueryWith([]);
+
+    expect(await newDirectory().readHostEntry("unmapped.example")).toBe(
+      UNMAPPED_HOST,
+    );
+  });
+
+  it("answers the whole entry of the organization, all its hosts and its canonical host, when the asked host is not the canonical one", async () => {
+    answerQueryWith([
+      entryRow("www.north.example"),
+      entryRow("north.example", {}, true),
+      entryRow("a-north.example"),
+    ]);
+
+    expect(await newDirectory().readHostEntry("www.north.example")).toEqual({
+      organization: NORTH,
+      hosts: ["a-north.example", "north.example", "www.north.example"],
+      isFallbackForUnmappedHosts: false,
+      canonical: { kind: "host", host: "north.example" },
+    });
+  });
+
+  it("answers a suspended organization with its status untouched, as an entry of the host directory does", async () => {
+    answerQueryWith([entryRow("north.example", { status: "suspended" })]);
+
+    expect(await newDirectory().readHostEntry("north.example")).toEqual({
+      organization: { ...NORTH, status: "suspended" },
+      hosts: ["north.example"],
+      isFallbackForUnmappedHosts: false,
+      canonical: { kind: "none" },
+    });
+  });
+
+  it("answers the fallback organization's own mapped host with its flag true", async () => {
+    answerQueryWith([
+      entryRow("lemnaria.example", { is_fallback_for_unmapped_hosts: true }),
+    ]);
+
+    const answer = await newDirectory().readHostEntry("lemnaria.example");
+
+    expect(answer).toMatchObject({ isFallbackForUnmappedHosts: true });
+  });
+
+  it("answers plain data: the same after a JSON round trip, with no class instance in it", async () => {
+    answerQueryWith([entryRow("north.example")]);
+
+    const answer = await newDirectory().readHostEntry("north.example");
+
+    expect(JSON.parse(JSON.stringify(answer))).toEqual(answer);
+    expect(Object.getPrototypeOf(answer)).toBe(Object.prototype);
+  });
+
+  describe("a host that is not of the stored shape", () => {
+    it.each([
+      ["upper case", "North.Example"],
+      ["a port", "north.example:443"],
+      ["a trailing dot", "north.example."],
+      ["a NUL", "north\0.example"],
+      ["a lone surrogate", "north\ud800.example"],
+      ["a space", "north .example"],
+      ["the empty host", ""],
+      ["254 characters", "a".repeat(254)],
+    ])(
+      "sends no statement for %s, though a row is queued, and answers UNMAPPED_HOST",
+      async (_name, host) => {
+        answerQueryWith([entryRow("north.example")]);
+
+        const answer = await newDirectory().readHostEntry(host);
+
+        expect(answer).toBe(UNMAPPED_HOST);
+        expect(queryDriver.statements).toHaveLength(0);
+      },
+    );
+
+    propertyTest.prop([fc.string({ unit: "binary", maxLength: 400 })])(
+      "sends nothing for any string that is not a stored host, and a statement only for one that is",
+      async (host) => {
+        resetQueryDriver();
+        answerQueryWith([]);
+
+        await newDirectory().readHostEntry(host);
+
+        expect(queryDriver.statements).toHaveLength(
+          isStoredHostShape(host) ? 1 : 0,
+        );
+      },
+    );
+  });
+
+  it("matches the whole host and never its first label: the statement sends the host, not a slug taken from it", async () => {
+    answerQueryWith([]);
+
+    await newDirectory().readHostEntry("north.other.example");
+
+    expect(loneStatement().values).toEqual(["north.other.example"]);
+    expect(normalised(loneStatement())).not.toContain("slug =");
+  });
+
+  describe("a reply that is refused, never read as an absent host", () => {
+    it.each([
+      ["a reply that is not rows", { rows: [] }],
+      ["a reply with a row that is not a record", [7]],
+      [
+        "the rows of two organizations",
+        [
+          entryRow("north.example"),
+          entryRow("south.example", { id: "4", slug: "south" }),
+        ],
+      ],
+      [
+        "an entry that does not hold the host asked",
+        [entryRow("other.example")],
+      ],
+      ["a row with no host", [entryRow(null)]],
+      ["a row whose host is not text", [entryRow(7)]],
+      [
+        "an organization with a kind the table does not allow",
+        [entryRow("north.example", { kind: "tenant" })],
+      ],
+      [
+        "an organization with an id of zero",
+        [entryRow("north.example", { id: "0" })],
+      ],
+      [
+        "a fallback flag that is not a boolean",
+        [entryRow("north.example", { is_fallback_for_unmapped_hosts: "t" })],
+      ],
+    ])("is unexpected-answer for %s", async (_name, reply) => {
+      answerQueryWith(reply);
+
+      await failureOf(
+        () => newDirectory().readHostEntry("north.example"),
+        "unexpected-answer",
+      );
+    });
+
+    it("keeps an organization that has two canonical rows readable, with canonical none, as the host directory does", async () => {
+      answerQueryWith([
+        entryRow("a.example", {}, true),
+        entryRow("north.example", {}, true),
+      ]);
+
+      const answer = await newDirectory().readHostEntry("north.example");
+
+      expect(answer).toMatchObject({ canonical: { kind: "none" } });
+    });
+  });
+
+  describe("a failure to ask", () => {
+    it.each([
+      ["a missing table", "42P01", "unavailable"],
+      ["a missing grant", "42501", "unavailable"],
+      ["any other database error", "XX000", "database"],
+    ] as const)(
+      "is the directory error for %s, with no driver text and no host",
+      async (_name, code, failure) => {
+        failQueryWith(aDriverError(code));
+
+        const error = await failureOf(
+          () => newDirectory().readHostEntry("north.example"),
+          failure,
+        );
+
+        expect(error.message).not.toContain(SECRET);
+        expect(JSON.stringify(error.cause)).not.toContain(SECRET);
+        expect(error.message).not.toContain("north.example");
+      },
+    );
+
+    it("repeats the one statement after a cold start, as the other reads do, and answers", async () => {
+      vi.useFakeTimers();
+      failQueryWith(
+        new NeonDbError(
+          'Server error (HTTP status 500): {"message":"Couldn\'t connect to compute node","neon:retryable":true}',
+        ),
+      );
+      answerQueryWith([entryRow("north.example")]);
+
+      const running = newDirectory().readHostEntry("north.example");
+      await vi.advanceTimersByTimeAsync(500);
+      const answer = await running;
+      vi.useRealTimers();
+
+      expect(queryDriver.statements).toHaveLength(2);
+      expect(answer).toMatchObject({ organization: NORTH });
     });
   });
 });

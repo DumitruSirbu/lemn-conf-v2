@@ -8,6 +8,7 @@ import type {
   HostResolution,
   Organization,
   OrganizationFilter,
+  UnmappedHost,
 } from "@lemnaria/persistence";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,6 +96,12 @@ class ScriptedSource implements SnapshotSource {
   }
 
   /** The snapshot answers a host itself; a query of this source for one host is a query per host. */
+  readHostEntry(): Promise<HostDirectoryEntry | UnmappedHost> {
+    return Promise.reject(
+      new Error("the snapshot must not ask for one host entry"),
+    );
+  }
+
   resolveHost(): Promise<HostResolution> {
     this.hostQueries += 1;
     return Promise.reject(new Error("the snapshot must not ask for one host"));
