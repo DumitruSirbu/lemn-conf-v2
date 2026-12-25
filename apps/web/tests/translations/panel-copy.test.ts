@@ -26,6 +26,7 @@ import {
   currentAccountWorld,
   freshAccountWorld,
 } from "../support/account-world";
+import { shopCatalogueOf } from "../support/catalogues";
 import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 // M14 W4 copy coverage: the panel's own words exist, in both languages, for everything the server can say. A word the
@@ -46,7 +47,9 @@ describe.each(LANGUAGES)("the panel's copy in %s", (language) => {
   const copy = COPY[language].staffTranslations;
 
   it("has a place word for every namespace of the catalogue, and for nothing else", () => {
-    const namespaces = Object.keys(COPY[language]).sort();
+    const namespaces = Object.keys(
+      shopCatalogueOf(COPY[language] as typeof roMessages),
+    ).sort();
 
     expect(Object.keys(copy.where).sort()).toEqual(namespaces);
     expect([...GROUPED_NAMESPACES].sort()).toEqual(namespaces);

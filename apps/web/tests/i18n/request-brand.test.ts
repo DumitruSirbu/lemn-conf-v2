@@ -7,6 +7,8 @@ import { createTranslator } from "next-intl";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { shopCatalogueOf } from "../support/catalogues";
+
 import {
   resolveAccountKitchensCopy,
   resolveAccountRegisterCopy,
@@ -101,7 +103,7 @@ describe("the request config's brand", () => {
     const messages = await messagesOf("ro");
 
     expect(messages.brand).toBe("Lemnaria");
-    expect(messages).toEqual(roMessages);
+    expect(messages).toEqual(shopCatalogueOf(roMessages));
   });
 
   it.each([
@@ -161,7 +163,7 @@ describe("the request config's brand", () => {
 
     const messages = await messagesOf("ro");
 
-    expect(messages).toBe(roMessages);
+    expect(messages).toEqual(shopCatalogueOf(roMessages));
     consoleError.mockRestore();
   });
 

@@ -2,6 +2,8 @@ import { OrganizationDirectoryError } from "@lemnaria/persistence";
 import { DynamicServerError } from "next/dist/client/components/hooks-server-context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { shopCatalogueOf } from "../support/catalogues";
+
 import { createI18nRequestConfig } from "../../src/i18n/request";
 import roMessages from "../../src/messages/ro.json";
 
@@ -65,7 +67,7 @@ describe("the request config when the directory cannot answer", () => {
 
     const config = await createI18nRequestConfig("ro");
 
-    expect(config.messages).toBe(roMessages);
+    expect(config.messages).toEqual(shopCatalogueOf(roMessages));
     expect(world.filesAskedFor).toEqual(["ro"]);
     expect(world.overlayAskedFor).toEqual([]);
   });
@@ -87,7 +89,7 @@ describe("the request config when the directory cannot answer", () => {
 
       const config = await createI18nRequestConfig("ro");
 
-      expect(config.messages).toBe(roMessages);
+      expect(config.messages).toEqual(shopCatalogueOf(roMessages));
       expect(world.overlayAskedFor).toEqual([]);
     },
   );
@@ -123,7 +125,7 @@ describe("the request config when the directory cannot answer", () => {
 
     const config = await createI18nRequestConfig("ro");
 
-    expect(config.messages).toBe(OVERLAY_MESSAGES);
+    expect(config.messages).toEqual(OVERLAY_MESSAGES);
     expect(world.overlayAskedFor).toEqual([7]);
     expect(world.filesAskedFor).toEqual([]);
   });

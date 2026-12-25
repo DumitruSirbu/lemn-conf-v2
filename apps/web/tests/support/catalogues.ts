@@ -22,6 +22,23 @@ export const CATALOGUES = [
   ["ru", ruMessages as Catalogue],
 ] as const;
 
+/** The namespace only the sign-up host serves, spelled out here so a test does not take it from the code it checks. */
+export const SIGN_UP_NAMESPACE_NAME = "signUp";
+
+/**
+ * What a shop's page may be given: the catalogue less the sign-up namespace, every other name and value as it is and in
+ * its place. Built by name, never by a deletion, so the shared module object is left alone.
+ */
+export function shopCatalogueOf(
+  messages: Readonly<Record<string, unknown>>,
+): Catalogue {
+  return Object.fromEntries(
+    Object.entries(messages).filter(
+      ([name]) => name !== SIGN_UP_NAMESPACE_NAME,
+    ),
+  ) as Catalogue;
+}
+
 export function translatorFor(locale: CatalogueLocale, messages: Catalogue) {
   return createTranslator({ locale, messages });
 }

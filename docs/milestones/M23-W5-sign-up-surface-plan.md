@@ -400,6 +400,13 @@ Builder." So the mail needs an identity of its own in place of `DEPLOYMENT_MAIL_
 | `signUp.notFound.title` | sign-up not-found | reuse `accountNotFound.title` "Pagina nu există" | reused, live |
 | `signUp.notFound.body` | sign-up not-found | "Adresa nu duce la nicio pagină de înregistrare." | approved 2026-12-25 |
 
+**As built, W5-S4a part 1 (2026-12-25).** 50 leaves under `signUp`. "Reused" rows point at the existing `account*` keys and
+have no copy. The Russian is a **draft**, unapproved and unreachable (D15). `resolveSignUpCopy` in `content.ts` reads them.
+**Still without words, for the owner before W5-S4b:** the browser title of the form page and of the not-found page.
+**For W5-S4b:** the form's failed-request message is the live `accountForm.requestFailedBody`, not `requestFailedTokenBody`,
+which speaks of a link the form does not have. **18 of the 50 were approved as described, not word for word**; the owner
+sees them on the captures of W5-S6 before sign-up is switched on.
+
 ## 11. Prepared only: what this branch cannot do (task item 7)
 
 Owner or coordinator, never an implementer; variables are add-only and never printed.

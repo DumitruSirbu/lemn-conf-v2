@@ -8,14 +8,16 @@ import {
   type SignUpVerificationMailInput,
 } from "@/lib/server/mail/signup-verification-mail";
 import roMessages from "@/messages/ro.json";
+import ruMessages from "@/messages/ru.json";
 import proposals from "@/signup/signup-message-proposals.json";
 
 // eslint-disable-next-line no-restricted-imports -- the sign-up lifetime is persistence's and not exported from its entry point; the mail is held to the same figure.
 import { SIGN_UP_LIFETIME_HOURS } from "../../../../../../packages/persistence/src/provisioning-sign-up-store";
+import { leafAt, type Catalogue } from "../../../support/catalogues";
 import { readSource } from "../server-source-support";
 
-// The sign-up verification mail: a pure builder with no route, no sender and no caller. Its words are proposals that no
-// catalogue holds, so the tests merge them into the published catalogue the way a caller will.
+// The sign-up verification mail: a pure builder with no route, no sender and no caller. Its words are the approved
+// proposals, which the tests merge into the published catalogue the way a caller will; the catalogue holds the same words.
 const TOKEN = "Zx9_-".repeat(8) + "abc";
 const SIGN_UP_HOST = "signup.example.test";
 
@@ -320,13 +322,16 @@ describe("the words", () => {
     },
   );
 
-  it("are in no published catalogue, and no Russian text is written", () => {
+  it("are the Romanian catalogue's own leaves, word for word, and the Russian ones are drafts in Cyrillic", () => {
     for (const { key, ro: text } of MAIL_WORDS) {
-      expect(JSON.stringify(roMessages), key).not.toContain(text);
-      expect(/\p{Script=Cyrillic}/u.test(text), key).toBe(false);
+      expect(leafAt(roMessages, key), key).toBe(text);
+      const russian = leafAt(ruMessages as Catalogue, key);
+      expect(/\p{Script=Cyrillic}/u.test(russian ?? ""), key).toBe(true);
     }
-    expect(readSource("messages/ru.json")).not.toContain("signUp");
-    expect(readSource("messages/ro.json")).not.toContain('"signUp"');
+  });
+
+  it("make the same mail from the catalogue itself as from the proposals", () => {
+    expect(build({ messages: roMessages }).message).toEqual(build().message);
   });
 
   it("say what the link does, how long it lasts, and who may ignore it, in this order: the intro, the action and the note", () => {

@@ -6,6 +6,8 @@ import {
 import { createTranslator } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { shopCatalogueOf } from "../support/catalogues";
+
 import { resolveContent } from "../../src/i18n/content";
 import { createI18nRequestConfig } from "../../src/i18n/request";
 import {
@@ -112,7 +114,7 @@ describe("the request config's brand, asked of every kind of directory answer", 
 
         const messages = await configOf(locale);
 
-        expect(messages).toBe(FILES[locale]);
+        expect(messages).toEqual(shopCatalogueOf(FILES[locale]));
         expect(messages.brand).toBe("Lemnaria");
       },
     );

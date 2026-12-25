@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HOST_DIRECTORY_SNAPSHOT_KEY } from "@/lib/server/organization/snapshot-organization-directory";
 import roMessages from "@/messages/ro.json";
 
+import { shopCatalogueOf } from "../../../support/catalogues";
+
 // The real instance, not the test world's fake directory: the persistence package's own `NeonOrganizationDirectory`
 // refuses a missing or malformed DATABASE_URL, and every caller of the directory must meet that as the directory's
 // `misconfigured` failure and fail closed. Each caller kind is shown below: the proxy, the request config, the request's
@@ -112,7 +114,7 @@ describe.each(MISCONFIGURATIONS)(
 
         const config = await createI18nRequestConfig("ro");
 
-        expect(config.messages).toEqual(roMessages);
+        expect(config.messages).toEqual(shopCatalogueOf(roMessages));
         expect(errorLines.mock.calls).toEqual([
           [
             "[translations]",

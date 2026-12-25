@@ -2439,6 +2439,103 @@ export type AccountCheckInboxCopy = ReturnType<
   typeof resolveAccountCheckInboxCopy
 >;
 
+/**
+ * The sign-up host's own text, asked of the full catalogue (the one `signUp` lives in; a shop's request never holds it).
+ * The sentences the account pages already say are referenced, not copied. The mail's four sentences are read by the mail
+ * builder itself; the password's errors and the network and limit sentences are the account forms' own resolvers'.
+ */
+export function resolveSignUpCopy(translate: ContentTranslator) {
+  return {
+    title: translate("signUp.title"),
+    companyName: {
+      label: translate("signUp.companyName.label"),
+      hint: translate("signUp.companyName.hint"),
+    },
+    subdomain: {
+      label: translate("signUp.subdomain.label"),
+      hint: (least: number, most: number) =>
+        translate("signUp.subdomain.hint", {
+          least: String(least),
+          most: String(most),
+        }),
+    },
+    emailLabel: translate("signUp.email.label"),
+    languagesLegend: translate("signUp.languages.legend"),
+    defaultLanguageLabel: translate("signUp.defaultLanguage.label"),
+    submit: translate("signUp.submit"),
+    submitting: translate("signUp.submitting"),
+    startAgain: translate("signUp.startAgain"),
+    errors: {
+      companyNameRequired: translate("signUp.errors.companyNameRequired"),
+      companyNameNotUsable: translate("signUp.errors.companyNameNotUsable"),
+      companyNameTooLong: (most: number) =>
+        translate("signUp.errors.companyNameTooLong", { most: String(most) }),
+      subdomainRequired: translate("signUp.errors.subdomainRequired"),
+      subdomainReserved: translate("signUp.errors.subdomainReserved"),
+      subdomainInvalid: (least: number, most: number) =>
+        translate("signUp.errors.subdomainInvalid", {
+          least: String(least),
+          most: String(most),
+        }),
+      languagesNoneChosen: translate("signUp.errors.languagesNoneChosen"),
+      languagesNotServed: translate("signUp.errors.languagesNotServed"),
+      defaultLanguageNotAmongLanguages: translate(
+        "signUp.errors.defaultLanguageNotAmongLanguages",
+      ),
+    },
+    availability: {
+      checking: translate("signUp.availability.checking"),
+      available: translate("signUp.availability.available"),
+      taken: translate("signUp.availability.taken"),
+      reserved: translate("signUp.availability.reserved"),
+      invalid: (least: number, most: number) =>
+        translate("signUp.availability.invalid", {
+          least: String(least),
+          most: String(most),
+        }),
+      unanswerable: translate("signUp.availability.unanswerable"),
+    },
+    inbox: {
+      title: translate("accountCheckInbox.title"),
+      body: (email: string, strong: RichTagRenderer) =>
+        translate.rich("signUp.inbox.body", { email, strong }),
+      validity: translate("accountCheckInbox.validity"),
+      helpTitle: translate("accountForm.checkInboxHelpTitle"),
+      spam: translate("accountForm.checkInboxSpam"),
+    },
+    confirmation: {
+      metaTitle: translate("signUp.confirmation.metaTitle"),
+      title: translate("signUp.confirmation.title"),
+      lead: translate("signUp.confirmation.lead"),
+      reading: translate("signUp.confirmation.reading"),
+      passwordLabel: translate("signUp.confirmation.password.label"),
+      passwordHint: (minimum: number) =>
+        translate("signUp.confirmation.password.hint", {
+          minimum: String(minimum),
+        }),
+      consentLabel: translate("signUp.confirmation.consent.label"),
+      submit: translate("signUp.confirmation.submit"),
+      submitting: translate("signUp.confirmation.submitting"),
+      consentNotGiven: translate("signUp.confirmation.errors.consentNotGiven"),
+      termsChanged: translate("signUp.confirmation.errors.termsChanged"),
+      unsettledTitle: translate("signUp.confirmation.unsettledTitle"),
+      unsettledBody: translate("signUp.confirmation.unsettledBody"),
+      tryAgainTitle: translate("signUp.confirmation.tryAgainTitle"),
+      tryAgainBody: translate("signUp.confirmation.tryAgainBody"),
+      takenTitle: translate("signUp.confirmation.takenTitle"),
+      takenBody: translate("signUp.confirmation.takenBody"),
+      expiredTitle: translate("accountReset.linkInvalidTitle"),
+      expiredBody: translate("signUp.confirmation.expiredBody"),
+    },
+    notFound: {
+      title: translate("accountNotFound.title"),
+      body: translate("signUp.notFound.body"),
+    },
+  };
+}
+
+export type SignUpCopy = ReturnType<typeof resolveSignUpCopy>;
+
 /** The stand-in for the privacy notice. `version` is the notice version the stub holds the place of. */
 export function resolvePrivacyNoticeCopy(
   translate: ContentTranslator,

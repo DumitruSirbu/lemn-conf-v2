@@ -29,6 +29,8 @@ import {
 import roMessages from "@/messages/ro.json";
 import ruMessages from "@/messages/ru.json";
 
+import { shopCatalogueOf } from "../../../support/catalogues";
+
 // M23 W2 S6, adversarial. What the author's `organization-brand.test.ts` and `request-brand.test.ts` lack:
 //  - the 13 keys that already took `{brand}`, and every sentence of the 16, are asked through `translate`, `rich` and
 //    `markup` with names the plan's six and the property do not hold (backslash, newline, RTL, emoji, a lone surrogate,
@@ -92,7 +94,8 @@ function valuesOf(message: string): Record<string, unknown> {
   return values;
 }
 
-const KEYS_TAKING_BRAND = keysTakingBrand(roMessages);
+// The shop's sentences: the sign-up mail takes the platform's name, which is not an organization's.
+const KEYS_TAKING_BRAND = keysTakingBrand(shopCatalogueOf(roMessages));
 
 /** What a name could hold that a message reader or a consumer of its text would trip on. */
 const AWKWARD_NAMES: readonly (readonly [string, string])[] = [
@@ -156,7 +159,9 @@ function renderSentence(
 describe("every sentence that takes {brand}, under awkward names", () => {
   it("is 34 keys, of which S6 changed three and W2b S7a eighteen, and they are the same 34 in the Russian file", () => {
     expect(KEYS_TAKING_BRAND).toHaveLength(34);
-    expect(keysTakingBrand(ruMessages)).toEqual(KEYS_TAKING_BRAND);
+    expect(
+      keysTakingBrand(shopCatalogueOf(ruMessages as typeof roMessages)),
+    ).toEqual(KEYS_TAKING_BRAND);
   });
 
   describe.each(LOCALES)("in %s", (locale) => {

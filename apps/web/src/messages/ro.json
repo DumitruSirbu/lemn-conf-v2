@@ -2372,5 +2372,85 @@
       "staffChanges": "Modificările bucătăriilor",
       "staffTranslations": "Traduceri"
     }
+  },
+  "signUp": {
+    "title": "Creează-ți configuratorul de bucătării",
+    "companyName": {
+      "label": "Numele companiei",
+      "hint": "Așa va apărea în mesajele trimise clienților tăi."
+    },
+    "subdomain": {
+      "label": "Adresa configuratorului",
+      "hint": "Litere mici, cifre și cratime, între {least} și {most} de caractere. Cratima poate sta doar între litere sau cifre."
+    },
+    "email": {
+      "label": "Adresa de e-mail"
+    },
+    "languages": {
+      "legend": "Limbile configuratorului"
+    },
+    "defaultLanguage": {
+      "label": "Limba implicită"
+    },
+    "submit": "Creează contul",
+    "submitting": "Se creează contul…",
+    "startAgain": "Începe din nou",
+    "errors": {
+      "companyNameRequired": "Introdu numele companiei.",
+      "companyNameNotUsable": "Numele conține caractere care nu pot fi folosite.",
+      "companyNameTooLong": "Numele poate avea cel mult {most} de caractere.",
+      "subdomainRequired": "Alege o adresă pentru configurator.",
+      "subdomainReserved": "Această adresă este rezervată. Adaugă un cuvânt la adresă.",
+      "subdomainInvalid": "Folosește litere mici, cifre și cratime, între {least} și {most} de caractere. Cratima poate sta doar între litere sau cifre.",
+      "languagesNoneChosen": "Alege cel puțin o limbă.",
+      "languagesNotServed": "Alege dintre limbile disponibile.",
+      "defaultLanguageNotAmongLanguages": "Limba implicită trebuie să fie una dintre limbile alese."
+    },
+    "availability": {
+      "checking": "Se verifică adresa…",
+      "available": "Adresa este liberă.",
+      "taken": "Adresa este deja folosită.",
+      "reserved": "Această adresă este rezervată. Adaugă un cuvânt la adresă.",
+      "invalid": "Folosește litere mici, cifre și cratime, între {least} și {most} de caractere. Cratima poate sta doar între litere sau cifre.",
+      "unanswerable": "Nu am putut verifica adresa acum. Încearcă din nou."
+    },
+    "inbox": {
+      "body": "Dacă datele sunt corecte, ți-am trimis un e-mail la <strong>{email}</strong>. Deschide link-ul din el ca să alegi parola și să creezi configuratorul."
+    },
+    "confirmation": {
+      "metaTitle": "Confirmă crearea configuratorului",
+      "title": "Confirmă crearea configuratorului",
+      "lead": "Alege parola contului de administrator. Cu ea vei intra în configuratorul tău.",
+      "reading": "Se verifică link-ul…",
+      "password": {
+        "label": "Parola",
+        "hint": "Cel puțin {minimum} caractere."
+      },
+      "consent": {
+        "label": "Sunt de acord cu termenii și cu acordul de prelucrare a datelor."
+      },
+      "submit": "Creează configuratorul",
+      "submitting": "Se creează configuratorul…",
+      "errors": {
+        "consentNotGiven": "Trebuie să fii de acord pentru a continua.",
+        "termsChanged": "Termenii s-au schimbat. Reîncarcă pagina și citește-i din nou."
+      },
+      "unsettledTitle": "Nu știm încă dacă s-a terminat",
+      "unsettledBody": "Așteaptă un minut și deschide din nou link-ul din e-mail. Dacă configuratorul a fost creat, vei ajunge la pagina de intrare.",
+      "tryAgainTitle": "Nu am putut termina",
+      "tryAgainBody": "Încearcă din nou cu același link.",
+      "takenTitle": "Adresa a fost luată între timp",
+      "takenBody": "Altcineva folosește deja această adresă. Începe din nou și alege alta.",
+      "expiredBody": "A expirat sau nu este complet. Începe din nou ca să primești altul."
+    },
+    "notFound": {
+      "body": "Adresa nu duce la nicio pagină de înregistrare."
+    },
+    "mail": {
+      "subject": "Confirmă adresa de e-mail pentru configuratorul tău {brand}",
+      "intro": "S-a cerut crearea unui configurator {brand} cu această adresă de e-mail. Deschide link-ul de mai jos și confirmă pe pagina care se deschide: doar deschiderea link-ului nu creează nimic.",
+      "action": "Deschide pagina de confirmare",
+      "note": "Link-ul este valabil {hours, plural, one {o oră} few {# ore} other {# de ore}}. Dacă nu ai cerut tu acest configurator, ignoră acest mesaj."
+    }
   }
 }

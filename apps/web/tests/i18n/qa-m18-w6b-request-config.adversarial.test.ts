@@ -5,6 +5,8 @@ import {
 import type { OrganizationDirectory } from "@lemnaria/persistence";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { shopCatalogueOf } from "../support/catalogues";
+
 import { createI18nRequestConfig } from "../../src/i18n/request";
 import { OrganizationSuspendedError } from "@/lib/server/organization/request-organization";
 import roMessages from "../../src/messages/ro.json";
@@ -136,7 +138,7 @@ describe("a directory that cannot answer, behind the real resolver", () => {
 
       const config = await createI18nRequestConfig("ro");
 
-      expect(config.messages).toBe(roMessages);
+      expect(config.messages).toEqual(shopCatalogueOf(roMessages));
       expect(world.filesAskedFor).toEqual(["ro"]);
       expect(world.overlayAskedFor).toEqual([]);
       expect(world.directoryFailuresReported).toEqual([failure]);
@@ -186,7 +188,7 @@ describe("a directory that cannot answer, behind the real resolver", () => {
     );
     const config = await createI18nRequestConfig("ro");
 
-    expect(config.messages).toBe(OVERLAY_MESSAGES);
+    expect(config.messages).toEqual(shopCatalogueOf(OVERLAY_MESSAGES));
     expect(world.overlayAskedFor).toEqual([ACME.id]);
   });
 });

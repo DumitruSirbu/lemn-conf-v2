@@ -4,6 +4,8 @@ import { FakeOrganizationDirectory } from "@lemnaria/persistence";
 import { createTranslator, useTranslations } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { shopCatalogueOf } from "../support/catalogues";
+
 import { createI18nRequestConfig } from "../../src/i18n/request";
 import { pseudoLocalizeMessage } from "../../src/i18n/pseudo-locale";
 import { routing } from "../../src/i18n/routing";
@@ -108,7 +110,7 @@ describe("request-scoped messages", () => {
     const config = await createI18nRequestConfig(undefined);
 
     expect(config.locale).toBe("ro");
-    expect(config.messages).toEqual(roMessages);
+    expect(config.messages).toEqual(shopCatalogueOf(roMessages));
     expect(getRootLocale).toHaveBeenCalledOnce();
   });
 
@@ -116,7 +118,7 @@ describe("request-scoped messages", () => {
     const config = await createI18nRequestConfig("ru");
 
     expect(config.locale).toBe("ru");
-    expect(config.messages).toEqual(ruMessages);
+    expect(config.messages).toEqual(shopCatalogueOf(ruMessages));
     expect(getRootLocale).not.toHaveBeenCalled();
   });
 
@@ -222,7 +224,7 @@ describe("the request config over the published texts (M14 W3)", () => {
 
     const config = await createI18nRequestConfig("ro");
 
-    expect(config.messages).toBe(roMessages);
+    expect(config.messages).toEqual(shopCatalogueOf(roMessages));
     expect(translationStore.readNewestVersionId).not.toHaveBeenCalled();
   });
 });

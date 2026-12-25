@@ -34,13 +34,18 @@ import {
   type AdmissionResult,
 } from "@/translations/text-admission";
 
-import { catalogueLeaves, type CatalogueLocale } from "../support/catalogues";
+import {
+  catalogueLeaves,
+  shopCatalogueOf,
+  type CatalogueLocale,
+} from "../support/catalogues";
 
 const SWEEP_TIMEOUT_MS = 120_000;
 
+// The deployed keys: the sign-up namespace is no deployed key (no key of it can be stored), so it is not swept here.
 const FILES: readonly (readonly [CatalogueLocale, typeof ro])[] = [
-  ["ro", ro],
-  ["ru", ru as typeof ro],
+  ["ro", shopCatalogueOf(ro)],
+  ["ru", shopCatalogueOf(ru as typeof ro)],
 ];
 
 interface Leaf {
@@ -626,10 +631,8 @@ describe("A1-5 each locale's own plural categories", () => {
   };
 
   function counterpartOf(leaf: Leaf): Leaf {
-    const files = leaf.locale === "ro" ? ru : ro;
-    const text = catalogueLeaves(files as typeof ro).find(
-      ([key]) => key === leaf.key,
-    )?.[1];
+    const files = FILES.find(([locale]) => locale !== leaf.locale)?.[1] ?? ro;
+    const text = catalogueLeaves(files).find(([key]) => key === leaf.key)?.[1];
     if (text === undefined) throw new Error(`no counterpart of ${leaf.key}`);
     return { locale: OTHER_LOCALE[leaf.locale], key: leaf.key, text };
   }
@@ -668,12 +671,14 @@ describe("A1-5 each locale's own plural categories", () => {
   });
 
   it("admits each of the 18 ro/ru divergences against its own locale's file and refuses it against the other's", () => {
-    const divergent = catalogueLeaves(ro)
+    const divergent = catalogueLeaves(shopCatalogueOf(ro))
       .map(([key, text]) => ({
         key,
         roText: text,
         ruText:
-          catalogueLeaves(ru as typeof ro).find(([k]) => k === key)?.[1] ?? "",
+          catalogueLeaves(shopCatalogueOf(ru as typeof ro)).find(
+            ([k]) => k === key,
+          )?.[1] ?? "",
       }))
       .filter(({ roText, ruText }) => {
         const signatureOf = (text: string, locale: CatalogueLocale) =>

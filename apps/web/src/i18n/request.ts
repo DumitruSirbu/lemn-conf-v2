@@ -12,6 +12,7 @@ import {
   loadEffectiveMessagesForRequest,
   type DeployedMessages,
 } from "@/lib/server/translations/effective-messages";
+import { withoutSignUpNamespace } from "@/translations/text-admission";
 
 import {
   isPseudoLocaleEnabled,
@@ -27,7 +28,8 @@ export async function createI18nRequestConfig(
   const locale = explicitLocale ?? (await getRootLocale());
   if (!hasLocale(routing.locales, locale)) notFound();
 
-  const messages = await messagesOfRequest(locale);
+  // This function serves shop hosts only: the sign-up words never reach a page of an organization.
+  const messages = withoutSignUpNamespace(await messagesOfRequest(locale));
   return {
     locale,
     // The length-stress catalogue is a transform over a real locale rather than a locale of its own,

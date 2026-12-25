@@ -12,6 +12,7 @@ import {
   ACME_HOST,
   LEMNARIA,
 } from "../lib/server/organization/directory-for-tests";
+import { shopCatalogueOf } from "../support/catalogues";
 import {
   serveRequestsFrom,
   useOrganizationDirectory,
@@ -45,6 +46,10 @@ const LOCALES = ["ro", "ru"] as const;
 
 /** The 18 mail keys (W2b S7a) took `{brand}`: no leaf spells the word out but `brand`, which the request replaces. */
 const KEYS_THAT_STILL_SPELL_THE_WORD_OUT: readonly string[] = [];
+
+/** Asked of the sign-up host's full catalogue, which a shop's request never holds: asked here it would log a missing
+ *  message per leaf. `signup-content.test.ts` holds it. */
+const PLATFORM_ONLY_RESOLVERS: readonly string[] = ["resolveSignUpCopy"];
 
 /** The words of a rendered sentence: a plain string, or the pieces a tagged one is made of. */
 function textOf(sentence: ReactNode): string {
@@ -113,7 +118,7 @@ describe("another organization's request catalogue says its own name and spells 
     it("renders every sentence that takes {brand}, the metadata titles among them, naming the organization and never Lemnaria", async () => {
       const messages = await catalogueFor(locale);
       const translate = createTranslator({ locale, messages });
-      const takingBrand = leavesOf(roMessages)
+      const takingBrand = leavesOf(shopCatalogueOf(roMessages))
         .filter(([, text]) => text.includes("{brand}"))
         .map(([path]) => path);
 
@@ -142,7 +147,9 @@ describe("another organization's request catalogue says its own name and spells 
       const translate = createTranslator({ locale, messages });
       const resolvers = Object.entries(contentModule).filter(
         ([name, value]) =>
-          /^resolve[A-Za-z]+Copy$/.test(name) && typeof value === "function",
+          /^resolve[A-Za-z]+Copy$/.test(name) &&
+          !PLATFORM_ONLY_RESOLVERS.includes(name) &&
+          typeof value === "function",
       ) as readonly [string, (translate: unknown) => unknown][];
 
       const sayingIt = [

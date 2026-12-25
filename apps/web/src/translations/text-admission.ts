@@ -102,10 +102,23 @@ export function flattenMessages(
   return leaves;
 }
 
-/** The deploy's leaf paths: the only keys a text may be stored under. Computed once, from the Romanian source (the
- *  parity gate keeps the Russian file's set equal). */
+/** The namespace of the platform's sign-up words. Only the sign-up host serves it: no shop's catalogue, panel row or
+ *  stored text may hold it. */
+export const SIGN_UP_NAMESPACE = "signUp";
+
+/** A new catalogue without the sign-up namespace; the argument is shared module state and is never changed. */
+export function withoutSignUpNamespace<Messages extends object>(
+  messages: Messages,
+): Omit<Messages, typeof SIGN_UP_NAMESPACE> {
+  return Object.fromEntries(
+    Object.entries(messages).filter(([name]) => name !== SIGN_UP_NAMESPACE),
+  ) as Omit<Messages, typeof SIGN_UP_NAMESPACE>;
+}
+
+/** The deploy's leaf paths: the only keys a text may be stored under, less the sign-up namespace. Computed once, from
+ *  the Romanian source (the parity gate keeps the Russian file's set equal). */
 export const DEPLOYED_KEYS: ReadonlySet<string> = new Set(
-  flattenMessages(ro).keys(),
+  flattenMessages(withoutSignUpNamespace(ro)).keys(),
 );
 
 export function isDeployedKey(key: string): boolean {

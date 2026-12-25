@@ -15,22 +15,14 @@ import {
   sourceFilesMatching,
   readSource,
 } from "../lib/server/server-source-support";
+import { leafAt, type Catalogue } from "../support/catalogues";
 
-// The words the sign-up form needs, approved by the owner on 2026-12-23, in one data file no catalogue reads yet (parent
-// plan 5.3 item 1). `approved` was shown word for word; `approved-as-described` only as short labels and error messages. The Romanian text is in JSON because Romanian belongs in no TypeScript file.
+// The words the sign-up form needs, approved by the owner on 2026-12-23, in one data file (parent plan 5.3 item 1) that
+// the catalogues carry since M23 W5-S4a. `approved` was shown word for word; `approved-as-described` only as short labels
+// and error messages. The Romanian text is in JSON because Romanian belongs in no TypeScript file.
 const KEYS = proposals.map(({ key }) => key);
 const CYRILLIC = /\p{Script=Cyrillic}/u;
 const VALUE_MARK = /\{(\w+)(?=[,}])/g;
-
-function holds(catalogue: unknown, dottedKey: string): boolean {
-  let node: unknown = catalogue;
-  for (const part of dottedKey.split(".")) {
-    if (typeof node !== "object" || node === null || !(part in node))
-      return false;
-    node = (node as Record<string, unknown>)[part];
-  }
-  return true;
-}
 
 describe("the proposals", () => {
   it("has each key once, and every entry says how the owner approved it", () => {
@@ -98,11 +90,22 @@ describe("the proposals", () => {
     }
   });
 
-  it("proposes no key the catalogues already hold, and every key sits under `signUp`", () => {
-    for (const key of KEYS) {
+  it("sits under `signUp`, and the Romanian catalogue holds each text word for word", () => {
+    for (const { key, ro: text } of proposals) {
       expect(key.startsWith("signUp."), key).toBe(true);
-      expect(holds(ro, key), `${key} in ro`).toBe(false);
-      expect(holds(ru, key), `${key} in ru`).toBe(false);
+      expect(leafAt(ro, key), key).toBe(text);
+    }
+  });
+
+  it("is in the Russian catalogue too, as a draft in Cyrillic with the values its Romanian text marks", () => {
+    for (const { key, ro: text, values } of proposals) {
+      const russian = leafAt(ru as Catalogue, key);
+      expect(russian, key).toBeDefined();
+      expect(russian, key).not.toBe(text);
+      const marked = [...(russian ?? "").matchAll(VALUE_MARK)].map(
+        (match) => match[1],
+      );
+      expect([...values].sort(), key).toEqual([...new Set(marked)].sort());
     }
   });
 });
