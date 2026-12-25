@@ -14,7 +14,7 @@ Decision records: [ADR 0179](../../decisions/0179-a-signed-in-customers-contact-
 (W4). All three are **Accepted** (2026-11-13), after the owner's three rounds of rulings and the security read; the
 security read's required changes are folded into each ADR and into W2 to W4 below (*Security read and third-round
 rulings, 2026-11-13*, §10).
-Design brief (W5): [`docs/design/claude-design-brief-staff-cabinet-list.md`](../../design/claude-design-brief-staff-cabinet-list.md).
+Design brief (W5): [`docs/design/claude-design-brief-staff-cabinet-list.md`](../../archive/design-prompts/claude-design-brief-staff-cabinet-list.md).
 
 **Evidence tiers used here.** **[owner, relayed]**: a ruling selected by the owner through AskUserQuestion and relayed by
 the coordinator; an option the owner picked, not a verbatim quotation. **[doc]**: a quotation from a repository
@@ -684,7 +684,7 @@ screenshots and the W4b-8 recording.
 ### W5 — the staff cabinet list: Claude Design round trip (item 5.2)
 
 The prompt is written in this planning step:
-[`docs/design/claude-design-brief-staff-cabinet-list.md`](../../design/claude-design-brief-staff-cabinet-list.md). W5 is
+[`docs/design/claude-design-brief-staff-cabinet-list.md`](../../archive/design-prompts/claude-design-brief-staff-cabinet-list.md). W5 is
 the owner pasting it into Claude Design with the listed attachments, then copying the export into
 `docs/design/mockups/` (sha256 recorded, as the Lot 3 copy was). **No code.** Implementation gets its own plan once
 the export exists. Tier: none (documentation; the owner reviews the brief).

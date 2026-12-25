@@ -1,5 +1,8 @@
 # Reading guide for `apps/web/src/messages/ro.json`
 
+> **Historical since M6B shipped (archived status, 2026-12-25). Do not read this to act.** The copy lives in
+> `apps/web/src/messages/` (ADR 0095). This file stays here because a test comment cites it.
+
 Collected 2026-09-06 on branch `wave/6t-finish`, ahead of milestone M6B's own waves, at the owner's
 request: *"can we in parallel extract all strings for internationalization milestone, just to start
 the files, no code replacements."*
@@ -188,7 +191,7 @@ Whichever way it goes, `ro.json` does not change; only `ru.json`'s treatment of 
 **all eight translated** (`Stejar Bardolino Natur` → `Дуб Бардолино натуральный`,
 `Gri Havanna` → `Серый Гавана`), which is one of the three answers this section lays out and not a
 ruling; it is flagged for the owner in
-[`gate-o2-russian-review.md`](gate-o2-russian-review.md) as F6, with transliterating and keeping the
+[`gate-o2-russian-review.md`](../archive/gate-o2-russian-review.md) as F6, with transliterating and keeping the
 manufacturer's Latin name named beside it. If the answer is *keep the Latin name*, the remedy has the
 same shape as *Hettich* and *Blum*: **no key, one spelling in every locale**. And the diacritic blind
 spot the section above opens with is **closed as a gate**, not as a blind spot — wave 6B-j

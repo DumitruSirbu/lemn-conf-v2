@@ -22,4 +22,17 @@ reasoning is `docs/decisions/`.
 
 | `STATUS-history.md` (2026-12-11 addition) | Gained a heading "Moved from STATUS.md on 2026-12-11": the per-wave entries and long phase table of the old STATUS, recoverable from `git show 1c0bad70:docs/STATUS.md`. | `docs/STATUS.md` (short current-state page). |
 
+### Moved here on 2026-12-25
+
+Older records name these files by their former paths.
+
+| File | Former path | Superseded by |
+| --- | --- | --- |
+| `design-prompts/claude-design-*.md` | `docs/design/claude-design-*.md` | The mockups in `docs/design/mockups/` and the ADRs each banner names. One-time prompts; the screens shipped. |
+| `design-prompts/account-*.md` | `docs/design/prompts/` | The account mockups and ADRs 0172 to 0174. |
+| `screen-inventory.md` | `docs/design/screen-inventory.md` | `docs/STATUS.md`. Out of date. |
+| `gate-o2-russian-review.md` | `docs/i18n/gate-o2-russian-review.md` | `apps/web/src/messages/` and ADR 0095. Gate O2 is closed. |
+| `m10-price-dashboard-release-notes.md` | `docs/release-notes/m10-price-dashboard.md` | `docs/STATUS.md`. |
+| `OWNER_FEEDBACK-2026-11-14.md` | `docs/OWNER_FEEDBACK.md` (the 2026-11-14 round) | `docs/milestones/done/M12-owner-feedback-2026-11-14.md` and ADRs 0182 to 0185. |
+
 New owner feedback goes into `docs/OWNER_FEEDBACK.md`.

@@ -119,7 +119,7 @@ session can learn fast where the project stands, without reading eight phase pla
 >
 > In the owner's words: *"russian I checked looks ok, if in future I will found something to fix I
 > will do this."* **All 235 leaves of `apps/web/src/messages/ru.json` are approved as drafted.**
-> [`docs/i18n/gate-o2-russian-review.md`](i18n/gate-o2-russian-review.md) carries the closure banner
+> [`docs/i18n/gate-o2-russian-review.md`](archive/gate-o2-russian-review.md) carries the closure banner
 > and is the record; it is not restated here.
 >
 > **Two of the aid's flagged items were product questions, not wording, and were put to the owner
@@ -716,7 +716,7 @@ PASS.
   review round has shipped its fixes (`4f3c808`), and **ADR 0105's e2e split has shipped**
   (`b60f298`) — so the milestone's **build scope is complete** and **after the gate the only thing
   left in M6B is the push**, now explicitly authorised.
-  - **What was open:** [`docs/i18n/gate-o2-russian-review.md`](i18n/gate-o2-russian-review.md) — all
+  - **What was open:** [`docs/i18n/gate-o2-russian-review.md`](archive/gate-o2-russian-review.md) — all
     **235** leaves of `ru.json` beside the Romanian they were translated from, grouped by namespace,
     in the catalogues' own key order. The file now carries its own closure banner; it is not
     restated here.
@@ -3663,7 +3663,7 @@ built].**
 `origin/main` `c48992e8`; HEAD `b48d4684`) [commit list and per-wave gate outcomes relayed by the coordinator ("each wave:
 QA, review, verify; hooks passed on each"); the scribe had no shell, ran nothing and re-read no gate output; the M12 plan
 carries the criteria].** Plan: [`M12-owner-feedback-2026-11-14.md`](milestones/M12-owner-feedback-2026-11-14.md); owner text:
-[`OWNER_FEEDBACK.md`](OWNER_FEEDBACK.md), *Round 2026-11-14*. M11 had merged as PR #17 (`c48992e8` is the base, per the plan header).
+[`OWNER_FEEDBACK.md`](archive/OWNER_FEEDBACK-2026-11-14.md), *Round 2026-11-14*. M11 had merged as PR #17 (`c48992e8` is the base, per the plan header).
 - **Shipped, per item (commit hashes as relayed):**
   - Items 1, 2 (corner cabinets take the kitchen's handle and have their own selector; ADR 0182): W1 `359812ba`.
   - Item 3 (a cabinet over the freestanding fridge, 700 mm deep; ADR 0183 and Amendment A): W2 `1b13a4e1` (generation places it),
@@ -3775,7 +3775,7 @@ for the owner to rule, not guessed; none is open now.
 | M8B Customer profiles (original plan) | Planned | After M8C by owner ruling, before launch; superseded in part by the two rows above | [`M8B-customer-profiles.md`](milestones/M8B-customer-profiles.md) | doc-quoted H:615, 6-15 |
 | M8C Generation fill and preset authoring | Waves F0-P9 committed, not closed | See the 2026-10-18 update in section 1; owner obligations open | Yes, [`M8C-...md`](milestones/M8C-generation-fill-and-preset-authoring.md) | git log (coordinator) + doc-quoted H:6-29 |
 | M8D Preset screens to the v2 mockup | W0 done; W1 in progress (2026-10-18, relayed) | Runs on this branch before its PR and before M8B (owner O-5) | Yes, [`M8D-...md`](milestones/M8D-preset-screens-to-mockup.md) | coordinator's brief (relayed) + doc-quoted plan banner |
-| M10 Manufacturer price dashboard | **Done 2026-11-11, archived** (section 1, *M10 CLOSED* entry; gate figures there). Everything after this sentence in the cell is the earlier history and is superseded. *Earlier:* **In progress** (2026-11-09, rewritten; the 2026-11-04 text was stale). Merged on `m10-price-dashboard`, pushed only up to `a6b23c18`, later commits local (corrected 2026-11-10; per the 2026-11-09 entries in section 1; the R4a/R4b merge state is not restated here): R5b, T4, T5, Q3a-Q3d, Q4, Q5a, Q5b, Q5c, Q5d, the e2e rewrite, R4c1. **Update 2026-11-10: R4c2 merged (`a9a35ce1`) and R4c3 merged and closed (`c9dd3536`); nothing in flight.** **Update 2026-11-10, latest: pushed, local and origin both `99857d26`; the final `ci:local` on this tree was in progress, result unknown.** **Update 2026-11-11: Z1 visual pass and Z2 audit done, `77fadd67` local, origin at `d3cb086b`; the final-tip `ci:local` re-run is pending; NOT archived (section 1, 2026-11-11 entry).** **Remaining:** see section 1, *Push state and Z gate, latest* (live S2/S4/S7 passed on staging; stray designs deleted; privilege test not run on staging; Z2 waits). K2a parked until K2b. **Push:** the ADR 0081 block is lifted by the owner's ruling of 2026-11-10; a green `pnpm ci:local` is still required. Open items: section 1, 2026-11-10 owner rulings | Branch `m10-price-dashboard`; runs in parallel with the open M8 work by owner instruction of 2026-10-26 (ADR 0176). Push state of the 2026-11-04 tip is not re-checked by the scribe | No (`milestones/done/M10-price-dashboard.md`; release notes: [`release-notes/m10-price-dashboard.md`](release-notes/m10-price-dashboard.md)) | coordinator's RUN results quoted in section 1 (relayed; the scribe ran nothing) |
+| M10 Manufacturer price dashboard | **Done 2026-11-11, archived** (section 1, *M10 CLOSED* entry; gate figures there). Everything after this sentence in the cell is the earlier history and is superseded. *Earlier:* **In progress** (2026-11-09, rewritten; the 2026-11-04 text was stale). Merged on `m10-price-dashboard`, pushed only up to `a6b23c18`, later commits local (corrected 2026-11-10; per the 2026-11-09 entries in section 1; the R4a/R4b merge state is not restated here): R5b, T4, T5, Q3a-Q3d, Q4, Q5a, Q5b, Q5c, Q5d, the e2e rewrite, R4c1. **Update 2026-11-10: R4c2 merged (`a9a35ce1`) and R4c3 merged and closed (`c9dd3536`); nothing in flight.** **Update 2026-11-10, latest: pushed, local and origin both `99857d26`; the final `ci:local` on this tree was in progress, result unknown.** **Update 2026-11-11: Z1 visual pass and Z2 audit done, `77fadd67` local, origin at `d3cb086b`; the final-tip `ci:local` re-run is pending; NOT archived (section 1, 2026-11-11 entry).** **Remaining:** see section 1, *Push state and Z gate, latest* (live S2/S4/S7 passed on staging; stray designs deleted; privilege test not run on staging; Z2 waits). K2a parked until K2b. **Push:** the ADR 0081 block is lifted by the owner's ruling of 2026-11-10; a green `pnpm ci:local` is still required. Open items: section 1, 2026-11-10 owner rulings | Branch `m10-price-dashboard`; runs in parallel with the open M8 work by owner instruction of 2026-10-26 (ADR 0176). Push state of the 2026-11-04 tip is not re-checked by the scribe | No (`milestones/done/M10-price-dashboard.md`; release notes: [`release-notes/m10-price-dashboard.md`](archive/m10-price-dashboard-release-notes.md)) | coordinator's RUN results quoted in section 1 (relayed; the scribe ran nothing) |
 | M11 Owner feedback of 2026-11-07 | **Merged as PR #17** (`c48992e8` is the base of M12's branch; source: the M12 plan header, coordinator-relayed). **Not archived** (the plan is still in `milestones/`). **Scope that shipped is not recorded here:** the last STATUS record (2026-11-14) shows W0-W3b committed and W4a implemented with review fixes landed; **this page holds no record of W4a's commit, or of W4b, W4c or W5 being built**, so none is claimed. *Earlier (2026-11-13/14):* W0 `dfc9db48`, W1 `05d1dc74`, ADR acceptance `c3f504c9`, W2a `99f641e7`, W3a `0a30f012`, W2b `ea4b2a96`, W3b `ceacdaed`; push hold discharged 2026-11-14 (section 1). Open question for the coordinator: confirm W4a-W5 state and whether to archive | Branch `fix/owner-feedback-2026-11-07`; ADRs 0179-0181 Accepted | Only to confirm what shipped, [`M11-owner-feedback-2026-11-07.md`](milestones/M11-owner-feedback-2026-11-07.md) | coordinator's relay (M12 plan header) + STATUS records; the scribe ran nothing |
 | M12 Owner feedback of 2026-11-14 | **Built and pushed; gate owed (test database)** (2026-11-15): W0-W6f plus close-out (`348a157f..09bf9089`) pushed to `origin/main` `09bf9089` directly by the owner (no PR). Test audit done (4 cannot-fail fixed). `pnpm ci:local` failed for the shared test database, not M12 code. e2e unverified. Plan not archived | Branch `fix/owner-feedback-2026-11-14` (work now on main); ADRs 0182-0185 Accepted (0183 with Amendment A); e2e specs edited but never run green | Yes, [`M12-owner-feedback-2026-11-14.md`](milestones/M12-owner-feedback-2026-11-14.md) | coordinator's relay of the commit list; section 1, 2026-11-15 entry (the scribe ran nothing) |
 | M13 Staff "Presete" screen (S5, v4) | **Built and pushed 2026-11-28** (waves W0–W9 merged; branch tip in git). Test audit `docs/test-audits/m13-close-audit.md`; its cannot-fail rows fixed. Migrations 0031–0033 and their grants applied on preview and production 2026-11-28 (owner approved; grants verified by `has_*_privilege`, the `app_designs` privilege test not run). `DELETE` on `presets` granted to `app_designs` on preview and production 2026-11-28. Owner rulings 2026-11-28: ro/ru copy approved; consent residual kept as ruled (T-5, accepted risk); the unaudited M11/M12 range `d3cb086b..c48992e8` is an accepted gap. Next.js upgraded to 16.4.6; the visual pass is done. | Branch `claude/presets-admin-panel-54e212` (from `main` `c48992e8`). ADRs 0186 (presets) and 0187 (limits) **Accepted** 2026-11-15 by the owner, conditional on the security fixes; security re-check 2026-11-15: acceptance holds, F1–F10 applied. Numbering checked (no collision). W1a and W7a dispatchable. O-11 ruled (hard delete) | Yes, [`M13-staff-presets-screen.md`](milestones/M13-staff-presets-screen.md) | architect's plan (doc); nothing run but `cmp`/`shasum`/`diff`/`grep`/`git` |
@@ -3958,3 +3958,65 @@ finding keeps the milestone open. M8's close includes the first incremental audi
 The phase-table row as it stood:
 
 | M18 Multi-tenant foundation (platform P1) | **Live 2026-12-24** (PR #28, `71a37d0e`), not archived yet: see section 1. *Before that:* on branch `m18-multi-tenant-foundation`: **W0 done** 2026-12-11 (the executor keeps the Neon HTTP `sql.transaction`; [report](research/2026-12-platform/m18-w0/REPORT.md), ADR 0197 note of that date; preview and production S0.1 owner-run, owed before W8b closes); **W1 in progress**; **W3 closed** 2026-12-12; **W8a implemented, QA'd and reviewed, merged as `06f604ba` (corrected 2026-12-15)** (branch `claude/m18-w8a-contract-fks-02c6ac`, `2a3a0a9d`); **W8b implemented, QA'd and reviewed, merged as `ad485a1d` (corrected 2026-12-16)** (branch `m18-w8b-rls`, `e7f93f79`; see section 1); **W9 implemented, QA'd and reviewed, not merged** (branch `claude/m18-w9-no-default-55ed25`; see section 1); **W1b closed** 2026-12-12, commit `cd7fffb1` (QA's one red fixed, logic and clean-code reviews no blockers, security nothing exploitable in P1, fix round done; apps/web vitest 1528 files / 38403 tests exit 0, persistence 1041 + 9152 + 81 app role, coordinator-run) [git; see the plan's §7 W1b status]. Planned 2026-12-11, revised after review and for the owner's rulings on Q1, Q5 and Q6 (13 waves); entry gates: E1 ADR 0197 accepted (met 2026-12-11); E2 M17 merged (met, PR #26) and the branch cut (the branch contains `494aa893` [git, 2026-12-11]); E3 databases in the staging branch (met 2026-12-11); E4 CI secrets added (met 2026-12-11; wiring is W1's); E5 retired | doc-quoted; [`milestones/M18-multi-tenant-foundation.md`](milestones/done/M18-multi-tenant-foundation.md) |
+
+## Moved from STATUS.md on 2026-12-25
+
+*Former section 1, verbatim:*
+
+- **`main` is at `71a37d0e`** (2026-12-24, the merge of M18) [git]. Every milestone through **M16** and the
+  open-fronts view are merged and archived. Merged PRs after #17: #18 M13 (2026-11-29), #19 M14 (2026-12-01), #20
+  `perf/admin-round-trips` (2026-12-02), #21 `claude/kitchen-configurator-1c-screens-9add43` (2026-12-04), #22
+  `claude/editor-room-card-start-over` (2026-12-05), #23 M15 (2026-12-07), #24 M16 (2026-12-08), #25
+  `feat/open-fronts-mode` (open-fronts view, ADR 0195, 2026-12-11), #26 M17 (move over the corner, ADR 0196,
+  2026-12-11). Earlier: #14 M8B accounts (2026-10-25); #11 to
+  #13 M8 review/contact/success, the mail work and the empty-space fixes (2026-10-15 to 2026-10-19). M12 was pushed
+  straight to main by the owner (no PR).
+- **M17 (move over the corner) merged as PR #26 on 2026-12-11 and is archived** [git]. Its ADR was renumbered 0195 →
+  0196 at its merge (backlog 340, resolved). Its two open backlog entries were renumbered 333/334 → 378/379 when main
+  was merged into the platform branch, because that branch had already used 333 to 377.
+- **Next phase: the platform expansion**, program in [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) (phases P1 to P9).
+  **M18, multi-tenant foundation (P1), is merged and live since 2026-12-24** (see its entry below):
+  [`milestones/M18-multi-tenant-foundation.md`](milestones/done/M18-multi-tenant-foundation.md). Its records are ADR 0197 (**Accepted** 2026-12-11) and ADR 0198 (**Proposed**). Later
+  phases are backlog 342 to 377 and 380 to 383. Research: `research/2026-12-platform/` [doc-quoted, 2026-12-11].
+- **M18 (multi-tenant foundation) is live since 2026-12-24 and archived.** PR #28 merged as `71a37d0e`; `0036` to `0055`
+  are applied on preview and production, S0.1 is met on both, and this page's earlier wave entries are in
+  [`archive/STATUS-history.md`](archive/STATUS-history.md) [run; ADR 0197's note of 2026-12-24]. Pre-M18 code can no
+  longer be deployed. Carried open:
+  - **GATE (security S1, S3): no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off** until every route, page
+    and API handler resolves its organization with a census proving it, and the resolver is bounded against client-chosen
+    hosts (backlog 388, P2). `/api/cron/*` must be exempt or the deployment host mapped first.
+  - **Owner:** the shop's real number (`apps/web/src/shop/shop-phone.ts`); rotating `staging-boss`'s password; when to
+    retire the Neon branches `before-m18-preview` and `before-m18-production`.
+  - **Test audit:** partial (backlog 409). Backlog 397 to 408 are the milestone's other recorded items.
+- **Owner ruling 2026-12-11: launch first, payments mocked** ([roadmap §0](PLATFORM_ROADMAP.md)). After M18: organization
+  sign-up with language choice (L2), the organization admin (L3), consumer organization 1 with free limits and premium
+  cabinet types behind one entitlement check (L4), payments built behind the port with a mock provider (L5), then a
+  launch to testers (L6). The real provider, prices and plans wait for feedback. L2 and L3 are planned as [M23](milestones/M23-organization-sign-up.md) and
+  [M20](milestones/M20-organization-admin.md) (2026-12-12, nothing built).
+- Two small unmerged docs items: `feat/login-register` has 3 docs-only commits not on main (a Lot 3 staff test audit;
+  backlog 341); `claude/m14-translations` has 1 (a dependency pin; backlog 337) [git, coordinator].
+- Gates (`pnpm check`, `pnpm ci:local`) at main's tip `494aa893` were not run by this page's author; M17's branch ran
+  `pnpm ci:local` before its PR (two failures, both handled: PR #26's description). Run them and quote the
+  result before claiming either.
+
+*Former Open-list entry, verbatim:*
+
+- **L4 and L5 (M21, M22, 2026-12-12):** W1 of each (domain only) implemented, merged into
+  `m18-multi-tenant-foundation` 2026-12-12 (merge `a59e5d14`), commit `b5f2d9fc` (plans and ADR 0200: `7964ca7f`). Cycle run: implement,
+  adversarial QA (15 red, then 1 more after review fixes, all fixed), logic and clean-code review (no blockers;
+  should-fix items fixed), verify. Coordinator ran from `packages/configurator-domain`: `vitest run tests/entitlement
+  tests/billing tests/index.test.ts tests/dist-module-graph.test.ts
+  tests/contact/qa-8h-package-purity.adversarial.test.ts` gave `Test Files 13 passed (13)`, `Tests 437 passed (437)`;
+  `tsc --noEmit` clean; eslint and prettier clean on touched files; pre-commit hook passed (relayed, not re-run by the
+  scribe). Not run: full `pnpm ci:local` (milestone end, per the 2026-12-11 narrowing). Later waves wait on M18. Owner
+  questions M21 Q1 to Q9 and M22 Q1 to Q7, work proceeding on
+  the recommendations (owner, 2026-12-12); acceptance of ADR 0200.
+
+*Former Open-list entry on migrations, verbatim:*
+
+- **Migrations and grants:** per the last records, `0031` to `0033` and the `presets` `DELETE` grant were applied on
+  preview and production on 2026-11-28, `0034` and `0035` plus 4 grants on test, preview and production (M13 and M14
+  entries, relayed), `0030` on preview and production on 2026-11-14. **Not recorded as confirmed anywhere read:**
+  `0009` to `0011` on preview and production (backlog 334) and the account migrations `0016` to `0022` (backlog 335).
+  Check `pnpm migrate:status` per environment before assuming either. The `app_designs` privilege test after M13's
+  migrations was not run (backlog 336).

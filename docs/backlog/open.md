@@ -26,6 +26,13 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 430. Two M10 release-note items were owed and had no backlog entry — RECORDED 2026-12-25 (documentation clean-up)
+
+**What.** The archived M10 release notes (`docs/archive/m10-price-dashboard-release-notes.md`) name two items no other record
+carries: production had no stored price-book version (`price_book_versions` 0 rows, one draft row), and the copy lock's
+"Drafted" comments were still to be flipped after the owner approved the texts. Neither was re-checked on 2026-12-25.
+Numbers 410 to 429 are left free for M23's branch. **Owner:** unassigned.
+
 ## 409. The M18 test audit was partial: about 390 web and several persistence test files were only searched — RECORDED 2026-12-23 (M18 close)
 
 **What.** The three reports in `docs/test-audits/2026-12-22-m18-close-*.md` cover the riskiest files. Not covered: about 390 of 438 changed web test files beyond their titles, the persistence files listed under *Not covered* in the "remaining" report, every live arm (read, never mutated), and 34 isolation-titled fake tests left unsettled. **Consequence:** the next audit must not take `3021a3a8` as a full baseline. Also left by the reports: the near-duplicates, `update only` / `delete from only`, and an `enable` or `force` on another table counting toward a new table (L7, L20, L21). **Owner:** unassigned.
@@ -326,14 +333,6 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 ## 341. Three docs-only commits on `feat/login-register` are not on main (a Lot 3 staff test audit) — RECORDED 2026-12-11 (documentation cleanup)
 
 **What.** `git log` on `refs/remotes/origin/main` shows PR #14 (`feat/login-register`, M8B accounts) merged 2026-10-25, but the branch has 3 commits that are not on main, all docs-only: a Lot 3 staff test audit. **Source:** coordinator, `rtk proxy git log`, 2026-12-11 [relayed]; the commits were not read. **Wanted.** Cherry-pick or merge the audit into a docs PR, or decide it is dropped. **Owner:** coordinator.
-
-## 340. ADR number 0195 is used twice: main's open-fronts record and the unmerged M17 branch's record — RECORDED 2026-12-11 (documentation cleanup)
-
-**What.** Main holds [ADR 0195](../decisions/0195-the-open-fronts-view-opens-cabinets-by-their-own-mechanism-and-never-touches-the-design.md) (open-fronts view, PR #25). The branch `m17-move-over-the-corner` (12 commits ahead of main; "built, audited and gated on the branch; the close waits on push and merge", coordinator, relayed) carries its own ADR numbered 0195. **Wanted.** Whoever merges M17 renumbers its ADR (next free number is 0196 at this date), repoints every citation in that branch's code comments, tests and plan, and adds its row to `decisions/README.md`. Main's 0195 keeps its number: it is already merged. M17's plan is not on this branch and was not read. **Owner:** the person who merges M17.
-
-**Dated note, 2026-12-11 (platform planning): 0196 is reserved for M17.** The platform records written on branch `claude/white-label-multi-org-eab8d1` start at **0197** ([ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md), [ADR 0198](../decisions/0198-a-marketplace-send-copies-the-design-into-the-manufacturers-organization-and-the-consumer-keeps-only-an-estimate-that-names-what-is-unpriced.md)), so M17's renumbered record takes **0196** whichever branch merges first. Nothing else may take 0196.
-
-**Resolved 2026-12-11:** M17 merged as PR #26 with its record renumbered to 0196 (merge commit `17d0235d` on its branch); main's 0195 (open-fronts) is unchanged. Move to `resolved.md` at the next backlog sweep.
 
 ## 339. M16 §12 item 8: stored preset rows get no rewrite by default — RECORDED 2026-12-11 (carried from the archived M16 plan)
 
@@ -1128,75 +1127,6 @@ earlier in the funnel. Shape of the idea:
 Not decided. Needs an owner call on: id scheme (keep nanoid vs. adopt v7 and accept the tradeoff),
 whether step 1 mints before or after the wall-size intake is complete, and which milestone this and
 step 1 itself belong to.
-
-## 41. The sink, its bowl and its faucet do not follow the cabinet-depth setting — RULED 2026-09-07 ([ADR 0098](../decisions/0098-the-sink-is-centred-at-the-declared-depth-and-a-deeper-worktop-grows-behind-it.md)), **SHIPPED 2026-09-08**
-
-**The owner ruled 2026-09-07:** *"It should be centered. And the gap should become bigger behind — so between the wall and the sink and faucet. Same principle as with hob."* [ADR 0098](../decisions/0098-the-sink-is-centred-at-the-declared-depth-and-a-deeper-worktop-grows-behind-it.md) declares `SINK_FRONT_CLEARANCE_MM = 110` — the centred value at 600 — and derives the seat from it, so the bowl's front clearance is 110 at every depth and the faucet's clearance to the wall goes 2 -> 22 mm at 600 and 52 -> 122 mm at 700. **It moves the shipped 600 mm kitchen forward by 20 mm**, deliberately, which is the one place it departs from ADR 0087; the wave's close-out must record that parity re-baseline rather than absorb it. This entry closes when that wave ships, not before. **Closed 2026-09-08.** The wave shipped: `SINK_FRONT_CLEARANCE_MM = 110` derived from `(620 - 400) / 2`,
-`SINK_SEAT_OFFSET_M` derived like the hob's, and the hardcoded `az = 0.2` removed. Adversarial QA
-measured it independently and the result is **stronger than the ruling asked for**: the front clearance
-is exactly 110 mm at *every* integer depth from 490 to 1400 mm, not merely at the two the wave
-measured, so the centring is a genuine relation rather than a constant fitted to two data points, and
-`faucetToWallMm(d) = d - 578` holds exactly with the sign change at 578. The six re-baselined M1 parity
-rows are each provably the 20 mm centring and nothing else, and the ledger is exact rather than a
-tolerance — nudging the clearance to 111 turns parity red. The parity re-baseline this entry required
-the wave to *record rather than absorb* is recorded in ADR 0098 and in the wave's commits
-(`30b5e3d`, `0ff3faa`, `cd0e43c`). **The observation below is left unedited as the original report.**
-
-Found 2026-09-05 while measuring the hob for
-[ADR 0087](../decisions/0087-the-hob-holds-its-reach-and-a-deeper-worktop-grows-behind-it.md). **Same
-class of defect, different fixture, and deliberately not decided by that record** — the owner ruled
-on the hob and only the hob, and inventing the parallel ruling for a sink is the silent product
-change this file exists to prevent.
-
-**What was observed.** Build `base-sink` at both depths ADR 0056 declares and the entire sink
-assembly is **byte-identical** at 600 and at 700 — `sink_rim_*`, `bowl_*`, `drain_*` and every
-`faucet_*` mesh — while the worktop around it grows 50 mm forward and 50 mm back. Measured in the
-body's own local frame, metres, `+z` towards the customer:
-
-| Local `z` | at 600 | at 700 |
-| --- | --- | --- |
-| worktop back edge — the wall plane | −0.290 | −0.340 |
-| `faucet_escutcheon` | −0.288 … −0.192 | −0.288 … −0.192 |
-| sink aperture (`sink_rim_back` … `sink_rim_front`) | −0.200 … 0.200 | −0.200 … 0.200 |
-| door front face | 0.298 | 0.348 |
-| worktop front edge | 0.330 | 0.380 |
-
-So at 600 the bowl's front rim is **130 mm** behind the worktop's front edge and the faucet stands
-**2 mm** off the worktop's back edge; at 700 those become **180 mm** and **52 mm**.
-
-**What is actually true in the code.** `baseCabinet`'s sink arm (`packages/three-adapter/src/
-kitchen-parts.ts`) splits the counter around a fixed `0.70 × 0.36` aperture centred on the body
-origin, and seats `builders["sink-faucet"]()` by setting **only** its `y` — its `z` stays at the
-carcass centre. Nothing in the assembly reads `carcassFrontM` or `counterDepthM`, which is what
-`OVEN_FORWARD_OFFSET_M`, `MICROWAVE_FORWARD_OFFSET_M` and `HOOD_SEAT_OFFSET_M` all do.
-
-**It is not a geometry defect and no gate is wrong to be green.** Nothing intersects, nothing
-floats, no wall is crossed, and the body's finished depth is its worktop's at both depths
-(`baseFinishedDepthMm`, 620 / 720) — so `cabinet-depth-sweep.parity.test.ts`,
-`room-composition.parity.test.ts` and `occupied-depth.parity.test.ts` are all correct to pass. The
-sink also stays a constant 20 mm rear of its worktop's centre at both depths, which is a **coherent
-rule** — "a sink is centred in its worktop" — and may well be the right one.
-
-**Why it still needs an answer.** The owner's reason for the hob ruling was reach: *"when you cook
-you should use easy the back hob circles in same way as it was 600 mm worktop"*. A bowl 50 mm further
-away and a tap 50 mm further back are the same argument on the fixture a customer leans over most.
-Three shapes, and only the owner can choose:
-
-- **Front-aligned, like the hob and the hood** — the aperture holds a constant clearance to the
-  worktop's front edge and the added depth appears behind the tap. Consistent with ADR 0087 and
-  ADR 0039; costs the tap its position hard against the back edge, which is where a tap normally
-  goes.
-- **Centred in the worktop** — what ships today. Splits the 100 mm evenly; the bowl loses 25 mm of
-  reach and the tap gains 25 mm of counter behind it.
-- **Rear-aligned** — the tap holds its 2 mm to the back edge and all 100 mm appears in **front** of
-  the bowl. Physically what a plumber would do, and the worst of the three for reach.
-
-**What deciding it would cost.** One wave in `packages/three-adapter` only, the shape of wave 6U: the
-aperture's and the faucet's seats become derived from the depth-parameterised locals instead of the
-body origin, with a sweep over ADR 0056's declared depths asserting the chosen relation at both. No
-domain declaration moves (the body finishes at its worktop either way), no stored field changes and
-no migration is owed, for the reason ADR 0087 decision 5 gives for the hob. **Reachable today** —
-`p0` is the shipped 800 mm sink base and the depth control shipped in wave 6K.
 
 ## 42. `tall-pantry`'s door-leaf/handle declaration should be pinned separately from the real catalogue — HIGH, QUEUED FROM THE 2026-09-05 CERTIFICATION AUDIT
 
@@ -2423,17 +2353,6 @@ server enforces for every browser; browsers cap a lifetime near 400 days [recall
 100 rounds [QA-run, one sample], against the triage's 12 of 100 before it; **0 of 100 is not a fix.** Until decided the two-tab spec stays unskipped, and 8T's gate
 cannot be ticked unless the owner accepts the residual. [ADR 0155](../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md), *Q35*.
 
-## 90. SEC-7E3b.3 — the rotation `UPDATE` has no rate limit — FOUND 2026-09-23, DEFERRED TO M8
-
-**Found by M7 wave 7E3b's security review** (SEC-7E3b.3 at the
-[7E3b close-out](../milestones/done/M7-room-and-presets.md#7e3b-close-out--2026-09-23)). Every mint issues
-one `UPDATE designs SET visitor_hash = …` unconditionally; nothing bounds how often one caller can
-trigger it. ADR 0114 decision 7 already names M8's limiter and WAF scope as the control for mint
-abuse generally; this is that same gap, named for the rotation write specifically rather than built
-here. No owner yet; phase is M8.
-
-**Closed 2026-10-09 by wave 8F:** a rotation happens only in a mint the limiter passed ([ADR 0155](../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md), decision 6; the plan's *8F, the records*).
-
 ## 92. SEC-U1.1 — the largest storable design row grows to 523,972 bytes — FOUND 2026-09-29, DEFERRED TO M8's LAUNCH GATE
 
 **Found by M7B wave U1's security review** (S1.1, Low; `docs/milestones/done/M7B-u-shaped-rooms.md`, *U1
@@ -2452,20 +2371,6 @@ close-out*). After U1, an L or straight document may carry up to 1893 empty colu
 wall-C entries even though it has no wall C — `MAX_EMPTY_COLUMNS` is a global cap, not a per-shape
 one. An optional per-shape count check (walls × 631) would tighten this; it is recorded, not built.
 No owner, no phase.
-
-## 94. AC6's mirror-equivariance property ran on arbitrary U documents, not generated U kitchens — FOUND 2026-09-29, CLOSED 2026-09-29 (M7B wave U2)
-
-**Found by M7B wave U1's logic review** (R1.3; `docs/milestones/done/M7B-u-shaped-rooms.md`, U1 acceptance
-criterion 6 and *U1 close-out*). The property (1000 runs, `mirrorUDesign` reviewed, sabotage both ways
-confirmed) exercised arbitrary U documents and a restated fixture rather than designs
-`generateKitchen` actually produces for a U shell. This is not a defect in what shipped — U1 has no
-generator arm for a U yet — but the property should be re-run against real generated U shells once
-one exists. **Owed to wave U2's acceptance criterion A2**, not open-ended.
-
-**CLOSED 2026-09-29 — discharged by M7B wave U2.** AC6's mirror property now runs on real
-`buildUShellDesign` outputs through `mirrorUDesign`, 200 samples plus about 80 boundary rooms, zero
-findings, voids mirroring as predicted (`docs/milestones/done/M7B-u-shaped-rooms.md`, *U2 close-out*). No
-further action owed.
 
 ## 95. The A∩C corner sweep also marks a stray wall-C span on an L or straight document — FOUND 2026-09-29, OPTIONAL, NOT SCHEDULED
 
@@ -2655,14 +2560,6 @@ specs catch it, `top-bar-back.qa-m7c-c1-s3.adversarial.desktop.e2e.spec.ts` and 
 `configure/`, now use it as well as the settings strip. The extraction was for reuse and not a move
 (M7C plan, C1 S3). **Trigger:** a third asker. Then move it to a shared location. No owner, no phase.
 
-## 114. Two e2e helpers break on the generated top row — FOUND 2026-10-02 BY C3 S1's QA — CLOSED 2026-10-06, FIXED IN `fecd430` (CE S1)
-
-**Read by QA, not run [relayed].** (1) `apps/web/tests/e2e/support/qa-u5-cutaway.ts:101, :145, :233`: wall
-B's top-row openings in the U 3000 fixture drop from three to one, and the taps aim at the wall's middle and
-expect a void. (2) `apps/web/tests/e2e/support/u-gate-journeys.ts:498-503, :520-531`: `toEqual([hood])` now
-gets the hood and a wall cabinet, and `find` returns the generated top over the hood. Both follow from
-`02b1c7b` and are owed to M7C wave CE, which restates what earlier waves moved. Not re-read by the scribe.
-
 ## 115. The 2600 mm top-row line is derived in two places — RECORDED 2026-10-02 BY C3 S1, PINNED, NOT SCHEDULED
 
 The line is `TOP_ROW_Y0_MM + HEIGHT_FLEX_MIN_OPENING_MM` in `upper-policy.ts` and `y0 + height ≤ room
@@ -2735,17 +2632,6 @@ answers in milliseconds, but the settings trigger enables only after the first f
 7-11 s under local load, 7-10 s on the runner. A real low-end device may show the disabled state for that
 long. A product question, not a defect; no owner, no phase.
 
-## 121. F1 — `scripts/gates/boundary.sh` matches a driver import on one line only — FOUND 2026-10-07 BY M8 8B's QA — CLOSED 2026-10-08 BY M8 WAVE 8D3 (`b5aed77` … `be4ffe2`)
-
-**Closed 2026-10-08 by wave 8D3** (*8D3 as closed* in the M8 plan): the gate reads every import form and
-eight extensions, checks manifests, and has a fixture test; it runs at pre-commit and in `pnpm check`.
-Follow-ups are 136 to 138. The entry below is kept as found.
-
-**Source [doc, `docs/milestones/M8-review-contact-success.md`, 8B adjudication of QA, F1].** The architecture
-gate matches a Postgres-driver import on one line, so a Prettier-wrapped import or a dynamic import outside
-`packages/persistence` passes it. It predates wave 8B and is not in its files. **Owner:** the coordinator,
-under `docs/best-practices/ci-and-local-gates.md`. **Trigger:** before wave 8E adds persistence code.
-
 ## 122. F5 — a session close that never returns hangs `applyMigrations` — FOUND 2026-10-07 BY M8 8B's QA, UNMEASURED
 
 **Source [doc, same section, B8 restated and F5].** If `end()` never settles, `applyMigrations` never
@@ -2785,52 +2671,6 @@ comments in `use-honour-arrival.ts` still run past ADR 0136's length; trimmed by
 (2) A faint vertical line beside the locale chip at 1440 px that the visual verifier could not attribute. (3) The
 editor's Russian top-bar title is truncated to *"Конфигур…"* (pre-existing). (4) The locale chip's height, a
 shared component (the verifier's V7). Same trigger as above, except that (4) and (2) need a look first.
-
-## 125. Three e2e specs fail under `CI=1` and nobody has investigated them — FOUND 2026-10-07 BY M8 8A S1, TRIAGE BEFORE 8F — TRIAGED 2026-10-09, CLOSED; RESIDUE IS 161, THE DEFECT IS 89
-
-**Source [doc, M8 plan, *8A figures* S1 row B ii].** A full e2e run with `CI=1` (a build and `next start`)
-gave 619 passed, 3 failed, 2 skipped: `qa-7e3b-s6-lock.adversarial.e2e.spec.ts:112` (rounds 1 and 5) and
-`qa-7e3b-s6-two-tab-convergence.adversarial.desktop.e2e.spec.ts:21` (round 2 of 3; *"did not open with
-canWrite: true"*; **annotated 2026-10-08: that desktop spec file was deleted in the tests-review fix-up (row E1), the
-mobile project's rounds carry the race [relayed]; Glob finds no such file**). Backlog 117 (the remote test database dropping connections) does not mention them, so this
-is a separate entry; whether they are the same family is unknown. **Owner:** the coordinator. **Trigger:**
-wave 8F is not dispatched until each has been re-run alone and recorded as a flake, a test fault or a defect
-(plan, 8F S0, item 5).
-
-**A fourth, 2026-10-08 (QA10, M8 wave 8D's QA) [QA-run, relayed].** `top-bar-back…desktop:179` (the Control/Meta
-click) failed once under `CI=1` on a 5 s URL wait and passed 4 of 4 on repeat. A pre-existing desktop spec, not
-8D's; classified test-fidelity. It joins the three above for the 8F S0 triage.
-
-**TRIAGED 2026-10-09 [QA-run by the agent `m8-e2e-triage` at `af55c16`, relayed; raw logs and traces are in the session scratchpad, not
-in the repo].** *Method:* CI's own step (`CI=1 … playwright test <file> --project=<mobile|desktop>`, a build and `next start`), each spec
-alone, 42 invocations, about 45 minutes; config retries is 0. The trigger above (*"not dispatched until each has been re-run alone and
-recorded as a flake, a test fault or a defect"*) is **met as a recording**. Whether the measured defect holds 8F is **put to the owner**;
-the coordinator proceeds with 8F's planning meanwhile, on the owner's standing instruction of 2026-10-09 (his words: *"if any blockers
-just skip that part and do next one till I will come and will decide"* [relayed]).
-
-- **"round N/10: two tabs … converge on the lock"** (`qa-7e3b-s6-two-tab-convergence.adversarial.e2e.spec.ts`, mobile): 250 rounds, 13
-  failed. Alone 0 of 100; one worker 0 of 40; eight workers x10 12 of 100; in the whole suite 1 of 10. **Class: a product DEFECT**, the
-  race backlog 89 already records (the save-versus-rotation residual of ADR 0114 H1/H6), now measured. The measurement, the customer
-  effect and the proposed fixes are written in 89.
-- **"release timing, round N"** (`qa-7e3b-s6-lock.adversarial.e2e.spec.ts`, mobile): 144 rounds, 0 failed here. Classed the same race
-  [inferred from the 2026-10-07 log's signature: it failed at `:134` after `:132` passed]; **not reproduced**. The lock spec's other
-  four tests: 24 runs each, 0 failed, and no failure was ever recorded.
-- **"a Control/Meta click opens Step 1 in a new tab"** (`top-bar-back.qa-m7c-c1-s3.adversarial.desktop.e2e.spec.ts`): 24 runs, 7
-  failed (alone 6 of 10; eight workers 1 of 10; one worker x3 0 of 3). **Class: a TEST FAULT.** The product is right: the new tab did
-  one GET, 200, and its screenshot shows Step 1 filled in. The assertion `expect(opened).toHaveURL(...)` at `:194` times out with
-  `Received: ""` [cause inferred from `playwright-core` 1.62.1's source: its pre-check waits while the frame has a pending document].
-  Proposed smallest fix, **not applied and not tested:** poll `opened.url()` for the expected URL. Now entry 161.
-- **The deleted desktop two-tab file** (`qa-7e3b-s6-two-tab-convergence.adversarial.desktop.e2e.spec.ts`, 31 lines, 3 rounds of
-  `runOneTwoTabRound`) was deleted in `ee834b6` (tests review E1) as a duplicate with no viewport branch [the agent ran git]; the
-  mobile file's 10 rounds and the lock spec's 6 release-timing rounds cover it.
-- **The whole e2e suite under `CI=1`, eight workers, once**, split by project and shard: 677 tests, 676 passed, 1 failed, 0 skipped
-  (desktop 193 of 193; mobile shard 1 of 2: 242 of 243; mobile 2 of 2: 241 of 241). The one failure is two-tab round 10/10, the same
-  trace pattern. **Nothing failed outside the four named.**
-- *Not established:* the lock spec's own failure (its class rests on the old log's signature); behaviour on a real CI runner; why the
-  top-bar test fails 6 of 10 alone and 0 of 3 repeated at one worker; in 4 of 13 traces the recorded PUT end precedes the POST end
-  although the jar still ends stale. The tree was clean and port 4320 free afterwards; no file changed.
-
-**Closed by this triage;** the residue is 161 (the test fault's fix and the fidelity note), and the defect stays in 89.
 
 ## 126. The price bar and the breakdown print "De la 0 MDL" for a kitchen holding only customer-supplied bodies — FOUND 2026-10-07 BY M8 8C's QA, A PRODUCT QUESTION
 
@@ -3018,50 +2858,6 @@ a candidate for a defect.
 measured. A page that refuses by `isDesignId` would close an older design's link. The owner reads the live ids once, a
 count and no value. **Owner:** the owner. **Trigger:** before 8L's S2 ships.
 
-## 147. `e2e-shard-budget` fails at `ee834b6`, and the pre-push hook runs it — FOUND 2026-10-08 BY THE COORDINATOR'S `ci:local` — CLOSED 2026-10-08, FIXED IN `8aba717` (option 1)
-
-**Closed 2026-10-08 [relayed by the coordinator, who ran the commands].** The owner, verbatim: *"ok do option 1, split the file"*.
-`8aba717` split `room-desktop-line.desktop.e2e.spec.ts` (69 tests) into `room-desktop-line.criteria-03.desktop.e2e.spec.ts` (2),
-`room-desktop-line.criteria-04-10.desktop.e2e.spec.ts` (37) and `room-desktop-line.criteria-12-17.desktop.e2e.spec.ts` (30), with the
-shared helpers in `apps/web/tests/e2e/support/room-desktop-line.ts`; a move, not a rewrite (QA found the 193 desktop titles
-identical). Desktop shards of 3 are now 65 / 67 / 61 against the ceiling of 70 (`e2e-shard-budget.mjs` exit 0); mobile unchanged at
-82 / 89 / 73 / 81 / 97 / 63. `pnpm ci:local` at `8aba717`: all gates green. The residue is entry 153. The text below is the entry as
-first written and is kept as history.
-
-**Source [coordinator-run, `pnpm ci:local` at `ee834b6`; `docs/archive/TESTS_REVIEW.md`, *Progress*].** The tests-review fix-up deleted three
-desktop e2e spec files (6 tests), which moved Playwright's split, because a file is never divided across shards
-(`scripts/gates/e2e-shard-budget.mjs`, `RATCHETED_CEILINGS`). Desktop shards of 3 now hold 132 / 0 / 61 tests against a
-ceiling of 70. `room-desktop-line.desktop.e2e.spec.ts` holds 69 of the 193 desktop tests. **Measured by the coordinator** with
-`playwright test --list --shard` [relayed]:
-
-| Desktop shards | Tests per shard |
-| --- | --- |
-| 4 | 52 / 80 / 40 / 21 |
-| 5 | 39 / 93 / 0 / 40 / 21 |
-| 6 | 33 / 99 / 0 / 0 / 40 / 21 |
-| 7 | 28 / 34 / 70 / 0 / 10 / 30 / 21 |
-
-Only 7 fits. **Options put to the owner, undecided:** (1) split `room-desktop-line.desktop.e2e.spec.ts` (the coordinator's
-recommendation, and what the gate's own comment asks for); (2) raise desktop to 7 shards in `ci.yml` and in the gate; (3)
-restore the deleted specs. **The pre-push hook runs this gate, so the branch cannot be pushed until this is decided.**
-Related: entry 106 (desktop shard 2 of 3 sat at exactly its 70-test budget). **Owner:** the owner.
-
-## 148. A metres field and a dangling separator (`3,` `3.` `,5` `.45`): refuse, or read as 3000 / 3000 / 500 / 450 mm? — FOUND 2026-10-08 BY THE TESTS REVIEW — CLOSED 2026-10-08, RULED BY THE OWNER AND PINNED IN `eaef634`
-
-**Closed 2026-10-08 [relayed by the coordinator, who read the source; QA confirmed by mutation].** Asked the question, the owner
-answered, verbatim: *"is now milimiters so no separator should be accepted"*. The customer's length fields already refuse any
-separator (`parse-millimetres.ts`, `/^[0-9]+$/`, `notDigits`, ADR 0126); `parse-metres.ts` is only the URL wire-form reader and
-refuses all four forms. **The coordinator's reading, not the owner's:** the either-answer tests concerned the URL reader. `eaef634`
-pins the four forms as `refusal("notANumber")` and in the `notDigits` table, red under mutation [QA's recorded runs]. The open
-question that remains is entry 154. The text below is the entry as first written and is kept as history.
-
-**Source [doc, `docs/archive/TESTS_REVIEW.md` line 285; the architect's reading, relayed].** No decision record rules on it. Four
-tests in `parse-metres` accept either answer (`expectRefusedOrExactly`), so they cannot tell the two behaviours apart; the
-review's mutation turned the parser's pattern from `\d+` to `\d*` and the four stayed green. **The architect did not read
-the parser: which answer is today's behaviour is unverified.** The same file's tests `refuses ","` and `refuses "."` went red
-under that mutation [doc, same row], which suggests a lone separator is refused; that is an inference and does not decide
-`3,`. **Owner:** the owner (a product question first).
-
 ## 149. The empty `test.fixme` in `global-settings-apply.e2e.spec.ts` is the only record of an unasserted behaviour — TESTS REVIEW ROW 2881, 2026-10-08 — THE QUESTION CLOSED 2026-10-08 (fixme deleted in `eaef634`); THE GAP STAYS OPEN
 
 **Question closed 2026-10-08 [relayed by the coordinator].** Asked what happens to the empty `test.fixme`, the owner chose
@@ -3096,23 +2892,6 @@ the QA agents listed them per wave but the lists were not collected into one pla
 two-tab lock's desktop run had added 3 rounds of a probabilistic race that the mobile project's 10 now carry alone
 [relayed]. **Trigger:** the next test audit ([ADR 0152](../decisions/0152-a-test-is-kept-only-if-it-can-fail-for-the-reason-its-title-names-and-is-deleted-only-on-evidence.md)
 decision 4): it should not report "one test" as a finding by itself. No owner.
-
-## 153. The desktop e2e ceiling is still 70 with a largest shard of 67, and the gate script's comment is stale — RECORDED 2026-10-08, AFTER `8aba717` — CLOSED 2026-10-08, FIXED IN `18283a8`
-
-**Closed 2026-10-08 [relayed by the coordinator, who ran the gate].** `RATCHETED_CEILINGS.desktop` went from 70 to 67 in
-`scripts/gates/e2e-shard-budget.mjs`, with its comment rewritten (no single desktop file is over budget; the largest shard is 67
-against a derived budget of 66 because a shard is whole files; the ceiling only comes down). Its own test asserts 67, and three
-test comments now point at the split spec files. The developer's run showed the gate failing at 66 naming shard 2. The entry
-cannot be deleted from `RATCHETED_CEILINGS` until the derived budget is enough. `pnpm ci:local` at `18283a8`: all gates green. The
-text below is the entry as first written, kept as history.
-
-**Source [relayed by the coordinator, who ran the gate].** After the split (entry 147) the largest desktop shard is 67. The
-derived budget is 66, so `RATCHETED_CEILINGS.desktop` (70) could come down to 67 but not be removed. Lowering it is the
-owner's call. The comment above that constant in `scripts/gates/e2e-shard-budget.mjs` still names the deleted file and the
-figure 69; it is code and has not been edited. Three test files also still name the deleted spec in comments
-(`qa-7l-suggestion-card-is-the-chip.adversarial.dom.test.ts`, `u-gate.e2e.spec.ts`,
-`qa-m7c-c1-footer-centring.adversarial.desktop.e2e.spec.ts`). **Owner:** the owner for the ceiling; the next developer
-dispatch for the comments.
 
 ## 154. Should the room URL carry millimetres instead of metres? — RECORDED 2026-10-08, AN OPEN QUESTION, NOT DECIDED
 
@@ -3162,25 +2941,6 @@ fake) and `qa-8j-environment` assert the same own keys `["send"]`: a newly added
 `qa-8j-request-and-predicate` 593, `qa-8j-notice-customer-text` 552, `qa-8j-notice-kitchen` 315; the developer's
 `lead-notification.test.ts` 687, `resend-mail-sender.test.ts` 615. **Owner:** the test audit. **Trigger:** the M8 close audit (ADR 0152, Amendment A).
 
-## 160. The mail adapter's answer mapping moves to its own module — RECORDED 2026-10-09 AT M8 8J's CLOSE — CLOSED 2026-10-17 BY 8J2
-
-**Source [the plan's 8J, *the three reviews*, JC-R1.8].** `resend-mail-sender.ts` (231 lines) does request building, the timeout race and
-the answer mapping with body parsing. A move now costs a re-read and three source scans' lists for no behaviour. **Owner:** whoever next
-changes the file. **Trigger:** a second adapter, or the file's next change of behaviour.
-
-**Closed 2026-10-17.** The trigger fired: wave 8J2 (planned as 8N) replaced the Resend adapter with a Gmail SMTP one, whose answer
-table is its own module, `apps/web/src/lib/server/mail/smtp-answer.ts` [src: the file exists; S1 `b51899a6`, commit subject]. The Resend
-adapter was deleted (`fb15fa08`). [ADR 0164](../decisions/0164-the-shops-notice-leaves-through-gmail-smtp-by-nodemailer-behind-the-unchanged-port-and-the-stored-mark-is-the-only-guard-against-a-second-notice.md) decision 5.
-
-## 161. The Control/Meta-click spec's URL wait is a test fault, and the two-tab helpers hide the status of a lockout — RECORDED 2026-10-09 BY THE TRIAGE OF 125 — CLOSED 2026-10-09, FIXED IN `c5432da`
-
-**Source [QA-run by `m8-e2e-triage` at `af55c16`, relayed; see 125].** (1) `top-bar-back.qa-m7c-c1-s3.adversarial.desktop.e2e.spec.ts:194`:
-`expect(opened).toHaveURL(...)` times out with `Received: ""` although the product is right (7 failures in 24 runs). Smallest fix
-proposed: poll `opened.url()` for the expected URL. (2) A test-fidelity note: `canWriteDesign`
-(`tests/e2e/support/two-tab-convergence.ts`) and `canWrite` (the lock spec, about `:103-109`) return false for any non-200, so a 404
-lockout reads the same as a 5xx; the status belongs in the failure reason. **Closed 2026-10-09: both fixed in `c5432da` (the two e2e test
-faults, before wave 8F), one combined reviewer approved** [coordinator ran `git log`; relayed].
-
 ## 162. A pixel comparison in the review scene's e2e spec flickered once in a whole `CI=1` run — RECORDED 2026-10-09 AT M8 8F's CLOSE
 
 **Source [QA-run, relayed].** `tests/e2e/qa-8d-review-scene.adversarial.e2e.spec.ts:188`, "a tap on a body in the review's scene selects
@@ -3218,44 +2978,6 @@ and their source scans. **Owner:** the wave that builds the fourth reader. **Tri
 FC-R1.28, FC-R1.29, the rest of FC-R1.20 and FC-R1.22, the nits and the restated pairs. From the final re-check [reviewer, clean-code]: the
 listener still removed in the test body in `qa-8f-refused-mint-through-the-route` (about `:828-845`), and three duplications in
 `qa-8f-mint-limit-code`. **Owner:** the test audit. **Trigger:** the M8 close audit (ADR 0152, Amendment A).
-
-## 168. A design returned to by Back or Forward is shown from the page's kept copy, older than the stored one, and as saved — FOUND 2026-10-10 BY M8 8G's QA (C2-1); A WAVE OF ITS OWN BEFORE 8T's GATE — CLOSED 2026-10-12 BY M8 WAVE 8K2 (`5f0d93f6` … `7d282603`)
-
-**Closed 2026-10-12 [scribe, from the plan's *8K2 as closed* and ADR 0158; the scribe ran nothing].** Both halves shipped: the probe's answer taken whole (K2.2) and the write the tab holds handed to a load in all four states (K2.3, with GL-R4.1 and the write in flight). QA's two tests pass unmarked in the whole e2e under `CI=1`: 793 passed, 0 failed, 0 skipped, 10.1 minutes [coordinator-ran, `18caaea4`]. **What stays:** item (2) of the entry below (*the same for the page's three steps*) was withdrawn (K2.6); the review's own case is L2 and 8L's criterion 14. The push waits on Q42 (backlog 182). The entry below is the original, kept.
-
-**Source [QA-run on a built server, with no limit met; `qa-8g-pass-c2-report.md`, session scratchpad; the plan's 8G, *pass C's finding C2-1, ruled*].**
-Step 1 makes design A; one edit is saved (`200`, revision 3); Back; one press makes a second design B; browser Back twice returns to A's address in the
-same document with no request for A's page (the router's own copy): **the screen shows A without the edit, status idle (saved)**, while the stored design
-holds it. The next edit is sent with `x-expected-revision: 2` and answered `409`; the screen says `conflict`. Nothing is overwritten unless the customer
-presses *overwrite*, which writes the screen's copy and **drops the earlier edit**. *Cause [src, not varied]:* `HydrateAndConfigure` replaces the store
-whenever it holds another design id with the page's props, and on a Back traversal those are the router's kept copy; `HydrateAndReview` already guards
-this for one design (`hydrate-and-review.tsx:21`) and the editor has no such guard across two. **It is older than 8G** (nothing in 8G made it) and **not
-Q35's family** (an older *page*, not an older *cookie*). **The rule for the wave, the architect's:** *a design's page shown again by Back or Forward never
-shows a copy older than the one stored.* The review already holds that for one design. The editor already asks the server for the design after it loads
-(its write-access probe), and that answer carries the stored copy and its revision. **Where the screen holds no unsaved edit and that answer is newer, the
-screen takes it.** With an unsaved edit, the conflict's own path as today. **Its items:** (1) the rule above in the editor's load, with QA's two tests going
-red and their marks removed; (2) the same for the page's three steps; (3) a trace that a write still in flight when its design is loaded again ends on the
-stored copy; (4) that no extra request is made on a first load. *It stops if* the probe's answer cannot be told newer from older without a second
-request. **QA's two tests**, in `qa-8g-leave-while-waiting.adversarial.e2e.spec.ts`, are **marked expected to fail with this number as the reason**
-(`18a9f319`); they run on every run and go red the day the defect is fixed, until the mark is removed. *Tier:* Full. **Owner:** the architect's wave; before
-8T's gate; the owner is told.
-
-**GL-R4.1, in the same entry [reviewer, logic, `a72c3a82`; the coordinator's classing, to be confirmed by the architect when that wave is planned].** The
-same stale-page path exists for a failure's backoff, which the ruling left out by name: while design A's save keeps failing (its pending write re-armed
-every half second to eight), the customer makes a second design and comes Back to A without a full load. A is shown from the page's copy as saved, with no
-sentence; with an edit, `scheduleSave` clears the backoff and replaces the pending write with the screen's state, so the earlier edit is never sent and never
-shown as unsaved. It is 7E's rule, not made by 8G, and narrow (A's saves must fail for the many seconds it takes to open B while B's mint and first save
-succeed) [inf: read, not run]. *Smallest fix:* adopt any pending write of the design, not only one with a time (`save-coalescer.ts:242`). *Trigger:* a
-`conflict` or a customer's report after Back from a second design; otherwise it travels with this entry.
-
-## 169. The coalescer's two long functions and its one invariant kept in four places — RECORDED 2026-10-10 AT M8 8G's CLOSE — CLOSED 2026-10-12 BY M8 WAVE 8K2 S2 (`7b16568a`)
-
-**Closed [plan, relayed]:** the queue holds one wait (timer and the limit's time together); `scheduleSave` and `holdWriteForLimit` were 15 lines each as built at `7b16568a`. `holdWriteForLimit` was edited again in `7d282603` (one clock reading); its length now was not re-read by the scribe. The entry below is the original.
-
-**Source [clean-code GC-R3.10; the plan's 8G, *the second pass*].** `save-coalescer.ts`: `holdWriteForLimit` is 22 lines and `scheduleSave` 32 (the limit is
-20); and the queue's wait is two fields, `retryTimer` and `resumesAtMs`, whose invariant (*one timer, never both*) is kept by hand in four places. The reviewer's
-fix: extract the status report and the timer arming, and carry one `wait: { timer; resumesAtMs } | null` per queue. **Owner:** the next developer who touches
-that module. **Trigger:** its next change of behaviour.
 
 ## 170. A save's deciding policy is named by a closure's side effect — RECORDED 2026-10-10 AT M8 8G's CLOSE
 
@@ -3684,12 +3406,6 @@ four file names were not relayed to the scribe.
 
 **Evidence [source-verified by an agent, relayed].** `departTo("presets")` pushes no history entry, so hardware Back from 1D, 1E or 1F lands on 1A (ADR 0139 decision 3's claim to the contrary is corrected by a dated note). Not introduced by M8C. **Trigger:** the owner decides whether Back should step through Step 1's sub-states. **Owner:** the owner.
 
-## 263. Frame 1E mock-up deviations: no count line, no price or chips on the cards — RECORDED 2026-10-18 AT M8C CLOSE-OUT; RESOLVED BY DECISION 2026-10-18 (v2 MOCKUP); DELIVERY IN M8D W1
-
-**Evidence [relayed, not re-read].** The shipped preset cards (P8) omit the count line and the price and chips that the 1E mock-up shows. **Trigger:** the owner reviews 1E against the mock-up. **Owner:** unassigned.
-
-**Resolution [doc: M8D plan §6, §12 and ADR 0104 Amendment G; nothing built or run by the scribe].** The owner's v2 mockup replaces frame 1E: its card has the image, the name, an optional adjusted note and one button, with no price, counts or chips (*"Fără preț, chipuri sau „Folosește""*). The shipped cards' omission is therefore the specified design, not a deviation, and the card is reworked to v2's column layout in M8D wave W1 (`docs/milestones/M8D-preset-screens-to-mockup.md`). The entry stays in this file, not `resolved.md`, until W1 ships (resolved.md holds only what is fixed and shipped); move it then. **Owner:** M8D.
-
 ## 264. `identifierSchema` character sets — A DOMAIN WAVE, RECORDED 2026-10-18 AT M8C CLOSE-OUT
 
 **Evidence [relayed; the detail is not in the brief].** The coordinator lists the character sets of `identifierSchema` as needing a domain wave. The scribe has no further detail; ask the coordinator before planning. **Owner:** unassigned.
@@ -3850,12 +3566,6 @@ Applies to a material, a hardware class and an accessory. **Ruled:** deleting st
 ## 289. A fail-closed account-bucket refusal logs the same line as a store failure — RECORDED 2026-10-27 (COORDINATOR-RELAYED); LOW; DIAGNOSTICS; PREDATES M10
 
 **Observed (coordinator, relayed; diagnosed 2026-10-27 against the test database, read-only; the scribe ran nothing).** The `[account]` log line for a fail-closed account bucket refusal is `{event, outcome: 'unavailable'}`, identical to a store failure. The limiter's cause (for example `digester-unusable`) is held in the decision but never logged, so the two cannot be told apart. **Case that exposed it:** a dev server without `DIGEST_SECRET` (64 lowercase hex) answers 503 on `/api/staff/kitchens`, `/api/staff/audit` and the other account-bucket routes while pages still render. Not caused by M10. **Where:** `answerUnavailableOnFailure`, `judgeStage` and `refusalOfBucket` in `apps/web/src/lib/server/staff/staff-kitchens.ts`, `staff-audit-log.ts` and `judge-account-request.ts`. **Cost of deciding:** add the cause to the log line (a code, never a secret) and one test that the two outcomes log differently. The environment note is in `docs/best-practices/browser-and-visual-qa.md`. **Owner:** unassigned.
-
-## 290. A name made only of tabs, no-break spaces or zero-width characters shows blank instead of falling back to the reference — RECORDED 2026-10-27 (COORDINATOR-RELAYED FROM THE M10 S4 REVIEW); INFO
-
-**Observed (coordinator, relayed; the scribe ran nothing).** The digest's customer-name expression `nullif(btrim(a.name), '')` strips only U+0020, so a name consisting of tabs, NBSP or zero-width characters survives as non-empty and shows blank instead of falling back to the request reference. **Cost of deciding:** a stricter blank test in the statement (or a name rule at write time), with one fixture row. **Owner:** unassigned (lane S, `kitchen-change-statements.ts`).
-
-**RESOLVED 2026-11-11 by the K4 wave (commit `79036b28`) [coordinator's report, verified by the coordinator against code and tests; the scribe ran nothing].** K4's QA found the bidi-only-name case and the fix gives the digest a name fallback for blank-looking names; the same wave made a malformed row skip instead of aborting the digest.
 
 ## 291. The C4 replacement sheet offers a colour that `replaceColour` refuses — RECORDED 2026-11-11 AT M10's Z2 (TEST AUDIT, APPENDIX A)
 

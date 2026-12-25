@@ -14,25 +14,15 @@ scribe; no test counts are restated.
 
 ## 1. Current position
 
-- **`main` is at `71a37d0e`** (2026-12-24, the merge of M18) [git]. Every milestone through **M16** and the
-  open-fronts view are merged and archived. Merged PRs after #17: #18 M13 (2026-11-29), #19 M14 (2026-12-01), #20
-  `perf/admin-round-trips` (2026-12-02), #21 `claude/kitchen-configurator-1c-screens-9add43` (2026-12-04), #22
-  `claude/editor-room-card-start-over` (2026-12-05), #23 M15 (2026-12-07), #24 M16 (2026-12-08), #25
-  `feat/open-fronts-mode` (open-fronts view, ADR 0195, 2026-12-11), #26 M17 (move over the corner, ADR 0196,
-  2026-12-11). Earlier: #14 M8B accounts (2026-10-25); #11 to
-  #13 M8 review/contact/success, the mail work and the empty-space fixes (2026-10-15 to 2026-10-19). M12 was pushed
-  straight to main by the owner (no PR).
-- **M17 (move over the corner) merged as PR #26 on 2026-12-11 and is archived** [git]. Its ADR was renumbered 0195 →
-  0196 at its merge (backlog 340, resolved). Its two open backlog entries were renumbered 333/334 → 378/379 when main
-  was merged into the platform branch, because that branch had already used 333 to 377.
-- **Next phase: the platform expansion**, program in [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) (phases P1 to P9).
-  **M18, multi-tenant foundation (P1), is merged and live since 2026-12-24** (see its entry below):
-  [`milestones/M18-multi-tenant-foundation.md`](milestones/done/M18-multi-tenant-foundation.md). Its records are ADR 0197 (**Accepted** 2026-12-11) and ADR 0198 (**Proposed**). Later
-  phases are backlog 342 to 377 and 380 to 383. Research: `research/2026-12-platform/` [doc-quoted, 2026-12-11].
-- **M18 (multi-tenant foundation) is live since 2026-12-24 and archived.** PR #28 merged as `71a37d0e`; `0036` to `0055`
-  are applied on preview and production, S0.1 is met on both, and this page's earlier wave entries are in
-  [`archive/STATUS-history.md`](archive/STATUS-history.md) [run; ADR 0197's note of 2026-12-24]. Pre-M18 code can no
-  longer be deployed. Carried open:
+- **`main` is at `7ff63691`** (2026-12-25, merge of PR #36, the M18 close) [git: `git log origin/main --merges`].
+  Every milestone through **M19** (M9 excepted) and the open-fronts view are merged and archived. **M18** (PR #28,
+  `71a37d0e`) is live since 2026-12-24; **M19** merged as PRs #32 and #33 (2026-12-13 and 2026-12-14) [git].
+  The per-PR list up to #26 is in [`archive/STATUS-history.md`](archive/STATUS-history.md).
+- **Current phase: the platform expansion**, program in [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) (phases P1 to P9).
+  M18, the multi-tenant foundation (P1), is done: ADR 0197 (**Accepted** 2026-12-11) and ADR 0198 (**Proposed**). Later
+  phases are backlog 342 to 377 and 380 to 383.
+- **M18 (live 2026-12-24):** `0036` to `0055` are applied on preview and production, S0.1 is met on both [run; ADR
+  0197's note of 2026-12-24]. Pre-M18 code can no longer be deployed. Carried open:
   - **GATE (security S1, S3): no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off** until every route, page
     and API handler resolves its organization with a census proving it, and the resolver is bounded against client-chosen
     hosts (backlog 388, P2). `/api/cron/*` must be exempt or the deployment host mapped first.
@@ -42,13 +32,14 @@ scribe; no test counts are restated.
 - **Owner ruling 2026-12-11: launch first, payments mocked** ([roadmap §0](PLATFORM_ROADMAP.md)). After M18: organization
   sign-up with language choice (L2), the organization admin (L3), consumer organization 1 with free limits and premium
   cabinet types behind one entitlement check (L4), payments built behind the port with a mock provider (L5), then a
-  launch to testers (L6). The real provider, prices and plans wait for feedback. L2 and L3 are planned as [M23](milestones/M23-organization-sign-up.md) and
-  [M20](milestones/M20-organization-admin.md) (2026-12-12, nothing built).
+  launch to testers (L6). The real provider, prices and plans wait for feedback. L2 and L3 are planned as
+  [M23](milestones/M23-organization-sign-up.md) and [M20](milestones/M20-organization-admin.md).
+- **M23 is being built on branch `claude/m23-organization-sign-up-1e51ff`, not merged** (tip `0d4e7a18`) [git, 2026-12-25]. Its state is
+  recorded on that branch, not here; do not start a second M23 session.
 - Two small unmerged docs items: `feat/login-register` has 3 docs-only commits not on main (a Lot 3 staff test audit;
-  backlog 341); `claude/m14-translations` has 1 (a dependency pin; backlog 337) [git, coordinator].
-- Gates (`pnpm check`, `pnpm ci:local`) at main's tip `494aa893` were not run by this page's author; M17's branch ran
-  `pnpm ci:local` before its PR (two failures, both handled: PR #26's description). Run them and quote the
-  result before claiming either.
+  backlog 341); `claude/m14-translations` has 1 (a dependency pin; backlog 337) [git, coordinator, 2026-12-11].
+- Gates (`pnpm check`, `pnpm ci:local`) were not run by this page's author. Run them and quote the result before
+  claiming either.
 
 ## 2. Phase table
 
@@ -71,17 +62,17 @@ Read column: **No** = do not open. Every shipped row is archived in `milestones/
 | M15 Cabinet move and extend | Done, archived (PR #23); backlog 338 | git |
 | M16 Selection corner marks and tall tops | Done, archived (PR #24); backlog 339 | git |
 | Open-fronts view (ADR 0195) | Merged (PR #25, 2026-12-11); ADR 0195 still reads **Proposed** (owner acceptance not recorded) | git; doc-quoted (the ADR header) |
-| M17 Move over the corner | Done, archived (PR #26, merged 2026-12-11); ADR renumbered to 0196 at the merge (backlog 340 resolved); open items backlog 378, 379 | git |
+| M17 Move over the corner | Done, archived (PR #26, merged 2026-12-11); ADR renumbered to 0196 at the merge (backlog 340 resolved); open item backlog 379 (378 closed by M19) | git |
 | M9 Delivery preparation | Proposed stub; no plan, no waves; inherits 8R, 8S and the launch gate | doc-quoted; [`milestones/M9-delivery-preparation.md`](milestones/M9-delivery-preparation.md) |
 | M8B login back-off | Planned, nothing built (no back-off code) | source-verified (coordinator); [`milestones/M8B-login-backoff-design.md`](milestones/M8B-login-backoff-design.md) |
 | M8B `@lemnaria.md` mail sender | Planned, nothing built (the only SMTP sender is Gmail) | source-verified (coordinator); [`milestones/M8B-mail-sender-lemnaria-md.md`](milestones/M8B-mail-sender-lemnaria-md.md) |
 | M18 Multi-tenant foundation (platform P1) | Done, archived, live 2026-12-24 (PR #28, `71a37d0e`); open items in section 1 | git; run (ADR 0197's note of 2026-12-24) |
-| M23 Organization sign-up (launch L2) | **Planned** 2026-12-12, nothing built, no branch; 7 waves; waits on M18 merged and its §5.4 applied; proposes amending ADR 0197 d5 and ADR 0172 d7 (a provisioning role); owner questions Q1 to Q10 recorded with recommendations | doc-quoted; [`milestones/M23-organization-sign-up.md`](milestones/M23-organization-sign-up.md) |
+| M23 Organization sign-up (launch L2) | **Planned** 2026-12-12, being built on `claude/m23-organization-sign-up-1e51ff`, not merged; 7 waves; its M18 entry gate is met; proposes amending ADR 0197 d5 and ADR 0172 d7 (a provisioning role); owner questions Q1 to Q10 recorded with recommendations | doc-quoted; [`milestones/M23-organization-sign-up.md`](milestones/M23-organization-sign-up.md) |
 | M20 Organization admin (launch L3) | **Planned** 2026-12-12, nothing built, no branch; 7 waves; waits on M23; translations move to the platform organization (owner questions Q1, Q2) | doc-quoted; [`milestones/M20-organization-admin.md`](milestones/M20-organization-admin.md) |
-| M21 Consumer organization 1: free limits and premium cabinet types (roadmap L4) | **Planned** 2026-12-12; W1 domain-only, **implemented**, commit `b5f2d9fc`, merged into `m18-multi-tenant-foundation` 2026-12-12; later waves wait on M18 (W3, W1b, W4a, W4b; its migrations through `0055`) | W1: commit [git], verification in the Open list below (coordinator-run, relayed); plan doc-quoted, [`milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md) |
-| M22 Credit ledger and payment port with a mock provider (roadmap L5) | **Planned** 2026-12-12; W1 domain-only, **implemented**, commit `b5f2d9fc`, merged into `m18-multi-tenant-foundation` 2026-12-12; later waves wait on M18 (W3, W4b; its migrations through `0055`) and M21; ADR 0200 **Proposed** | W1: commit [git], verification in the Open list below (coordinator-run, relayed); plan doc-quoted, [`milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md`](milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) |
+| M21 Consumer organization 1: free limits and premium cabinet types (roadmap L4) | **Planned** 2026-12-12; W1 domain-only **on main** (`b5f2d9fc`); W2 and W3 being built on `claude/m21-free-limits-aef6a8` since 2026-12-25, not merged (do not start a second M21 session); its migrations start at `0061`, after M23's | W1: commit [git], verification in the history file (2026-12-25); plan doc-quoted, [`milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md) |
+| M22 Credit ledger and payment port with a mock provider (roadmap L5) | **Planned** 2026-12-12; W1 domain-only **on main** (`b5f2d9fc`); later waves not started; their M18 gates are met; only W5 waits on M21 (W3, W4); ADR 0200 **Proposed** | W1: commit [git], verification in the history file (2026-12-25); plan doc-quoted, [`milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md`](milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) |
 | Platform after M18 | Launch-first order L2 to L6 (owner, 2026-12-11; roadmap §0); backlog 342 to 377 and 380 to 383; owner decisions in roadmap §6 (OD-3, OD-4 in part, OD-12 and OD-15 answered 2026-12-11) | doc-quoted; [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) |
-| M19 Phone cabinet sheet (no footer, bottom dock) | **Built on branch `m19-phone-cabinet-sheet`, 2026-12-13; PR to main pending CI and the owner's merge**: W1+W1b `f7607351`, W2 header `4e5bbc1f`, W2b compact price block `a9cd07df`, W3 `a3b7839e`. Owner ruling 2026-12-13: fast close (no separate review round, no test audit). Backlog 325 closed, 378 (was 333) closed; ADR 0199 | git; coordinator-measured |
+| M19 Phone cabinet sheet (no footer, bottom dock) | Done, archived; merged as PRs #32 and #33 (2026-12-13, 2026-12-14): W1+W1b `f7607351`, W2 header `4e5bbc1f`, W2b compact price block `a9cd07df`, W3 `a3b7839e`. Owner ruling 2026-12-13: fast close (no separate review round, no test audit). Backlog 325 closed, 378 (was 333) closed; ADR 0199 | git; coordinator-measured; [`milestones/done/M19-phone-cabinet-sheet.md`](milestones/done/M19-phone-cabinet-sheet.md) (do not open) |
 | Adversarial review remediation, dom-003, chrome parity | Done, archived; only SEC-001 stays open | doc-quoted |
 
 Rows the history contradicts: none known. If a record read later disagrees with a row, mark the row UNCLEAR and
@@ -97,31 +88,20 @@ One line each; the pointer carries the detail. This list is not a to-do order.
   stays red by design); replace the ungated save-as-preset policy with `preset.create` (backlog 334); the hosting
   migration off Vercel must re-home the 5 crons (backlog 306). M9 owns the gate and is a stub.
 - **M18:** what it carries open is in section 1.
-- **M17 follow-ups:** backlog 378 (phone refusal text clamped to one line, an owner decision) and 379 (seeded-L reload
-  float noise); the M17 audit's near-duplicates D1 to D4 are deferred.
+- **M17 follow-ups:** backlog 379 (seeded-L reload float noise); the M17 audit's near-duplicates D1 to D4 are deferred.
 - **Docs on branches:** 3 on `feat/login-register` (backlog 341), 1 on `claude/m14-translations` (backlog 337).
-- **Migrations and grants:** per the last records, `0031` to `0033` and the `presets` `DELETE` grant were applied on
-  preview and production on 2026-11-28, `0034` and `0035` plus 4 grants on test, preview and production (M13 and M14
-  entries, relayed), `0030` on preview and production on 2026-11-14. **Not recorded as confirmed anywhere read:**
-  `0009` to `0011` on preview and production (backlog 334) and the account migrations `0016` to `0022` (backlog 335).
-  Check `pnpm migrate:status` per environment before assuming either. The `app_designs` privilege test after M13's
-  migrations was not run (backlog 336).
+- **Migrations and grants:** the ledger is level at 55 on preview and production, and the privilege test as
+  `app_designs` gave 99 passed, 1 failed on both (a deliberately withheld grant) [ADR 0197's note of 2026-12-24]. [inference]: the older
+  unconfirmed-migration notes in backlog 334 to 336 are superseded; their other items stay open.
 - **Visual and drill passes owed:** M14's 1440x900 visual pass and A2-7 restore drill (backlog 337); M8 wave 8T, a
-  real phone on a TLS host (backlog 333); M15's phone-sheet frames (backlog 325 to 327).
+  real phone on a TLS host (backlog 333); M15's phone-sheet frames (backlog 327).
 - **Owner decisions owed:** M15 §14 items 4 and 6 (backlog 338); M16 §12 item 8, stored preset rows (backlog 339);
   acceptance of ADR 0195; M8B owner questions O19 to O27 (backlog 335); drafted Russian copy under ADR 0095 d2.
   Platform: acceptance of ADR 0198; M18 Q2, Q3, Q4 answered yes and Q7 answered 2026-12-11: a platform-wide limit ceiling, yes
   before G2); the roadmap's OD-1 to OD-14 (OD-10 answered; OD-2's default ruled: maib).
-- **L4 and L5 (M21, M22, 2026-12-12):** W1 of each (domain only) implemented, merged into
-  `m18-multi-tenant-foundation` 2026-12-12 (merge `a59e5d14`), commit `b5f2d9fc` (plans and ADR 0200: `7964ca7f`). Cycle run: implement,
-  adversarial QA (15 red, then 1 more after review fixes, all fixed), logic and clean-code review (no blockers;
-  should-fix items fixed), verify. Coordinator ran from `packages/configurator-domain`: `vitest run tests/entitlement
-  tests/billing tests/index.test.ts tests/dist-module-graph.test.ts
-  tests/contact/qa-8h-package-purity.adversarial.test.ts` gave `Test Files 13 passed (13)`, `Tests 437 passed (437)`;
-  `tsc --noEmit` clean; eslint and prettier clean on touched files; pre-commit hook passed (relayed, not re-run by the
-  scribe). Not run: full `pnpm ci:local` (milestone end, per the 2026-12-11 narrowing). Later waves wait on M18. Owner
-  questions M21 Q1 to Q9 and M22 Q1 to Q7, work proceeding on
-  the recommendations (owner, 2026-12-12); acceptance of ADR 0200.
+- **L4 and L5 (M21, M22):** W1 of each (domain only, `b5f2d9fc`) is on main; M21 W2 and W3 are being built, M22's later waves have not started; only M22 W5
+  waits on M21. Owner questions M21 Q1 to Q9 and M22 Q1 to Q7, work proceeding on the recommendations (owner,
+  2026-12-12); acceptance of ADR 0200. The W1 cycle record is in the history file.
 - **Test hygiene:** the shared test database is used by parallel branches (backlog 320); M12's edited e2e specs were
   never recorded as run green (backlog 313); known e2e flakes (backlog 293, 332); unseeded property test (331).
 - **Unbuilt, planned:** login back-off, the `@lemnaria.md` mail sender, GDPR and retention waves (backlog 335); 8U S5
@@ -135,7 +115,8 @@ One line each; the pointer carries the detail. This list is not a to-do order.
 - **Decisions**: [`decisions/`](decisions/), the knowledge base; a dated record beats prose and is never silently
   overturned. Index: [`decisions/README.md`](decisions/README.md).
 - **Phase sequence and reasoning**: [`milestones/README.md`](milestones/README.md).
-- **Test audits**: [`test-audits/`](test-audits/) (M8, M10, M12 to M18 reports; M18's is partial, backlog 409).
+- **Test audits**: [`test-audits/`](test-audits/), closed reports. Do not read them, except as the test auditor or for
+  backlog 409 (M18's audit is partial).
 - **Workflow**: [`WORKFLOW.md`](WORKFLOW.md).
 
 ## 5. Keeping this file honest
