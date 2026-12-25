@@ -36,6 +36,10 @@ scribe; no test counts are restated.
   [M23](milestones/M23-organization-sign-up.md) and [M20](milestones/M20-organization-admin.md).
 - **M23 is being built on branch `claude/m23-organization-sign-up-1e51ff`, not merged** (tip `0d4e7a18`) [git, 2026-12-25]. Its state is
   recorded on that branch, not here; do not start a second M23 session.
+- **`0056` to `0060` are on `main` ahead of M23 and not applied to preview or production** (ADR 0203). No code reads them
+  yet. The owner applies them in the order of the
+  [grants runbook](runbooks/applying-a-table-migration-and-its-application-role-grant.md), section *`0056` to `0060`,
+  merged ahead of M23*. The next migration is `0061`. Until M23 lands they have no nightly export.
 - Two small unmerged docs items: `feat/login-register` has 3 docs-only commits not on main (a Lot 3 staff test audit;
   backlog 341); `claude/m14-translations` has 1 (a dependency pin; backlog 337) [git, coordinator, 2026-12-11].
 - Gates (`pnpm check`, `pnpm ci:local`) were not run by this page's author. Run them and quote the result before

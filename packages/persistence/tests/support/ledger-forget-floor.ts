@@ -2,7 +2,10 @@
  * The first migration that re-runs without seeding a tenant table. `0009` to `0035` insert into tenant tables naming no
  * organization, which `0055` made fail 23502, so forgetting one of them leaves a ledger the runner can never complete
  * unless the column default is restored in the same transaction (the M18 W9 plan, D5; `prepareSeedReapply`). `0036` to
- * `0055` hold no tenant DML. The one definition: `migrate.test.ts` and `migration-ledger-probe.test.ts` import it.
+ * `0056` hold no tenant DML. `0057` seeds two rows of `organization_settings`, each under its own organization's context
+ * (`set_config('app.org_id', …, true)` before the insert), so a re-run meets the forced table with a context that passes its
+ * policy and a no-op `on conflict`, and the floor stays 36. `0058` and `0059` hold no tenant DML.
+ * The one definition: `migrate.test.ts` and `migration-ledger-probe.test.ts` import it.
  */
 export const FIRST_SEEDLESS_VERSION = 36;
 

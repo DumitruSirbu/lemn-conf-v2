@@ -95,9 +95,18 @@ The statements are not typed by hand. A read-only `select` lists every `public` 
 `relforcerowsecurity`, together with whether it has an `organization_id` column, compares that set with the 27 tables of
 `0054`'s literal list in **both directions**, and emits the statements only when the two sets are equal.
 
+**One table is allowed to be absent: `organization_settings`** (`0057`, M23). It has its own short list, `expected_later`,
+beside `0054`'s. The same text therefore serves a database that holds `0057` and one still at `0054` to `0056`: where the
+table does not exist, nothing is expected of it; where it exists, it must have row security, or the generator prints a
+`STOP:` line. It is disabled with the others, and it is left out of the third statement, which gives the default `2` back to the tenant columns: it never had one.
+
 **Stop** if the generator emits any line beginning `STOP:`. A table with row security that `0054` does not list, or a
 listed table without it, means this runbook is out of date or the catalogue was changed by hand. Run nothing it emitted,
-and tell the owner.
+and tell the owner. One line has a known cause: `STOP: organization_settings exists, is in the later list and has no row
+security` means an earlier re-enable stopped after its first transaction. Until the second transaction (*The settings
+table*, below) has run, row security is off on that table, so a session that row security would bind, the application role
+among them, reads **every** organization's settings rows, notification addresses included. The application role holds
+`select` only on that table, so it changes nothing. Run the second transaction, check it, and only then the generator again.
 
 #### After `0055`: the current form, for a database whose ledger holds `0055`
 
@@ -142,6 +151,10 @@ with expected(table_name) as (
     ('csp_reports'),
     ('csp_report_cursor')
 ),
+expected_later(table_name) as (
+  values
+    ('organization_settings')
+),
 actual as (
   select
     c.relname::text as table_name,
@@ -157,10 +170,16 @@ mismatch as (
   select 'STOP: ' || a.table_name || ' has row security and is not in 0054''s list' as line, a.table_name
   from actual a
   where a.table_name not in (select table_name from expected)
+    and a.table_name not in (select table_name from expected_later)
   union all
   select 'STOP: ' || e.table_name || ' is in 0054''s list and has no row security' as line, e.table_name
   from expected e
   where e.table_name not in (select table_name from actual)
+  union all
+  select 'STOP: ' || l.table_name || ' exists, is in the later list and has no row security' as line, l.table_name
+  from expected_later l
+  where to_regclass('public.' || l.table_name) is not null
+    and l.table_name not in (select table_name from actual)
   union all
   select 'STOP: ' || a.table_name || ' has no organization_id column' as line, a.table_name
   from actual a
@@ -178,6 +197,7 @@ from (
   union all
   select 3, a.table_name, format('alter table public.%I alter column organization_id set default 2;', a.table_name)
   from actual a where not exists (select 1 from mismatch)
+    and a.table_name not in (select table_name from expected_later)
 ) as emitted
 order by table_name, sort_group
 -- end break-glass-generator after-0055
@@ -217,6 +237,10 @@ with expected(table_name) as (
     ('csp_reports'),
     ('csp_report_cursor')
 ),
+expected_later(table_name) as (
+  values
+    ('organization_settings')
+),
 actual as (
   select
     c.relname::text as table_name,
@@ -232,10 +256,16 @@ mismatch as (
   select 'STOP: ' || a.table_name || ' has row security and is not in 0054''s list' as line, a.table_name
   from actual a
   where a.table_name not in (select table_name from expected)
+    and a.table_name not in (select table_name from expected_later)
   union all
   select 'STOP: ' || e.table_name || ' is in 0054''s list and has no row security' as line, e.table_name
   from expected e
   where e.table_name not in (select table_name from actual)
+  union all
+  select 'STOP: ' || l.table_name || ' exists, is in the later list and has no row security' as line, l.table_name
+  from expected_later l
+  where to_regclass('public.' || l.table_name) is not null
+    and l.table_name not in (select table_name from actual)
   union all
   select 'STOP: ' || a.table_name || ' has no organization_id column' as line, a.table_name
   from actual a
@@ -298,7 +328,7 @@ where n.nspname = 'public' and c.relkind in ('r', 'p') and (c.relrowsecurity or 
 ```
 
 Run this one too when you used the after-`0055` form. It must return **no rows**: every tenant column named
-`organization_id` holds the default `2`. (`organization_domains` is a platform table and is excluded.)
+`organization_id` holds the default `2`. (`organization_domains` and `organization_signups` are platform tables and are excluded.)
 
 ```sql
 select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default
@@ -307,8 +337,10 @@ join pg_class c on c.oid = a.attrelid
 join pg_namespace n on n.oid = c.relnamespace
 left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
 where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped
-  and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is distinct from '2'
+  and c.relname not in ('organization_domains', 'organization_settings', 'organization_signups') and pg_get_expr(d.adbin, d.adrelid) is distinct from '2'
 ```
+
+`organization_settings` (`0057`) is excluded because it never had a default, so it cannot hold `2`.
 
 ### Re-enable: execute the file texts, and the ledger stays untouched
 
@@ -321,6 +353,52 @@ file is frozen (ADR 0042: no edit, no checksum change). The same holds for `0055
 raises at table N would otherwise leave tables 1 to N-1 forced and the rest not. Inside the wrapper the raise rolls the
 whole file back. Run it as the owner, with the session wrapper's `set local` line first, and paste each file's text
 (named below), unedited, where its comment stands.
+
+#### The settings table, when the ledger holds `0057`: a second transaction, after the form that matches the ledger
+
+`organization_settings` is forced by `0057`, not by `0054`, so neither `0054`'s text nor `0055`'s touches it. The
+generator disabled it with the others, so it stays without row security until this step. When the ledger holds `0057`,
+run it **after** the transaction of the matching form below has committed: it is a second transaction, because the two
+forms below are frozen as one `begin;` to `commit;` over `0054`'s text (and `0055`'s). While the second has not run, the
+settings table is in the state the disable left it in, which is the state the whole procedure is already in.
+
+`0057`'s file is `packages/persistence/src/migrations/0057_create_organization_settings.sql`. Paste its text, unedited:
+
+```sql
+begin;
+set local application_name = 'break-glass:<ticket>';
+-- 0057's file text, unedited
+commit;
+```
+
+Run as the owner, in one session with the default `search_path`, as above. Of the file's statements only the last four
+write what this step is for: `enable`, `force`, and the policy dropped and created again, which restore row security.
+The statement before them reads the catalogue and raises, rolling the whole transaction back, when a policy of another
+name is on the table (**row security is then still off on it**: tell the owner, who decides about that policy, and run
+this transaction again as soon as it is gone); the table statement and the two seeds are no-ops here (the table exists,
+and each seed runs under its own organization's context and does nothing on `on conflict`). Two consequences of running
+the whole file: **the policy gets a new oid** (it is dropped and created again; nothing in this repository refers to the
+oid), and **a settings row that was deleted in the meantime is seeded again**, Lemnaria's with its three
+`uses_deployment_*` flags true and the platform's with none. A row the owner edited is left as edited. **Never run this
+when the ledger does not hold `0057`**: the file would then create and seed the table, and that first apply is the
+migration runner's (attended), never this. Never insert into `schema_migrations`.
+
+Read-only post-check; it must return **exactly one row**, with `relrowsecurity` true, `relforcerowsecurity` true and
+`policy_count` 1. Anything else: **stop** and tell the owner.
+
+```sql
+select c.relname, c.relrowsecurity, c.relforcerowsecurity, count(p.polname) as policy_count
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+left join pg_policy p on p.polrelid = c.oid
+where n.nspname = 'public' and c.relname = 'organization_settings'
+group by c.relname, c.relrowsecurity, c.relforcerowsecurity
+```
+
+On a database that holds `0057`, the W8-2 catalogue query of the **Post-checks** below also returns a 28th row, for
+`organization_settings`, with `is_listed` false. By that query's own rule an unlisted table with row security is not as
+expected, so the row reads `is_as_expected` false: here it is expected, and the check above is what judges it. Any other
+unlisted row still means **stop**.
 
 #### Ledger holds `0055` (the current form): `0054`'s text, then `0055`'s, in one transaction
 
@@ -358,7 +436,10 @@ The guard behaves as above. Never insert into `schema_migrations`, and never run
 #### Post-checks
 
 Run the W8-2 post-check: the catalogue query in the **After** section of `docs/runbooks/m18-deploy-order.md`. Expect 27
-rows, all `is_as_expected` true. **Stop** and tell the owner if any table is left unforced.
+rows, all `is_as_expected` true. **Stop** and tell the owner if any table is left unforced. On a database that holds
+`0057` there is also the 28th row for `organization_settings` described above. Its `is_as_expected` is false whether the
+table is protected or open, so that column says nothing about it: **the re-enable is not finished until the settings
+post-check has returned `true`, `true` and 1.**
 
 When the ledger holds `0055`, also run this read-only post-check. It must return **no rows**: every tenant
 `organization_id` default is null again, so no column has a default. A row means the paste of `0055`'s

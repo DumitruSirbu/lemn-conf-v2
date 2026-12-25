@@ -33,7 +33,7 @@ const SECRETS = [PROBE_USER, PROBE_SECRET, PROBE_HOST, "://"];
 
 const DEPLOY_ORDER_RUNBOOK = "docs/runbooks/m18-deploy-order.md";
 
-/** The eight attended files, written out so that dropping one from `ATTENDED_MIGRATIONS` turns a test red. */
+/** The ten attended files, written out so that dropping one from `ATTENDED_MIGRATIONS` turns a test red. */
 const EXPECTED_ATTENDED_FILE_NAMES = [
   "0048_accounts_keys_contract.sql",
   "0049_price_dashboard_keys_contract.sql",
@@ -43,9 +43,11 @@ const EXPECTED_ATTENDED_FILE_NAMES = [
   "0053_csp_keys_contract.sql",
   "0054_enable_row_level_security.sql",
   "0055_organization_has_no_default.sql",
+  "0057_create_organization_settings.sql",
+  "0060_guard_provisioning_inserts.sql",
 ];
 const FIRST_ATTENDED_VERSION = 48;
-const LAST_ATTENDED_VERSION = 55;
+const LAST_ATTENDED_VERSION = 60;
 
 type PresentLedger = Extract<MigrationLedgerReading, { kind: "present" }>;
 
@@ -77,7 +79,7 @@ function expectNoSecretIn(...streams: readonly string[]): void {
 describe("pendingAttendedMigrations", () => {
   const files = readMigrationFiles();
 
-  it("returns 0048 to 0055 for a ledger at 0047", () => {
+  it("returns 0048 to 0055, 0057 and 0060 for a ledger at 0047", () => {
     const pending = pendingAttendedMigrations(
       files,
       ledgerThrough(FIRST_ATTENDED_VERSION - 1),
@@ -87,30 +89,64 @@ describe("pendingAttendedMigrations", () => {
     expect(namesOf(pending)).toEqual(EXPECTED_ATTENDED_FILE_NAMES);
   });
 
-  it("returns 0054 and 0055 for a ledger at 0053", () => {
+  it("returns 0054, 0055, 0057 and 0060 for a ledger at 0053", () => {
     const pending = pendingAttendedMigrations(
       files,
-      ledgerThrough(LAST_ATTENDED_VERSION - 2),
+      ledgerThrough(53),
       ATTENDED_MIGRATIONS,
     );
 
     expect(namesOf(pending)).toEqual([
       "0054_enable_row_level_security.sql",
       "0055_organization_has_no_default.sql",
+      "0057_create_organization_settings.sql",
+      "0060_guard_provisioning_inserts.sql",
     ]);
   });
 
-  it("returns only 0055 for a ledger at 0054", () => {
+  it("returns 0055, 0057 and 0060 for a ledger at 0054", () => {
     const pending = pendingAttendedMigrations(
       files,
-      ledgerThrough(LAST_ATTENDED_VERSION - 1),
+      ledgerThrough(54),
       ATTENDED_MIGRATIONS,
     );
 
-    expect(namesOf(pending)).toEqual(["0055_organization_has_no_default.sql"]);
+    expect(namesOf(pending)).toEqual([
+      "0055_organization_has_no_default.sql",
+      "0057_create_organization_settings.sql",
+      "0060_guard_provisioning_inserts.sql",
+    ]);
   });
 
-  it("returns nothing for a ledger at 0055", () => {
+  it("returns 0057 and 0060 for a ledger at 0056, the state M18's databases are in", () => {
+    const pending = pendingAttendedMigrations(
+      files,
+      ledgerThrough(56),
+      ATTENDED_MIGRATIONS,
+    );
+
+    expect(namesOf(pending)).toEqual([
+      "0057_create_organization_settings.sql",
+      "0060_guard_provisioning_inserts.sql",
+    ]);
+  });
+
+  it.each([57, 58, 59])(
+    "returns only 0060 for a ledger at %i, because 0058 and 0059 are not attended",
+    (version) => {
+      expect(
+        namesOf(
+          pendingAttendedMigrations(
+            files,
+            ledgerThrough(version),
+            ATTENDED_MIGRATIONS,
+          ),
+        ),
+      ).toEqual(["0060_guard_provisioning_inserts.sql"]);
+    },
+  );
+
+  it("returns nothing for a ledger at 0060", () => {
     expect(
       pendingAttendedMigrations(
         files,
@@ -224,16 +260,18 @@ describe("checkAttendedMigrationsPending, in this process with the ledger handed
     expectNoSecretIn(verdict.output);
   });
 
-  it("names only the attended file still pending when the ledger is at 0054", async () => {
+  it("names only the attended files still pending when the ledger is at 0054", async () => {
     vi.stubEnv("MIGRATION_DATABASE_URL", PROBE_URL);
 
     const verdict = await runDeclaring(
       PROBE_DATABASE,
-      readerReturning(ledgerThrough(LAST_ATTENDED_VERSION - 1)),
+      readerReturning(ledgerThrough(54)),
     );
 
     expect(verdict.exitCode).toBe(1);
     expect(verdict.output).toContain("0055_organization_has_no_default.sql");
+    expect(verdict.output).toContain("0057_create_organization_settings.sql");
+    expect(verdict.output).toContain("0060_guard_provisioning_inserts.sql");
     expect(verdict.output).not.toContain("0054_enable_row_level_security.sql");
   });
 

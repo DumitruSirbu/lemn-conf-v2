@@ -1,6 +1,6 @@
 // Against the application database, as the application role, after migration 0054 (M18 W9-1, D9): row security isolates
 // random organizations on its own. Three test organizations are planted once by the owner, each with a row in every one
-// of the 27 tenant tables. Each run draws a distinct ordered pair (A, B) and the bystander C, a table subset (or all 27)
+// of the listed tenant tables. Each run draws a distinct ordered pair (A, B) and the bystander C, a table subset (or all of them)
 // and a sequence of raw unscoped statements sent as the application role in ONE session transaction that is always
 // rolled back: selects, an `update … set c = c` and a `delete from` with no `where organization_id`, inserts naming
 // another organization, a move of A's rows to another organization (`set organization_id`, only on the tables whose
@@ -61,7 +61,10 @@ import {
 import type { PropertyPool } from "./support/property-organization-pool.js";
 import { ORGANIZATION_CLEANUP_TABLES } from "./support/test-organizations.js";
 import { tableGrantsOf } from "./support/tenant-table-grants.js";
-import { TENANT_TABLES } from "./support/tenant-tables.js";
+import {
+  TENANT_TABLES,
+  TENANT_TABLES_ADDED_AFTER_M18,
+} from "./support/tenant-tables.js";
 import { requireTwoRoleConnections } from "./support/two-role-connections.js";
 import type { TwoRoleConnections } from "./support/two-role-connections.js";
 
@@ -83,7 +86,7 @@ const MILLISECONDS_PER_SECOND = 1000;
 const NOT_PLANTED = "the pool was not planted";
 
 describe.skipIf(!hasLiveDatabase)(
-  "row-level security as the application role: a property over random organizations, 27 tables (application database)",
+  "row-level security as the application role: a property over random organizations, every listed tenant table (application database)",
   () => {
     const { seed, source } = chooseSeed(process.env);
     const sweepCoverage = new CoverageLedger();
@@ -134,14 +137,16 @@ describe.skipIf(!hasLiveDatabase)(
     }, SETUP_TIMEOUT_MS);
 
     describe("which tables are covered", () => {
-      it("the catalogue's 27 tables with forced row security are the hand-written list and the tables 0054 forces, in both directions", async () => {
+      it("the catalogue's tables with forced row security are the hand-written list, and the tables 0054 forces and the later tenant tables, in both directions", async () => {
         const forcedInCatalogue = await tablesWithForcedRowSecurity(
           connections.applicationUrl,
         );
 
-        expect(forcedInCatalogue).toHaveLength(27);
+        expect(forcedInCatalogue).toHaveLength(TENANT_TABLES.length);
         expect(forcedInCatalogue).toEqual([...TENANT_TABLES].sort());
-        expect([...tablesForcedBy0054()].sort()).toEqual(forcedInCatalogue);
+        expect(
+          [...tablesForcedBy0054(), ...TENANT_TABLES_ADDED_AFTER_M18].sort(),
+        ).toEqual(forcedInCatalogue);
         expect(capabilities.map(({ table }) => table)).toEqual([
           ...TENANT_TABLES,
         ]);
@@ -155,7 +160,7 @@ describe.skipIf(!hasLiveDatabase)(
         for (const { id } of pool) expect(id).toBeGreaterThanOrEqual(3);
       });
 
-      it("the owner planted every pool organization's rows in all 27 tables, and the application role reads as many under that organization's own context", () => {
+      it("the owner planted every pool organization's rows in every listed tenant table, and the application role reads as many under that organization's own context", () => {
         const disagreements: string[] = [];
         for (const table of TENANT_TABLES) {
           for (const { id } of pool) {
@@ -212,7 +217,7 @@ describe.skipIf(!hasLiveDatabase)(
     });
 
     describe("the run's coverage", () => {
-      it("reached all 27 tables, prints what each table was and was not sent, and every granted command ran at least once", () => {
+      it("reached every listed tenant table, prints what each table was and was not sent, and every granted command ran at least once", () => {
         const lines = capabilities.map((entry) => coverageLine(entry));
         console.info(
           `[${LABEL}] seed ${String(seed)}; ${String(capabilities.length)} tables\n${lines.join("\n")}`,

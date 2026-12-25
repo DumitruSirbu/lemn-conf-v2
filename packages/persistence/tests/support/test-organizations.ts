@@ -91,7 +91,8 @@ export function insertOrganization(
  * a foreign key to `organizations`, so an organization deleted before its rows fails with 23503.
  * `test-organization-cleanup.live.test.ts` compares this list with the catalogue in both directions, so a tenant table
  * added without a line here turns that test red. `organization_domains` is the platform host map: it
- * names an organization without stamping a tenant row.
+ * names an organization without stamping a tenant row. `organization_signups` is the platform sign-up table: a consumed
+ * row names the organization it became, by a foreign key with no `on delete`, so the row goes before the organization.
  *
  * The one real dependency is `staff_change_digest_entries` before `staff_change_digest_rounds` (`no action`); the
  * other composite foreign keys cascade, and their children are still listed before their parents.
@@ -124,6 +125,8 @@ export const ORGANIZATION_CLEANUP_TABLES: readonly string[] = [
   "rate_limit_counters",
   "csp_reports",
   "csp_report_cursor",
+  "organization_settings",
+  "organization_signups",
   "organization_domains",
 ];
 

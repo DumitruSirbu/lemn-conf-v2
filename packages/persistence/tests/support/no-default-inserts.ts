@@ -34,10 +34,23 @@ const SINGLETON_INSERTS: Readonly<Record<string, string>> = {
 };
 
 /**
- * For each of the 27 tenant tables, in `TENANT_TABLES` order, an insert that does not name `organization_id` and is
- * shaped to pass every other not-null and check, so that the organization is the only thing that can be missing. The 22
- * tables the application role can insert into are the role's probe statements with the organization's column and value
- * cut out; the five singletons are written out above.
+ * `organization_settings` (M23 W2 section 5): the columns its not-null columns and its shape checks need, and no
+ * organization. The role holds only SELECT on it, so `tenant-insert-probes.ts` has no statement for it either.
+ */
+const ORGANIZATION_SETTINGS_INSERT =
+  "insert into organization_settings (locales, default_locale, display_name) values (array['ro'], 'ro', 'A probe')";
+
+/** The inserts written out here and not cut from a probe: the five singletons and the settings table. */
+const HAND_WRITTEN_INSERTS: Readonly<Record<string, string>> = {
+  ...SINGLETON_INSERTS,
+  organization_settings: ORGANIZATION_SETTINGS_INSERT,
+};
+
+/**
+ * For each tenant table, in `TENANT_TABLES` order, an insert that does not name `organization_id` and is shaped to pass
+ * every other not-null and check, so that the organization is the only thing that can be missing. The 22 tables the
+ * application role can insert into are the role's probe statements with the organization's column and value cut out;
+ * the five singletons and `organization_settings` are written out above.
  */
 export function insertsWithoutOrganization(): InsertWithoutOrganization[] {
   return TENANT_TABLES.map((table) => ({
@@ -52,8 +65,8 @@ export function singletonTableNames(): string[] {
 }
 
 function statementWithoutOrganization(table: string): string {
-  const singleton = SINGLETON_INSERTS[table];
-  if (singleton !== undefined) return singleton;
+  const handWritten = HAND_WRITTEN_INSERTS[table];
+  if (handWritten !== undefined) return handWritten;
   const probe = INSERT_STATEMENTS.find((entry) => entry.table === table);
   if (probe === undefined) {
     throw new Error(`no insert is written for ${table}`);

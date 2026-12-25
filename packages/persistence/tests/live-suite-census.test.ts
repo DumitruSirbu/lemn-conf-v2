@@ -557,7 +557,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 28 listed tables (the five singletons copied from organization 2's seeded row, a host of its own in organization_domains), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
+      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 30 listed tables (the 28 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
   },
   "migration-0051-0052-foreign-keys.live.test.ts": {
     gate: "live test database",
@@ -593,7 +593,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 27 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 27 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
+      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 28 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 28 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
   },
   "no-default.application-role.test.ts": {
     gate: "DATABASE_URL",
@@ -682,6 +682,24 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "exclusive",
     reason:
       "adversarial QA of M18 W1: reads the whole catalogue, applies 0036 to 0042 to scratch tables inside a transaction it always rolls back, and writes organizations, domains and one counter row under the mark qa-m18-w1- that only it removes",
+  },
+  "migration-0056.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W1 S1: applies 0036 and 0056 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of that schema, writes nothing to public and never touches public.schema_migrations",
+  },
+  "migration-0057.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W2 I (W2-6): applies 0036 and 0057 to private tables in a scratch schema inside one transaction it always rolls back, shows each check refusing its rows by constraint name, the two seeds, the catalogue and a second run changing nothing; reads the catalogue of the scratch schema, calls no runner and writes nothing in public",
+  },
+  "migration-0060.provisioning-role.live.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M23 W4 (probe P7): as the provisioning role (PROVISIONING_DATABASE_URL, beside the owner's and the application role's URLs, one test database), reads the role's exact grants as itself and shows every read, update and delete of a tenant table refused for lack of a grant; once 0060 is applied shows the guard refusing every guarded table for an existing organization, in transactions it always rolls back; the owner commits only organizations of the marker m23guard and removes them before and after; calls no runner and creates no role",
   },
   "neon-organization-directory.live.test.ts": {
     gate: "live test database",
