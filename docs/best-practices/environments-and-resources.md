@@ -136,6 +136,12 @@ the test-URL allowlist, so no suite can write to it. The databases, `app_m18` an
 them is the owner's decision. On `lemn-conf-v2-staging`, `app_designs` was given `0036`'s two `SELECT` grants that day, with
 the owner's yes; it holds no other grant there.
 
+### M21's test database (created 2026-12-25)
+
+`lemn_conf_m21_test`, on the Neon branch `staging`, owner `staging-boss`, created with the owner's approval for M21's live
+tests. `app_m18` has `CONNECT` and nothing else yet. The strings are in the M21 worktree's gitignored `.env.m21.local`
+(`M21_TEST_DATABASE_URL`, `M21_TEST_APPLICATION_DATABASE_URL`). Retiring it is the owner's decision.
+
 ## Test-database isolation
 
 `resolveTestDatabaseUrl` refuses to run the live suite if its target resolves to the same database

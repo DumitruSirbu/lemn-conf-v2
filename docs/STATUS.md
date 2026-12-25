@@ -130,8 +130,8 @@ One line each; the pointer carries the detail. This list is not a to-do order.
   persistence suite, `pnpm check`, `pnpm ci:local`, e2e, CI. **Open:** W3 S0, S2a, S2b, the cron entry and the live
   tests wait for M23's `0056` to `0060` on main; main ends at `0055`, and the runner refuses a gap
   (`packages/persistence/src/migration-files.ts:73-93`). The coordinating session ruled: wait, do not merge M23's branch
-  here; merging it is the owner's decision, not made yet. The database `lemn_conf_m21_test` is not created and
-  the owner is asked for it with this part's report. Plan: `milestones/M21-W3-tables-plan.md`.
+  here; merging it is the owner's decision, not made yet. The database
+  `lemn_conf_m21_test` exists since 2026-12-25 (owner's approval), empty and unused until then. Plan: `milestones/M21-W3-tables-plan.md`.
 - **Test hygiene:** the shared test database is used by parallel branches (backlog 320); M12's edited e2e specs were
   never recorded as run green (backlog 313); known e2e flakes (backlog 293, 332); unseeded property test (331).
 - **Unbuilt, planned:** login back-off, the `@lemnaria.md` mail sender, GDPR and retention waves (backlog 335); 8U S5

@@ -10,7 +10,7 @@
 > files / 459 passed, both `tsc --noEmit` exit 0; lint and format passed by the commit hook (relayed). **S0, S2a, S2b,
 > the `vercel.json` entry and every live test: not started**, waiting on M23's `0056` to `0060` (D1). **Not run:** any
 > SQL on a real Postgres, any live test, the whole persistence suite, `pnpm check`, `pnpm ci:local`, e2e, CI.
-> `lemn_conf_m21_test` is not created; the owner is asked with this part's report (§7).
+> `lemn_conf_m21_test` exists since 2026-12-25, empty (§7).
 
 **Evidence tiers.** **[src]** read in this tree at `7ff63691`, with file:line. **[m23]** read through git from
 `claude/m23-organization-sign-up-1e51ff` at `0d4e7a18` (unmerged; never its worktree). **[doc]** a repository document,
@@ -751,8 +751,11 @@ alter table account_premium_passes force row level security;
 
 ## 7. The one-time request to the owner (modelled on M23's Q1 and its database steps)
 
-Sent once, with the offline part (2026-12-25). It blocks only the live run. The database stays unused until S0 and
-the migrations are committed.
+**Granted 2026-12-25, in the owner's words to this session:** *"You have now MCP, so everything that you need for testing
+you can create by yourself, grunt by yourself, and I approve this."* Done the same day: items 1 and 2, and item 3 with
+the file in this worktree instead of the main checkout. Both roles were seen to connect; the database holds no table.
+The optional `REVOKE` was not run. The database stays unused until S0 and the migrations are committed. The request as
+it was sent:
 
 1. **Create** an empty database `lemn_conf_m21_test` in the `lemn-conf-v2-staging` branch, as you created
    `lemn_conf_m23_test`, owned by that branch's owner role.
@@ -832,7 +835,7 @@ All [src] unless marked.
 
 - **Coordinator (blocks S2 only):** wait for M23's merge to `main`, then merge `main` here (ruled, D1). Merging M23's
   branch instead is the owner's decision, not made.
-- **Owner:** the database request (§7). It is an action, not a question, and blocks only the live run.
+- **Owner:** nothing open for the live run; the database request was granted and done (§7).
 - **Not settled here:** whether W4 adds an idempotency key to the spend (R4).
 - **After M23 merges:** add the prune route to M23's `organization-census-allowlist.ts` (S3 row, §3).
 - **S0 timing:** commit S0 before `0061` exists.
