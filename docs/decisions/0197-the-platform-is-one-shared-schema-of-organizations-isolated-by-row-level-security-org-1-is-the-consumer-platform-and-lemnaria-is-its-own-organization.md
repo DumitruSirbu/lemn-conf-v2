@@ -679,3 +679,13 @@ numbers).
   G2)**. It is not met until `0058` and its grant are applied and checked, and the six sign-up and miss ceilings are
   wired (W4, W5). The ceiling counts attempts, not deliveries, so a flood of account mail spends the figure the shop's
   own notices use.
+
+## Dated note — 2026-12-25, M23 wave W5, on the platform's name (the earlier text is not edited)
+
+- **The platform's name is Furniture Builder.** Owner, 2026-12-25, relayed by the M18 session: *"Main name for white list
+  will be Furniture Builder and I accept textx"*, read as "white label" and "texts".
+- It stands wherever the platform speaks for itself, first on organization sign-up: the pages, their titles, and the sign-up
+  mail's subject, body and sender name. It is one constant in code, never a word in a message file.
+- Lemnaria (organization 2) keeps its own name on its site, in its mail and on its documents.
+- It decides no domain, sender address, logo or Russian text, and changes no row of any database. The name's trademark is
+  not checked. The rest of OD-4 in the [roadmap](../PLATFORM_ROADMAP.md) stays open.

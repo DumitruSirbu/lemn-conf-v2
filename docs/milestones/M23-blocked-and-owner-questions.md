@@ -93,8 +93,11 @@ database (probe P7) and is on no other database.
 - **Approved 2026-12-23** (you, "Approve the texts", relayed by the M18 session): the sign-up form's and the mail's
   Romanian, in `apps/web/src/signup/signup-message-proposals.json`. You saw 15 texts word for word (`approved`); the
   other labels and error messages were only described to you (`approved-as-described`).
-- **Still to be written and shown to you:** the confirmation page's texts (password, terms checkbox, the
-  summary of name and address). The approved checkbox sentence moves there.
+- **Approved 2026-12-25** (you, relayed by the M18 session): the inbox and confirmation page's Romanian texts, as listed in
+  the [W5 plan](M23-W5-sign-up-surface-plan.md) §10, and **the platform's name, Furniture Builder**, on the sign-up pages
+  and in the sign-up mail. Lemnaria keeps its own name everywhere else. Not decided: the production domain, the sender
+  address, a logo. The name's trademark is not checked.
+- **Still to be written and shown to you:** every Russian sign-up text.
 - **The Russian ones are not written.** Until they are, a Russian sign-up gets the Romanian verification mail, because the
   Romanian words under `ru` would say the wrong hours (relayed).
 - **The terms and their version.** The checkbox text is a placeholder (§2 of the plan).

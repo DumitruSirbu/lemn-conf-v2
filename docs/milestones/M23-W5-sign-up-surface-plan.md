@@ -294,42 +294,53 @@ so failures come from three places:
 before and after W5-S6, and both outputs are quoted. **Conflict:** if it reports a shard over budget, the fix it names
 (raise `matrix.total` in `ci.yml` and `SHARDS_PER_PROJECT`) is forbidden here. The work stops and goes to the owner.
 
-## 10. Visible texts — **NOT APPROVED**
+## 10. Visible texts — approved 2026-12-25
 
 Romanian only; **Russian: not written** for every new row. "Reused" rows keep their words exactly and their existing
-approval. The owner approves the new rows before they are shown to anyone outside the team (Q-A).
+approval. The owner accepted the
+new rows on 2026-12-25 ("I accept textx", read as "texts"; relayed by the M18 session), with the name of Q-B. A changed or
+new sentence goes back to the owner first.
+
+**The name.** `Furniture Builder` stands wherever the platform speaks for itself: the sign-up and confirmation pages and
+their titles, and the sign-up mail's subject, body and sender name. It is one constant that the sign-up surface passes as
+`{brand}`; no message file holds it, and `brand` in `ro.json` stays "Lemnaria". Three accepted sentences print it
+(`signUp.mail.subject`, `signUp.mail.intro`, `accountMail.noReply`), and each reads correctly unchanged: "…pentru
+configuratorul tău Furniture Builder", "…crearea unui configurator Furniture Builder…", "Trimis din configuratorul Furniture
+Builder." So the mail needs an identity of its own in place of `DEPLOYMENT_MAIL_IDENTITY`
+(`signup-verification-mail.ts:114`), with the same mailbox address (W5-S4), and a test that no sign-up page or mail says
+"Lemnaria".
 
 | Key (proposed) | Where | Romanian | Status |
 | --- | --- | --- | --- |
 | `signUp.inbox.title` | inbox state | reuse `accountCheckInbox.title`: "Verifică-ți e-mailul" | reused, live |
-| `signUp.inbox.body` | inbox state | "Dacă datele sunt corecte, ți-am trimis un e-mail la <strong>{email}</strong>. Deschide link-ul din el ca să alegi parola și să creezi configuratorul." | **NOT APPROVED** |
+| `signUp.inbox.body` | inbox state | "Dacă datele sunt corecte, ți-am trimis un e-mail la <strong>{email}</strong>. Deschide link-ul din el ca să alegi parola și să creezi configuratorul." | approved 2026-12-25 |
 | `signUp.inbox.validity` | inbox state | reuse `accountCheckInbox.validity`: "Link-ul este valabil 24 de ore." | reused, live |
 | — | inbox state | reuse `accountForm.checkInboxHelpTitle`, `accountForm.checkInboxSpam` (not `checkInboxNewest`: a new sign-up does not replace the old link) | reused, live |
-| `signUp.confirmation.metaTitle`, `.title` | verify page | "Confirmă crearea configuratorului" | **NOT APPROVED** |
-| `signUp.confirmation.lead` | verify page | "Alege parola contului de administrator. Cu ea vei intra în configuratorul tău." | **NOT APPROVED** |
+| `signUp.confirmation.metaTitle`, `.title` | verify page | "Confirmă crearea configuratorului" | approved 2026-12-25 |
+| `signUp.confirmation.lead` | verify page | "Alege parola contului de administrator. Cu ea vei intra în configuratorul tău." | approved 2026-12-25 |
 | summary labels | verify page | reuse `signUp.companyName.label` "Numele companiei", `signUp.email.label` "Adresa de e-mail", `signUp.subdomain.label` "Adresa configuratorului" | reused, approved |
 | password | verify page | reuse `signUp.confirmation.password.label` "Parola", `.hint` "Cel puțin {minimum} caractere." | reused, approved as described |
 | terms | verify page | reuse `signUp.confirmation.consent.label` | reused, approved |
-| `signUp.confirmation.reading` | verify page | "Se verifică link-ul…" | **NOT APPROVED** |
-| `signUp.confirmation.submit` | verify page | "Creează configuratorul" | **NOT APPROVED** |
-| `signUp.confirmation.submitting` | verify page | "Se creează configuratorul…" | **NOT APPROVED** |
+| `signUp.confirmation.reading` | verify page | "Se verifică link-ul…" | approved 2026-12-25 |
+| `signUp.confirmation.submit` | verify page | "Creează configuratorul" | approved 2026-12-25 |
+| `signUp.confirmation.submitting` | verify page | "Se creează configuratorul…" | approved 2026-12-25 |
 | errors | verify page | reuse `signUp.confirmation.errors.consentNotGiven`; password: `accountFieldErrors.passwordRequired`, `passwordTooShort`, `passwordTooLong`, `passwordIsEmail`, `passwordBreached`, `passwordNotText` | reused |
-| `signUp.confirmation.errors.termsChanged` | verify page | "Termenii s-au schimbat. Reîncarcă pagina și citește-i din nou." | **NOT APPROVED** |
+| `signUp.confirmation.errors.termsChanged` | verify page | "Termenii s-au schimbat. Reîncarcă pagina și citește-i din nou." | approved 2026-12-25 |
 | limits, network | both pages | reuse `accountForm.rateLimited*`, `offlineTitle`, `offlineBody`, `requestFailedTitle`, `requestFailedTokenBody`, `retry` | reused, live |
 | unavailable before any attempt | both pages | reuse `accountForm.unavailableTitle`, `unavailableBody` ("Nu am schimbat nimic…") | reused, live; **never after an attempt**, where it may be false |
-| `signUp.confirmation.unsettledTitle` | after an attempt with no answer | "Nu știm încă dacă s-a terminat" | **NOT APPROVED** |
-| `signUp.confirmation.unsettledBody` | same | "Așteaptă un minut și deschide din nou link-ul din e-mail. Dacă configuratorul a fost creat, vei ajunge la pagina de intrare." | **NOT APPROVED** |
+| `signUp.confirmation.unsettledTitle` | after an attempt with no answer | "Nu știm încă dacă s-a terminat" | approved 2026-12-25 |
+| `signUp.confirmation.unsettledBody` | same | "Așteaptă un minut și deschide din nou link-ul din e-mail. Dacă configuratorul a fost creat, vei ajunge la pagina de intrare." | approved 2026-12-25 |
 | — | go-to-login | no text: the page navigates at once to the login page, which offers the reset (D9); nothing says the password was saved | — |
-| `signUp.confirmation.tryAgainTitle` | try-again | "Nu am putut termina" | **NOT APPROVED** |
-| `signUp.confirmation.tryAgainBody` | try-again | "Încearcă din nou cu același link." (it never says nothing was made: a batch cut off by the deadline may still commit) | **NOT APPROVED** |
-| `signUp.confirmation.takenTitle` | address-taken | "Adresa a fost luată între timp" | **NOT APPROVED** |
-| `signUp.confirmation.takenBody` | address-taken | "Altcineva folosește deja această adresă. Începe din nou și alege alta." | **NOT APPROVED** |
+| `signUp.confirmation.tryAgainTitle` | try-again | "Nu am putut termina" | approved 2026-12-25 |
+| `signUp.confirmation.tryAgainBody` | try-again | "Încearcă din nou cu același link." (it never says nothing was made: a batch cut off by the deadline may still commit) | approved 2026-12-25 |
+| `signUp.confirmation.takenTitle` | address-taken | "Adresa a fost luată între timp" | approved 2026-12-25 |
+| `signUp.confirmation.takenBody` | address-taken | "Altcineva folosește deja această adresă. Începe din nou și alege alta." | approved 2026-12-25 |
 | `signUp.confirmation.expiredTitle` | link-expired, no token | reuse `accountReset.linkInvalidTitle` "Link-ul nu mai este valabil" | reused, live |
-| `signUp.confirmation.expiredBody` | link-expired, no token | "A expirat sau nu este complet. Începe din nou ca să primești altul." | **NOT APPROVED** |
-| `signUp.startAgain` | taken, expired | "Începe din nou" | **NOT APPROVED** |
+| `signUp.confirmation.expiredBody` | link-expired, no token | "A expirat sau nu este complet. Începe din nou ca să primești altul." | approved 2026-12-25 |
+| `signUp.startAgain` | taken, expired | "Începe din nou" | approved 2026-12-25 |
 | submit errors | form | reuse `signUp.availability.taken`; `accountForm.challengeLoading`, `challengeFailed`, `challengeUnavailable`, `challengeWaiting` | reused |
 | `signUp.notFound.title` | sign-up not-found | reuse `accountNotFound.title` "Pagina nu există" | reused, live |
-| `signUp.notFound.body` | sign-up not-found | "Adresa nu duce la nicio pagină de înregistrare." | **NOT APPROVED** |
+| `signUp.notFound.body` | sign-up not-found | "Adresa nu duce la nicio pagină de înregistrare." | approved 2026-12-25 |
 
 ## 11. Prepared only: what this branch cannot do (task item 7)
 
@@ -396,7 +407,7 @@ This plan's own:
 | C6 | §5.1: the sign-up layout "offers every locale" [doc: `:175-176`] | No Russian sign-up text exists [doc: `M23-blocked-and-owner-questions.md` §C]; `catalogue-parity.test.ts` requires `ru` keys | D15 |
 | C7 | W6: sign in on `<slug>.localhost` [doc: `:425`] | `readTenantApex` needs two labels (`SRV/organization/platform-host-variables.ts:25-28, 42-45`), and the mail builder refuses a loopback sign-up host (`SRV/mail/signup-verification-mail.ts:122-130`) | §9: `*.lemnaria-e2e.test`; W6's plan should do the same |
 | C8 | §5.1: "an unknown host gets the fallback" between W1 and W4 [doc: `:198-199`] | With a fallback, a new tenant's host would be served as Lemnaria (`PER/neon-organization-directory.ts:49-61`) | D12, SU-6 |
-| C9 | The deployed `brand` is "Lemnaria" (`WEB/messages/ro.json:2`) | The sign-up page and mail take `brand` from the deployed files, so a new manufacturer's mail reads "configuratorul tău Lemnaria" | Q-B |
+| C9 | The deployed `brand` is "Lemnaria" (`WEB/messages/ro.json:2`) | The sign-up page and mail take `brand` from the deployed files, so a new manufacturer's mail reads "configuratorul tău Lemnaria" | Q-B, answered: the constant of §10 |
 | C10 | Parent W5 row: two slices | About 20 production files | Six slices here, plus four for W4b |
 | C11 | Parent §5.3 step 3: "Turnstile, the ceilings and a body cap come first" [doc: `:265-266`] | The Turnstile token is inside the body | §5: body guards, block ceiling, Turnstile, the form's rules, availability, then the address ceiling (which needs the parsed address; placed after availability so "taken" never depends on the address's count, W5-3) |
 | C12 | W4-4: "both requests answer the redirect" [doc: `:552-553`] | With D9 there is no redirect status, only `go-to-login` | Both requests answer `go-to-login` with the same URL |
@@ -460,8 +471,8 @@ Only these block anything; the rest of §3 is recommended, owner has not ruled.
 
 | # | Question | Recommendation | Blocks |
 | --- | --- | --- | --- |
-| Q-A | Approve the **NOT APPROVED** rows of §10 | As written | W5-S4 and S5 may be built on them; **W5's close and any showing outside the team** |
-| Q-B | Which name does the sign-up page and its mail carry? Today it would be "Lemnaria", the deployed `brand` (C9). The platform's name is OD-4, undecided | Keep the deployed `brand` for the testers on `sirbu.xyz`, since the mail also leaves from the deployment's mailbox; revisit with OD-4 | Same as Q-A |
+| Q-A | Approve the new rows of §10 | **Answered 2026-12-25: accepted as written** | nothing |
+| Q-B | Which name do the sign-up page and its mail carry? | **Answered 2026-12-25: Furniture Builder** (§10, *The name*). It decides no domain, sender address, logo or Russian text | nothing |
 
 **Recommended, owner has not ruled (not blocking):** D1 (sign-up needs a host source); D9 (JSON in place of `303`);
 D12 and SU-6 (a host under the apex never falls back); D14 (no alert channel exists; one is prepared in §11); D15 (Russian
