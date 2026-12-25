@@ -383,3 +383,44 @@ describe("the answer is the caller's to keep", () => {
     expect(Object.isFrozen(suspended)).toBe(true);
   });
 });
+
+describe("the sign-up host (M23 W5-S2)", () => {
+  const SIGN_UP_HOST = "signup.platform.example";
+  const SURFACE_VARIABLES = {
+    ...UNDER_HOST_SOURCE,
+    PLATFORM_SIGNUP_HOST: SIGN_UP_HOST,
+  };
+
+  it.each([
+    ["as configured", SIGN_UP_HOST],
+    ["in upper case with a port", "SIGNUP.Platform.example:4330"],
+    ["with a trailing dot", `${SIGN_UP_HOST}.`],
+  ])(
+    "written %s belongs to no organization, though a fallback exists, and asks no directory",
+    async (_spelling, host) => {
+      const directory = countingDirectory(directoryWithFallback());
+
+      const outcome = await resolveOrganizationOfRequest(readerOf(host), {
+        environment: SURFACE_VARIABLES,
+        directory,
+      });
+
+      expect(outcome).toEqual({ status: "not-found" });
+      expect(directory.askedHosts).toEqual([]);
+    },
+  );
+
+  it("being configured changes nothing for a mapped host, an unmapped host or a host under the sign-up host", async () => {
+    const context = contextOf(SURFACE_VARIABLES);
+
+    expect(await idOfHost(ACME_HOST, context)).toBe(ACME.id);
+    expect(await idOfHost("unmapped.example", context)).toBe(LEMNARIA.id);
+    expect(await idOfHost(`x.${SIGN_UP_HOST}`, context)).toBe(LEMNARIA.id);
+  });
+
+  it("is not looked for with no host source: the fallback answers and no header is read", async () => {
+    const context = contextOf({ PLATFORM_SIGNUP_HOST: SIGN_UP_HOST });
+
+    expect(await idOfHost(SIGN_UP_HOST, context)).toBe(LEMNARIA.id);
+  });
+});

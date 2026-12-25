@@ -7,7 +7,11 @@ import {
   BASELINE_REQUESTS,
   exchangeOf,
   HOST_SCENARIOS,
+  LIVE_POLICY_HEADER,
   rawProxyAnswerOf,
+  REQUEST_POLICY_HEADER,
+  ROMANIAN_ONLY_HOST,
+  ROMANIAN_ONLY_SCENARIO,
   SIGNUP_VARIABLE_SETTINGS,
   useEnvironment,
 } from "./support/signup-surface-baseline";
@@ -15,6 +19,7 @@ import type {
   BaselineRequest,
   RecordedDownstream,
   RecordedProxyAnswer,
+  RecordedRouting,
 } from "./support/signup-surface-baseline";
 
 /**
@@ -29,10 +34,10 @@ import type {
  *
  * Two kinds of test, on purpose. The first records what a browser is sent, what the page is handed and which route
  * answers: an invariant (SU-1) that is replayed with every sign-up variable set or unset (`SIGNUP_VARIABLE_SETTINGS`)
- * and must not change when the sign-up surface is wired, on any host that is not the sign-up host. The second records
- * only that the proxy passed each request on unchanged, which is HEAD's routing and not an invariant: once a sign-up
- * host can be recognised, the three `/{locale}/signup*` pages are expected to be rewritten on the other hosts, and
- * W5-S2 replaces that test (and nothing in the first kind) when it does.
+ * and did not change when the sign-up surface was wired, on any host that is not the sign-up host. The second records
+ * how the proxy hands each request on, which is the one thing W5-S2 changed (plan section 3a, A3): the three
+ * `/{locale}/signup*` pages are rewritten to the same path with `signup` replaced by `_unmatched`, and the exact
+ * target is written out. At HEAD (`4839c1f3`) that test asserted a pass-on for all eight requests.
  */
 
 vi.mock("next/server", async (importOriginal) => ({
@@ -60,10 +65,10 @@ function passedOnAnswer(
 ): RecordedProxyAnswer {
   return {
     status: PASSED_ON_WITH_NO_BODY,
-    headers: { "content-security-policy": policy, ...extraHeaders },
+    headers: { [LIVE_POLICY_HEADER]: policy, ...extraHeaders },
     body: "",
     requestHeadersPassedOn: {
-      "content-security-policy": policy,
+      [REQUEST_POLICY_HEADER]: policy,
       host,
       "x-nonce": "NONCE",
       ...(isWrite ? { "content-type": "application/json" } : {}),
@@ -123,6 +128,20 @@ function expectedExchange(label: string, host: string): ExpectedExchange {
   }
 }
 
+/** How the proxy hands each request on (plan section 3a, A3): the three pages rewrite `signup` to `_unmatched`. */
+function expectedRouting(label: string): RecordedRouting {
+  switch (label) {
+    case "GET /ro/signup":
+      return { kind: "rewrite", pathname: "/ro/_unmatched" };
+    case "GET /ro/signup/verify":
+      return { kind: "rewrite", pathname: "/ro/_unmatched/verify" };
+    case "GET /ru/signup/x":
+      return { kind: "rewrite", pathname: "/ru/_unmatched/x" };
+    default:
+      return { kind: "pass-on" };
+  }
+}
+
 function titleOf(baseline: BaselineRequest): string {
   const { label, path } = baseline;
   if (path.startsWith("/api/")) {
@@ -134,6 +153,12 @@ function titleOf(baseline: BaselineRequest): string {
   return `${label}: proxy answer, then the catch-all page ends in notFound() (the rendered 404 document is not reachable in a unit test)`;
 }
 
+function requestNamed(label: string): BaselineRequest {
+  const found = BASELINE_REQUESTS.find((baseline) => baseline.label === label);
+  if (found === undefined) throw new Error(`no baseline request "${label}"`);
+  return found;
+}
+
 const REQUESTS_BY_TITLE = BASELINE_REQUESTS.map(
   (baseline) => [titleOf(baseline), baseline] as const,
 );
@@ -142,7 +167,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe.each(HOST_SCENARIOS)("at HEAD, on $name", (scenario) => {
+describe.each(HOST_SCENARIOS)("baseline, on $name", (scenario) => {
   describe.each(SIGNUP_VARIABLE_SETTINGS)("with $name", (setting) => {
     beforeEach(() => {
       useEnvironment(scenario, setting);
@@ -157,13 +182,41 @@ describe.each(HOST_SCENARIOS)("at HEAD, on $name", (scenario) => {
     });
 
     it.each(REQUESTS_BY_TITLE)(
-      "HEAD ONLY, W5-S2 replaces this: %s is passed on unchanged and never rewritten",
+      "%s: routing marker, a rewrite of the second segment for a sign-up page and a pass-on otherwise",
       async (_title, baseline) => {
         const { routing } = await exchangeOf(baseline, scenario.host);
 
-        expect(routing).toEqual({ kind: "pass-on" });
+        expect(routing).toEqual(expectedRouting(baseline.label));
       },
     );
+  });
+});
+
+describe(`baseline, on ${ROMANIAN_ONLY_SCENARIO.name}`, () => {
+  describe.each(SIGNUP_VARIABLE_SETTINGS)("with $name", (setting) => {
+    beforeEach(() => {
+      useEnvironment(ROMANIAN_ONLY_SCENARIO, setting);
+    });
+
+    it("GET /ru/signup/x: the language rule answers 307 to the same path in Romanian, before any routing", async () => {
+      const baseline = requestNamed("GET /ru/signup/x");
+
+      const recorded = await exchangeOf(baseline, ROMANIAN_ONLY_HOST);
+
+      expect(recorded).toEqual({
+        proxy: {
+          status: 307,
+          headers: {
+            [LIVE_POLICY_HEADER]: SITE_POLICY,
+            location: `https://${ROMANIAN_ONLY_HOST}/ro/signup/x`,
+          },
+          body: "",
+          requestHeadersPassedOn: undefined,
+        },
+        routing: { kind: "answered-by-proxy" },
+        downstream: { kind: "not-reached" },
+      });
+    });
   });
 });
 
@@ -187,8 +240,8 @@ describe("the recording itself", () => {
     const first = await rawProxyAnswerOf(signUpPage, scenario.host);
     const second = await rawProxyAnswerOf(signUpPage, scenario.host);
 
-    expect(first.headers.get("content-security-policy")).not.toBe(
-      second.headers.get("content-security-policy"),
+    expect(first.headers.get(LIVE_POLICY_HEADER)).not.toBe(
+      second.headers.get(LIVE_POLICY_HEADER),
     );
     expect(first.headers.get("x-middleware-request-x-nonce")).toMatch(
       /^[A-Za-z0-9+/=]{20,}$/,
@@ -199,7 +252,7 @@ describe("the recording itself", () => {
   });
 });
 
-describe("the route tree at HEAD", () => {
+describe("the route tree", () => {
   const APP_DIRECTORY = join(import.meta.dirname, "../src/app");
   const ROUTE_FILES = /(^|\/)(page\.tsx|route\.ts)$/;
 

@@ -30,8 +30,8 @@ export class OrganizationSuspendedError extends Error {
 
 /**
  * The organization of the request being served: what every route and page calls itself, so nothing relies on the
- * proxy alone (ADR 0197 decision 6). An unmapped host with no fallback, a missing host and an organization whose status
- * is neither `active` nor `suspended` are `notFound()`; a suspended one throws `OrganizationSuspendedError`; a
+ * proxy alone (ADR 0197 decision 6). An unmapped host with no fallback, a missing host, the platform's sign-up host and
+ * an organization whose status is neither `active` nor `suspended` are `notFound()`; a suspended one throws `OrganizationSuspendedError`; a
  * misconfigured source throws `HostSourceMisconfiguredError`.
  */
 export async function resolveRequestOrganization(): Promise<Organization> {

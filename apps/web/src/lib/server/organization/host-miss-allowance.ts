@@ -61,7 +61,8 @@ export const REFUSES_EVERY_LOOKUP: HostLookupAdmission = Object.freeze({
  * The admission of a request's host, or none when the host is no business of the miss path: with no configured tenant
  * apex, or for a host that is not one label under it (the apex itself, a deeper host, another domain, a label that is no
  * subdomain shape), the directory answers as it always did. A one-label host under the apex is refused outright when its
- * label is a reserved word or the host is the platform's sign-up host, and is otherwise counted per network block.
+ * label is a reserved word or the host is the platform's sign-up host, and is otherwise counted per network block. The
+ * resolver answers the sign-up host before it asks for an admission; the refusal here is a second guard.
  */
 export function admissionForHost(
   host: string,

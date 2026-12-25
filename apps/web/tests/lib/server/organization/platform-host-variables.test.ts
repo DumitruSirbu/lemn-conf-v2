@@ -17,7 +17,7 @@ import {
 import { readSource, sourceFilesMatching } from "../server-source-support";
 
 // The two owner variables of the sign-up wave (parent plan 5.1): `TENANT_APEX`, absent meaning provisioning refuses, and
-// `PLATFORM_SIGNUP_HOST`, absent meaning sign-up is off. Pure readers over an environment handed in; nothing reads them yet.
+// `PLATFORM_SIGNUP_HOST`, absent meaning sign-up is off. Pure readers over an environment handed in.
 
 const READERS = [
   ["TENANT_APEX", TENANT_APEX_VARIABLE, readTenantApex],
@@ -272,11 +272,14 @@ describe("platform-host-variables.ts", () => {
     expect(source).not.toContain("@lemnaria/persistence");
   });
 
-  it("reads source: is imported by the miss path's gate alone (M23 W4b-S3), so no other behaviour moves until the wave takes it", () => {
+  it("reads source: is imported by the miss path's gate and by the sign-up surface judge (M23 W5-S2), and by nothing else", () => {
     expect(
       sourceFilesMatching(
         /from "@\/lib\/server\/organization\/platform-host-variables"/,
       ),
-    ).toEqual(["lib/server/organization/host-miss-allowance.ts"]);
+    ).toEqual([
+      "lib/server/organization/host-miss-allowance.ts",
+      "lib/server/signup/signup-surface.ts",
+    ]);
   });
 });

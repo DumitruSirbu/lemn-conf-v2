@@ -23,6 +23,15 @@ import {
   SHARE_VIEW_HEADERS,
   TURNSTILE_FRAME_SOURCES,
 } from "@/lib/security-headers";
+import {
+  judgeSignUpRequest,
+  listedSignUpPages,
+  unmatchedPathOf,
+} from "@/lib/server/signup/signup-surface";
+import type {
+  SignUpHostJudgement,
+  SignUpPageKind,
+} from "@/lib/server/signup/signup-surface";
 
 /** The pages after a design's editor, in the order the customer meets them: `/d/{id}/review`, `/contact`, `/done`. */
 const DESIGN_STEP_SEGMENTS: readonly string[] = ["review", "contact", "done"];
@@ -86,6 +95,8 @@ const MISCONFIGURED_HOST_STATUS = 503;
 /** A suspended organization is away for a while, which a `404` would tell a search engine it is not. */
 const SUSPENDED_HOST_STATUS = 503;
 const SUSPENDED_HOST_ROBOTS_TAG = "noindex";
+/** The sign-up host's Russian pages go to their Romanian twin until the owner approves Russian (plan D15). */
+const SIGN_UP_REDIRECT_STATUS = 307;
 
 interface LineSource {
   readonly label: string;
@@ -151,9 +162,9 @@ export const config = {
 };
 
 /**
- * Answers the request, after the host's organization is resolved where the owner names a host source. A cron path is
- * the one exception: it skips that resolution and nothing else: the header strip and the security
- * headers still run.
+ * Answers the request, after the host's organization is resolved where the owner names a host source. Two skip that
+ * resolution: a cron path, for which the header strip and the security headers still run, and every request on the
+ * sign-up host, which belongs to no organization.
  */
 export function proxy(
   request: NextRequest,
@@ -163,7 +174,30 @@ export function proxy(
   if (hostSource.kind === "none" || isCronPath(request.nextUrl.pathname)) {
     return answerRequest(request);
   }
-  return answerUnlessHostIsRefused(request);
+  const signUp = judgeSignUpRequest({
+    environment: process.env,
+    headers: request.headers,
+    pathname: request.nextUrl.pathname,
+    listedPages: listedSignUpPages(),
+  });
+  if (signUp.kind === "not-the-sign-up-host") {
+    return answerUnlessHostIsRefused(request);
+  }
+  return answerSignUpHostRequest(request, signUp);
+}
+
+/**
+ * A request on the sign-up host is answered here and never handed to the resolver: the host maps no organization. What
+ * the host does not list is an empty `404`, as an unmapped host's is.
+ */
+function answerSignUpHostRequest(
+  request: NextRequest,
+  signUp: Exclude<SignUpHostJudgement, { kind: "not-the-sign-up-host" }>,
+): NextResponse | Promise<NextResponse> {
+  if (signUp.kind === "refused") {
+    return new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
+  }
+  return answerRequest(request, { signUp });
 }
 
 /**
@@ -190,7 +224,7 @@ async function answerUnlessHostIsRefused(
 ): Promise<NextResponse> {
   const judgement = await judgeHostOfRequest(request);
   if (judgement.kind === "refused") return judgement.refusal;
-  return answerRequest(request, judgement.offered);
+  return answerRequest(request, { offered: judgement.offered });
 }
 
 /** The owner's variable is wrong: `503`, as the limiter answers a misconfigured network source. */
@@ -367,13 +401,13 @@ async function organizationOfProxiedRequest(
  */
 function answerRequest(
   request: NextRequest,
-  offered?: LocaleOffer,
+  { offered, signUp }: AnswerContext = {},
 ): NextResponse | Promise<NextResponse> {
   const nonce = createNonce();
   const policy = buildContentSecurityPolicy({
     nonce,
     isDevelopment: process.env.NODE_ENV !== "production",
-    frameSources: isAccountChallengePath(request.nextUrl.pathname)
+    frameSources: showsChallenge(request.nextUrl.pathname, signUp)
       ? TURNSTILE_FRAME_SOURCES
       : [],
   });
@@ -389,11 +423,37 @@ function answerRequest(
     securedRequest,
     requestHeaders,
     offered,
+    signUp,
   });
 
-  applyPageHeaders(response, { pathname: request.nextUrl.pathname, policy });
+  applyPageHeaders(response, {
+    pathname: request.nextUrl.pathname,
+    policy,
+    signUpPage: signUp?.kind === "page" ? signUp.page : undefined,
+  });
   if (!isCountedPageRead(request, response)) return response;
   return answerCountedRead({ request, response, policy });
+}
+
+/** What the caller knows of the request that the path does not say: the organization's languages, or that the host is
+ *  the sign-up host and what it passes on. */
+interface AnswerContext {
+  readonly offered?: LocaleOffer | undefined;
+  readonly signUp?: Exclude<
+    SignUpHostJudgement,
+    { kind: "not-the-sign-up-host" | "refused" }
+  >;
+}
+
+/** A path that shows a Turnstile challenge: an account challenge page, or the sign-up form. */
+function showsChallenge(
+  pathname: string,
+  signUp: AnswerContext["signUp"],
+): boolean {
+  return (
+    isAccountChallengePath(pathname) ||
+    (signUp?.kind === "page" && signUp.page === "form")
+  );
 }
 
 interface PageRequest {
@@ -401,6 +461,7 @@ interface PageRequest {
   readonly securedRequest: NextRequest;
   readonly requestHeaders: Headers;
   readonly offered: LocaleOffer | undefined;
+  readonly signUp: AnswerContext["signUp"];
 }
 
 /**
@@ -414,8 +475,12 @@ function responseOfPage({
   securedRequest,
   requestHeaders,
   offered,
+  signUp,
 }: PageRequest): NextResponse {
   const { pathname } = request.nextUrl;
+  if (signUp !== undefined) {
+    return responseOfSignUpHost(request, requestHeaders, signUp);
+  }
   if (hasMisspelledLocalePrefix(pathname)) {
     return new NextResponse(null, { status: 404 });
   }
@@ -423,14 +488,54 @@ function responseOfPage({
     return redirectToDefaultLocale(request, offered.defaultLocale);
   }
   if (!isCustomerPath(pathname)) {
-    return NextResponse.next({ request: { headers: requestHeaders } });
+    return responseOfNonCustomerPath(request, requestHeaders);
   }
   return localeMiddlewareOf(offered)(securedRequest);
 }
 
+/**
+ * Passed on as it is, except a sign-up address: on every host that is not the sign-up host, `/{locale}/signup` and what
+ * is under it are rewritten to a path no route names, so the tenant's own catch-all answers as it did before the sign-up
+ * pages existed and the sign-up group's page is never reached (plan §3a, A3, A4). It comes after the misspelled-locale
+ * `404` and the language rule's `307`, which keep answering what they answered.
+ */
+function responseOfNonCustomerPath(
+  request: NextRequest,
+  requestHeaders: Headers,
+): NextResponse {
+  const unmatchedPath = unmatchedPathOf(request.nextUrl.pathname);
+  if (unmatchedPath === undefined) {
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+  const target = request.nextUrl.clone();
+  target.pathname = unmatchedPath;
+  return NextResponse.rewrite(target, { request: { headers: requestHeaders } });
+}
+
+/** The sign-up host's own passes: a handler or a listed page is passed on, the Russian twin of a page is a `307`. */
+function responseOfSignUpHost(
+  request: NextRequest,
+  requestHeaders: Headers,
+  signUp: NonNullable<AnswerContext["signUp"]>,
+): NextResponse {
+  if (signUp.kind === "redirect-to-romanian") {
+    const target = request.nextUrl.clone();
+    target.pathname = signUp.pathname;
+    return NextResponse.redirect(target, SIGN_UP_REDIRECT_STATUS);
+  }
+  return NextResponse.next({ request: { headers: requestHeaders } });
+}
+
+interface PageHeaders {
+  readonly pathname: string;
+  readonly policy: string;
+  /** Set for a listed sign-up page, which the path alone cannot say. */
+  readonly signUpPage?: SignUpPageKind | undefined;
+}
+
 function withPageHeaders(
   response: NextResponse,
-  pageHeaders: { pathname: string; policy: string },
+  pageHeaders: PageHeaders,
 ): NextResponse {
   applyPageHeaders(response, pageHeaders);
   return response;
@@ -440,7 +545,7 @@ function withPageHeaders(
  *  page: it gets the closed policy of `PRESET_IMAGE_CONTENT_SECURITY_POLICY`, enforced whatever the page policy's mode. */
 function applyPageHeaders(
   response: NextResponse,
-  { pathname, policy }: { pathname: string; policy: string },
+  { pathname, policy, signUpPage }: PageHeaders,
 ): void {
   if (isPresetImagePath(pathname)) {
     response.headers.set(
@@ -454,10 +559,16 @@ function applyPageHeaders(
     policy,
   );
   if (isSharePath(pathname)) applySharedViewHeaders(response);
-  if (isAccountPath(pathname) || isStaffPath(pathname)) {
+  if (
+    isAccountPath(pathname) ||
+    isStaffPath(pathname) ||
+    signUpPage !== undefined
+  ) {
     applyAccountPageHeaders(response);
   }
-  if (isAccountTokenPath(pathname)) applyAccountTokenPageHeaders(response);
+  if (isAccountTokenPath(pathname) || signUpPage === "verify") {
+    applyAccountTokenPageHeaders(response);
+  }
 }
 
 /**

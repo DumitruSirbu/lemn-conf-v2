@@ -1,4 +1,4 @@
-// Pure and free of `server-only`, like `host-source.ts`: the proxy will read both variables, and the environment is handed in.
+// Pure and free of `server-only`, like `host-source.ts`: the proxy reads both variables, and the environment is handed in.
 
 export const TENANT_APEX_VARIABLE = "TENANT_APEX";
 export const PLATFORM_SIGNUP_HOST_VARIABLE = "PLATFORM_SIGNUP_HOST";

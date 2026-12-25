@@ -2,8 +2,8 @@ import "server-only";
 
 import type { HostResolution, Organization } from "@lemnaria/persistence";
 import { isStoredHostShape, isUnmappedHost } from "@lemnaria/persistence";
-import { domainToASCII } from "node:url";
 
+import { hostNormalForm } from "@/lib/server/organization/host-normal-form";
 import { selectHostSource } from "@/lib/server/organization/host-source";
 import {
   admissionForHost,
@@ -16,6 +16,7 @@ import type {
   TRUSTED_HOST_SOURCE_VARIABLE,
 } from "@/lib/server/organization/host-source";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
+import { isSignUpHost } from "@/lib/server/signup/signup-surface";
 
 /** Only these two statuses are told apart; any other is refused like an unmapped host. The match is exact. */
 const ACTIVE_STATUS = "active";
@@ -26,8 +27,6 @@ const NO_SOURCE_LOOKUP_HOST = "";
 
 /** What a string that is no stored-shape host becomes: it maps nothing, so only the fallback can answer it. */
 const MALFORMED_HOST = "";
-
-const PORT_SUFFIX = /:\d*$/;
 
 export type RequestOrganization =
   | { readonly status: "resolved"; readonly organization: Organization }
@@ -51,7 +50,8 @@ const SUSPENDED: RequestOrganization = Object.freeze({ status: "suspended" });
  * no other header, path, query or body is read. Misconfigured is answered before the directory is asked. A host the
  * source cannot supply as a string, an unmapped host with no fallback, and an organization whose status is neither
  * `active` nor `suspended` are all `not-found`; a suspended organization is `suspended`, and is never the fallback's
- * answer. Only a failure of the directory throws.
+ * answer. The sign-up host is `not-found` with no directory asked, so the fallback never answers it on a path the proxy
+ * does not see. Only a failure of the directory throws.
  */
 export async function resolveOrganizationOfRequest(
   headers: HeaderReader,
@@ -61,6 +61,7 @@ export async function resolveOrganizationOfRequest(
   if (source.kind === "misconfigured") {
     return { status: "misconfigured", variable: source.variable };
   }
+  if (isSignUpHost({ environment, headers })) return NOT_FOUND;
   const host = hostOf(source, headers);
   if (host === undefined) return NOT_FOUND;
   return outcomeOf(
@@ -111,11 +112,6 @@ function frozenCopyOf(organization: Organization): Organization {
  */
 export function normalizedHostOrUndefined(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  const withoutPort = value.toLowerCase().replace(PORT_SUFFIX, "");
-  const host = withoutTrailingDot(domainToASCII(withoutPort));
+  const host = hostNormalForm(value);
   return isStoredHostShape(host) ? host : MALFORMED_HOST;
-}
-
-function withoutTrailingDot(host: string): string {
-  return host.endsWith(".") ? host.slice(0, -1) : host;
 }

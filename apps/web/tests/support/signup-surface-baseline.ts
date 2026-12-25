@@ -3,8 +3,16 @@ import type { OrganizationDirectory } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { vi } from "vitest";
 
+import {
+  CONTENT_SECURITY_POLICY_MODE,
+  cspResponseHeaderName,
+} from "../../src/lib/security-headers";
 import { proxy } from "../../src/proxy";
-import { ACME, LEMNARIA } from "../lib/server/organization/directory-for-tests";
+import {
+  ACME,
+  BETA,
+  LEMNARIA,
+} from "../lib/server/organization/directory-for-tests";
 import { useOrganizationDirectory } from "./request-world";
 import {
   LEMNARIA_SETTINGS,
@@ -27,13 +35,15 @@ import {
 export const LEMNARIA_HOST = "lemnaria.example";
 /** A provisioned tenant: one label under the tenant apex, mapped in the directory. */
 export const TENANT_HOST = "acme.tenants.example";
+/** A tenant that offers Romanian only, so its language rule answers a `/ru/...` path with a `307`. */
+export const ROMANIAN_ONLY_HOST = "beta.tenants.example";
 
-const TENANT_APEX_VALUE = "tenants.example";
-const SIGNUP_HOST_VALUE = "signup.tenants.example";
+export const TENANT_APEX_VALUE = "tenants.example";
+export const SIGNUP_HOST_VALUE = "signup.tenants.example";
 /** Names the same database as `DATABASE_URL` below, so a later slice's provisioning check can pass; no host answers. */
-const APPLICATION_DATABASE_PLACEHOLDER =
+export const APPLICATION_DATABASE_PLACEHOLDER =
   "postgres://application:placeholder@database.baseline.invalid/application";
-const PROVISIONING_DATABASE_PLACEHOLDER =
+export const PROVISIONING_DATABASE_PLACEHOLDER =
   "postgres://provisioning:placeholder@database.baseline.invalid/application";
 
 const HOST_SOURCE_VARIABLE = "TRUSTED_HOST_SOURCE";
@@ -94,13 +104,21 @@ export const HOST_SCENARIOS: readonly HostScenario[] = [
   },
 ];
 
-/** Lemnaria is the fallback and has its own host; the other tenant sits one label under the apex. */
-function baselineDirectory(): OrganizationDirectory {
+/** The tenant of a request on `ROMANIAN_ONLY_HOST`: host source `host`, and the language rule the 307 comes from. */
+export const ROMANIAN_ONLY_SCENARIO: HostScenario = {
+  name: "a Romanian-only tenant's host, host source `host`",
+  hostSource: "host",
+  host: ROMANIAN_ONLY_HOST,
+};
+
+/** Lemnaria is the fallback and has its own host; the other tenants sit one label under the apex. */
+export function baselineDirectory(): OrganizationDirectory {
   return new FakeOrganizationDirectory({
-    organizations: [LEMNARIA, ACME],
+    organizations: [LEMNARIA, ACME, BETA],
     domains: [
       { host: LEMNARIA_HOST, organizationId: LEMNARIA.id },
       { host: TENANT_HOST, organizationId: ACME.id },
+      { host: ROMANIAN_ONLY_HOST, organizationId: BETA.id },
     ],
   });
 }
@@ -129,8 +147,18 @@ export function useEnvironment(
       setting.setVariables.includes(name) ? SIGNUP_VARIABLES[name] : undefined,
     );
   }
+  useBaselineDirectoryAndSettings();
+}
+
+/** The directory and each tenant's language settings: Lemnaria and `TENANT_HOST` offer both, the third Romanian only. */
+export function useBaselineDirectoryAndSettings(): void {
   useOrganizationDirectory(baselineDirectory());
   seedSettings(ACME.id, LEMNARIA_SETTINGS);
+  seedSettings(BETA.id, {
+    ...LEMNARIA_SETTINGS,
+    locales: ["ro"],
+    defaultLocale: "ro",
+  });
   Reflect.deleteProperty(globalThis, SETTINGS_SLOT);
 }
 
@@ -196,6 +224,14 @@ export interface RecordedExchange {
   readonly downstream: RecordedDownstream;
 }
 
+/** The policy's name on a response, whichever mode the site is in; and on the request the proxy hands Next, which is the
+ *  enforcing name whatever the mode (Next reads the nonce from it). Neither is spelled out, so a rollback touches no test. */
+export const LIVE_POLICY_HEADER = cspResponseHeaderName(
+  CONTENT_SECURITY_POLICY_MODE,
+).toLowerCase();
+export const REQUEST_POLICY_HEADER =
+  cspResponseHeaderName("enforce").toLowerCase();
+
 const NONCE_NORMAL_FORM = "NONCE";
 const NONCE_REQUEST_HEADER = "x-middleware-request-x-nonce";
 const ROUTING_HEADER_PREFIX = "x-middleware-";
@@ -242,7 +278,7 @@ export async function rawProxyAnswerOf(
   return proxy(requestOf(baseline, host));
 }
 
-function routingOf(answer: Response): RecordedRouting {
+export function routingOf(answer: Response): RecordedRouting {
   const rewrite = answer.headers.get(REWRITE_HEADER);
   if (rewrite !== null) {
     return { kind: "rewrite", pathname: new URL(rewrite).pathname };
@@ -310,7 +346,7 @@ async function answeredByUnmatchedApi(
 async function recordedProxyAnswerOf(
   answer: Response,
 ): Promise<RecordedProxyAnswer> {
-  const nonce = answer.headers.get(NONCE_REQUEST_HEADER);
+  const nonce = nonceOf(answer);
   const entries = [...answer.headers].map(([name, value]): [string, string] => [
     name,
     withoutNonce(value, nonce),
@@ -357,6 +393,17 @@ function sortedRecordOf(
     [...entries].sort(([left], [right]) => left.localeCompare(right)),
   );
 }
+
+/** The request header the proxy hands the page, else the one the policy names: a redirect hands nothing on. */
+function nonceOf(answer: Response): string | null {
+  return (
+    answer.headers.get(NONCE_REQUEST_HEADER) ??
+    POLICY_NONCE.exec(answer.headers.get(LIVE_POLICY_HEADER) ?? "")?.[1] ??
+    null
+  );
+}
+
+const POLICY_NONCE = /'nonce-([^']+)'/;
 
 function withoutNonce(value: string, nonce: string | null): string {
   return nonce === null ? value : value.replaceAll(nonce, NONCE_NORMAL_FORM);
