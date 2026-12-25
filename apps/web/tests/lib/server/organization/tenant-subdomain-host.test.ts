@@ -149,11 +149,11 @@ describe("judgeTenantSubdomainHost", () => {
     expect(source).toContain("isSubdomainShape");
   });
 
-  it("is imported by no module of src yet, so no behaviour changes until the wave takes it", () => {
+  it("is imported by the miss path's gate alone (M23 W4b-S3), so no other behaviour moves until the wave takes it", () => {
     expect(
       sourceFilesMatching(
         /from "@\/lib\/server\/organization\/tenant-subdomain-host"/,
       ),
-    ).toEqual([]);
+    ).toEqual(["lib/server/organization/host-miss-allowance.ts"]);
   });
 });

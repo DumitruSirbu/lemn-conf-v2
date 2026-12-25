@@ -7,7 +7,8 @@ export interface OrganizationLine extends LineOrganization {
 }
 
 /**
- * The one writer of the lines that say an organization's settings or mail identity cannot be used. Each module holds its
+ * The one writer of the lines that say an organization's settings or mail identity cannot be used, or that the lookup of
+ * a new host failed, which names no organization. Each module holds its
  * own set of what it has written, so a line is written once per organization and reason for the life of the process: a
  * second outage in one process is silent, and a cause that never recurs is not hidden behind another's.
  */

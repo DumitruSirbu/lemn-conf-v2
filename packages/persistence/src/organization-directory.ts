@@ -284,8 +284,14 @@ export interface HostDirectorySource {
    * maps nothing and is never sent to the database. A reply that is not one readable organization with the asked host
    * among its own is refused with `unexpected-answer`, never read as absent: unlike the whole read, an organization
    * that breaks the directory's rules is not answered as `"unreadable"`, because this read has no neighbours to spare.
+   *
+   * An aborted `signal` ends the read: the request in flight and any wait before a repeat are ended, nothing is sent
+   * once it has aborted, and the call rejects, so a caller that gave up is never answered with an entry.
    */
-  readHostEntry(host: string): Promise<HostDirectoryEntry | UnmappedHost>;
+  readHostEntry(
+    host: string,
+    signal?: AbortSignal,
+  ): Promise<HostDirectoryEntry | UnmappedHost>;
 }
 
 const LONGEST_HOST_LENGTH = 253;

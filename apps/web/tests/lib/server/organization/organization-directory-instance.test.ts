@@ -17,6 +17,7 @@ const neon = vi.hoisted(() => ({
   hostDirectoryReads: 0,
   hostQueries: 0,
   listings: 0,
+  entryReads: [] as { host: string; signal: unknown }[],
 }));
 
 vi.mock("@lemnaria/persistence", async (importOriginal) => {
@@ -31,6 +32,11 @@ vi.mock("@lemnaria/persistence", async (importOriginal) => {
     listOrganizations() {
       neon.listings += 1;
       return Promise.resolve([]);
+    }
+
+    readHostEntry(host: string, signal?: AbortSignal) {
+      neon.entryReads.push({ host, signal });
+      return Promise.resolve({ kind: "unmapped-host" });
     }
 
     readHostDirectory() {
@@ -58,6 +64,7 @@ beforeEach(() => {
   neon.hostDirectoryReads = 0;
   neon.hostQueries = 0;
   neon.listings = 0;
+  neon.entryReads.length = 0;
   Reflect.deleteProperty(globalThis, HOST_DIRECTORY_SNAPSHOT_KEY);
 });
 
@@ -120,6 +127,25 @@ describe("the organization directory's one instance", () => {
     });
     expect(missing).toEqual({ kind: "not-in-directory" });
     expect(neon.hostDirectoryReads).toBe(1);
+    expect(neon.hostQueries).toBe(0);
+  });
+
+  it("takes the miss path's gate: a host under the apex it does not hold is read once, with a signal, and is never the fallback's", async () => {
+    const { getOrganizationDirectory } = await import(
+      "@/lib/server/organization/organization-directory-instance"
+    );
+    const directory = getOrganizationDirectory();
+    const admission = { allowsLookup: () => Promise.resolve(true) };
+
+    const resolution = await directory.resolveHost(
+      "newco.sirbu.xyz",
+      admission,
+    );
+
+    expect(resolution).toEqual({ kind: "unmapped-host" });
+    expect(neon.entryReads).toEqual([
+      { host: "newco.sirbu.xyz", signal: expect.any(AbortSignal) as unknown },
+    ]);
     expect(neon.hostQueries).toBe(0);
   });
 });

@@ -581,13 +581,19 @@ describe("bucket-subject.ts", () => {
     expect(makers).toEqual([SOURCE_FILE]);
   });
 
-  it("reads source: only the block judge hands a block to its constructor, and it hands the parsed network's", () => {
-    expect(callersOf("subjectOfNetworkBlock")).toEqual([
+  it("reads source: only the block judge and the miss path's gate hand a block to its constructor, and each hands the parsed network's", () => {
+    expect(callersOf("subjectOfNetworkBlock").sort()).toEqual([
+      "lib/server/organization/host-miss-allowance.ts",
       "lib/server/rate-limit/judge-block-bucket.ts",
     ]);
-    expect(readSource("lib/server/rate-limit/judge-block-bucket.ts")).toMatch(
-      /subjectOfNetworkBlock\(\s*network\.block\s*\)/,
-    );
+    for (const caller of [
+      "lib/server/rate-limit/judge-block-bucket.ts",
+      "lib/server/organization/host-miss-allowance.ts",
+    ]) {
+      expect(readSource(caller)).toMatch(
+        /subjectOfNetworkBlock\(\s*network\.block\s*\)/,
+      );
+    }
   });
 
   it("reads source: only the save's judge makes a credential's subject, and from the hash the credential holds", () => {

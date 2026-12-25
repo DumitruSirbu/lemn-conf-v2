@@ -104,7 +104,9 @@ export class FakeOrganizationDirectory
   // eslint-disable-next-line @typescript-eslint/require-await -- the Neon directory's promise, with nothing to wait for.
   async readHostEntry(
     host: string,
+    signal?: AbortSignal,
   ): Promise<HostDirectoryEntry | UnmappedHost> {
+    signal?.throwIfAborted();
     const mapped = isStoredHostShape(host)
       ? this.fakeOrganizationMappedTo(host)
       : undefined;

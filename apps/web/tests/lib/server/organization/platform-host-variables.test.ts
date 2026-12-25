@@ -272,11 +272,11 @@ describe("platform-host-variables.ts", () => {
     expect(source).not.toContain("@lemnaria/persistence");
   });
 
-  it("reads source: is imported by no module of src yet, so no behaviour changes until the wave takes it", () => {
+  it("reads source: is imported by the miss path's gate alone (M23 W4b-S3), so no other behaviour moves until the wave takes it", () => {
     expect(
       sourceFilesMatching(
         /from "@\/lib\/server\/organization\/platform-host-variables"/,
       ),
-    ).toEqual([]);
+    ).toEqual(["lib/server/organization/host-miss-allowance.ts"]);
   });
 });

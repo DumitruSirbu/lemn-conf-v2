@@ -1,14 +1,15 @@
 import "server-only";
 
-import type {
-  HostResolution,
-  Organization,
-  OrganizationDirectory,
-} from "@lemnaria/persistence";
+import type { HostResolution, Organization } from "@lemnaria/persistence";
 import { isStoredHostShape, isUnmappedHost } from "@lemnaria/persistence";
 import { domainToASCII } from "node:url";
 
 import { selectHostSource } from "@/lib/server/organization/host-source";
+import {
+  admissionForHost,
+  type HostLookupDirectory,
+  type HostLookupRequest,
+} from "@/lib/server/organization/host-miss-allowance";
 import type {
   HostEnvironment,
   HostSource,
@@ -39,7 +40,7 @@ export type RequestOrganization =
 
 export interface HostResolutionContext {
   readonly environment: HostEnvironment;
-  readonly directory: OrganizationDirectory;
+  readonly directory: HostLookupDirectory;
 }
 
 const NOT_FOUND: RequestOrganization = Object.freeze({ status: "not-found" });
@@ -62,7 +63,24 @@ export async function resolveOrganizationOfRequest(
   }
   const host = hostOf(source, headers);
   if (host === undefined) return NOT_FOUND;
-  return outcomeOf(await directory.resolveHost(host));
+  return outcomeOf(
+    await resolutionOfHost(host, directory, { headers, environment }),
+  );
+}
+
+/**
+ * A host under the tenant apex is handed to the directory with the gate of the miss path, which keeps the fallback
+ * organization from answering it; every other host is asked with the host alone, as it always was.
+ */
+function resolutionOfHost(
+  host: string,
+  directory: HostLookupDirectory,
+  request: HostLookupRequest,
+): Promise<HostResolution> {
+  const admission = admissionForHost(host, request);
+  return admission === undefined
+    ? directory.resolveHost(host)
+    : directory.resolveHost(host, admission);
 }
 
 function hostOf(

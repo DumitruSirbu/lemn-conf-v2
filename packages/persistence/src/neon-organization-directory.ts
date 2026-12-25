@@ -1,4 +1,7 @@
-import type { NeonQueryFunction } from "@neondatabase/serverless";
+import type {
+  NeonQueryFunction,
+  NeonQueryPromise,
+} from "@neondatabase/serverless";
 
 import { reducedCauseOf } from "./migration-errors.js";
 import type { ReducedCause } from "./migration-errors.js";
@@ -85,18 +88,29 @@ export class NeonOrganizationDirectory
    */
   async readHostEntry(
     host: string,
+    signal?: AbortSignal,
   ): Promise<HostDirectoryEntry | UnmappedHost> {
     if (!isStoredHostShape(host)) return UNMAPPED_HOST;
-    const rows = await this.rowsOf(() => hostEntryStatement(this.sql, host));
+    const rows = await this.rowsOf(
+      () => hostEntryStatement(this.sql, host),
+      signal,
+    );
     return hostEntryFrom(rows, host);
   }
 
+  /** With a `signal`, nothing is sent once it has aborted, and a request in flight or a wait to repeat is ended by it. */
   private async rowsOf(
-    send: () => PromiseLike<unknown>,
+    build: () => NeonQueryPromise<false, false>,
+    signal?: AbortSignal,
   ): Promise<readonly Row[]> {
     let reply: unknown;
     try {
-      reply = await retryOnTransientFailure(() => Promise.resolve(send()));
+      signal?.throwIfAborted();
+      reply = await retryOnTransientFailure(() => {
+        const statement = build();
+        if (signal !== undefined) statement.opts = { fetchOptions: { signal } };
+        return Promise.resolve(statement);
+      }, signal);
     } catch (failure) {
       throw failureFrom(failure);
     }

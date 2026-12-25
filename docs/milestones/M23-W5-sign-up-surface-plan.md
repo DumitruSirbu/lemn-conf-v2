@@ -92,7 +92,7 @@ and the D6 deadlines' defaults (constants in persistence).
 | `PT/provisioning-variable-census.test.ts` | W4b-S1: the store's importers become exactly `packages/persistence/src/index.ts`; **new case**: in every app `src`, the identifiers `NeonProvisioningStore`, `NeonPublicSignUpStore`, `NeonLiveNameDirectory` appear in no file (W4b-S1), then in exactly `SRV/signup/signup-services.ts` (W4b-S4 for the public store, W5-S3 for the other two). Planted second importer, re-export, `import type` and dynamic import each fail it |
 | `PT/tenant-store-census.test.ts` | None: the three Neon files are already listed (`:40-54`) |
 | `WT/lib/server/module-state-census-entries.ts` | W4b-S4, then W5-S3: the module-level bindings of `signup-services.ts`, classified "no tenant data" |
-| `WT/lib/server/log-organization-census-entries.ts` (with its test) | W4b-S3 (a failed miss), W4b-S4 (prune), W5-S1 (Turnstile and breach under the platform scope), W5-S3 to S5 (provisioning and route lines): every `[signup]` line allowlisted as platform-wide with its reason |
+| `WT/lib/server/log-organization-census-entries.ts` (with its test) | W4b-S4 (prune), W5-S1 (Turnstile and breach under the platform scope), W5-S3 to S5 (provisioning and route lines): every `[signup]` line allowlisted as platform-wide with its reason |
 | `WT/app/organization-census-allowlist.ts` | W5-S2, S4, S5: each sign-up layout, page, not-found and route, with the reason "sign-up host only; resolves no organization (parent §5.1)" |
 | `WT/lib/server/mail/mail-origin-census-scan.ts` and its tests | W5-S4: the submit path's call of the mail builder (it reads `PLATFORM_SIGNUP_HOST`, never `LEMNARIA_PUBLIC_ORIGIN`) |
 
@@ -150,6 +150,14 @@ handlers**, the surface is on in exactly one combination and every sign-up page 
 it closes in W5-S5. (4) The default e2e suite,
 whose server sets none of the sign-up variables (`apps/web/playwright.config.ts:120-150`), runs green and unedited at W5's
 close (M-1).
+
+**As built, W4b-S3 (2026-12-25), where it differs from this plan.** No census entry for a failed miss: the line goes
+through `organization-first-line.ts`, which is already classified, and it is written once per kind of failure for each
+copy of the directory, not once per miss. At most 16 reads and 64 admissions wait at once, per copy of the module. A hit
+that contradicts the snapshot is answered and not merged, so it is read and counted again until the next refresh, 30 s at
+most. **Open, before `TENANT_APEX` is set in production:** one render resolves its organization several times, so a slow
+first visit can count more than D18's two hits; with no `CLIENT_NETWORK_SOURCE` every visitor shares one bucket of 60 an
+hour; and a slow miss can use up the proxy's one outage line of the process.
 
 ## 5. Rate limits, in order, with figures (task item 3)
 

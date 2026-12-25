@@ -1,8 +1,8 @@
 import "server-only";
 
-import type { OrganizationDirectory } from "@lemnaria/persistence";
 import { NeonOrganizationDirectory } from "@lemnaria/persistence";
 
+import type { HostLookupDirectory } from "@/lib/server/organization/host-miss-allowance";
 import {
   SnapshotOrganizationDirectory,
   type OrganizationEntries,
@@ -15,9 +15,10 @@ let organizationDirectory: SnapshotOrganizationDirectory | undefined;
  * opened where no host is resolved. A request that reaches it with a missing or malformed `DATABASE_URL` throws the
  * directory's `misconfigured` failure, which names the variable and never its value, and which the resolver's callers
  * answer as they answer any failure of the directory. The Neon directory is wrapped in the snapshot, so a host a
- * client invents costs no query. A module of its own so a test fakes the directory without faking anything else.
+ * client invents costs no query, unless it is one label under the tenant apex: that one goes through the miss path the
+ * resolver hands its gate to, and may cost a count and a read. A module of its own so a test fakes the directory without faking anything else.
  */
-export function getOrganizationDirectory(): OrganizationDirectory {
+export function getOrganizationDirectory(): HostLookupDirectory {
   return theSnapshot();
 }
 

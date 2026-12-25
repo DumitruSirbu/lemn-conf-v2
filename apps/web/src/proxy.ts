@@ -345,7 +345,7 @@ function importedSettingsReader() {
 type Within = <Result>(work: Promise<Result>) => Promise<Result>;
 
 /** The one ask of the resolver the proxy makes, under whatever source the owner names, `none` included. Only the ask is
- *  bounded: the resolver's modules load once for a process and are not a wait on anything. */
+ *  bounded: the resolver's own modules load outside it, and the miss path's limiter loads once inside it. */
 async function organizationOfProxiedRequest(
   request: NextRequest,
   within: Within,
