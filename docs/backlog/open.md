@@ -26,6 +26,10 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 440. The rule "one organization's failure fails the night" exists in three copies — RECORDED 2026-12-25 (M21 W3 offline part)
+
+**What.** The rule (an empty or failing organization list answers failure; one organization's failure does not skip the rest and makes the night `failed`) is written out in three places: `pruneEveryOrganization` (`apps/web/src/lib/server/rate-limit/prune-rate-limits.ts:121`), the staff digest (`runStaffChangeDigestForEveryManufacturer`, `apps/web/src/lib/server/staff/run-staff-change-digest-for-manufacturers.ts:61`), and `runForListedOrganizations` (`apps/web/src/lib/server/organization/run-for-listed-organizations.ts:47`, built in M21 W3, used only by `pruneDailyAllowance`). The helper's own doc comment says to change all three together. **Fix direction.** Fold the first two into the helper. **When:** after M23 merges, because it edits Lemnaria's rate-limit job and M23's diff. **Owner:** unassigned.
+
 ## 409. The M18 test audit was partial: about 390 web and several persistence test files were only searched — RECORDED 2026-12-23 (M18 close)
 
 **What.** The three reports in `docs/test-audits/2026-12-22-m18-close-*.md` cover the riskiest files. Not covered: about 390 of 438 changed web test files beyond their titles, the persistence files listed under *Not covered* in the "remaining" report, every live arm (read, never mutated), and 34 isolation-titled fake tests left unsettled. **Consequence:** the next audit must not take `3021a3a8` as a full baseline. Also left by the reports: the near-duplicates, `update only` / `delete from only`, and an `enable` or `force` on another table counting toward a new table (L7, L20, L21). **Owner:** unassigned.

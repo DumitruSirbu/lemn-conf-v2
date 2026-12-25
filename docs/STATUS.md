@@ -78,7 +78,7 @@ Read column: **No** = do not open. Every shipped row is archived in `milestones/
 | M18 Multi-tenant foundation (platform P1) | Done, archived, live 2026-12-24 (PR #28, `71a37d0e`); open items in section 1 | git; run (ADR 0197's note of 2026-12-24) |
 | M23 Organization sign-up (launch L2) | **Planned** 2026-12-12, nothing built, no branch; 7 waves; waits on M18 merged and its §5.4 applied; proposes amending ADR 0197 d5 and ADR 0172 d7 (a provisioning role); owner questions Q1 to Q10 recorded with recommendations | doc-quoted; [`milestones/M23-organization-sign-up.md`](milestones/M23-organization-sign-up.md) |
 | M20 Organization admin (launch L3) | **Planned** 2026-12-12, nothing built, no branch; 7 waves; waits on M23; translations move to the platform organization (owner questions Q1, Q2) | doc-quoted; [`milestones/M20-organization-admin.md`](milestones/M20-organization-admin.md) |
-| M21 Consumer organization 1: free limits and premium cabinet types (roadmap L4) | **Planned** 2026-12-12; W1 domain-only, **implemented**, commit `b5f2d9fc`, merged into `m18-multi-tenant-foundation` 2026-12-12; later waves wait on M18 (W3, W1b, W4a, W4b; its migrations through `0055`) | W1: commit [git], verification in the Open list below (coordinator-run, relayed); plan doc-quoted, [`milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md) |
+| M21 Consumer organization 1: free limits and premium cabinet types (roadmap L4) | **In progress, not merged** (branch `claude/m21-free-limits-aef6a8`, base `7ff63691`, nothing pushed). W1 `b5f2d9fc` (in M18). W2 domain rules: `5dae195a`. W3 offline part (S1a, S1b, S3 without the cron schedule): `6ef37d5b`. **Open:** W3 S0, S2a, S2b, the `vercel.json` cron entry and the live tests wait for M23's `0056` to `0060` on main (the runner refuses a gap); then W4, W5, W6 | Commits [git]; verification in the Open list below (coordinator-run, relayed); plan doc-quoted, [`milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md), [`milestones/M21-W3-tables-plan.md`](milestones/M21-W3-tables-plan.md) |
 | M22 Credit ledger and payment port with a mock provider (roadmap L5) | **Planned** 2026-12-12; W1 domain-only, **implemented**, commit `b5f2d9fc`, merged into `m18-multi-tenant-foundation` 2026-12-12; later waves wait on M18 (W3, W4b; its migrations through `0055`) and M21; ADR 0200 **Proposed** | W1: commit [git], verification in the Open list below (coordinator-run, relayed); plan doc-quoted, [`milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md`](milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) |
 | Platform after M18 | Launch-first order L2 to L6 (owner, 2026-12-11; roadmap §0); backlog 342 to 377 and 380 to 383; owner decisions in roadmap §6 (OD-3, OD-4 in part, OD-12 and OD-15 answered 2026-12-11) | doc-quoted; [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) |
 | M19 Phone cabinet sheet (no footer, bottom dock) | **Built on branch `m19-phone-cabinet-sheet`, 2026-12-13; PR to main pending CI and the owner's merge**: W1+W1b `f7607351`, W2 header `4e5bbc1f`, W2b compact price block `a9cd07df`, W3 `a3b7839e`. Owner ruling 2026-12-13: fast close (no separate review round, no test audit). Backlog 325 closed, 378 (was 333) closed; ADR 0199 | git; coordinator-measured |
@@ -119,9 +119,19 @@ One line each; the pointer carries the detail. This list is not a to-do order.
   tests/billing tests/index.test.ts tests/dist-module-graph.test.ts
   tests/contact/qa-8h-package-purity.adversarial.test.ts` gave `Test Files 13 passed (13)`, `Tests 437 passed (437)`;
   `tsc --noEmit` clean; eslint and prettier clean on touched files; pre-commit hook passed (relayed, not re-run by the
-  scribe). Not run: full `pnpm ci:local` (milestone end, per the 2026-12-11 narrowing). Later waves wait on M18. Owner
+  scribe). Not run: full `pnpm ci:local` (milestone end, per the 2026-12-11 narrowing). Owner
   questions M21 Q1 to Q9 and M22 Q1 to Q7, work proceeding on
   the recommendations (owner, 2026-12-12); acceptance of ADR 0200.
+  **M21 on branch `claude/m21-free-limits-aef6a8` (2026-12-25, not merged, nothing pushed).** W2 (`5dae195a`): QA and
+  the logic and clean-code reviews closed; coordinator's run 21 files, 628 passed, 1 skipped; persistence parity 2
+  passed. W3 offline part (`6ef37d5b`): QA and the logic, clean-code and security reviews closed, no blockers;
+  coordinator's run persistence 14 files / 251 passed, web 14 files / 459 passed, both `tsc --noEmit` exit 0; lint and
+  format passed by the commit hook (relayed). **Not run:** any SQL on a real Postgres, any live test, the whole
+  persistence suite, `pnpm check`, `pnpm ci:local`, e2e, CI. **Open:** W3 S0, S2a, S2b, the cron entry and the live
+  tests wait for M23's `0056` to `0060` on main; main ends at `0055`, and the runner refuses a gap
+  (`packages/persistence/src/migration-files.ts:73-93`). The coordinating session ruled: wait, do not merge M23's branch
+  here; merging it is the owner's decision, not made yet. The database `lemn_conf_m21_test` is not created and
+  the owner has not been asked to approve anything yet. Plan: `milestones/M21-W3-tables-plan.md`.
 - **Test hygiene:** the shared test database is used by parallel branches (backlog 320); M12's edited e2e specs were
   never recorded as run green (backlog 313); known e2e flakes (backlog 293, 332); unseeded property test (331).
 - **Unbuilt, planned:** login back-off, the `@lemnaria.md` mail sender, GDPR and retention waves (backlog 335); 8U S5

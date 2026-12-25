@@ -1,10 +1,16 @@
 # M21 W3 — The two tables: dispatch plan
 
-> **STATUS: PLANNED — 2026-12-25.** Wave W3 of
+> **STATUS: OFFLINE PART DONE, REST WAITING — 2026-12-25.** Wave W3 of
 > [`M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](M21-consumer-organization-free-limits-and-premium-cabinet-types.md)
 > (the parent plan). Branch `claude/m21-free-limits-aef6a8`, written at `7ff63691` (main after M18's close). Every
-> slice follows [`../WORKFLOW.md`](../WORKFLOW.md); QA gates review. **The migration slice (S2) cannot start until
-> M23's migrations `0056` to `0060` are in this branch** (D1). S0 and S1 can start now; S3 follows S1a.
+> slice follows [`../WORKFLOW.md`](../WORKFLOW.md); QA gates review.
+>
+> **Slice states.** **S1a, S1b and S3 (without the cron schedule): done**, commit `6ef37d5b`; QA and the logic,
+> clean-code and security reviews closed, no blockers. Coordinator's run: persistence 14 files / 251 passed, web 14
+> files / 459 passed, both `tsc --noEmit` exit 0; lint and format passed by the commit hook (relayed). **S0, S2a, S2b,
+> the `vercel.json` entry and every live test: not started**, waiting on M23's `0056` to `0060` (D1). **Not run:** any
+> SQL on a real Postgres, any live test, the whole persistence suite, `pnpm check`, `pnpm ci:local`, e2e, CI.
+> `lemn_conf_m21_test` is not created; the owner has not been asked yet (§7).
 
 **Evidence tiers.** **[src]** read in this tree at `7ff63691`, with file:line. **[m23]** read through git from
 `claude/m23-organization-sign-up-1e51ff` at `0d4e7a18` (unmerged; never its worktree). **[doc]** a repository document,
@@ -64,8 +70,9 @@ change:** no statement of W3 runs under a manufacturer organization in productio
 - **Decision.**
   - S2 (the migrations and every list that names a table) is dispatched only on a tree that holds M23's `0056`–`0060`
     byte-identical to what M23 merges.
-  - **Recommended:** wait for M23's merge to `main`, then merge `main` into this branch.
-  - **Fallback**, on the coordinator's call only: merge M23's branch tip into this branch after S0. This brings M23's
+  - **Ruled 2026-12-25 by the session coordinating the milestones: wait for M23's merge to `main`, then merge `main`
+    into this branch. Do not merge M23's branch here.** Merging it is the owner's decision, not made yet.
+  - **Fallback**, only if the owner decides so: merge M23's branch tip into this branch after S0. This brings M23's
     unmerged later commits, its own S0 (allowlist `lemn_conf_m23_test`) and the conflict set in D3.
   - **M21's files are `0061_create_daily_allowance_usage.sql` and `0062_create_account_premium_passes.sql`**, assigned
     now because M23's last is `0060` [m23: `git ls-tree`]. If M23 adds a migration before it merges, M21 renumbers
@@ -123,6 +130,18 @@ change:** no statement of W3 runs under a manufacturer organization in productio
   - **Criterion W3-7 asserts `app_provisioning` holds nothing on either table**, where the role exists.
 
 ### D3 — S0: protect the shared databases, committed before `0061` exists
+
+**S0 is deferred with S2, but it must be committed before any file numbered `0061` exists** (W3-0 checks the order).
+Findings of the security and logic reviews, folded into S0's scope:
+
+- **S0 produces a listed sweep** of every path that reaches a database: each reader of `TEST_DATABASE_URL`,
+  `DATABASE_URL` and `MIGRATION_DATABASE_URL`, in code, scripts and CI, each shown to pass the guard or to be inert.
+- **`load-env.ts` refills "unset" variables.** It sets each variable from the root env files with `??=`
+  (`packages/persistence/src/load-env.ts:43`), so a variable that is merely unset comes back. So: run only in the
+  worktree; set each excluded variable to `""`; and make every live file pass its test URL explicitly, enforced by a
+  test. `readDatabaseUrl` and `readMigrationDatabaseUrl` already treat `""` as absent (`read-database-url.ts:16,50`,
+  `!value`); S0 pins that in a test, and checks that `openApplicationDatabase` (`open-application-database.ts:14-16`),
+  which skips that reader when handed a URL, is never handed `""`.
 
 - **Today** [src]:
   - `ALLOWED_TEST_DATABASE_NAMES` is `["lemnaria_test", "lemn-conf-v2-staging"]` (`test-database-url.ts:20-28`).
@@ -192,7 +211,10 @@ change:** no statement of W3 runs under a manufacturer organization in productio
   and test files. If M23 resolves them to main's text, merging `main` into M21 afterwards conflicts only on S0's own
   lines, and the resolution is always *"keep M21's narrowed version"* [inf].
 - **Close obligation (named commit "REVERT BEFORE M21's MERGE")**, to be listed in the parent plan's §11 at close:
-  - revert S0 (allowlist back to the two names, the refusal removed, pins restored), as `eb4eb104` did for M18;
+  - revert S0 (allowlist back to the two names, the refusal removed, pins restored), as `eb4eb104` did for M18.
+    **Order:** the revert is the last commit, made once preview and production hold `0061` and `0062` and the numbers
+    are final. Reverted earlier, it re-lists `lemn-conf-v2-staging` while the two files exist, and CI would migrate
+    that database. An earlier revert needs the owner's recorded acceptance first;
   - add a dated note that `lemn_conf_m21_test` is off the allowlist, the database kept, and retiring it the owner's call;
   - no CI file to restore, because S0 touches none.
 
@@ -213,7 +235,7 @@ create table if not exists daily_allowance_usage (
 create index if not exists daily_allowance_usage_organization_day on daily_allowance_usage (organization_id, day);
 ```
 
-- **After the table:** this is followed by `0057`'s guard block, `enable`, `force`, `drop policy if exists` and `create policy`. There is no
+- **After the table:** this is followed by the row-security block (D11). There is no
   foreign key to `accounts`, because ADR 0197 d10 leaves that undecided.
 - **Judge and count, one statement.** The parent plan's §6.5 form is wrong at figure 0: its `where used < $figure`
   guards only the `do update` branch, so the first insert of the day always lands. Corrected form (organization from
@@ -281,15 +303,19 @@ create table if not exists account_premium_passes (
   account_id text not null
     constraint account_premium_passes_account_id_shape check (account_id ~ '^[A-Za-z0-9_-]{21}$'),
   expires_at timestamptz not null
-    constraint account_premium_passes_expires_at_is_finite check (isfinite(expires_at)),
+    constraint account_premium_passes_expires_at_in_range
+      check (expires_at >= '2000-01-01 00:00:00+00' and expires_at < '10000-01-01 00:00:00+00'),
   updated_at timestamptz not null default now(),
   primary key (organization_id, account_id)
 );
 ```
 
-- **After the table:** this is followed by the same row-security block. The finite check is there because `'infinity'` or `'-infinity'` would make
-  the driver's `Date` invalid [inf]. `expires_at < 'infinity'` would still admit `'-infinity'`, so the check calls
-  `isfinite`; the file is attended anyway.
+- **After the table:** this is followed by the same row-security block (D11).
+- **The range check replaces an `isfinite`-only bound** (security review). `'infinity'` or `'-infinity'` would make the
+  driver's `Date` invalid [inf]. The check `expires_at >= '2000-01-01' and expires_at < '10000-01-01'`, with UTC-explicit
+  literals, excludes both infinities and any date the driver's `Date` cannot hold sensibly. The name
+  `account_premium_passes_expires_at_in_range` is proposed here; W3-2 tests both ends. The `[pg]` claim that a
+  timestamp literal with a five-digit year parses is falsified by W3-2's live arm.
 - **Read:** `expiryOf(accountId)` answers `NO_PREMIUM_PASS` (a frozen special-case value, never `null`) or
   `{ kind: "expires", expiresAt: Date }`.
   - It parses `expires_at` as `neon-rate-limit-store.ts:157` does (`Date | string`) and refuses an invalid date as an
@@ -306,6 +332,8 @@ create table if not exists account_premium_passes (
   - Shape: the owner credential (`liveTestDatabaseUrl`) and one `sql.transaction([set_config('app.org_id', $org, true),
     insert … on conflict (organization_id, account_id) do update set expires_at = excluded.expires_at, updated_at =
     now()])`. The context is set in the transaction, so it works whether or not the owner bypasses row security.
+  - **Re-created with the live tests** (it is not in `6ef37d5b`), usable from both credentials (owner and application
+    role), and it refuses organizations 1 and 2.
   - The live-suite census classifies every file that imports it (`live-suite-census-scanner.ts:58-59`).
 - **Rows outlive the account.** The parent plan's §6.7 says pass rows *"expire with the prune"*. That is false: only
   usage is pruned, and the application role gets no `DELETE` on passes. Removing a deleted account's pass is owed to the
@@ -344,6 +372,11 @@ create table if not exists account_premium_passes (
 
 - **Never:** `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL`, `WITH GRANT OPTION`, anything to `PUBLIC`, any grant to
   `app_provisioning`.
+- **A source guard keeps the code inside these grants:** `packages/persistence/tests/qa-m21-w3-write-sites-source-guard.test.ts`
+  (in `6ef37d5b`) reads statement text in `src/` and flags a write the grants would refuse. **Its limit:** it reads
+  template-literal text, so a table name interpolated into a statement is not seen.
+- **The runbook's preflight also reads `pg_default_acl`** (the runbook's existing step, `applying-a-table-migration-and-its-application-role-grant.md:49`), so a default privilege
+  cannot grant more than listed here unseen.
 - **Where:** a new section of `docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md`, *For `0061`
   and `0062`*, in the form of M23's `0057`/`0058` section [m23 `:2706-…`]:
   - the named commit;
@@ -393,19 +426,22 @@ create table if not exists account_premium_passes (
   - so such an environment lists organization 1, prunes 0 rows and answers `pruned`;
   - `organizations_one_consumer` (`0036:31`) allows at most one consumer row, so the list never holds more than one
     today. The runner is written for N.
-- **The failure rule is now in three places.** It is shared by comment between `prune-rate-limits.ts:113-115` and the
-  staff digest. W3 writes it once, in a small helper used only by the new runner
-  (`apps/web/src/lib/server/organization/run-for-listed-organizations.ts`). Folding the two older copies into it is a
-  **backlog item for after M23 merges**, not M21, because it would edit Lemnaria's job and M23's diff.
-- **Cron route** `apps/web/src/app/api/cron/prune-daily-allowance/route.ts` and a sixth `vercel.json` entry
-  (`"50 3 * * *"`):
-  - built in W3. *Nothing ships mid-milestone* (WORKFLOW, *Nothing ships mid-milestone*), and M21 deploys whole after
-    the owner applies `0061`, `0062` and the grants;
+- **The failure rule is now in three places:** `pruneEveryOrganization` (`prune-rate-limits.ts:121`), the staff digest
+  (`runStaffChangeDigestForEveryManufacturer`, `staff/run-staff-change-digest-for-manufacturers.ts:61`) and the new helper
+  `apps/web/src/lib/server/organization/run-for-listed-organizations.ts`, used only by the new runner. Folding the two
+  older copies into the helper is **backlog 440**, for after M23 merges, because it would edit Lemnaria's job and M23's
+  diff.
+- **Cron route** `apps/web/src/app/api/cron/prune-daily-allowance/route.ts` (built, `6ef37d5b`) and a sixth
+  `vercel.json` entry (`"50 3 * * *"`):
+  - the route exists; `apps/web/vercel.json` still lists five crons [src: read 2026-12-25];
+  - **the `vercel.json` entry and the matching edit in `prune-rate-limits/route.test.ts` (the test that pins the whole
+    list) land with the migrations (S2).** Earlier, the job would fail every night on a database without `0061` and the
+    grant. *Nothing ships mid-milestone* (WORKFLOW), and M21 deploys whole after the owner applies `0061`, `0062` and
+    the grants;
   - its own `503` and code (`DAILY_ALLOWANCE_PRUNE_FAILED`), so its failure never changes the rate-limit route's answer;
   - CRON_SECRET auth; the clock read in the route.
-- **The cron count is unverified** [inf]. ADR 0188 (`:414`) avoided a sixth cron and called *"the cron limit … an open
-  owner item"*, and `STATUS.md` no longer lists it [src: grep]. **Coordinator check at S3 dispatch:** the Vercel plan's
-  cron limit. If five is the limit, the route waits and the parent plan records it.
+- **The cron count is settled** [doc: Vercel's docs, checked by the coordinator and relayed; not re-read by the scribe]: Vercel allows 100 cron jobs per project
+  on every plan, so a sixth is fine. The earlier doubt (ADR 0188 `:414`) is closed.
 
 ### D9 — Live falsifiers: where, as whom, with what
 
@@ -414,7 +450,7 @@ create table if not exists account_premium_passes (
 | W3-1b, W3-2 | `migration-0061-0062.live.test.ts` (M23's scratch-schema pattern, `scratch-schema-migrations.ts` [m23]) | owner | `TEST_DATABASE_URL` | none in `public` | exclusive |
 | W3-3 Neon arm, W3-4 | `neon-daily-allowance-store.live.test.ts`, `neon-premium-pass-store.live.test.ts` | owner over `openScopedExecutor(org, liveTestDatabaseUrl)` | `TEST_DATABASE_URL` | two `manufacturer` test organizations per file, ids ≥ 3 (`test-organizations.ts:56-57`, `createTestOrganizations`) | shared |
 | W3-5 | `daily-allowance-concurrency.live.test.ts` | owner via the executor | `TEST_DATABASE_URL` | the same | shared |
-| W3-7 | `application-role-privileges.test.ts` (named); `daily-allowance-store.application-role.test.ts` (the spend and the prune as the application role under row security) | application role (and owner to plant) | `DATABASE_URL`, `MIGRATION_DATABASE_URL`, with `TEST_DATABASE_URL` unset (`two-role-connections.ts:24-27,44-47`; §7 item 3) | two test organizations | none / shared |
+| W3-7 | `application-role-privileges.test.ts` (named); `daily-allowance-store.application-role.test.ts` (the spend and the prune as the application role under row security) | application role (and owner to plant) | `DATABASE_URL`, `MIGRATION_DATABASE_URL`, with `TEST_DATABASE_URL` set to `""` (`two-role-connections.ts:24-27,44-47`; §7 item 3) | two test organizations | none / shared |
 | W3-8 | `daily-allowance-prune.live.test.ts` (in the shape of `qa-m18-w7-prune-job-counts.live.test.ts`) | owner, store over `openJobScopedExecutor` | `TEST_DATABASE_URL` | two | shared |
 
 - **Kind does not matter at these tests' level.** Test organizations are `manufacturer` by the helper and must be: one
@@ -474,6 +510,79 @@ merged tree at dispatch**, because M23 restructures several of these:
 | statement-rule suites: `qa-m18-w5-statement-organization-rule`, `qa-m18-w6b-preset-statements`, `support/organization-predicate-check.ts`, `support/qa-m18-w4b-block-scoping.ts`, `support/qa-m18-w6a-scope-census.ts`, `neon-session-store.two-organizations.live` | none: they read the list to recognise tenant tables in their own families' statements | — |
 | M23's own: `tenant-tables.test.ts`, `tenant-table-readers.test.ts`, `qa-m23-w2-s1-*` | check on the merged tree: they may pin the families or `TENANT_TABLES_ADDED_AFTER_M18` to `["organization_settings"]` | likely |
 
+### D11 — Full SQL text of `0061` and `0062`, for review
+
+**Text for review, not a migration file, never run.** The tables are D4's and D5's. The row-security block takes the
+form of `0054_enable_row_level_security.sql` (guard, conditional re-create, `enable`, `force`; read in full). The scribe
+did not read M23's `0057` (unmerged), so D2's description of it is the only warrant for the file shape; the final files
+follow `0057` on the merged tree. The headers (attended, frozen once applied) are written at S2a.
+
+`0061_create_daily_allowance_usage.sql`:
+
+```sql
+create table if not exists daily_allowance_usage (
+  organization_id bigint not null references organizations (id),
+  account_id text not null
+    constraint daily_allowance_usage_account_id_shape check (account_id ~ '^[A-Za-z0-9_-]{21}$'),
+  day date not null,
+  used integer not null
+    constraint daily_allowance_usage_used_is_positive check (used >= 1),
+  primary key (organization_id, account_id, day)
+);
+create index if not exists daily_allowance_usage_organization_day on daily_allowance_usage (organization_id, day);
+do $$ begin
+  if exists (select 1 from pg_policy where polrelid = 'daily_allowance_usage'::regclass and polname <> 'organization_isolation') then
+    raise exception '0061: daily_allowance_usage holds a policy other than organization_isolation';
+  end if;
+  if not exists (select 1 from pg_policy where polrelid = 'daily_allowance_usage'::regclass and polname = 'organization_isolation'
+                 and polcmd = '*' and polpermissive and polroles = '{0}'::oid[]
+                 and pg_get_expr(polqual, polrelid) =
+                     '(organization_id = ( SELECT (NULLIF(current_setting(''app.org_id''::text, true), ''''::text))::bigint AS "nullif"))'
+                 and pg_get_expr(polwithcheck, polrelid) =
+                     '(organization_id = ( SELECT (NULLIF(current_setting(''app.org_id''::text, true), ''''::text))::bigint AS "nullif"))') then
+    drop policy if exists organization_isolation on daily_allowance_usage;
+    create policy organization_isolation on daily_allowance_usage as permissive for all to public
+      using (organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint))
+      with check (organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint));
+  end if;
+end $$;
+alter table daily_allowance_usage enable row level security;
+alter table daily_allowance_usage force row level security;
+```
+
+`0062_create_account_premium_passes.sql`:
+
+```sql
+create table if not exists account_premium_passes (
+  organization_id bigint not null references organizations (id),
+  account_id text not null
+    constraint account_premium_passes_account_id_shape check (account_id ~ '^[A-Za-z0-9_-]{21}$'),
+  expires_at timestamptz not null
+    constraint account_premium_passes_expires_at_in_range
+      check (expires_at >= '2000-01-01 00:00:00+00' and expires_at < '10000-01-01 00:00:00+00'),
+  updated_at timestamptz not null default now(),
+  primary key (organization_id, account_id)
+);
+do $$ begin
+  if exists (select 1 from pg_policy where polrelid = 'account_premium_passes'::regclass and polname <> 'organization_isolation') then
+    raise exception '0062: account_premium_passes holds a policy other than organization_isolation';
+  end if;
+  if not exists (select 1 from pg_policy where polrelid = 'account_premium_passes'::regclass and polname = 'organization_isolation'
+                 and polcmd = '*' and polpermissive and polroles = '{0}'::oid[]
+                 and pg_get_expr(polqual, polrelid) =
+                     '(organization_id = ( SELECT (NULLIF(current_setting(''app.org_id''::text, true), ''''::text))::bigint AS "nullif"))'
+                 and pg_get_expr(polwithcheck, polrelid) =
+                     '(organization_id = ( SELECT (NULLIF(current_setting(''app.org_id''::text, true), ''''::text))::bigint AS "nullif"))') then
+    drop policy if exists organization_isolation on account_premium_passes;
+    create policy organization_isolation on account_premium_passes as permissive for all to public
+      using (organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint))
+      with check (organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint));
+  end if;
+end $$;
+alter table account_premium_passes enable row level security;
+alter table account_premium_passes force row level security;
+```
+
 ## 4. What can be done with no database, and what cannot
 
 - **Without a database:**
@@ -528,7 +637,8 @@ merged tree at dispatch**, because M23 restructures several of these:
   name:
   - `daily_allowance_usage_used_is_positive` (`used = 0`);
   - both account-id shape checks;
-  - `account_premium_passes_expires_at_is_finite`, for both `'infinity'` and `'-infinity'`.
+  - `account_premium_passes_expires_at_in_range`: refuses `'1999-12-31 23:59:59+00'`, `'10000-01-01 00:00:00+00'`,
+    `'infinity'` and `'-infinity'`; accepts `'2000-01-01 00:00:00+00'` and `'9999-12-31 23:59:59+00'`.
 
   Nothing is written to `public`.
 - **W3-3 (contracts; fake and Neon; two organizations).**
@@ -564,6 +674,9 @@ merged tree at dispatch**, because M23 restructures several of these:
   - another account in A, and the same account id in B, read 0;
   - with F = 0, two concurrent calls: none spent, no row.
   - The calls name `isolation: "ReadCommitted"` (recording-executor assertion offline).
+  - **Extra live cases (reviews):** concurrent spends from a row already at figure − 1 (exactly one is admitted); the
+    upsert as the application role holding only `UPDATE (used)`; counts arriving from the driver as JS numbers, not
+    strings.
 - **W3-6 (repeat policy, offline).**
   - `spendOne` is sent with `cold-start-only`; `usedOn`, `expiryOf` and `pruneDaysBefore` with the default.
   - An empty reply on a spend is not repeated, and surfaces as `DailyAllowanceStoreError` with a `ReducedCause`.
@@ -651,9 +764,10 @@ Send once, when S0 is committed. It blocks only the live run.
    … as role …* line. There are **two run shapes**, because `assertSafeTestDatabaseUrl` refuses a `TEST_DATABASE_URL`
    naming the same database as `DATABASE_URL` (`two-role-connections.ts:44-47` [src]):
    - **migrate and owner-run live files:** `TEST_DATABASE_URL` = owner, plus `MIGRATION_DATABASE_URL` = owner for
-     `migrate test`; `DATABASE_URL` **unset**;
+     `migrate test`; `DATABASE_URL` **set to `""`** (merely unset, `load-env.ts` refills it, D3);
    - **application-role files** (`*.application-role.test.ts`, `application-role-privileges.test.ts`): `DATABASE_URL` =
-     `app_m18`, plus `MIGRATION_DATABASE_URL` = owner; `TEST_DATABASE_URL` **unset**.
+     `app_m18`, plus `MIGRATION_DATABASE_URL` = owner; `TEST_DATABASE_URL` **set to `""`**.
+   - **Optional, the owner's call:** `REVOKE CONNECT, TEMPORARY ON DATABASE lemn_conf_m21_test FROM PUBLIC;`
 4. **Your direct word**, for this database only, that the coordinator may:
    - run `migrate test` and the live suites there;
    - issue there, to `app_m18`, every grant statement of the grants runbook, including the new *For `0061` and `0062`*
@@ -679,9 +793,8 @@ Send once, when S0 is committed. It blocks only the live run.
   their backup.
 - **R8 — CI on M21's pull requests is red by design** until the close revert. A reader may mistake it for a defect;
   STATUS must say so.
-- **R9 — The failure rule's third copy** (D8). It is contained in one helper; the older two copies wait for the backlog
-  item.
-- **R10 — The cron count** (D8). It may force the route to wait.
+- **R9 — The failure rule's third copy** (D8). It is contained in one helper; the older two copies wait for backlog 440.
+- **R10 — Closed:** the cron count is not a limit (D8).
 
 ## 9. What the parent plan's W3 text gets wrong today
 
@@ -714,7 +827,9 @@ All [src] unless marked.
 
 ## 10. Open, and for whom
 
-- **Coordinator (blocks S2 only):** wait for M23's merge (recommended), or merge M23's branch after S0 (D1).
-- **Coordinator check at S3 dispatch:** the Vercel cron limit (D8).
+- **Coordinator (blocks S2 only):** wait for M23's merge to `main`, then merge `main` here (ruled, D1). Merging M23's
+  branch instead is the owner's decision, not made.
 - **Owner:** the database request (§7). It is an action, not a question, and blocks only the live run.
 - **Not settled here:** whether W4 adds an idempotency key to the spend (R4).
+- **After M23 merges:** add the prune route to M23's `organization-census-allowlist.ts` (S3 row, §3).
+- **S0 timing:** commit S0 before `0061` exists, and send §7 to the owner when S0 is committed.

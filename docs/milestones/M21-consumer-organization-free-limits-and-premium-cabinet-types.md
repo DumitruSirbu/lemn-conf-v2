@@ -1,5 +1,15 @@
 # M21 — Consumer organization 1: free limits and premium cabinet types (roadmap §0, L4)
 
+> **STATUS: IN PROGRESS, NOT MERGED — 2026-12-25.** Branch `claude/m21-free-limits-aef6a8` (base `7ff63691`, nothing
+> pushed). **W1:** `b5f2d9fc`, in M18. **W2 done on the branch:** `5dae195a`, QA and the logic and clean-code reviews
+> closed; coordinator's run 21 files, 628 passed, 1 skipped, persistence parity 2 passed. **W3 offline part done:**
+> `6ef37d5b` (slices S1a, S1b, S3 without the cron schedule), QA and the logic, clean-code and security reviews
+> closed, no blockers; coordinator's run persistence 14 files / 251 passed, web 14 files / 459 passed, both `tsc
+> --noEmit` exit 0. Plan and slice states: [`M21-W3-tables-plan.md`](M21-W3-tables-plan.md). **Not run:** any SQL on a
+> real Postgres, any live test, the whole persistence suite, `pnpm check`, `pnpm ci:local`, e2e, CI. **Open:** W3 S0,
+> S2a, S2b, the cron entry and the live tests wait for M23's `0056` to `0060` on main; then W4, W5, W6. W2 built the
+> plan's `addedPremiumPlacements` as `addedGatedPlacements` (it also counts unresolved bodies).
+
 > **W2 plan check (2026-12-25), at `7ff63691` (M18 merged, W1 in the tree): see §12.** It corrects §6.2–§6.5, the
 > W2 row of §7 and W2-1…W2-6 in place, each correction marked *Corrected 2026-12-25 (§12)*, and carries W2's
 > dispatchable slice table. Where §12 and older prose below disagree, §12 wins.
@@ -278,7 +288,7 @@ At most five must-fix items each; production files counted without their paired 
 | **W1 Tiers and the entitlement check** (dispatched 2026-12-12 from the coordinator's design, concurrently with this plan) | (1) `CABINET_TIERS`, the private frozen per-id tier record, `cabinetTierOf` with `UnknownCabinetTypeError` (own keys only), `tieredBuildIds()`; (2) `Entitlements` (frozen `readonly CabinetTier[]`), `UNRESTRICTED_ENTITLEMENTS`, `FREE_CONSUMER_ENTITLEMENTS`; (3) `EntitlementSubject` (one member) and `canUse`, exhaustive with a `never` check; (4) `canUseTier`, the injectable inner check, basic short-circuited; (5) the folder index | `src/entitlement/cabinet-tier.ts`, `entitlements.ts`, `index.ts` | This plan §2 *Must not happen*, §6.1, §6.2; the coordinator's design spec (W1 section); `catalog.ts:512-834`; `account/capabilities.ts` (the own-key pattern, `isRole`); ADR 0197 d3; backlog 382 | Full | Nothing |
 | **W2 Domain rules the server and editor need** | (1) the placement-tier rule over a `BodyCatalog` and a tier lookup passed in as a parameter (production passes `cabinetTierOf`; tests pass a lookup that makes a type premium, since the tier record is private): insertable → own; equivalent → equivalent's; none → `basic`; (2) `resolveEntitlements` from kind, pass expiry and `now`; (3) `addedPremiumPlacements({ stored, candidate }, tiering)`, where `tiering` groups the catalogue and the tier lookup, and a judgement naming each added type; (4) the `new-kitchen` subject and `allowanceDayOf(instant)` (UTC day key); (5) the generator-is-basic property test (test only) | `src/entitlement/placement-tier.ts`, `resolve-entitlements.ts`, `added-premium-placements.ts`, `daily-allowance.ts`, `entitlements.ts` (the new member) | §6.2–§6.5; `catalog.ts:1033-1053`; `design.ts:58`; `generation/generate-kitchen.ts` (entry only); `fixtures/kitchen-l-design.ts:340,511,531`; ADR 0022; ADR 0110 (the corner is structural data); W1's files. ***Corrected 2026-12-25 (§12):*** *items are now (1) the allowance in `Entitlements` and the `new-kitchen` subject; (2) `resolveEntitlements` over epoch milliseconds and a domain-declared kind; (3) the placement-tier rule (resolved type, structural → basic, else unresolved) and the generator property; (4) `addedGatedPlacements` and `lockedAdditionsOf` keyed by resolved type; (5) `allowanceDayOf(epochMs)`. Files and reading per §12.3* | Full | W1 (in the tree) |
 | **W3 The two tables** | (1) the pass table: migration, store under the executor, fake, contract with the two-organization case; (2) the allowance table: same, with the one-statement judge-and-count upsert; (3) the column grants and the privilege test; (4) the prune job, iterating consumer organizations; (5) the live falsifiers of §8 W3 on M18's test database | 2 migrations, 2 Neon stores, 2 statement modules, the prune module (excess: migrations, declared) | §6.5, §6.7; M18 §5.2 (statement rule), §7 W1b T-4 (prune shape), W8b, W9; ADR 0197 d2, d9–d12 and its W0 note (S0.4 grants); ADR 0006, 0151; `scoped-executor.ts`; `application-role-privileges.test.ts`; the grants runbook | Full (security reviewer added) | M18 W3, W4b; M18's migrations through `0055` in the tree |
-| **W4 The server checks** | (1) the entitlement resolver in `apps/web` (resolved organization's kind + the account's pass → `Entitlements`); (2) the mint: organization 1 requires a verified account and spends one allowance after ADR 0147's bucket; (3) the account copy route counts the same allowance; (4) the save check on `PUT`/`PATCH /api/designs/[id]` refuses added premium placements, organization 1 only; (5) ADR 0147's dated amendment (scribe) | `lib/server/entitlement/request-entitlements.ts` (new), `app/api/designs/route.ts`, `app/api/designs/[id]/route.ts`, `lib/server/account/kitchen-mutations.ts`, `rate-limit/rate-limited-response.ts` (the new refusal) | §2, §6.3, §6.5; ADR 0147 (with Amendment A), 0155, 0172 d7–D8, 0187 (staff exemption), 0197 d4, d6; M18 §7 W3 rulings (a)–(h); `route.ts:42-111`; `[id]/route.ts:152,159`; `duplicate/route.ts`; `limit-policy.ts:34,58,289-306,728-735` | Full (security reviewer added) | W2, W3, M18 W1b, W4a, W4b |
+| **W4 The server checks** | (1) the entitlement resolver in `apps/web` (resolved organization's kind + the account's pass → `Entitlements`); (2) the mint: organization 1 requires a verified account and spends one allowance after ADR 0147's bucket; (3) the account copy route counts the same allowance; (4) the save check on `PUT`/`PATCH /api/designs/[id]` refuses added premium placements, organization 1 only; (5) ADR 0147's dated amendment (scribe) | `lib/server/entitlement/request-entitlements.ts` (new), `app/api/designs/route.ts`, `app/api/designs/[id]/route.ts`, `lib/server/account/kitchen-mutations.ts`, `rate-limit/rate-limited-response.ts` (the new refusal) | §2, §6.3, §6.5; ADR 0147 (with Amendment A), 0155, 0172 d7–D8, 0187 (staff exemption), 0197 d4, d6; M18 §7 W3 rulings (a)–(h); `route.ts:42-111`; `[id]/route.ts:170,177` (`PUT`, `PATCH`; read 2026-12-25); `duplicate/route.ts`; `limit-policy.ts:34,58,289-306,728-735` | Full (security reviewer added) | W2, W3, M18 W1b, W4a, W4b |
 | **W5 The editor** | (1) insert and swap offers show a premium type locked, disabled with its reason; (2) presets with a locked type shown locked, Select disabled; (3) organization 1's editor, review and contact form show no price; (4) the `limited` hand-off names the daily allowance in organization 1; (5) mobile capture at the agreed viewport | the offer-list query or panel section, the preset card, the price bar and review sections, `generation-steps.tsx`, message files (excess declared at dispatch) | §6.3, §6.4, §6.6; DEVELOPMENT-SPEC §9, §10.1, §13.1; ADR 0109; `milestones/README.md` *Rules every phase inherits*, *Mobile gate*; `docs/design/mockups/platform/`; `best-practices/browser-and-visual-qa.md` | Light + visual review | W4, M18 W6b |
 | **W6 English** | (1) `en` in routing; (2) a complete `en` message file with a parity test against `ro`; (3) the translations overlay accepts `en`; (4) ADR 0095 and 0188 amendments (scribe); (5) the language switcher lists three | `i18n/routing.ts`, `messages/en.json`, the overlay's locale list, the switcher | OD-12; ADR 0095, 0188; backlog 354, 380; `routing.ts:4` | Light | Nothing in M18; coordinate with L2's 380 |
 
@@ -385,8 +395,12 @@ tiering whose `tierOf` answers `premium` for each id in an injected set and defe
   even under `UNRESTRICTED_ENTITLEMENTS`; only in the stored revision → nothing and no throw; a dangling equivalent
   (injected catalogue) counts as unresolved. A P id in `emptyColumns[].depthFromBuildId` or
   `columnExtents[].depthFromBuildId` adds nothing. Properties: a candidate whose gated multiset is a sub-multiset of the
-  stored one adds nothing; appending k P placements to any candidate adds exactly k more; the answer does not depend
-  on placement order (shuffled). `lockedAdditionsOf` returns the premium additions iff `canUseTier(E, "premium")` is
+  stored one adds nothing; the count added per resolved type is `max(0, candidate count - stored count)` (a candidate
+  holding fewer P than the stored design adds nothing, because its removals cancel additions; appending k P to a
+  candidate that holds at least as many P as the stored design adds exactly k more); the answer does not depend
+  on placement order (shuffled). *Corrected 2026-12-25 from "appending k ... adds exactly k more", which is false
+  below the stored count; source: `added-gated-placements.ts` `countsAbove`, read.*
+  `lockedAdditionsOf` returns the premium additions iff `canUseTier(E, "premium")` is
   false, and every unresolved addition always.
 - **W2-5 (the generator is basic, with a floor).** For each arm of `ROOM_SHAPES_AT_DEPTH` (L, straight, U; each at 600
   and 700), `fc.assert` with a recorded seed and `numRuns: 200`: every placement of every successful `generateAt`
@@ -449,7 +463,25 @@ tiering whose `tierOf` answers `premium` for each id in an injected set and defe
 - **W4-5 (no client say).** No header, body field, cookie or query sent by the client changes the resolved
   entitlements (property over injected header names and values).
 
+**W4 notes (2026-12-25, from the W2 and W3 reviews; for W4's planner):**
+
+- The account id comes from the session, never from the request.
+- The day is `allowanceDayOf` on the server clock. A W4 test pins that it agrees with the store's `requireAllowanceDay`.
+- The figure comes from server configuration, bounded to 2147483647 where it is read. The store refuses a larger one (`requireAllowanceFigure`, `daily-allowance-store.ts`), so an unbounded value would fail every mint instead of being caught at start-up.
+- Never fall back to the fake store in production.
+- Map `NO_PREMIUM_PASS` to an absent expiry.
+- Judge a save against the stored revision named by `x-expected-revision` (`[id]/route.ts:78`).
+- Tier the candidate with `buildKitchenLBodyCatalog(cabinetDepthMmOf(candidate))` and `cabinetTierOf`.
+- Decide whether a mint needs an idempotency key: a lost reply can count a spend the caller never saw (W3 plan D4, R4).
+- Re-check the cited lines in `[id]/route.ts`: `PUT` is at `:170` and `PATCH` at `:177` today.
+
 ### W5 The editor
+
+**W5 note (2026-12-25):** tell customers two things. A premium cabinet removed after the pass ends cannot be put back.
+A premium cabinet inserted during the pass but saved after it ends is refused.
+
+**For M22 (recorded here, not in M22's file):** bound `expires_at` when writing it (W3's check allows only
+`'2000-01-01'` up to before `'10000-01-01'`). Passes need backup and must be deleted with the account.
 
 - **W5-1 (locked, with reason).** In organization 1 with a free account and an injected premium type, the offer
   appears, is disabled, and names its reason; it cannot be activated by keyboard or touch. In organization 2 the offer
