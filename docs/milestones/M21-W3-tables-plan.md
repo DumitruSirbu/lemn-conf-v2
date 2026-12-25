@@ -10,7 +10,7 @@
 > files / 459 passed, both `tsc --noEmit` exit 0; lint and format passed by the commit hook (relayed). **S0, S2a, S2b,
 > the `vercel.json` entry and every live test: not started**, waiting on M23's `0056` to `0060` (D1). **Not run:** any
 > SQL on a real Postgres, any live test, the whole persistence suite, `pnpm check`, `pnpm ci:local`, e2e, CI.
-> `lemn_conf_m21_test` is not created; the owner has not been asked yet (§7).
+> `lemn_conf_m21_test` is not created; the owner is asked with this part's report (§7).
 
 **Evidence tiers.** **[src]** read in this tree at `7ff63691`, with file:line. **[m23]** read through git from
 `claude/m23-organization-sign-up-1e51ff` at `0d4e7a18` (unmerged; never its worktree). **[doc]** a repository document,
@@ -141,7 +141,9 @@ Findings of the security and logic reviews, folded into S0's scope:
   worktree; set each excluded variable to `""`; and make every live file pass its test URL explicitly, enforced by a
   test. `readDatabaseUrl` and `readMigrationDatabaseUrl` already treat `""` as absent (`read-database-url.ts:16,50`,
   `!value`); S0 pins that in a test, and checks that `openApplicationDatabase` (`open-application-database.ts:14-16`),
-  which skips that reader when handed a URL, is never handed `""`.
+  which skips that reader when handed a URL, is never handed `""`. The test readers treat `""` as absent too
+  (`readTestDatabaseOverride`), but then `resolveTestDatabaseUrl` derives a URL from `DATABASE_URL` with
+  `TEST_DATABASE_NAME` swapped in. So S0 also points that derived name at the wave's own database.
 
 - **Today** [src]:
   - `ALLOWED_TEST_DATABASE_NAMES` is `["lemnaria_test", "lemn-conf-v2-staging"]` (`test-database-url.ts:20-28`).
@@ -374,7 +376,7 @@ create table if not exists account_premium_passes (
   `app_provisioning`.
 - **A source guard keeps the code inside these grants:** `packages/persistence/tests/qa-m21-w3-write-sites-source-guard.test.ts`
   (in `6ef37d5b`) reads statement text in `src/` and flags a write the grants would refuse. **Its limit:** it reads
-  template-literal text, so a table name interpolated into a statement is not seen.
+  template-literal text in the files directly in `src/`, so a table name interpolated into a statement is not seen.
 - **The runbook's preflight also reads `pg_default_acl`** (the runbook's existing step, `applying-a-table-migration-and-its-application-role-grant.md:49`), so a default privilege
   cannot grant more than listed here unseen.
 - **Where:** a new section of `docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md`, *For `0061`
@@ -749,7 +751,8 @@ alter table account_premium_passes force row level security;
 
 ## 7. The one-time request to the owner (modelled on M23's Q1 and its database steps)
 
-Send once, when S0 is committed. It blocks only the live run.
+Sent once, with the offline part (2026-12-25). It blocks only the live run. The database stays unused until S0 and
+the migrations are committed.
 
 1. **Create** an empty database `lemn_conf_m21_test` in the `lemn-conf-v2-staging` branch, as you created
    `lemn_conf_m23_test`, owned by that branch's owner role.
@@ -832,4 +835,4 @@ All [src] unless marked.
 - **Owner:** the database request (§7). It is an action, not a question, and blocks only the live run.
 - **Not settled here:** whether W4 adds an idempotency key to the spend (R4).
 - **After M23 merges:** add the prune route to M23's `organization-census-allowlist.ts` (S3 row, §3).
-- **S0 timing:** commit S0 before `0061` exists, and send §7 to the owner when S0 is committed.
+- **S0 timing:** commit S0 before `0061` exists.
