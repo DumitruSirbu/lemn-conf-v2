@@ -46,6 +46,13 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       lineTypeIn: "lib/server/rate-limit/prune-rate-limits.ts",
       runLevelLines: CRON_RUN_LEVEL_LINES,
     },
+    "app/api/cron/prune-daily-allowance/route.ts": {
+      kind: "carries",
+      test: "lib/server/entitlement/prune-daily-allowance.test.ts",
+      title: "tags each of an organization's lines with its id",
+      lineTypeIn: "lib/server/entitlement/prune-daily-allowance.ts",
+      runLevelLines: CRON_RUN_LEVEL_LINES,
+    },
     "lib/server/csp/csp-report-log.ts": {
       kind: "carries",
       test: "lib/server/csp/csp-report-log-organization.test.ts",

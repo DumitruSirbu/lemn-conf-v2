@@ -154,6 +154,41 @@ export {
   FakeRateLimitStore,
   FakeRateLimitTables,
 } from "./fake-rate-limit-store.js";
+// The per-account daily count of new kitchens (organization 1's free allowance).
+export {
+  DailyAllowanceStoreError,
+  requireAllowanceDay,
+  requireAllowanceFigure,
+} from "./daily-allowance-store.js";
+export type {
+  AllowanceDay,
+  AllowanceSpend,
+  AllowanceSpendRequest,
+  DailyAllowanceOperation,
+  DailyAllowanceStore,
+} from "./daily-allowance-store.js";
+export { NeonDailyAllowanceStore } from "./neon-daily-allowance-store.js";
+export {
+  FakeDailyAllowanceStore,
+  FakeDailyAllowanceTables,
+} from "./fake-daily-allowance-store.js";
+// The expiry of an account's premium pass.
+export {
+  NO_PREMIUM_PASS,
+  PremiumPassStoreError,
+} from "./premium-pass-store.js";
+export type {
+  ExpiringPremiumPass,
+  NoPremiumPass,
+  PremiumPassOperation,
+  PremiumPassReading,
+  PremiumPassStore,
+} from "./premium-pass-store.js";
+export { NeonPremiumPassStore } from "./neon-premium-pass-store.js";
+export {
+  FakePremiumPassStore,
+  FakePremiumPassTables,
+} from "./fake-premium-pass-store.js";
 export {
   CSP_REPORT_CAPACITY,
   CspReportStoreError,
