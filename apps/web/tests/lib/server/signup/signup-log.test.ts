@@ -1,7 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AttemptFailureFact } from "@lemnaria/persistence";
+import fc from "fast-check";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   SIGNUP_LOG_LABEL,
+  writePlatformHostLinkReachedProvisioning,
+  writeProvisioningAttemptFailure,
   writeSignUpLine,
 } from "@/lib/server/signup/signup-log";
 import type { SignUpLine } from "@/lib/server/signup/signup-log";
@@ -54,6 +58,428 @@ describe("writeSignUpLine", () => {
 
     expect(() => {
       writeSignUpLine({ event: "signup-prune-failed", removedAtLeast: 0 });
+    }).not.toThrow();
+  });
+});
+
+const SMUGGLED = {
+  email: "visitor@personal-marker.example",
+  slug: "marker-slug",
+  displayName: "Marker SRL",
+  token: "marker-token",
+  host: "marker.example",
+  message: "ERROR-TEXT-MARKER",
+  cause: new Error("ERROR-TEXT-MARKER"),
+};
+
+function writtenFields(write: () => void): unknown[][] {
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  write();
+  return error.mock.calls;
+}
+
+describe("the provisioning lines", () => {
+  const LINES: readonly [string, SignUpLine, Record<string, unknown>][] = [
+    [
+      "an attempt that failed",
+      {
+        event: "provisioning-attempt-failed",
+        stage: "send",
+        errorType: "NeonDbError",
+        sqlState: "23505",
+      },
+      {
+        event: "provisioning-attempt-failed",
+        stage: "send",
+        errorType: "NeonDbError",
+        sqlState: "23505",
+      },
+    ],
+    [
+      "a call that rejected",
+      {
+        event: "provisioning-unsettled",
+        operation: "read-link",
+        errorType: "TypeError",
+      },
+      {
+        event: "provisioning-unsettled",
+        operation: "read-link",
+        errorType: "TypeError",
+      },
+    ],
+    [
+      "a link of the platform's own host",
+      { event: "platform-host-link-reached-provisioning" },
+      { event: "platform-host-link-reached-provisioning" },
+    ],
+    [
+      "a malformed setting",
+      { event: "surface-misconfigured", variable: "TENANT_APEX" },
+      { event: "surface-misconfigured", variable: "TENANT_APEX" },
+    ],
+  ];
+
+  it.each(LINES)(
+    "writes %s under the [signup] label with its fields and nothing else",
+    (_name, line, fields) => {
+      const calls = writtenFields(() => {
+        writeSignUpLine(line);
+      });
+
+      expect(calls).toEqual([["[signup]", fields]]);
+    },
+  );
+
+  it.each(LINES)(
+    "writes no value cast onto the line of %s",
+    (_name, line, fields) => {
+      const smuggled = { ...line, ...SMUGGLED } as unknown as SignUpLine;
+
+      const calls = writtenFields(() => {
+        writeSignUpLine(smuggled);
+      });
+
+      expect(calls).toEqual([["[signup]", fields]]);
+      expect(JSON.stringify(calls)).not.toMatch(/marker/i);
+    },
+  );
+
+  it("writes nothing for a line of an event it was not taught, and does not throw", () => {
+    const unknown = { event: "something-else", ...SMUGGLED } as never;
+
+    const calls = writtenFields(() => {
+      writeSignUpLine(unknown);
+    });
+
+    expect(calls).toEqual([]);
+  });
+
+  it("keeps a missing SQLSTATE as a field that is undefined", () => {
+    const calls = writtenFields(() => {
+      writeSignUpLine({
+        event: "provisioning-attempt-failed",
+        stage: "read",
+        errorType: "ProvisioningDatabaseUrlMissingError",
+        sqlState: undefined,
+      });
+    });
+
+    expect(calls).toEqual([
+      [
+        "[signup]",
+        {
+          event: "provisioning-attempt-failed",
+          stage: "read",
+          errorType: "ProvisioningDatabaseUrlMissingError",
+          sqlState: undefined,
+        },
+      ],
+    ]);
+  });
+});
+
+describe("the store's hooks", () => {
+  it("writes an attempt failure from the fact's three fields, and no field the fact carries beyond them", () => {
+    const fact = {
+      stage: "draw",
+      errorType: "NeonDbError",
+      sqlState: "42501",
+      ...SMUGGLED,
+    } as AttemptFailureFact;
+
+    const calls = writtenFields(() => {
+      writeProvisioningAttemptFailure(fact);
+    });
+
+    expect(calls).toEqual([
+      [
+        "[signup]",
+        {
+          event: "provisioning-attempt-failed",
+          stage: "draw",
+          errorType: "NeonDbError",
+          sqlState: "42501",
+        },
+      ],
+    ]);
+  });
+
+  it("writes the platform-host line with no field", () => {
+    const calls = writtenFields(() => {
+      writePlatformHostLinkReachedProvisioning();
+    });
+
+    expect(calls).toEqual([
+      ["[signup]", { event: "platform-host-link-reached-provisioning" }],
+    ]);
+  });
+
+  it.each([
+    ["nothing", undefined],
+    ["null", null],
+    [
+      "a fact whose field throws when read",
+      {
+        get stage(): never {
+          throw new Error("a getter that throws");
+        },
+      },
+    ],
+  ])("never throws when handed %s", (_name, fact) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    expect(() => {
+      writeProvisioningAttemptFailure(fact as unknown as AttemptFailureFact);
+    }).not.toThrow();
+  });
+
+  it("never throws when the transport does", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {
+      throw new Error("the transport is closed");
+    });
+
+    expect(() => {
+      writeProvisioningAttemptFailure({
+        stage: "send",
+        errorType: "NeonDbError",
+        sqlState: undefined,
+      });
+      writePlatformHostLinkReachedProvisioning();
+    }).not.toThrow();
+  });
+
+  it("writes only stage, errorType and sqlState for any fact (property)", () => {
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    fc.assert(
+      fc.property(
+        fc.constantFrom("read", "draw", "send"),
+        fc.string({ maxLength: 40 }),
+        fc.option(fc.string({ maxLength: 5 }), { nil: undefined }),
+        fc.dictionary(fc.string({ maxLength: 8 }), fc.string({ maxLength: 8 })),
+        (stage, errorType, sqlState, extra) => {
+          error.mockClear();
+
+          writeProvisioningAttemptFailure({
+            ...extra,
+            stage,
+            errorType,
+            sqlState,
+          } as AttemptFailureFact);
+
+          expect(error).toHaveBeenCalledTimes(1);
+          const written = error.mock.calls[0] as [string, object];
+          expect(written[0]).toBe("[signup]");
+          expect(Object.keys(written[1]).sort()).toEqual([
+            "errorType",
+            "event",
+            "sqlState",
+            "stage",
+          ]);
+        },
+      ),
+      { numRuns: 200 },
+    );
+  });
+});
+
+describe("the lines about what could not be judged or answered", () => {
+  type LogModule = typeof import("@/lib/server/signup/signup-log");
+  let log: LogModule;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    log = await import("@/lib/server/signup/signup-log");
+  });
+
+  it("writes a ceiling that could not be judged with its purpose and cause, and nothing else", () => {
+    const calls = writtenFields(() => {
+      log.writeSignUpLine({
+        ...SMUGGLED,
+        event: "signup-ceiling-unavailable",
+        purpose: "signup-availability-by-block",
+        cause: "store-failed",
+      } as unknown as SignUpLine);
+    });
+
+    expect(calls).toEqual([
+      [
+        "[signup]",
+        {
+          event: "signup-ceiling-unavailable",
+          purpose: "signup-availability-by-block",
+          cause: "store-failed",
+        },
+      ],
+    ]);
+  });
+
+  it("writes a ceiling's failure once for the process and for each purpose and cause", () => {
+    const calls = writtenFields(() => {
+      for (let again = 0; again < 5; again += 1) {
+        log.reportCeilingUnavailable(
+          "signup-availability-by-block",
+          "store-failed",
+        );
+      }
+      log.reportCeilingUnavailable(
+        "signup-availability-by-block",
+        "deadline-passed",
+      );
+      log.reportCeilingUnavailable("signup-verify-by-block", "store-failed");
+    });
+
+    expect(calls.map(([, fields]) => fields)).toEqual([
+      {
+        event: "signup-ceiling-unavailable",
+        purpose: "signup-availability-by-block",
+        cause: "store-failed",
+      },
+      {
+        event: "signup-ceiling-unavailable",
+        purpose: "signup-availability-by-block",
+        cause: "deadline-passed",
+      },
+      {
+        event: "signup-ceiling-unavailable",
+        purpose: "signup-verify-by-block",
+        cause: "store-failed",
+      },
+    ]);
+  });
+
+  it("writes an unanswerable availability with the question and the error's type name, never its message", () => {
+    class SecretCarryingError extends Error {
+      constructor() {
+        super("postgres://user:SECRET-7731@host/db refused");
+        this.name = "NeonDbError";
+      }
+    }
+
+    const calls = writtenFields(() => {
+      log.reportAvailabilityUnanswerable({
+        question: "live-directory",
+        kind: "thrown",
+        thrown: new SecretCarryingError(),
+      });
+    });
+
+    expect(calls).toEqual([
+      [
+        "[signup]",
+        {
+          event: "availability-unanswerable",
+          question: "live-directory",
+          errorType: "NeonDbError",
+        },
+      ],
+    ]);
+    expect(JSON.stringify(calls)).not.toContain("SECRET");
+  });
+
+  it("writes `late` for a question that did not answer in time", () => {
+    const calls = writtenFields(() => {
+      log.reportAvailabilityUnanswerable({
+        question: "sign-up-store",
+        kind: "late",
+      });
+    });
+
+    expect(calls).toEqual([
+      [
+        "[signup]",
+        {
+          event: "availability-unanswerable",
+          question: "sign-up-store",
+          errorType: "late",
+        },
+      ],
+    ]);
+  });
+
+  it.each([
+    [
+      "a name with spaces and a secret",
+      Object.assign(new Error("m"), { name: "x y SECRET-7731" }),
+    ],
+    ["a name that is not text", Object.assign(new Error("m"), { name: 7 })],
+    [
+      "a name of 65 letters",
+      Object.assign(new Error("m"), { name: "A".repeat(65) }),
+    ],
+  ])("clamps %s to UnknownError", (_name, thrown) => {
+    const calls = writtenFields(() => {
+      log.reportAvailabilityUnanswerable({
+        question: "sign-up-store",
+        kind: "thrown",
+        thrown,
+      });
+    });
+
+    expect(calls).toEqual([
+      [
+        "[signup]",
+        {
+          event: "availability-unanswerable",
+          question: "sign-up-store",
+          errorType: "UnknownError",
+        },
+      ],
+    ]);
+  });
+
+  it("names what is not an error by its typeof, and writes once for each question and type", () => {
+    const calls = writtenFields(() => {
+      for (let again = 0; again < 4; again += 1) {
+        log.reportAvailabilityUnanswerable({
+          question: "sign-up-store",
+          kind: "thrown",
+          thrown: "a text SECRET-7731",
+        });
+      }
+      log.reportAvailabilityUnanswerable({
+        question: "live-directory",
+        kind: "thrown",
+        thrown: "a text SECRET-7731",
+      });
+    });
+
+    expect(calls.map(([, fields]) => fields)).toEqual([
+      {
+        event: "availability-unanswerable",
+        question: "sign-up-store",
+        errorType: "string",
+      },
+      {
+        event: "availability-unanswerable",
+        question: "live-directory",
+        errorType: "string",
+      },
+    ]);
+  });
+
+  it("never throws, whatever it is handed or the transport does", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {
+      throw new Error("the transport is closed");
+    });
+    const hostile = new Proxy(
+      {},
+      {
+        getPrototypeOf() {
+          throw new Error("a proxy that refuses every read");
+        },
+      },
+    );
+
+    expect(() => {
+      log.reportCeilingUnavailable("signup-page-by-block", "judgement-failed");
+      log.reportAvailabilityUnanswerable({
+        question: "sign-up-store",
+        kind: "thrown",
+        thrown: hostile,
+      });
     }).not.toThrow();
   });
 });

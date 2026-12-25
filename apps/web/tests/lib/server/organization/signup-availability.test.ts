@@ -1,8 +1,11 @@
 import { judgeSubdomain } from "@lemnaria/configurator-domain";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { judgeSignUpAvailability } from "@/lib/server/organization/signup-availability";
+import {
+  AVAILABILITY_QUESTION_DEADLINE_MS,
+  judgeSignUpAvailability,
+} from "@/lib/server/organization/signup-availability";
 import type { SignUpHosts } from "@/lib/server/organization/signup-availability";
 
 import { fakeSignUpPorts } from "../../../support/fake-signup-availability-ports";
@@ -97,15 +100,14 @@ describe("the answers", () => {
     expect(ports.asked).toEqual([]);
   });
 
-  it("asks the directory by slug and by whole host, and the store by slug", async () => {
+  it("asks the directory one question, by slug and by whole host together, and the store by slug", async () => {
     const ports = fakeSignUpPorts();
 
     await answer("acme", ports);
 
-    expect([...ports.asked].sort()).toEqual([
+    expect(ports.asked).toEqual([
       "held: acme",
-      "host: acme.tenants.example.test",
-      "slug: acme",
+      "directory: acme acme.tenants.example.test",
     ]);
   });
 });
@@ -127,12 +129,8 @@ describe("the order of the questions", () => {
         },
       },
       directory: {
-        hasOrganizationWithSlug: () => {
-          events.push("directory asked by slug");
-          return Promise.resolve(false);
-        },
-        hasMappedHost: () => {
-          events.push("directory asked by host");
+        holdsSlugOrHost: () => {
+          events.push("directory asked");
           return Promise.resolve(false);
         },
       },
@@ -148,8 +146,7 @@ describe("the order of the questions", () => {
     expect(events).toEqual([
       "store asked",
       "store answered",
-      "directory asked by slug",
-      "directory asked by host",
+      "directory asked",
     ]);
   });
 
@@ -161,8 +158,7 @@ describe("the order of the questions", () => {
         { slug: "acme", expiresAtMs: NOW_MS + HOURS, isConsumed: false },
       ],
     });
-    directoryFailed.setBehaviour("slug", "rejects");
-    directoryFailed.setBehaviour("host", "throws");
+    directoryFailed.setBehaviour("directory", "rejects");
 
     expect(await answer("acme", storeFailed)).toEqual({ kind: "taken" });
     expect(await answer("acme", directoryFailed)).toEqual({ kind: "taken" });
@@ -170,7 +166,7 @@ describe("the order of the questions", () => {
 });
 
 describe("a port that fails", () => {
-  const PORTS = ["slug", "host", "held"] as const;
+  const PORTS = ["directory", "held"] as const;
   const FAILURES = ["rejects", "throws", "answers-nonsense"] as const;
 
   it.each(
@@ -189,22 +185,21 @@ describe("a port that fails", () => {
     },
   );
 
-  it("is still taken when another port says the name is in use", async () => {
-    const ports = fakeSignUpPorts({ organizationSlugs: ["acme"] });
-    ports.setBehaviour("host", "rejects");
-    ports.setBehaviour("held", "rejects");
+  it("is still taken when the other port says the name is in use", async () => {
+    const heldByDirectory = fakeSignUpPorts({ organizationSlugs: ["acme"] });
+    heldByDirectory.setBehaviour("held", "rejects");
 
-    expect(await answer("acme", ports)).toEqual({ kind: "taken" });
+    expect(await answer("acme", heldByDirectory)).toEqual({ kind: "taken" });
   });
 
-  it("asks every port even when one has failed, so one rejection hides no answer", async () => {
+  it("asks both ports even when the first has failed, so one rejection hides no answer", async () => {
     const ports = fakeSignUpPorts({
       mappedHosts: ["acme.tenants.example.test"],
     });
-    ports.setBehaviour("slug", "rejects");
+    ports.setBehaviour("held", "rejects");
 
     expect(await answer("acme", ports)).toEqual({ kind: "taken" });
-    expect(ports.asked).toHaveLength(3);
+    expect(ports.asked).toHaveLength(2);
   });
 
   it("every failure of every port, for any name, is never available (property)", async () => {
@@ -225,6 +220,58 @@ describe("a port that fails", () => {
   });
 });
 
+describe("a port that does not answer", () => {
+  const never = () => new Promise<boolean>(() => undefined);
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("is unanswerable, never available, once each question's deadline has passed", async () => {
+    vi.useFakeTimers();
+    const pending = judgeSignUpAvailability("acme", HOSTS, {
+      signUps: { isNameHeld: never },
+      directory: { holdsSlugOrHost: never },
+    });
+
+    await vi.advanceTimersByTimeAsync(AVAILABILITY_QUESTION_DEADLINE_MS * 2);
+
+    await expect(pending).resolves.toEqual({ kind: "unanswerable" });
+  });
+
+  it.each([
+    [
+      "the directory",
+      {
+        signUps: { isNameHeld: () => Promise.resolve(true) },
+        directory: { holdsSlugOrHost: never },
+      },
+    ],
+    [
+      "the store",
+      {
+        signUps: { isNameHeld: never },
+        directory: { holdsSlugOrHost: () => Promise.resolve(true) },
+      },
+    ],
+  ])("is taken when %s says so and the other is late", async (_name, ports) => {
+    vi.useFakeTimers();
+    const pending = judgeSignUpAvailability("acme", HOSTS, ports);
+
+    await vi.advanceTimersByTimeAsync(AVAILABILITY_QUESTION_DEADLINE_MS * 2);
+
+    await expect(pending).resolves.toEqual({ kind: "taken" });
+  });
+
+  it("leaves no timer waiting when every port answered in time", async () => {
+    vi.useFakeTimers();
+
+    await judgeSignUpAvailability("acme", HOSTS, fakeSignUpPorts());
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe("the module", () => {
   it("is pure: it reads no environment, no clock and no network, and imports no server-only code", () => {
     const source = readSource("lib/server/organization/signup-availability.ts");
@@ -233,5 +280,115 @@ describe("the module", () => {
       /process\.env|Date\.now|new Date|fetch\(|server-only/,
     );
     expect(source).toContain('from "@lemnaria/configurator-domain"');
+  });
+});
+
+describe("what is told when the answer is unanswerable", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function toldBy(world = {}) {
+    const told: unknown[][] = [];
+    const ports = {
+      ...fakeSignUpPorts(world),
+      onUnanswerable: (failures: readonly unknown[]) => {
+        told.push([...failures]);
+      },
+    };
+    return { told, ports };
+  }
+
+  it("is told which question threw and what it threw, and only that question", async () => {
+    const { told, ports } = toldBy();
+    const failure = new Error("directory down");
+    ports.directory.holdsSlugOrHost = () => Promise.reject(failure);
+
+    expect(await answer("freshname", ports)).toEqual({
+      kind: "unanswerable",
+    });
+
+    expect(told).toEqual([
+      [{ question: "live-directory", kind: "thrown", thrown: failure }],
+    ]);
+  });
+
+  it("is told `late` for a question that did not answer in time, and `sign-up-store` for the store", async () => {
+    vi.useFakeTimers();
+    const { told, ports } = toldBy();
+    ports.signUps.isNameHeld = () => new Promise<boolean>(() => undefined);
+    const pending = answer("freshname", ports);
+
+    await vi.advanceTimersByTimeAsync(AVAILABILITY_QUESTION_DEADLINE_MS * 2);
+
+    expect(await pending).toEqual({ kind: "unanswerable" });
+    expect(told).toEqual([[{ question: "sign-up-store", kind: "late" }]]);
+  });
+
+  it("is told of a question that answered something that is no boolean, as a thrown type error", async () => {
+    const { told, ports } = toldBy();
+    ports.directory.holdsSlugOrHost = () =>
+      Promise.resolve("maybe" as unknown as boolean);
+
+    await answer("freshname", ports);
+
+    expect(told).toHaveLength(1);
+    expect(told[0]).toEqual([
+      {
+        question: "live-directory",
+        kind: "thrown",
+        thrown: expect.any(TypeError) as unknown,
+      },
+    ]);
+  });
+
+  it("is told of both questions when both failed", async () => {
+    const { told, ports } = toldBy();
+    ports.signUps.isNameHeld = () => Promise.reject(new Error("a"));
+    ports.directory.holdsSlugOrHost = () => Promise.reject(new Error("b"));
+
+    await answer("freshname", ports);
+
+    expect(
+      told[0]?.map((failure) => (failure as { question: string }).question),
+    ).toEqual(["sign-up-store", "live-directory"]);
+  });
+
+  it.each([
+    [
+      "taken, though the other question failed",
+      { organizationSlugs: ["acme"] },
+      "acme",
+    ],
+    ["available", {}, "freshname"],
+    ["invalid", {}, "A"],
+    ["reserved", {}, "admin"],
+  ])("is told nothing when the answer is %s", async (_name, world, name) => {
+    const { told, ports } = toldBy(world);
+    if (name === "acme")
+      ports.signUps.isNameHeld = () => Promise.reject(new Error("x"));
+
+    await answer(name, ports);
+
+    expect(told).toEqual([]);
+  });
+
+  it("keeps its answer when the report throws or rejects", async () => {
+    const ports = fakeSignUpPorts();
+    ports.directory.holdsSlugOrHost = () => Promise.reject(new Error("down"));
+
+    for (const report of [
+      () => {
+        throw new Error("the report failed");
+      },
+      () => Promise.reject(new Error("the report rejected")),
+    ]) {
+      expect(
+        await answer("freshname", {
+          ...ports,
+          onUnanswerable: report as () => void,
+        }),
+      ).toEqual({ kind: "unanswerable" });
+    }
   });
 });

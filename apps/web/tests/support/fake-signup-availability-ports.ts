@@ -1,6 +1,7 @@
+import type { LiveNameDirectory } from "@lemnaria/persistence";
+
 import type {
   SignUpAvailabilityPorts,
-  SignUpDirectoryPort,
   SignUpNameStorePort,
 } from "@/lib/server/organization/signup-availability";
 
@@ -11,6 +12,9 @@ export type PortBehaviour =
   | "throws"
   | "answers-nonsense";
 
+/** The two questions the availability judgement asks: the sign-up store's, and the directory's one. */
+export type PortName = "directory" | "held";
+
 export interface FakeSignUpRow {
   readonly slug: string;
   readonly expiresAtMs: number;
@@ -18,9 +22,9 @@ export interface FakeSignUpRow {
 }
 
 export interface FakeSignUpPorts extends SignUpAvailabilityPorts {
-  /** Every question asked of any port, as `port: argument`, in order. */
+  /** Every question asked of any port, as `held: <slug>` or `directory: <slug> <host>`, in order. */
   readonly asked: string[];
-  setBehaviour(port: "slug" | "host" | "held", behaviour: PortBehaviour): void;
+  setBehaviour(port: PortName, behaviour: PortBehaviour): void;
 }
 
 export interface FakeSignUpWorld {
@@ -38,15 +42,14 @@ const DEFAULT_NOW_MS = Date.UTC(2026, 11, 23);
  */
 export function fakeSignUpPorts(world: FakeSignUpWorld = {}): FakeSignUpPorts {
   const asked: string[] = [];
-  const behaviours: Record<"slug" | "host" | "held", PortBehaviour> = {
-    slug: "answers",
-    host: "answers",
+  const behaviours: Record<PortName, PortBehaviour> = {
+    directory: "answers",
     held: "answers",
   };
   const nowMs = world.nowMs ?? DEFAULT_NOW_MS;
 
   function respond(
-    port: "slug" | "host" | "held",
+    port: PortName,
     argument: string,
     truth: boolean,
   ): Promise<boolean> {
@@ -61,11 +64,14 @@ export function fakeSignUpPorts(world: FakeSignUpWorld = {}): FakeSignUpPorts {
     return Promise.resolve(truth);
   }
 
-  const directory: SignUpDirectoryPort = {
-    hasOrganizationWithSlug: (slug) =>
-      respond("slug", slug, world.organizationSlugs?.includes(slug) ?? false),
-    hasMappedHost: (host) =>
-      respond("host", host, world.mappedHosts?.includes(host) ?? false),
+  const directory: LiveNameDirectory = {
+    holdsSlugOrHost: ({ slug, host }) =>
+      respond(
+        "directory",
+        `${slug} ${host}`,
+        (world.organizationSlugs?.includes(slug) ?? false) ||
+          (world.mappedHosts?.includes(host) ?? false),
+      ),
   };
   const signUps: SignUpNameStorePort = {
     isNameHeld: (slug) =>

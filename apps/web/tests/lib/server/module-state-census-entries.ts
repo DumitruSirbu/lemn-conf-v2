@@ -848,11 +848,56 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
   ...PLATFORM_CEILING_STATE_ENTRIES,
   binding(
     "signup/signup-services.ts",
-    "services",
+    "signUps",
     "let",
     NO_VIA,
     noTenantData(
-      "The platform's sign-up services, made on first use: today the public side's store over the platform's own sign-up table. The store object keeps a connection and no row. A construction that throws is not kept.",
+      "The public side's store over the platform's own sign-up table, made on first use. The store object keeps a connection and no row. A construction that throws is not kept.",
+    ),
+  ),
+  binding(
+    "signup/signup-services.ts",
+    "liveNames",
+    "let",
+    NO_VIA,
+    noTenantData(
+      "The live name directory over the application's connection, made on first use and asked one question about two names. It keeps a connection and no row, and no answer. A construction that throws is not kept.",
+    ),
+  ),
+  binding(
+    "signup/signup-services.ts",
+    "provisioning",
+    "let",
+    NO_VIA,
+    noTenantData(
+      "The provisioning store, made on first use and only while the sign-up surface is on. It keeps a connection and the two hosts the surface serves, and no row. A construction that throws is not kept.",
+    ),
+  ),
+  binding(
+    "signup/signup-log.ts",
+    "announcedCeilingFailures",
+    "new",
+    "Set",
+    noTenantData(
+      "The sign-up ceilings and causes whose failure to be judged has been written down in this process, so each is written once. It holds a ceiling's name and a closed cause, and no organization.",
+    ),
+  ),
+  binding(
+    "signup/signup-log.ts",
+    "announcedAvailabilityFailures",
+    "new",
+    "Set",
+    noTenantData(
+      "The availability questions and error types whose failure has been written down in this process, so each is written once. It holds a question's name and a clamped type name, never a message, a slug or an address, and no organization.",
+    ),
+  ),
+  binding(
+    "signup/signup-services.ts",
+    "announcedVariables",
+    "new",
+    "Set",
+    noTenantData(
+      "The names of the sign-up settings whose malformed value has been written down in this process, so each is written once. It holds a variable's name, never a value, and no organization.",
     ),
   ),
 ];

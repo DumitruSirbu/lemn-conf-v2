@@ -1,7 +1,10 @@
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { judgeSignUpAvailability } from "@/lib/server/organization/signup-availability";
+import {
+  AVAILABILITY_QUESTION_DEADLINE_MS,
+  judgeSignUpAvailability,
+} from "@/lib/server/organization/signup-availability";
 import type {
   SignUpAvailabilityPorts,
   SignUpHosts,
@@ -10,7 +13,7 @@ import type { SignUpAvailability } from "@/signup/signup-availability-answer";
 
 /**
  * M23 W5 early, second pass, adversarial: the order of the availability answer (the sign-up store first, the directory's
- * two questions after it has settled) held against a model of a provisioning commit, and what the added wait tells a
+ * one question after it has settled) held against a model of a provisioning commit, and what the added wait tells a
  * visitor.
  *
  * The model. A name is in use at every moment: before the commit a live sign-up row holds it, and the commit (one
@@ -25,7 +28,7 @@ const HOSTS: SignUpHosts = {
 };
 const NAME = "acme";
 
-type Port = "held" | "slug" | "host";
+type Port = "held" | "directory";
 type ReadsWorldAt = "the question" | "the answer";
 type Judge = (
   candidate: unknown,
@@ -40,12 +43,11 @@ interface Scenario {
   readonly failing: ReadonlySet<Port>;
 }
 
-/** The pre-change order, kept here as the fault the model must catch: the three questions at once, directory first. */
+/** The pre-change order, kept here as the fault the model must catch: the two questions at once, directory first. */
 const judgeInTheOldOrder: Judge = async (_candidate, hosts, ports) => {
   const host = `${NAME}.${hosts.tenantApex}`;
   const answers = await Promise.allSettled([
-    (async () => ports.directory.hasOrganizationWithSlug(NAME))(),
-    (async () => ports.directory.hasMappedHost(host))(),
+    (async () => ports.directory.holdsSlugOrHost({ slug: NAME, host }))(),
     (async () => ports.signUps.isNameHeld(NAME))(),
   ]);
   if (answers.some((a) => a.status === "fulfilled" && a.value)) {
@@ -75,10 +77,7 @@ function portsInAWorld(
     });
   };
   return {
-    directory: {
-      hasOrganizationWithSlug: ask("slug", () => world.isCommitted),
-      hasMappedHost: ask("host", () => world.isCommitted),
-    },
+    directory: { holdsSlugOrHost: ask("directory", () => world.isCommitted) },
     signUps: { isNameHeld: ask("held", () => !world.isCommitted) },
   };
 }
@@ -115,17 +114,15 @@ const READS: readonly ReadsWorldAt[] = ["the question", "the answer"];
 
 function* everyCommitMoment(): Generator<Scenario> {
   for (const held of LATENCY_STEPS) {
-    for (const slug of LATENCY_STEPS) {
-      for (const host of LATENCY_STEPS) {
-        for (let commitAtMs = 0; commitAtMs <= 24; commitAtMs += 1) {
-          for (const readsWorldAt of READS) {
-            yield {
-              latencies: { held, slug, host },
-              commitAtMs,
-              readsWorldAt,
-              failing: new Set<Port>(),
-            };
-          }
+    for (const directory of LATENCY_STEPS) {
+      for (let commitAtMs = 0; commitAtMs <= 24; commitAtMs += 1) {
+        for (const readsWorldAt of READS) {
+          yield {
+            latencies: { held, directory },
+            commitAtMs,
+            readsWorldAt,
+            failing: new Set<Port>(),
+          };
         }
       }
     }
@@ -133,7 +130,7 @@ function* everyCommitMoment(): Generator<Scenario> {
 }
 
 describe("a provisioning commit at every moment between and around the reads", () => {
-  it("never yields available, and always yields taken, for 27 latency triples x 25 commit moments x 2 ways of reading", async () => {
+  it("never yields available, and always yields taken, for 9 latency pairs x 25 commit moments x 2 ways of reading", async () => {
     const wrong: string[] = [];
     let tried = 0;
 
@@ -147,7 +144,7 @@ describe("a provisioning commit at every moment between and around the reads", (
       }
     }
 
-    expect(tried).toBe(27 * 25 * 2);
+    expect(tried).toBe(9 * 25 * 2);
     expect(wrong).toEqual([]);
   });
 
@@ -164,13 +161,12 @@ describe("a provisioning commit at every moment between and around the reads", (
   });
 
   it("never yields available when a port fails or the commit lands anywhere, for generated latencies and any set of failing ports", async () => {
-    const failingSets = fc.subarray<Port>(["held", "slug", "host"]);
+    const failingSets = fc.subarray<Port>(["held", "directory"]);
     await fc.assert(
       fc.asyncProperty(
         fc.record({
           held: fc.integer({ min: 0, max: 60 }),
-          slug: fc.integer({ min: 0, max: 60 }),
-          host: fc.integer({ min: 0, max: 60 }),
+          directory: fc.integer({ min: 0, max: 60 }),
         }),
         fc.integer({ min: 0, max: 200 }),
         fc.constantFrom(...READS),
@@ -193,17 +189,13 @@ describe("a provisioning commit at every moment between and around the reads", (
 describe("a store that hangs, fails, or answers late", () => {
   const settle = async (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-  it("leaves the answer pending while the store hangs, and the directory is not asked yet (the deadline is the caller's)", async () => {
+  it("asks the directory only once the store's deadline has passed when the store hangs, and then answers unanswerable", async () => {
     vi.useFakeTimers();
     const asked: Port[] = [];
     const ports: SignUpAvailabilityPorts = {
       directory: {
-        hasOrganizationWithSlug: () => {
-          asked.push("slug");
-          return Promise.resolve(false);
-        },
-        hasMappedHost: () => {
-          asked.push("host");
+        holdsSlugOrHost: () => {
+          asked.push("directory");
           return Promise.resolve(false);
         },
       },
@@ -219,10 +211,13 @@ describe("a store that hangs, fails, or answers late", () => {
       result = answer;
     });
 
-    await settle(60 * 60_000);
-
+    await settle(AVAILABILITY_QUESTION_DEADLINE_MS - 1);
     expect(result).toBeUndefined();
     expect(asked).toEqual(["held"]);
+    await settle(1);
+
+    expect(result).toEqual({ kind: "unanswerable" });
+    expect(asked).toEqual(["held", "directory"]);
   });
 
   it("answers taken when the store answers late, after the directory would have answered, and the wait is the sum and not the slower", async () => {
@@ -234,11 +229,8 @@ describe("a store that hangs, fails, or answers late", () => {
         }, ms);
       });
     const ports: SignUpAvailabilityPorts = {
-      directory: {
-        hasOrganizationWithSlug: () => after(100, false),
-        hasMappedHost: () => after(100, false),
-      },
-      signUps: { isNameHeld: () => after(5_000, true) },
+      directory: { holdsSlugOrHost: () => after(100, false) },
+      signUps: { isNameHeld: () => after(1_500, true) },
     };
     const started = Date.now();
     let settledAt: number | undefined;
@@ -248,18 +240,15 @@ describe("a store that hangs, fails, or answers late", () => {
       settledAt = Date.now() - started;
     });
 
-    await settle(6_000);
+    await settle(2_000);
 
     expect(result).toEqual({ kind: "taken" });
-    expect(settledAt).toBe(5_100);
+    expect(settledAt).toBe(1_600);
   });
 
   it("asks the directory after a store that rejects, and answers taken if the directory has the name, unanswerable if it has not", async () => {
     const worldWith = (isInDirectory: boolean): SignUpAvailabilityPorts => ({
-      directory: {
-        hasOrganizationWithSlug: () => Promise.resolve(isInDirectory),
-        hasMappedHost: () => Promise.resolve(false),
-      },
+      directory: { holdsSlugOrHost: () => Promise.resolve(isInDirectory) },
       signUps: { isNameHeld: () => Promise.reject(new Error("store down")) },
     });
 
@@ -271,36 +260,6 @@ describe("a store that hangs, fails, or answers late", () => {
     ).toEqual({ kind: "unanswerable" });
   });
 
-  it("asks the directory's two questions in one turn after the store, so one of them never waits for the other", async () => {
-    vi.useFakeTimers();
-    const startedAt: Record<string, number> = {};
-    const after = (ms: number, value: boolean) =>
-      new Promise<boolean>((resolve) => {
-        setTimeout(() => {
-          resolve(value);
-        }, ms);
-      });
-    const ports: SignUpAvailabilityPorts = {
-      directory: {
-        hasOrganizationWithSlug: () => {
-          startedAt.slug = Date.now();
-          return after(40, false);
-        },
-        hasMappedHost: () => {
-          startedAt.host = Date.now();
-          return after(10, false);
-        },
-      },
-      signUps: { isNameHeld: () => after(25, false) },
-    };
-    const begun = Date.now();
-    void judgeSignUpAvailability(NAME, HOSTS, ports);
-
-    await settle(200);
-
-    expect(startedAt).toEqual({ slug: begun + 25, host: begun + 25 });
-  });
-
   it("leaves no unhandled rejection behind when the store rejects after the directory has been asked and rejects too", async () => {
     const unhandled: unknown[] = [];
     const record = (reason: unknown) => unhandled.push(reason);
@@ -308,8 +267,7 @@ describe("a store that hangs, fails, or answers late", () => {
     try {
       const ports: SignUpAvailabilityPorts = {
         directory: {
-          hasOrganizationWithSlug: () => Promise.reject(new Error("slug")),
-          hasMappedHost: () => Promise.reject(new Error("host")),
+          holdsSlugOrHost: () => Promise.reject(new Error("directory")),
         },
         signUps: { isNameHeld: () => Promise.reject(new Error("held")) },
       };
@@ -343,10 +301,7 @@ describe("what the added wait tells a visitor", () => {
           }, latencies[port]);
         });
       const ports: SignUpAvailabilityPorts = {
-        directory: {
-          hasOrganizationWithSlug: answerAfter("slug"),
-          hasMappedHost: answerAfter("host"),
-        },
+        directory: { holdsSlugOrHost: answerAfter("directory") },
         signUps: { isNameHeld: answerAfter("held") },
       };
       const started = Date.now();
@@ -362,43 +317,32 @@ describe("what the added wait tells a visitor", () => {
     }
   }
 
-  it("is the store's wait plus the slower directory question, whatever the answers are and whichever ports fail: held, taken, free and failed are told apart by nothing", async () => {
+  it("is the store's wait plus the directory's, whatever the answers are and whichever ports fail: held, taken, free and failed are told apart by nothing", async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.record({
           held: fc.integer({ min: 1, max: 80 }),
-          slug: fc.integer({ min: 1, max: 80 }),
-          host: fc.integer({ min: 1, max: 80 }),
+          directory: fc.integer({ min: 1, max: 80 }),
         }),
-        fc.record({
-          held: fc.boolean(),
-          slug: fc.boolean(),
-          host: fc.boolean(),
-        }),
-        fc.subarray<Port>(["held", "slug", "host"]),
+        fc.record({ held: fc.boolean(), directory: fc.boolean() }),
+        fc.subarray<Port>(["held", "directory"]),
         async (latencies, truths, failing) => {
           const waited = await waitedFor(latencies, truths, new Set(failing));
 
-          expect(waited).toBe(
-            latencies.held + Math.max(latencies.slug, latencies.host),
-          );
+          expect(waited).toBe(latencies.held + latencies.directory);
         },
       ),
       { numRuns: 300 },
     );
   });
 
-  it("asks all three questions of a held name, a taken one and a free one alike: a `true` from the store ends nothing early", async () => {
+  it("asks both questions of a held name, a taken one and a free one alike: a `true` from the store ends nothing early", async () => {
     for (const heldIsTrue of [true, false]) {
       const asked: Port[] = [];
       const ports: SignUpAvailabilityPorts = {
         directory: {
-          hasOrganizationWithSlug: () => {
-            asked.push("slug");
-            return Promise.resolve(false);
-          },
-          hasMappedHost: () => {
-            asked.push("host");
+          holdsSlugOrHost: () => {
+            asked.push("directory");
             return Promise.resolve(false);
           },
         },
@@ -412,7 +356,7 @@ describe("what the added wait tells a visitor", () => {
 
       await judgeSignUpAvailability(NAME, HOSTS, ports);
 
-      expect(asked, String(heldIsTrue)).toEqual(["held", "slug", "host"]);
+      expect(asked, String(heldIsTrue)).toEqual(["held", "directory"]);
     }
   });
 
@@ -420,8 +364,7 @@ describe("what the added wait tells a visitor", () => {
     vi.useFakeTimers();
     const ports: SignUpAvailabilityPorts = {
       directory: {
-        hasOrganizationWithSlug: () => new Promise<boolean>(() => undefined),
-        hasMappedHost: () => new Promise<boolean>(() => undefined),
+        holdsSlugOrHost: () => new Promise<boolean>(() => undefined),
       },
       signUps: { isNameHeld: () => new Promise<boolean>(() => undefined) },
     };

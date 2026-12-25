@@ -256,7 +256,7 @@ describe("the route tree", () => {
   const APP_DIRECTORY = join(import.meta.dirname, "../src/app");
   const ROUTE_FILES = /(^|\/)(page\.tsx|route\.ts)$/;
 
-  it("holds no page or route handler under a `signup` segment, so every sign-up address falls to a catch-all", () => {
+  it("holds no page and one route handler under a `signup` segment: the availability route, which answers as the catch-all off the sign-up host", () => {
     const entries = readdirSync(APP_DIRECTORY, { recursive: true }).map(String);
 
     const signUpRoutes = entries.filter(
@@ -265,7 +265,7 @@ describe("the route tree", () => {
         entry.split("/").some((segment) => segment === "signup"),
     );
 
-    expect(signUpRoutes).toEqual([]);
+    expect(signUpRoutes).toEqual(["api/signup/availability/route.ts"]);
   });
 
   it("holds the two catch-alls those addresses fall to", () => {

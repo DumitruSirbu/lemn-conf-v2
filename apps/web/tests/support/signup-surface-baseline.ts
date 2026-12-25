@@ -266,7 +266,7 @@ export async function exchangeOf(
   return {
     proxy: await recordedProxyAnswerOf(answer),
     routing,
-    downstream: await downstreamOf(baseline, routing),
+    downstream: await downstreamOf(baseline, host, routing),
   };
 }
 
@@ -290,6 +290,7 @@ export function routingOf(answer: Response): RecordedRouting {
 
 async function downstreamOf(
   baseline: BaselineRequest,
+  host: string,
   routing: RecordedRouting,
 ): Promise<RecordedDownstream> {
   if (routing.kind === "answered-by-proxy") return { kind: "not-reached" };
@@ -299,7 +300,7 @@ async function downstreamOf(
     return {
       kind: "unmatched-api-handler",
       answer: await recordedHandlerAnswerOf(
-        await answeredByUnmatchedApi(baseline.method),
+        await answeredByRouteTree(baseline, host, pathname),
       ),
     };
   }
@@ -310,7 +311,9 @@ async function downstreamOf(
   return { kind: "catch-all-page-ends-in-not-found" };
 }
 
-/** At HEAD no route is named under `/api/signup` or `/{locale}/signup`, so those fall to the two catch-alls. */
+/** At HEAD no route is named under `/api/signup` or `/{locale}/signup`, so those fall to the two catch-alls. Since W5-S3
+ *  the availability address has a route of its own, which answers every request on a host that is not the sign-up host
+ *  as the catch-all does: the baseline calls it, and the answer it records is the catch-all's, written out in the test. */
 const API_PREFIX = "/api/";
 const ACCOUNT_LOGIN_PATH = /^\/(ro|ru)\/account\/login$/;
 
@@ -336,11 +339,22 @@ function digestOf(failure: unknown): string {
     : "an error with no digest";
 }
 
-async function answeredByUnmatchedApi(
-  method: BaselineRequest["method"],
+const AVAILABILITY_PATH = "/api/signup/availability";
+
+/** The route that answers `pathname`, called as the framework calls it: the availability route for its own address, with
+ *  the request itself, and the catch-all for every other address under `/api/`. */
+async function answeredByRouteTree(
+  baseline: BaselineRequest,
+  host: string,
+  pathname: string,
 ): Promise<Response> {
+  if (pathname === AVAILABILITY_PATH) {
+    const handlers = await import("@/app/api/signup/availability/route");
+    const request = requestOf(baseline, host);
+    return baseline.method === "GET" ? handlers.GET() : handlers.POST(request);
+  }
   const handlers = await import("@/app/api/[...unmatched]/route");
-  return method === "GET" ? handlers.GET() : handlers.POST();
+  return baseline.method === "GET" ? handlers.GET() : handlers.POST();
 }
 
 async function recordedProxyAnswerOf(

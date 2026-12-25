@@ -2,17 +2,32 @@ import {
   FakeProvisioningDatabase,
   FakeProvisioningSignUpStore,
 } from "@lemnaria/persistence";
+import type { DirectoryNames, LiveNameDirectory } from "@lemnaria/persistence";
+
+/** The live directory of a test world: the slugs and hosts the test says are held, and nothing else. */
+export class FakeLiveNames implements LiveNameDirectory {
+  readonly slugs = new Set<string>();
+  readonly hosts = new Set<string>();
+
+  holdsSlugOrHost({ slug, host }: DirectoryNames): Promise<boolean> {
+    return Promise.resolve(this.slugs.has(slug) || this.hosts.has(host));
+  }
+}
 
 let current = newWorld();
 
 function newWorld() {
   // The clock is read at each call, so a test that fakes `Date` moves the database's clock with it.
   const database = new FakeProvisioningDatabase(() => Date.now());
-  return { database, store: new FakeProvisioningSignUpStore(database) };
+  return {
+    database,
+    store: new FakeProvisioningSignUpStore(database),
+    liveNames: new FakeLiveNames(),
+  };
 }
 
-/** The sign-up table for the running test: a fresh fake for each test, so no test writes in a database and none sees
- *  another's rows. `signup-services.setup.ts` puts its store behind `getSignUpServices`. */
+/** The sign-up table and the live directory for the running test: a fresh fake for each test, so no test reaches a
+ *  database and none sees another's rows. `signup-services.setup.ts` puts them behind `getSignUpServices`. */
 export function currentSignUpWorld() {
   return current;
 }

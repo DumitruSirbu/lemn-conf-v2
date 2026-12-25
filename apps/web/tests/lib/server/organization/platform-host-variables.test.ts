@@ -272,13 +272,14 @@ describe("platform-host-variables.ts", () => {
     expect(source).not.toContain("@lemnaria/persistence");
   });
 
-  it("reads source: is imported by the miss path's gate and by the sign-up surface judge (M23 W5-S2), and by nothing else", () => {
+  it("reads source: is imported by the miss path's gate, the sign-up surface judge (M23 W5-S2) and the sign-up wiring module (W5-S3), and by nothing else", () => {
     expect(
       sourceFilesMatching(
         /from "@\/lib\/server\/organization\/platform-host-variables"/,
       ),
     ).toEqual([
       "lib/server/organization/host-miss-allowance.ts",
+      "lib/server/signup/signup-services.ts",
       "lib/server/signup/signup-surface.ts",
     ]);
   });

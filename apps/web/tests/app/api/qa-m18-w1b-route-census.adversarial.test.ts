@@ -506,11 +506,25 @@ describe.each(ROUTES.map((route) => [route.directory, route] as const))(
  * - no caller counts a hit, opens a database or a contact store, or calls the account or staff stores at all;
  * - the directory is asked for the suspended host and for no other, so the fallback was never consulted;
  * - at least one caller is refused as suspended, for every method outside a closed list of methods that never resolve by
- *   host: the cron jobs (they iterate organizations), the two unmatched catch-alls (an empty `404`) and a `HEAD` handler
- *   that answers `405`. A method on that list must really never reach the resolver. A new route that resolves nothing is
- *   therefore a red test here until someone puts it on the list with a reason.
+ *   host: the cron jobs (they iterate organizations), the two unmatched catch-alls (an empty `404`), the sign-up host's
+ *   handlers named below and a `HEAD` handler that answers `405`. A method on that list must really never reach the
+ *   resolver from this host. A new route that resolves nothing is therefore a red test here until someone puts it on the
+ *   list with a reason. This census says nothing of what a sign-up handler reads on the sign-up host itself: that is
+ *   held by the handler's own tests (the availability route's reads nothing of an organization or a translation).
  */
 const CRON_DIRECTORY_PREFIX = "api/cron/";
+/**
+ * The sign-up host's handlers that exist, by name and with the reason each never resolves an organization (M23 W5). A
+ * handler added by a later slice (submit, verify read, verify confirm) is on no list until its slice adds it here, so
+ * this census runs it against a suspended host and fails it if it neither resolves nor is listed. That it resolves
+ * nothing off the sign-up host is held here; what it reads on the sign-up host is held by that handler's own tests.
+ */
+const SIGN_UP_HANDLER_REASONS: ReadonlyMap<string, string> = new Map([
+  [
+    "api/signup/availability",
+    "the availability handler answers the catch-all's 404 on any host that is not the sign-up host, before it asks anything",
+  ],
+]);
 const UNMATCHED_CATCH_ALLS: ReadonlySet<string> = new Set([
   "api/[...unmatched]",
   "internal/[...unmatched]",
@@ -660,6 +674,8 @@ function reasonToNeverResolve(
   healthyStatuses: readonly (number | undefined)[],
 ): string | undefined {
   if (directoryName.startsWith(CRON_DIRECTORY_PREFIX)) return "a cron job";
+  const signUpHandlerReason = SIGN_UP_HANDLER_REASONS.get(directoryName);
+  if (signUpHandlerReason !== undefined) return signUpHandlerReason;
   if (UNMATCHED_CATCH_ALLS.has(directoryName)) return "an unmatched catch-all";
   const isHeadAnsweringNotAllowed =
     method === "HEAD" &&

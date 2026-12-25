@@ -2,7 +2,10 @@ import { judgeSubdomain } from "@lemnaria/configurator-domain";
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { judgeSignUpAvailability } from "@/lib/server/organization/signup-availability";
+import {
+  AVAILABILITY_QUESTION_DEADLINE_MS,
+  judgeSignUpAvailability,
+} from "@/lib/server/organization/signup-availability";
 import type {
   SignUpAvailabilityPorts,
   SignUpHosts,
@@ -28,14 +31,13 @@ const answer = (
   hosts: SignUpHosts = HOSTS,
 ) => judgeSignUpAvailability(candidate, hosts, ports);
 
-type Port = "slug" | "host" | "held";
+type Port = "directory" | "held";
 type Wire = (port: Port) => () => unknown;
 
 function portsWith(wire: Wire): SignUpAvailabilityPorts {
   return {
     directory: {
-      hasOrganizationWithSlug: wire("slug") as () => Promise<boolean>,
-      hasMappedHost: wire("host") as () => Promise<boolean>,
+      holdsSlugOrHost: wire("directory") as () => Promise<boolean>,
     },
     signUps: { isNameHeld: wire("held") as () => Promise<boolean> },
   };
@@ -66,7 +68,7 @@ describe("a port that answers something that is not a boolean", () => {
     ["a row", { exists: false }],
   ];
 
-  it.each(["slug", "host", "held"] as const)(
+  it.each(["directory", "held"] as const)(
     "is never `available` nor `taken` from the %s port alone, whatever it answers",
     async (port) => {
       for (const [name, value] of NOT_A_BOOLEAN) {
@@ -82,13 +84,12 @@ describe("a port that answers something that is not a boolean", () => {
     },
   );
 
-  it("is `taken` when another port says true, however strange this one is", async () => {
+  it("is `taken` when the other port says true, however strange this one is", async () => {
     for (const [name, value] of NOT_A_BOOLEAN) {
       const result = await answer(
         "acme",
         portsWith(
-          (which) => () =>
-            Promise.resolve(which === "held" ? value : which === "slug"),
+          (which) => () => Promise.resolve(which === "held" ? value : true),
         ),
       );
 
@@ -144,7 +145,9 @@ describe("a port that answers something that is not a boolean", () => {
     expect(
       await answer(
         "acme",
-        portsWith((which) => () => (which === "host" ? brokenThenable : false)),
+        portsWith(
+          (which) => () => (which === "directory" ? brokenThenable : false),
+        ),
       ),
     ).toEqual({ kind: "unanswerable" });
   });
@@ -181,8 +184,8 @@ describe("a port that fails", () => {
     ],
   ];
 
-  it.each(["slug", "host", "held"] as const)(
-    "before it returns anything (%s) is `unanswerable`, with the other two asked all the same",
+  it.each(["directory", "held"] as const)(
+    "before it returns anything (%s) is `unanswerable`, with the other asked all the same",
     async (port) => {
       for (const [name, failure] of FAILURES) {
         const asked: Port[] = [];
@@ -195,7 +198,7 @@ describe("a port that fails", () => {
         expect(await answer("acme", ports), name).toEqual({
           kind: "unanswerable",
         });
-        expect([...asked].sort(), name).toEqual(["held", "host", "slug"]);
+        expect([...asked].sort(), name).toEqual(["directory", "held"]);
       }
     },
   );
@@ -234,9 +237,9 @@ describe("a port that fails", () => {
     const record = (reason: unknown) => unhandled.push(reason);
     process.on("unhandledRejection", record);
     try {
-      for (let rejecting = 0; rejecting < 8; rejecting += 1) {
+      for (let rejecting = 0; rejecting < 4; rejecting += 1) {
         const ports = portsWith((which) => () => {
-          const index = ["slug", "host", "held"].indexOf(which);
+          const index = ["directory", "held"].indexOf(which);
           return (rejecting >> index) & 1
             ? Promise.reject(new Error(`${which} failed`))
             : Promise.resolve(false);
@@ -256,7 +259,7 @@ describe("a port that fails", () => {
       "acme",
       portsWith(
         (which) => () =>
-          which === "slug"
+          which === "directory"
             ? Promise.reject(
                 new Error("postgres://user:SECRET@host/db refused"),
               )
@@ -280,8 +283,8 @@ describe("a port that fails", () => {
       "acme",
       portsWith(
         (which) => () =>
-          which === "host"
-            ? Promise.reject(new Error("host failed"))
+          which === "directory"
+            ? Promise.reject(new Error("directory failed"))
             : Promise.resolve(false),
       ),
     );
@@ -293,40 +296,54 @@ describe("a port that fails", () => {
 });
 
 describe("a port that never answers", () => {
-  it("leaves the answer pending, and is never read as available, however long the wait", async () => {
+  const never = () => new Promise<boolean>(() => undefined);
+
+  it("is `unanswerable` once the deadline has passed, and never read as available, however long the wait", async () => {
     vi.useFakeTimers();
-    const ports = portsWith(
-      (which) => () =>
-        which === "host"
-          ? new Promise<boolean>(() => undefined)
-          : Promise.resolve(false),
+    const ports = portsWith((which) =>
+      which === "directory" ? never : () => Promise.resolve(false),
     );
     let settled: SignUpAvailability | undefined;
     void answer("acme", ports).then((result) => {
       settled = result;
     });
 
+    await vi.advanceTimersByTimeAsync(AVAILABILITY_QUESTION_DEADLINE_MS - 1);
+    expect(settled).toBeUndefined();
     await vi.advanceTimersByTimeAsync(10 * 60_000);
 
-    expect(settled).toBeUndefined();
+    expect(settled).toEqual({ kind: "unanswerable" });
   });
 
-  it("holds even a name already known to be taken until the slow port answers: the deadline is the caller's, and nothing here sets one", async () => {
+  it("is still `taken` for a name another port says is in use, when the slow port is the store or the directory", async () => {
     vi.useFakeTimers();
-    const ports = portsWith(
-      (which) => () =>
-        which === "held"
-          ? new Promise<boolean>(() => undefined)
-          : Promise.resolve(which === "slug"),
-    );
-    let settled: SignUpAvailability | undefined;
-    void answer("acme", ports).then((result) => {
-      settled = result;
+    for (const slow of ["held", "directory"] as const) {
+      const ports = portsWith((which) =>
+        which === slow ? never : () => Promise.resolve(true),
+      );
+      let settled: SignUpAvailability | undefined;
+      void answer("acme", ports).then((result) => {
+        settled = result;
+      });
+
+      await vi.advanceTimersByTimeAsync(2 * AVAILABILITY_QUESTION_DEADLINE_MS);
+
+      expect(settled, slow).toEqual({ kind: "taken" });
+    }
+  });
+
+  it("takes no longer than a deadline for each of the two questions", async () => {
+    vi.useFakeTimers();
+    const ports = portsWith(() => never);
+    let settledAt: number | undefined;
+    const started = Date.now();
+    void answer("acme", ports).then(() => {
+      settledAt = Date.now() - started;
     });
 
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await vi.advanceTimersByTimeAsync(4 * AVAILABILITY_QUESTION_DEADLINE_MS);
 
-    expect(settled).toBeUndefined();
+    expect(settledAt).toBe(2 * AVAILABILITY_QUESTION_DEADLINE_MS);
   });
 
   it("answers a name that needs no port at once, hanging ports or not", async () => {
@@ -372,22 +389,19 @@ describe("what comes first", () => {
       : { kind: "unanswerable" };
   }
 
-  it("is, for a name the rule accepts, taken over unanswerable over available, for every one of the 64 states of the three ports", async () => {
-    for (const slug of STATES) {
-      for (const host of STATES) {
-        for (const held of STATES) {
-          const states = { slug, host, held };
-          const asked: string[] = [];
+  it("is, for a name the rule accepts, taken over unanswerable over available, for every one of the 16 states of the two ports", async () => {
+    for (const directory of STATES) {
+      for (const held of STATES) {
+        const states = { directory, held };
+        const asked: string[] = [];
 
-          const result = await answer("acme", wiredWith(states, asked));
+        const result = await answer("acme", wiredWith(states, asked));
 
-          expect(result, JSON.stringify(states)).toEqual(expectedFor(states));
-          expect(asked.sort(), JSON.stringify(states)).toEqual([
-            "held",
-            "host",
-            "slug",
-          ]);
-        }
+        expect(result, JSON.stringify(states)).toEqual(expectedFor(states));
+        expect(asked.sort(), JSON.stringify(states)).toEqual([
+          "directory",
+          "held",
+        ]);
       }
     }
   });
@@ -413,7 +427,7 @@ describe("what comes first", () => {
 
         const result = await answer(
           name,
-          wiredWith({ slug: state, host: state, held: state }, asked),
+          wiredWith({ directory: state, held: state }, asked),
         );
 
         expect(result, `${name} ${state}`).toEqual(expected);
@@ -497,7 +511,7 @@ describe("the name as it is written", () => {
       const result = await answer(written, ports);
 
       expect(result.kind).toBe(written === "acme" ? "taken" : kind);
-      expect(ports.asked.length).toBe(written === "acme" ? 3 : 0);
+      expect(ports.asked.length).toBe(written === "acme" ? 2 : 0);
     },
   );
 
@@ -543,8 +557,7 @@ describe("the name as it is written", () => {
             expect(result).toEqual({ kind: "available" });
             expect(ports.asked).toEqual([
               `held: ${rule.slug}`,
-              `slug: ${rule.slug}`,
-              `host: ${rule.slug}.${HOSTS.tenantApex}`,
+              `directory: ${rule.slug} ${rule.slug}.${HOSTS.tenantApex}`,
             ]);
           }
         },
@@ -553,15 +566,14 @@ describe("the name as it is written", () => {
     );
   });
 
-  it("asks the sign-up rows first, about the name as the slug, then the directory, about the slug and the whole host, never the other way round", async () => {
+  it("asks the sign-up rows first, about the name as the slug, then the directory, about the slug and the whole host in one question, never the other way round", async () => {
     const ports = fakeSignUpPorts();
 
     await answer("acme-kitchens", ports);
 
     expect(ports.asked).toEqual([
       "held: acme-kitchens",
-      "slug: acme-kitchens",
-      "host: acme-kitchens.tenants.example.test",
+      "directory: acme-kitchens acme-kitchens.tenants.example.test",
     ]);
   });
 });
@@ -604,27 +616,25 @@ describe("the sign-up host", () => {
     });
 
     expect(result).toEqual({ kind: "available" });
-    expect(ports.asked).toContain("host: acme.undefined");
+    expect(ports.asked).toContain("directory: acme acme.undefined");
   });
 });
 
 describe("what the answer and its timing tell", () => {
-  const LATENCIES: Record<Port, number> = { slug: 10, host: 20, held: 30 };
-  // The store is asked first and the directory after it has settled, so the wait is the store's and then the slower of
-  // the directory's two questions, and every one of them is asked whatever the first said.
-  const WAIT_IN_MS = LATENCIES.held + Math.max(LATENCIES.slug, LATENCIES.host);
+  const LATENCIES: Record<Port, number> = { directory: 20, held: 30 };
+  // The store is asked first and the directory after it has settled, so the wait is the store's and then the
+  // directory's, and both are asked whatever the first said.
+  const WAIT_IN_MS = LATENCIES.held + LATENCIES.directory;
 
-  it("takes as long for a taken name as for a free one, and as long for each source of `taken`: the store's wait and then the directory's slower question, always", async () => {
-    for (let truths = 0; truths < 8; truths += 1) {
+  it("takes as long for a taken name as for a free one, and as long for each source of `taken`: the store's wait and then the directory's, always", async () => {
+    for (let truths = 0; truths < 4; truths += 1) {
       vi.useFakeTimers();
       const ports = portsWith(
         (which) => () =>
           new Promise<boolean>((resolve) => {
             setTimeout(() => {
               resolve(
-                Boolean(
-                  (truths >> ["slug", "host", "held"].indexOf(which)) & 1,
-                ),
+                Boolean((truths >> ["directory", "held"].indexOf(which)) & 1),
               );
             }, LATENCIES[which]);
           }),
@@ -644,7 +654,7 @@ describe("what the answer and its timing tell", () => {
     }
   });
 
-  it("starts the store's question alone in the first turn, and the directory's two together once the store has settled", async () => {
+  it("starts the store's question alone in the first turn, and the directory's once the store has settled", async () => {
     const starts: string[] = [];
     let answerHeld: (value: boolean) => void = () => undefined;
     const ports = portsWith((which) => () => {
@@ -662,7 +672,7 @@ describe("what the answer and its timing tell", () => {
     expect(starts).toEqual(["held"]);
     answerHeld(false);
     await pending;
-    expect(starts).toEqual(["held", "slug", "host"]);
+    expect(starts).toEqual(["held", "directory"]);
   });
 
   it("answers with its kind and nothing else, for every kind", async () => {

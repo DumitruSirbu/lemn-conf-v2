@@ -581,14 +581,16 @@ describe("bucket-subject.ts", () => {
     expect(makers).toEqual([SOURCE_FILE]);
   });
 
-  it("reads source: only the block judge and the miss path's gate hand a block to its constructor, and each hands the parsed network's", () => {
+  it("reads source: only the block judge, the miss path's gate and the sign-up ceiling module hand a block to its constructor, and each hands the parsed network's", () => {
     expect(callersOf("subjectOfNetworkBlock").sort()).toEqual([
       "lib/server/organization/host-miss-allowance.ts",
       "lib/server/rate-limit/judge-block-bucket.ts",
+      "lib/server/signup/signup-ceiling.ts",
     ]);
     for (const caller of [
       "lib/server/rate-limit/judge-block-bucket.ts",
       "lib/server/organization/host-miss-allowance.ts",
+      "lib/server/signup/signup-ceiling.ts",
     ]) {
       expect(readSource(caller)).toMatch(
         /subjectOfNetworkBlock\(\s*network\.block\s*\)/,

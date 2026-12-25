@@ -125,6 +125,8 @@ and the D6 deadlines' defaults (constants in persistence).
 | A live link for the platform's own host reached provisioning (the hold should have refused it) | a second store hook, `onPlatformHostLink` (W4b-S1) | `[signup] platform-host-link-reached-provisioning` |
 | The surface is configured but malformed (`malformed` from either reader, D7 mismatch) | `signup-services.ts`, once per process and reason | `[signup] surface-misconfigured` variable name only |
 | The mail could not be built, or its send was refused or failed | the submit path | `[signup] verification-mail-not-sent` reason |
+| A sign-up ceiling could not be judged, so the request was answered `503` | `signup-ceiling.ts`, once per process, purpose and cause | `[signup] signup-ceiling-unavailable` purpose, cause (a closed cause; a refusal past the ceiling writes nothing) |
+| The availability answer was `unanswerable` | the availability route, once per process, question and error type | `[signup] availability-unanswerable` question (`sign-up-store` or `live-directory`), errorType (a clamped type name, or `late`; never a message; nothing when the answer is still `taken`) |
 | The sign-up prune failed | the prune step | `[signup] signup-prune-failed` removedAtLeast; and the route's `503` `SIGNUP_PRUNE_FAILED` |
 
 **An operator is alerted** by the cron's `503` (the prune) and by nothing else that the repository has. Provisioning
@@ -237,6 +239,15 @@ provisioning store or live directory that cannot be made never fails the nightly
 **Known limit:**
 no step of the night has a deadline, so a sign-up delete that never answers ends the request at the platform's own limit,
 after every counter was pruned but with no body and no `[signup]` line; a hung platform step did the same before.
+
+**As built, W5-S3 (2026-12-25).** A fifth production file, `SRV/signup/signup-ceiling.ts`, holds the count and judgement
+of a sign-up ceiling, since the digest key may be imported from `lib/server` alone. `readSignUpSurface()` hands the two
+hosts to its caller, so the services hold none. Each availability question has a deadline of its own, 2,000 ms,
+**provisional**: neither store has one. The D7 line names `PROVISIONING_DATABASE_URL and DATABASE_URL` as a pair. The
+route answers codes, no text, and every method but `POST` as `api/[...unmatched]` does, on every host. A link is built from
+the configured sign-up host and never from the request: `Host: signup.x/anything` normalises to the sign-up host, so the
+request's own spelling must not reach a link. The two lines added to §4.2 are written for every `503` of the route, once
+for each cause or question.
 
 ## 7. Slices
 
@@ -400,8 +411,8 @@ Owner or coordinator, never an implementer; variables are add-only and never pri
    Cloudflare). Production sets none of the sign-up variables (parent §5.1, Q4).
 3. **Read-backs before the variable is set:** `select current_user, session_user, current_database()` over each
    connection (D7's dynamic half); `PLATFORM_SIGNUP_HOST` is in no `organization_domains` row, and is no
-   host that serves Lemnaria: a shop's own host named there answers an empty `404` on every page, with no log line. W5-S3
-   adds the line.
+   host that serves Lemnaria: a shop's own host named there answers an empty `404` on every page, with no log line. No code
+   guards it: the live directory answers for a slug or a host, never a host alone, so this read-back is the only check.
 4. **DNS** (E4): `signup` and the proxied wildcard; every explicit name of the zone in `reserved-subdomains.ts`.
 5. **Turnstile** (E5): `sirbu.xyz` in the widget's hostnames; one siteverify answer observed on a subdomain.
 6. **An alert** on `[signup] provisioning-attempt-failed`, `[signup] provisioning-unsettled` and `[signup] signup-prune-failed`

@@ -35,8 +35,8 @@ const THE_PACKAGE_INDEX = "packages/persistence/src/index.ts";
  * The three Neon classes of the sign-up (M-4): only the one wiring module of the web app may name them, and each is
  * added to this census by name in the slice that gives the module that class. They are named, not imported from a
  * module, because the web app imports the package's root, so a census of importers would see only `index.ts`.
- * The public store is the module's first (W4b-S4); the other two follow with the sign-up surface and until then no file
- * under any app's `src` names them.
+ * The public store was the module's first (W4b-S4); the other two joined it with the sign-up surface (W5-S3), so the
+ * module names all three today.
  */
 const THE_WIRING_MODULE = "apps/web/src/lib/server/signup/signup-services.ts";
 const SIGN_UP_CLASSES_NAMED_BY_THE_WIRING_MODULE_ALONE = [
@@ -45,7 +45,9 @@ const SIGN_UP_CLASSES_NAMED_BY_THE_WIRING_MODULE_ALONE = [
   "NeonLiveNameDirectory",
 ] as const;
 const SIGN_UP_CLASSES_THE_WIRING_MODULE_NAMES_TODAY: readonly string[] = [
+  "NeonProvisioningStore",
   "NeonPublicSignUpStore",
+  "NeonLiveNameDirectory",
 ];
 
 /** The `src` of every package and of every app, found on disk: an app added later is scanned without a change here. */
@@ -176,26 +178,35 @@ describe("the census of who names the sign-up's Neon classes in an app", () => {
     },
   );
 
-  it("finds the wiring module naming the public store as the import and the one construction, and in no other way", () => {
-    const sites = APP_SOURCE_ROOTS.flatMap((root) =>
-      variableSitesUnder(
-        join(REPOSITORY_ROOT, root),
-        "NeonPublicSignUpStore",
-      ).map((site) => `${root}/${site}`),
-    );
+  it.each(SIGN_UP_CLASSES_NAMED_BY_THE_WIRING_MODULE_ALONE)(
+    "finds the wiring module naming %s as the import and the one construction, and in no other way",
+    (className) => {
+      const sites = APP_SOURCE_ROOTS.flatMap((root) =>
+        variableSitesUnder(join(REPOSITORY_ROOT, root), className).map(
+          (site) => `${root}/${site}`,
+        ),
+      );
 
-    expect(sites).toHaveLength(2);
-    const source = readFileSync(
-      join(REPOSITORY_ROOT, THE_WIRING_MODULE),
-      "utf8",
-    );
-    expect(source).toMatch(
-      /^import \{ NeonPublicSignUpStore \} from "@lemnaria\/persistence";$/m,
-    );
-    expect(source.match(/new NeonPublicSignUpStore\(\)/g)).toHaveLength(1);
-    expect(source).not.toMatch(/^export\b.*NeonPublicSignUpStore/m);
-    expect(source).not.toMatch(/\bexport\s*\{[^}]*NeonPublicSignUpStore/);
-  });
+      expect(sites).toHaveLength(2);
+      const source = readFileSync(
+        join(REPOSITORY_ROOT, THE_WIRING_MODULE),
+        "utf8",
+      );
+      expect(source).toMatch(
+        new RegExp(
+          `^import \\{[^}]*\\b${className}\\b[^}]*\\} from "@lemnaria/persistence";$`,
+          "m",
+        ),
+      );
+      expect(source.match(new RegExp(`new ${className}\\(`, "g"))).toHaveLength(
+        1,
+      );
+      expect(source).not.toMatch(new RegExp(`^export\\b.*${className}`, "m"));
+      expect(source).not.toMatch(
+        new RegExp(`\\bexport\\s*\\{[^}]*${className}`),
+      );
+    },
+  );
 
   it.each(SIGN_UP_CLASSES_NAMED_BY_THE_WIRING_MODULE_ALONE)(
     "finds %s exported by the package's index under its own name, once, and the index re-exporting nothing by `export *`",

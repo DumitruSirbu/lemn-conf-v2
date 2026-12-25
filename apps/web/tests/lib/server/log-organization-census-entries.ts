@@ -150,7 +150,7 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
     "lib/server/signup/signup-log.ts": {
       kind: "allowlisted",
       reason:
-        "The platform's sign-up lines under `[signup]`: a closed set of an event and counts, written for a night or a visitor of the platform's own sign-up host, where no organization exists yet or is the visitor's. A line holds no address, name, slug, token, host or error text, and the writer copies the typed fields alone.",
+        "The platform's sign-up lines under `[signup]`: a closed set of an event with a count, a closed word (a stage, an operation, a setting's name) or an error's type name and SQLSTATE, written for a night, a deployment's configuration or a visitor of the platform's own sign-up host, where no organization exists yet or is the visitor's. A line holds no address, name, slug, token, host or error text, and the writer copies the typed fields alone.",
     },
     ...ORGANIZATION_SETTINGS_LOG_CLASSIFICATIONS,
     ...PLATFORM_CEILING_LOG_CLASSIFICATIONS,
