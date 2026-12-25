@@ -2,9 +2,10 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import type { OrganizationId } from "@lemnaria/persistence";
-
-import { reportAccountEvent } from "@/lib/server/account/account-log";
+import {
+  reportAccountEvent,
+  type CheckScope,
+} from "@/lib/server/account/account-log";
 import { readUtf8BodyWithLimit } from "@/lib/server/read-body-with-limit";
 
 // The breached-password check (ADR 0172 decision 2). Have I Been Pwned's range API is asked by k-anonymity: of the
@@ -28,10 +29,11 @@ const RANGE_LINE = /^([0-9A-F]{35}):(\d{1,10})$/;
  * Whether the breach corpus lists `password`. Never rejects, and never answers `breached` on an unreachable, late,
  * non-200 or unreadable answer: those are `unknown` and one line is logged, because the policy accepts a password on
  * the length rule alone when the service is down (owner decision Q-L2). Padding entries, which carry a count of 0,
- * match nothing.
+ * match nothing. The scope is an organization or `"the platform"` (sign-up); the one line it can write names it and holds
+ * nothing of the password.
  */
 export async function isBreachedPassword(
-  organization: OrganizationId,
+  scope: CheckScope,
   password: string,
 ): Promise<BreachCheckOutcome> {
   const digest = createHash("sha1").update(password, "utf8").digest("hex");
@@ -40,7 +42,7 @@ export async function isBreachedPassword(
   const listing = await fetchRangeListing(prefix);
   if (listing === undefined) {
     reportAccountEvent({
-      organizationId: organization,
+      organizationId: scope,
       event: "breach-check",
       outcome: "unavailable",
     });

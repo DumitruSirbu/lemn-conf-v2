@@ -263,7 +263,8 @@ describe("Lemnaria's challenge never takes the expected host from the request", 
 // verifyTurnstile: answers that cannot be read, and the lines
 
 const REQUEST = {
-  organization: ACME_ORGANIZATION,
+  scope: ACME_ORGANIZATION,
+  expectedHost: { kind: "public-origin" },
   token: "a-sentinel-token",
   expectedAction: ACTION,
 } as const;

@@ -114,7 +114,7 @@ const READERS: Readonly<Record<string, Reader>> = {
       "isLoopbackPublicOrigin",
     ],
     reason:
-      "the expected hostname and the test-secret rule: unchanged until sign-up has its own host",
+      "the deployment's host, which siteverify must report for Lemnaria and for any organization whose settings cannot be read, and the test-secret rule; a caller that names a host of its own (an organization, the sign-up host) does not use it",
   },
 };
 

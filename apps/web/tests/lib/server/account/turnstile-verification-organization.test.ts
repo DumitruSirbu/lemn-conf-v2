@@ -19,7 +19,11 @@ import {
 
 const DOCUMENTED_TEST_SECRET = "1x0000000000000000000000000000000AA";
 const ORDINARY_SECRET = "a-secret-that-is-not-a-documented-test-one";
-const REQUEST = { token: "a-token", expectedAction: "register" } as const;
+const REQUEST = {
+  expectedHost: { kind: "public-origin" },
+  token: "a-token",
+  expectedAction: "register",
+} as const;
 
 let error: ReturnType<typeof vi.spyOn>;
 
@@ -63,11 +67,11 @@ describe("verifyTurnstile's lines of a deployment that cannot judge a challenge"
 
       const first = await verifyTurnstile({
         ...REQUEST,
-        organization: ACME_ORGANIZATION,
+        scope: ACME_ORGANIZATION,
       });
       const second = await verifyTurnstile({
         ...REQUEST,
-        organization: BETA_ORGANIZATION,
+        scope: BETA_ORGANIZATION,
       });
 
       expect([first, second]).toEqual(["not-configured", "not-configured"]);

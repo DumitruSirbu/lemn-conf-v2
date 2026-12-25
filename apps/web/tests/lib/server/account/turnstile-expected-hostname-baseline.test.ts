@@ -11,12 +11,11 @@ import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 
 import { ACME_ORGANIZATION } from "../../../support/test-organizations";
 
-// The baseline of the rule as it stands before W5 changes it (parent plan 5.6, "after a baseline test of today's rule").
-// Today siteverify's `hostname` must equal the host of `LEMNARIA_PUBLIC_ORIGIN`, whichever organization the attempt is
+// Written as the baseline before W5-S1 (parent plan 5.6), and kept as the rule of a caller that expects the deployment's
+// `public-origin`: Lemnaria, and an organization whose settings cannot be read. There siteverify's `hostname` must equal the host of `LEMNARIA_PUBLIC_ORIGIN`, whichever scope the attempt is
 // made in, so on any other host every challenge fails. `turnstile-verification-organization.test.ts` holds only the three
 // constant lines of a deployment that cannot judge a challenge; nothing before this file asked siteverify, so none named
-// the comparison itself. When W5 makes the expected hostname per organization, the tests that say "today" change with it,
-// each one named in that wave's handoff; the ones about the secret, the action and the token's size are meant to stay.
+// the comparison itself. An organization's own host is in `turnstile-expected-host-from-caller.test.ts`.
 
 const ORDINARY_SECRET = "a-secret-that-is-not-a-documented-test-one";
 const DOCUMENTED_TEST_SECRETS = [
@@ -28,7 +27,8 @@ const PUBLIC_ORIGIN = "https://shop.lemnaria.example";
 const PUBLIC_HOST = "shop.lemnaria.example";
 const ACTION = "register";
 const REQUEST = {
-  organization: ACME_ORGANIZATION,
+  scope: ACME_ORGANIZATION,
+  expectedHost: { kind: "public-origin" },
   token: "a-token",
   expectedAction: ACTION,
 } as const;
@@ -75,7 +75,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("today's rule, before W5 changes it: siteverify's hostname must equal the host of LEMNARIA_PUBLIC_ORIGIN", () => {
+describe("a caller that expects the public origin: siteverify's hostname must equal the host of LEMNARIA_PUBLIC_ORIGIN", () => {
   it("passes a challenge answered for the very host of the public origin", async () => {
     expect(await verdictOfAnswer()).toBe("passed");
   });
@@ -140,14 +140,14 @@ describe("today's rule, before W5 changes it: siteverify's hostname must equal t
     },
   );
 
-  it("does not take the request's organization into account: the same host passes for every organization", async () => {
+  it("does not take the scope into account: the public origin's host passes for every organization", async () => {
     siteverifyAnswers(answerOf());
 
     const verdicts = await Promise.all(
       [3, 4, 9].map((organization) =>
         verifyTurnstile({
           ...REQUEST,
-          organization: organization as typeof ACME_ORGANIZATION,
+          scope: organization as typeof ACME_ORGANIZATION,
         }),
       ),
     );
@@ -160,7 +160,7 @@ describe("today's rule, before W5 changes it: siteverify's hostname must equal t
   });
 });
 
-describe("today's rule, before W5 changes it: what the public origin's port and path do to the host it expects", () => {
+describe("a caller that expects the public origin: what the public origin's port and path do to the host it expects", () => {
   it("expects the host without its port when the origin has a port, so a hostname never carries one", async () => {
     vi.stubEnv(PUBLIC_ORIGIN_VARIABLE, `https://${PUBLIC_HOST}:8443`);
 
@@ -211,7 +211,7 @@ describe("today's rule, before W5 changes it: what the public origin's port and 
   });
 });
 
-describe("today's rule, before W5 changes it: the action is compared as well as the host", () => {
+describe("a caller that expects the public origin: the action is compared as well as the host", () => {
   it.each([
     ["another action", "login"],
     ["the same action in upper case", "REGISTER"],
@@ -240,7 +240,7 @@ describe("today's rule, before W5 changes it: the action is compared as well as 
   });
 });
 
-describe("today's rule, before W5 changes it: the documented test secrets skip the comparison only on a loopback origin with the e2e flag", () => {
+describe("a caller that expects the public origin: the documented test secrets skip the comparison only on a loopback origin with the e2e flag", () => {
   const LOOPBACK_ORIGIN = "http://localhost:3000";
 
   function inTheLoopbackE2eEnvironment(): void {
@@ -309,7 +309,7 @@ describe("today's rule, before W5 changes it: the documented test secrets skip t
   });
 });
 
-describe("today's rule, before W5 changes it: what is decided before the host is compared", () => {
+describe("a caller that expects the public origin: what is decided before the host is compared", () => {
   it("fails an empty token and a token over 2,048 characters without asking siteverify", async () => {
     siteverifyAnswers(answerOf());
 

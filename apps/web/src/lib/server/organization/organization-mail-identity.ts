@@ -8,6 +8,7 @@ import type {
 } from "@lemnaria/persistence";
 
 import { localeOfferOf, type LocaleOffer } from "@/i18n/locale-offer";
+import type { VisitorHost } from "@/lib/server/account/account-log";
 import {
   DEPLOYMENT_MAIL_IDENTITY,
   DEPLOYMENT_SHOP_ADDRESSING,
@@ -24,6 +25,7 @@ import { writeFirstOrganizationLine } from "@/lib/server/organization/organizati
 import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getOrganizationEntries } from "@/lib/server/organization/organization-directory-instance";
 import {
+  readOrganizationSettings,
   readOrganizationSettingsForMail,
   type SettingsReading,
 } from "@/lib/server/organization/organization-settings-reader";
@@ -164,6 +166,11 @@ function originOf(
       ? { status: "origin", origin: deployment.origin }
       : { status: "none", reason: "deployment-origin-unset" };
   }
+  return ownOriginOf(entry);
+}
+
+/** The origin of the organization's own canonical host, for an organization that does not use the deployment's. */
+function ownOriginOf(entry: HostDirectoryEntry): MailOrigin {
   if (entry.canonical.kind !== "host") {
     return { status: "none", reason: "no-origin" };
   }
@@ -232,6 +239,42 @@ export async function entryOfOrganization(
   } catch {
     return NOT_IN_DIRECTORY;
   }
+}
+
+const DEPLOYMENT_HOST: VisitorHost = Object.freeze({ kind: "public-origin" });
+const NO_VISITOR_HOST: VisitorHost = Object.freeze({ kind: "none" });
+
+/**
+ * The host of the organization's own pages, by the rule its mail links use (§4.1) and from its rows alone: never the
+ * request's `Host` or any other header. The organization's settings are read first with the ordinary reader (a page's
+ * wait, not the mail's), and its directory entry whenever they do not say it uses the deployment's origin, so an
+ * organization that does depends on no entry. An entry that cannot be read answers `none`, never the deployment's host. Settings that cannot be read answer `public-origin`, as today
+ * (known limit: another organization can then accept a challenge passed on the deployment's host for as long as its
+ * settings are unreadable, as it can today). Never rejects.
+ */
+export async function readVisitorHost(
+  organization: OrganizationId,
+): Promise<VisitorHost> {
+  const settings = await readOrganizationSettings(organization);
+  if (
+    settings.status !== "read" ||
+    isSet(settings.settings.usesDeploymentOrigin)
+  ) {
+    return DEPLOYMENT_HOST;
+  }
+  return ownVisitorHostOf(await entryOfOrganization(organization));
+}
+
+function ownVisitorHostOf(
+  entry: HostDirectoryEntry | NotInDirectory,
+): VisitorHost {
+  if (!isHostDirectoryEntry(entry) || entry.organization === "unreadable") {
+    return NO_VISITOR_HOST;
+  }
+  const own = ownOriginOf(entry);
+  return own.status === "origin"
+    ? { kind: "host", hostname: new URL(own.origin).hostname }
+    : NO_VISITOR_HOST;
 }
 
 const UNUSABLE_EVENT = "organization-mail-identity-unusable";

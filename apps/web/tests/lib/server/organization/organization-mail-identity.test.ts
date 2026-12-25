@@ -1107,13 +1107,14 @@ describe("readMailIdentity: the request's reader", () => {
 });
 
 describe("who takes the identity", () => {
-  it("is imported by the three mail paths' own modules and by the e-mail preview (S8, D13), and by nothing else in src", () => {
+  it("is imported by the three mail paths' own modules, the e-mail preview (S8, D13) and the account challenge's host reader (W5-S1), and by nothing else in src", () => {
     const importers = sourceFilesMatching(
       /from "@\/lib\/server\/organization\/organization-mail-identity"/,
     );
 
     expect([...importers].sort()).toEqual([
       "app/api/cron/staff-change-digest/route.ts",
+      "lib/server/account/account-request.ts",
       "lib/server/account/queue-account-mail.ts",
       "lib/server/contact/contact-mail-ports.ts",
       "lib/server/contact/contact-production-ports.ts",
