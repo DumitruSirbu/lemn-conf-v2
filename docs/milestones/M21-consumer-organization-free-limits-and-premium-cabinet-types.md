@@ -1,5 +1,9 @@
 # M21 — Consumer organization 1: free limits and premium cabinet types (roadmap §0, L4)
 
+> **W2 plan check (2026-12-25), at `7ff63691` (M18 merged, W1 in the tree): see §12.** It corrects §6.2–§6.5, the
+> W2 row of §7 and W2-1…W2-6 in place, each correction marked *Corrected 2026-12-25 (§12)*, and carries W2's
+> dispatchable slice table. Where §12 and older prose below disagree, §12 wins.
+>
 > **W1 update (2026-12-12): implemented, unmerged** on branch `claude/payments-premium-l4-l5-775efe`, commit
 > `b5f2d9fc` (this plan and ADR 0200 are `7964ca7f`) [git, coordinator]. Evidence: `docs/STATUS.md` §2, M21 row. The
 > sentence below about an untracked draft describes the moment of writing.
@@ -163,6 +167,15 @@ while `now < premiumPassExpiresAt`. The caller (W4, `apps/web`) supplies the kin
 pass from W3's table and `now` from the request's clock. The daily allowance becomes a second `EntitlementSubject`
 member in W2 (`{ kind: "new-kitchen", usedToday }`), so the editor and the routes ask one function.
 
+*Corrected 2026-12-25 (§12, R1, R5, R6).* As written, `canUse` could not answer the `new-kitchen` subject: the subject
+carries no figure and the figure is configuration the domain cannot read. **The daily figure is part of
+`Entitlements`** (`newKitchensPerDay`: a non-negative safe integer, or `"unlimited"`); `UNRESTRICTED_ENTITLEMENTS` is
+unlimited; `FREE_CONSUMER_ENTITLEMENTS` is **deleted** (a constant cannot hold a configured figure) and replaced by
+`freeConsumerEntitlements(newKitchensPerDay)`. Instants are **epoch milliseconds**, never `Date` (the package's
+purity scan bans the token; precedent `staff-changes/chisinau-day.ts:2`): the resolver takes `{ organizationKind,
+nowMs, premiumPassExpiresAtMs?, freeNewKitchensPerDay }`. The kind union is declared in the domain (persistence
+depends on the domain, never the reverse) and held equal to persistence's by a parity test.
+
 **What unlocks premium (Q6).** Recommended: a **premium pass** per account — one row with an expiry, bought with
 credits (M22 W5), e.g. 30 days for a configured number of credits. The ledger stays the only balance (ADR 0200 d4);
 the pass is a purchase's effect, not a second currency. A per-design unlock and a subscription are the alternatives.
@@ -180,6 +193,16 @@ locks the insert and swap offers into a premium type, disabled with its reason (
 satisfied*, `milestones/README.md`, *Rules every phase inherits*; DEVELOPMENT-SPEC §9, §13.1); the server check is the
 backstop for a forged or stale client.
 
+*Corrected 2026-12-25 (§12, R2–R4).* **The [inf] above is falsified by the source.** A resize, a depth change and a
+dependent re-plan rebuild a seeded body through its catalogue equivalent and write the **equivalent's id**
+(`rebuild-resized-bodies.ts:113-115`, reached from `set-width.ts:331`, `set-cabinet-depth.ts:177,196`,
+`replan-dependent-members.ts:143`; asserted today by `tests/commands/set-width.test.ts:499-516`: `base-sink-800`
+becomes `base-sink`). Counting raw `buildId`s would call that an addition. The multiset is therefore keyed by the
+**resolved type** (`resolveCatalogEquivalent`'s id), not the raw `buildId`. "No equivalent → `basic`" is narrowed: only
+a catalogue entry with `structuralReason` (the six corners, `void-engine.ts:202`) is `basic`; an unknown id, a
+dangling equivalent, or a non-structural entry without one is **unresolved** — never basic, never a throw, counted by
+raw id with the premium additions and refused whatever the entitlements. Only `placements[].body` is walked.
+
 ### 6.4 Generation and presets
 
 The generator stays basic-only. Held by a W2 test: over seeded random rooms (fast-check), every placement
@@ -187,6 +210,10 @@ The generator stays basic-only. Held by a W2 test: over seeded random rooms (fas
 generated fails here, before it reaches organization 1. Presets are owner data; a preset holding a type the account
 cannot use is shown with a lock and its Select disabled with the reason (Q7), and the server's save check refuses the
 copy's first `PUT` if a client applies it anyway.
+
+*Corrected 2026-12-25 (§12, R7).* As written the test cannot fail today (every row is basic) and could pass over zero
+successful rooms. It needs a floor of successful generations **per shape**, a permanent injected-premium arm that
+must fire in every successful kitchen, a recorded seed and a runtime budget; see W2-5.
 
 ### 6.5 The daily free allowance
 
@@ -203,6 +230,16 @@ Beyond the figure, W4 refuses with its own response (`DAILY_ALLOWANCE_REACHED`, 
 hand-off) until M22 W5 lets the mint spend a credit instead. Day boundary: **UTC** (Q2) — organization 1 is worldwide,
 and the copy bucket already counts a UTC day (`limit-policy.ts:728-735`), while the Chișinău day of `MINT_POLICY`
 (`:34`, `:303`) is Lemnaria's and stays.
+
+*Corrected 2026-12-25 (§12, R10, R12).* **Citations at `7ff63691`:** `limit-policy.ts` `CHISINAU_DAY` `:36`,
+`MINT_DAILY_FIGURE` `:60`, the copy bucket's comment `:291`, `MINT_POLICY` `:305`, `DESIGN_DUPLICATE_BY_ACCOUNT_POLICY`
+`:731`; the mint route now resolves the organization per request (`route.ts:48`) and asks the limiter at `:52-53`
+(`refusalOfTheLimiter`, comment `:64-71`), before `mintDesignRow`. **The one-statement sketch is wrong at figure 0:**
+`on conflict … do update … where used < $figure` guards only the update arm, so the day's first call inserts `used =
+1` and succeeds even when the figure is 0. The insert arm needs its own guard (`insert … select … where 0 < $figure`);
+W3-3 adds the figure-0 case. The domain's rule (`canUse` with `{ kind: "new-kitchen", usedToday }` answers `usedToday
+< newKitchensPerDay`) and the statement must agree for every `used` in `0…F+1`, including F = 0; W3/W4 own that
+parity check. The day key the statement stores comes from `allowanceDayOf(nowMs)` (`YYYY-MM-DD`, UTC).
 
 ### 6.6 Organization 1's accounts, editor and language
 
@@ -239,7 +276,7 @@ At most five must-fix items each; production files counted without their paired 
 | Wave | Items | Production files | Reading | Tier | Depends |
 | --- | --- | --- | --- | --- | --- |
 | **W1 Tiers and the entitlement check** (dispatched 2026-12-12 from the coordinator's design, concurrently with this plan) | (1) `CABINET_TIERS`, the private frozen per-id tier record, `cabinetTierOf` with `UnknownCabinetTypeError` (own keys only), `tieredBuildIds()`; (2) `Entitlements` (frozen `readonly CabinetTier[]`), `UNRESTRICTED_ENTITLEMENTS`, `FREE_CONSUMER_ENTITLEMENTS`; (3) `EntitlementSubject` (one member) and `canUse`, exhaustive with a `never` check; (4) `canUseTier`, the injectable inner check, basic short-circuited; (5) the folder index | `src/entitlement/cabinet-tier.ts`, `entitlements.ts`, `index.ts` | This plan §2 *Must not happen*, §6.1, §6.2; the coordinator's design spec (W1 section); `catalog.ts:512-834`; `account/capabilities.ts` (the own-key pattern, `isRole`); ADR 0197 d3; backlog 382 | Full | Nothing |
-| **W2 Domain rules the server and editor need** | (1) the placement-tier rule over a `BodyCatalog` and a tier lookup passed in as a parameter (production passes `cabinetTierOf`; tests pass a lookup that makes a type premium, since the tier record is private): insertable → own; equivalent → equivalent's; none → `basic`; (2) `resolveEntitlements` from kind, pass expiry and `now`; (3) `addedPremiumPlacements({ stored, candidate }, tiering)`, where `tiering` groups the catalogue and the tier lookup, and a judgement naming each added type; (4) the `new-kitchen` subject and `allowanceDayOf(instant)` (UTC day key); (5) the generator-is-basic property test (test only) | `src/entitlement/placement-tier.ts`, `resolve-entitlements.ts`, `added-premium-placements.ts`, `daily-allowance.ts`, `entitlements.ts` (the new member) | §6.2–§6.5; `catalog.ts:1033-1053`; `design.ts:58`; `generation/generate-kitchen.ts` (entry only); `fixtures/kitchen-l-design.ts:340,511,531`; ADR 0022; ADR 0110 (the corner is structural data); W1's files | Full | W1 |
+| **W2 Domain rules the server and editor need** | (1) the placement-tier rule over a `BodyCatalog` and a tier lookup passed in as a parameter (production passes `cabinetTierOf`; tests pass a lookup that makes a type premium, since the tier record is private): insertable → own; equivalent → equivalent's; none → `basic`; (2) `resolveEntitlements` from kind, pass expiry and `now`; (3) `addedPremiumPlacements({ stored, candidate }, tiering)`, where `tiering` groups the catalogue and the tier lookup, and a judgement naming each added type; (4) the `new-kitchen` subject and `allowanceDayOf(instant)` (UTC day key); (5) the generator-is-basic property test (test only) | `src/entitlement/placement-tier.ts`, `resolve-entitlements.ts`, `added-premium-placements.ts`, `daily-allowance.ts`, `entitlements.ts` (the new member) | §6.2–§6.5; `catalog.ts:1033-1053`; `design.ts:58`; `generation/generate-kitchen.ts` (entry only); `fixtures/kitchen-l-design.ts:340,511,531`; ADR 0022; ADR 0110 (the corner is structural data); W1's files. ***Corrected 2026-12-25 (§12):*** *items are now (1) the allowance in `Entitlements` and the `new-kitchen` subject; (2) `resolveEntitlements` over epoch milliseconds and a domain-declared kind; (3) the placement-tier rule (resolved type, structural → basic, else unresolved) and the generator property; (4) `addedGatedPlacements` and `lockedAdditionsOf` keyed by resolved type; (5) `allowanceDayOf(epochMs)`. Files and reading per §12.3* | Full | W1 (in the tree) |
 | **W3 The two tables** | (1) the pass table: migration, store under the executor, fake, contract with the two-organization case; (2) the allowance table: same, with the one-statement judge-and-count upsert; (3) the column grants and the privilege test; (4) the prune job, iterating consumer organizations; (5) the live falsifiers of §8 W3 on M18's test database | 2 migrations, 2 Neon stores, 2 statement modules, the prune module (excess: migrations, declared) | §6.5, §6.7; M18 §5.2 (statement rule), §7 W1b T-4 (prune shape), W8b, W9; ADR 0197 d2, d9–d12 and its W0 note (S0.4 grants); ADR 0006, 0151; `scoped-executor.ts`; `application-role-privileges.test.ts`; the grants runbook | Full (security reviewer added) | M18 W3, W4b; M18's migrations through `0055` in the tree |
 | **W4 The server checks** | (1) the entitlement resolver in `apps/web` (resolved organization's kind + the account's pass → `Entitlements`); (2) the mint: organization 1 requires a verified account and spends one allowance after ADR 0147's bucket; (3) the account copy route counts the same allowance; (4) the save check on `PUT`/`PATCH /api/designs/[id]` refuses added premium placements, organization 1 only; (5) ADR 0147's dated amendment (scribe) | `lib/server/entitlement/request-entitlements.ts` (new), `app/api/designs/route.ts`, `app/api/designs/[id]/route.ts`, `lib/server/account/kitchen-mutations.ts`, `rate-limit/rate-limited-response.ts` (the new refusal) | §2, §6.3, §6.5; ADR 0147 (with Amendment A), 0155, 0172 d7–D8, 0187 (staff exemption), 0197 d4, d6; M18 §7 W3 rulings (a)–(h); `route.ts:42-111`; `[id]/route.ts:152,159`; `duplicate/route.ts`; `limit-policy.ts:34,58,289-306,728-735` | Full (security reviewer added) | W2, W3, M18 W1b, W4a, W4b |
 | **W5 The editor** | (1) insert and swap offers show a premium type locked, disabled with its reason; (2) presets with a locked type shown locked, Select disabled; (3) organization 1's editor, review and contact form show no price; (4) the `limited` hand-off names the daily allowance in organization 1; (5) mobile capture at the agreed viewport | the offer-list query or panel section, the preset card, the price bar and review sections, `generation-steps.tsx`, message files (excess declared at dispatch) | §6.3, §6.4, §6.6; DEVELOPMENT-SPEC §9, §10.1, §13.1; ADR 0109; `milestones/README.md` *Rules every phase inherits*, *Mobile gate*; `docs/design/mockups/platform/`; `best-practices/browser-and-visual-qa.md` | Light + visual review | W4, M18 W6b |
@@ -278,9 +315,16 @@ narrowed 2026-12-11).
   property write throws in strict mode and the value is unchanged; the tier record is not exported and cannot be
   reached through the package index.
 - **W1-6 (I/O-free).** No new file under `src/entitlement/` imports a `node:` module, reads `Date`, `Math.random` or
-  `process`.
+  `process`. *Corrected 2026-12-25 (§12, R6): no test under `tests/entitlement/` holds this; the package-wide scan
+  `tests/contact/qa-8h-package-purity.adversarial.test.ts` does (it reads all of `src/`, and bans the token `Date`
+  except `Date.parse(`, `node:` imports, `Math.random`, `process.*`). It is not narrowed: W2 takes epoch milliseconds.*
 
 ### W2 Domain rules
+
+*As written 2026-12-12, superseded by the corrected set after it (2026-12-25, §12); kept for the record. What was
+wrong: W2-1 called every body without an equivalent basic; W2-2/W2-3 used `Date` and a constant that cannot hold a
+configured figure; W2-4 keyed by raw `buildId`, which a resize rewrites; W2-5 had no floor and no live sabotage; W2-6
+did not say how a time zone is made to take effect; no criterion covered the allowance check itself.*
 
 - **W2-1 (placement tier).** For every body the catalogue at each declared depth knows: an insertable id answers its
   own tier; a body with an equivalent answers the equivalent's; each of the six corner bodies answers `basic` and does
@@ -301,6 +345,74 @@ narrowed 2026-12-11).
 - **W2-6 (day key).** `allowanceDayOf` answers one key for `T00:00:00.000Z` and `T23:59:59.999Z` of the same date,
   a different key one millisecond later, and the same answers whatever the host process's time zone (run under two
   `TZ` values).
+
+**Corrected set (2026-12-25, §12). These are W2's acceptance criteria.** *P* (and *Q*) are injected premium types: a
+tiering whose `tierOf` answers `premium` for each id in an injected set and defers to `cabinetTierOf` otherwise.
+
+- **W2-1 (placement tier, total).** For every entry of `buildKitchenLBodyCatalog(d)` at each declared depth (600, 700):
+  an insertable id answers `tiered`, its own tier, `typeId` its own id; a seeded entry with an equivalent answers the
+  equivalent's tier with `typeId` the equivalent's id; each of the six corners answers `tiered`/`basic`, `typeId` its
+  own id; **no shipped entry answers `unresolved`**, and each answer is the same at both depths. With `base-sink` as P,
+  `base-sink-800` answers `premium`, `typeId` `base-sink`. Through an injected catalogue, without a throw:
+  an id the catalogue lacks (named cases `""`, `"__proto__"`, `"constructor"`, plus fast-check strings) is
+  `unresolved`; an entry whose `catalogEquivalentId` is absent from the catalogue, or names a non-insertable entry, is
+  `unresolved`; a non-insertable entry with neither an equivalent nor `structuralReason` is `unresolved`; a structural
+  entry that declares a resolvable equivalent answers the **equivalent's** tier (a structural mark never hides a
+  premium). Sabotage: answering `basic` for "no resolvable equivalent" (the 2026-12-12 wording) turns the three
+  non-structural cases red.
+- **W2-2 (manufacturer unrestricted; the kind).** For `manufacturer`, `resolveEntitlements` answers the very
+  `UNRESTRICTED_ENTITLEMENTS` object for any `nowMs`, any `premiumPassExpiresAtMs` (absent, past, future, `NaN`) and
+  any `freeNewKitchensPerDay` (including `-1`, `1.5`, `NaN`) — property; it validates nothing for a manufacturer. A
+  kind outside the union (cast) throws an `Error` naming it and never answers unrestricted or free. Parity: a test in
+  `packages/persistence/tests` asserts the domain's and persistence's `ORGANIZATION_KINDS` are equal as sets and that
+  the two `OrganizationKind` types are mutually assignable (compile-time); adding a kind to one side alone turns it red.
+- **W2-3 (pass boundary; inputs).** For `consumer` with figure F: no pass → deep-equal to
+  `freeConsumerEntitlements(F)`; `nowMs = expiry − 1` → premium unlocked and `newKitchensPerDay` still F; `nowMs =
+  expiry` → not unlocked; after → not unlocked (property over both instants). A consumer call throws `RangeError` for a
+  figure that is negative, fractional, `NaN`, infinite or above `Number.MAX_SAFE_INTEGER`, and for a `nowMs` or
+  expiry that is not finite or beyond ±8.64e15 ms; never a silent unlock. F = 0 is accepted.
+- **W2-4 (added, keyed by resolved type).** With P injected: an unchanged candidate adds nothing; moving a P placement
+  adds nothing. **Real commands on the seeded kitchen:** with `base-sink` as P, `resizeTo(world, "p0", 600)` on
+  `set-width.test.ts:500`'s setup first asserts the raw id moved `base-sink-800` → `base-sink` (so the case is not
+  vacuous), then adds nothing; the same with `wall-cabinet` as P (`p11` migrates as a co-member); `setCabinetDepth`
+  600 → 700 on `KITCHEN_L_DESIGN` with `wall-cabinet` as P asserts at least one raw id changed, then adds nothing
+  (probe [run]: accepted, 21 raw ids migrate, e.g. `p11` `wall-2door-800` → `wall-cabinet`, `p13` `hood-600` →
+  `hood`); swapping `p0` (`base-sink-800`) into `base-sink` through `insertBody` with a placement target, with
+  `base-sink` as P, adds nothing (probe [run]: accepted, the body returns as a new placement `n0`, so the count must
+  not key on placement ids either). Sabotage: keying the count by raw `buildId` turns these red. Swapping a basic body into P adds one P;
+  inserting two P adds two; removing P and inserting a different premium Q adds one Q and no P. Unresolved: an unknown
+  id in both revisions adds nothing; only in the candidate → one unresolved addition, which `lockedAdditionsOf` names
+  even under `UNRESTRICTED_ENTITLEMENTS`; only in the stored revision → nothing and no throw; a dangling equivalent
+  (injected catalogue) counts as unresolved. A P id in `emptyColumns[].depthFromBuildId` or
+  `columnExtents[].depthFromBuildId` adds nothing. Properties: a candidate whose gated multiset is a sub-multiset of the
+  stored one adds nothing; appending k P placements to any candidate adds exactly k more; the answer does not depend
+  on placement order (shuffled). `lockedAdditionsOf` returns the premium additions iff `canUseTier(E, "premium")` is
+  false, and every unresolved addition always.
+- **W2-5 (the generator is basic, with a floor).** For each arm of `ROOM_SHAPES_AT_DEPTH` (L, straight, U; each at 600
+  and 700), `fc.assert` with a recorded seed and `numRuns: 200`: every placement of every successful `generateAt`
+  result answers `tiered`/`basic` under `{ catalog: catalogAt(d), tierOf: cabinetTierOf }` (none `unresolved`); at
+  least **150 successful kitchens per shape**, and corner placements counted > 0 in the L and U arms. A permanent second
+  arm, same seed: with `base-sink` as P, **every** successful kitchen holds at least one premium placement. Budget: the
+  file under 10 s locally. Measured 2026-12-25, seed `20261225`, 200 runs each [run]: L 187 succeeded, straight 200, U
+  179; `base-sink` in 187/187, 200/200, 179/179; about 1.4 s for all 600 generations. The implementer records the
+  counts their seed gives in the test's comment.
+- **W2-6 (day key).** `allowanceDayOf(Date.UTC(2026, 11, 25))` and `+ 86_399_999` answer `"2026-12-25"`, `+ 86_400_000`
+  answers `"2026-12-26"`; `0` → `"1970-01-01"`; `-1` → `"1969-12-31"`; `2028-02-29` and a year end hold. `RangeError`
+  for `NaN`, ±`Infinity` and |ms| > 8.64e15. Time zone: for each of `"Pacific/Kiritimati"` (UTC+14) and
+  `"Pacific/Pago_Pago"` (UTC−11): `vi.stubEnv("TZ", zone)`, `vi.resetModules()`, a dynamic import of the module, a
+  proof that the runtime moved (`new Intl.DateTimeFormat().resolvedOptions().timeZone === zone`, precedent
+  `apps/web/tests/lib/server/staff/qa-l3-s8-query.adversarial.test.ts:714-725`), then the same answers;
+  `vi.unstubAllEnvs()` after each. Sabotage: dropping `timeZone: "UTC"` from the formatter turns a zone red.
+- **W2-7 (the allowance check).** `canUse(E, { kind: "new-kitchen", usedToday })` with figure F: `usedToday = F − 1` →
+  true, `= F` → false, `> F` → false; F = 0 and `usedToday = 0` → false; `UNRESTRICTED_ENTITLEMENTS` → true for every
+  valid `usedToday` up to `Number.MAX_SAFE_INTEGER`. Property for F in 0…50 and `usedToday` in 0…60: the answer is
+  `usedToday < F`. A negative, fractional, `NaN` or infinite `usedToday` throws `RangeError` under every value, and so
+  does a caller-built `Entitlements` whose figure is invalid. `freeConsumerEntitlements` validates as W2-3. The W1
+  suites pass after their mechanical migration (§12.3, S1), the exported values stay frozen (W1-5), and an unknown
+  subject kind still throws an `Error` naming it (`entitlements.adversarial.test.ts:122-130`).
+- **W2-8 (purity and graph).** `tests/contact/qa-8h-package-purity.adversarial.test.ts` and
+  `tests/dist-module-graph.test.ts` pass unchanged over the new files, after a build; `daily-allowance.ts` imports
+  nothing from `entitlements.ts`.
 
 ### W3 The two tables
 
@@ -394,3 +506,155 @@ Per wave: the paired suites run by QA and re-run by the coordinator with `rtk pr
 criteria (R6), and for W3 the live cases on M18's test database (never an application database, ADR 0006). W5 adds
 captures at the agreed mobile viewport. At the milestone's close: `pnpm ci:local`, the test audit, and STATUS, the
 backlog (354, 356, 382) and ADR 0147 updated by the scribe.
+
+## 12. W2 plan check (2026-12-25)
+
+Re-read at `7ff63691`. Tiers: **[src]** read in this tree at `7ff63691`; **[run]** executed by the planner on
+2026-12-25 with `rtk proxy`; **[inf]** reasoning, with its falsifier. Every ruling proceeds on the owner's
+2026-12-12 instruction (*record recommendations and proceed*); nothing here waits on him.
+
+### 12.1 What moved since `35c64aa5` [src]
+
+W1 is in the tree (`src/entitlement/{cabinet-tier,entitlements,index}.ts`, `tests/entitlement/*`, re-exported at
+`src/index.ts:554`); `FREE_CONSUMER_ENTITLEMENTS` is used only there and in those tests (no `apps/web` or
+`persistence` use). Lines that drifted: `resolveCatalogEquivalent` is `catalog.ts:1033-1047` (was `-1046`);
+`ORGANIZATION_KINDS` is `persistence/src/organization-directory.ts:48` and `Organization.kind` `:60` (were `:41`,
+`:53`); the `limit-policy.ts` and mint-route lines are corrected in §6.5. `[id]/route.ts` has `PUT` at `:170`, `PATCH`
+at `:177`, and validates the candidate with `validateDesignForCatalog` before the write (`:322-391`), so
+`UNKNOWN_BUILD_ID` (`validate-design.ts:936`, a refusal at `:165`) already answers before any W4 check; W4's
+planner re-checks its own row. Unchanged: `catalog.ts:512`, `:834`, `:1049-1053`; `design.ts:58`;
+`kitchen-l-design.ts:340,511,531`.
+
+### 12.2 Rulings
+
+- **R1 The figure lives in `Entitlements`.** `newKitchensPerDay: number | "unlimited"` (a non-negative safe integer);
+  `UNRESTRICTED_ENTITLEMENTS` carries `"unlimited"`. `FREE_CONSUMER_ENTITLEMENTS` is deleted, replaced by
+  `freeConsumerEntitlements(newKitchensPerDay)`; the W1 tests migrate mechanically (S1). Why a field and not a second
+  argument: one value answers every gated question, and the figure travels with the account's resolution [inf].
+  `Infinity` is refused as a figure: not an integer, not JSON-safe.
+- **R2 Count by resolved type.** Source: `rebuild` writes `plan.body.buildId` (`rebuild-resized-bodies.ts:113-115`),
+  which `resolveRebuildBody` sets to the equivalent (`resolve-column-members.ts:178-190`); reached from `setWidth`
+  (`set-width.ts:331`), `setCabinetDepth` (`set-cabinet-depth.ts:177,196`) and dependent re-plans
+  (`replan-dependent-members.ts:143,207`). Only `moveHood` (`rebuild-resized-bodies.ts:30`, a width change) and `reseat`
+  (`set-cabinet-depth.ts:390`, structural bodies) keep the id; `migrateDesign` writes no `buildId` [src]. Probe
+  [run]: `setCabinetDepth` 600 → 700 on `KITCHEN_L_DESIGN` migrates 21 placements, the hood included; a swap into the
+  body's own equivalent returns it under a new placement id.
+- **R3 Unresolved is its own outcome.** `resolveCatalogEquivalent` answers `undefined` for an unknown id, a missing or
+  non-insertable equivalent, and an entry with none (`catalog.ts:1040-1045`). Only an entry carrying
+  `structuralReason` is `basic`; the rest are `unresolved`, counted by raw id, always locked. Why: an unchanged old
+  revision holding a since-removed id adds nothing — such a save is already refused by catalogue validation today
+  (`UNKNOWN_BUILD_ID`, §12.1); this rule adds no refusal and does not change that one — a forged new id is refused by
+  both, and nothing throws inside the save check. Today every shipped
+  no-equivalent entry is a corner [src: the six `STRUCTURAL_CORNER` spreads, `kitchen-l-design.ts:277-609`], and a
+  dangling pointer cannot be built (`catalogEquivalentNamer`, `:173-190`, resolves against insertable rows and throws).
+  `tierOf` throwing `UnknownCabinetTypeError` for an insertable id is a catalogue defect W1-1 already forbids; it
+  propagates.
+- **R4 Bodies live in `placements[].body` only** (`design.ts:57-78`, `:209`). `emptyColumns[]` and `columnExtents[]`
+  carry `depthFromBuildId` (`:105`, `:116`, `:213-222`), depth provenance, not a body; `presetId` (`:208`) is a
+  reference; `settings` holds tier ids, not bodies. The rule walks placements only (W2-4 holds the two
+  `depthFromBuildId` cases).
+- **R5 The kind is declared in the domain.** `persistence` depends on the domain (`persistence/package.json:31`), so the
+  domain cannot import `ORGANIZATION_KINDS`. W2 declares the same two-member union in `resolve-entitlements.ts`;
+  persistence's production code is untouched; a parity test in `packages/persistence/tests` holds them equal (W2-2).
+  Recommended for W3 (which touches persistence): re-export persistence's list from the domain and keep the test.
+  The resolver switches exhaustively and throws on anything else; "not consumer" never means unrestricted.
+- **R6 Instants are epoch milliseconds.** The purity scan bans every `Date` token except `Date.parse(`
+  (`qa-8h-package-purity.adversarial.test.ts:44-45`, over all of `src/`, `:195`), so `allowanceDayOf(instant: Date)`
+  would turn it red. It is not narrowed: the domain's precedent is epoch ms in, `RangeError` when not finite or beyond
+  ±8.64e15 (`staff-changes/chisinau-day.ts:2,21-26`; `digest-eligibility.ts:22`). W4 passes `now.getTime()`; an
+  invalid `Date` there gives `NaN`, which the domain refuses with `RangeError`.
+- **R7 The generator sweep** reuses `ROOM_SHAPES_AT_DEPTH` (`tests/support/approved-room-arbitraries.ts:56`),
+  `generateAt` and `catalogAt` (`tests/support/run-end-absorb-kitchens.ts:41,64`), and the seed-and-floor pattern of
+  `tests/preset/adapted-preset-tops-over-tall-bodies.rule.adversarial.test.ts:78-98`. `base-sink`, not `base-cabinet`,
+  is the injected type: `base-cabinet` was absent from 146 of 200 straight kitchens [run].
+- **R8 Time zone.** A module-level `Intl.DateTimeFormat` fixes its zone at import, so the test stubs `TZ`, resets
+  modules and imports afresh, and proves the zone moved before asserting (W2-6).
+- **R9 `canUse`'s switch.** With two members the `eslint-disable` (`entitlements.ts:55`) goes. In `default`,
+  `subject` itself is `never`, so `subject.kind` no longer compiles: `assertNever` takes the subject, and its message
+  still prints the kind, since `entitlements.adversarial.test.ts:122-130` expects `/daily-generation/`.
+- **R10 §6.5's figure-0 bug** is passed to W3 (corrected in §6.5).
+- **R11 For W4/W5 and Q5, recorded, not built here.** (a) The editor has no undo [src: a full `grep -iE
+  "undo|redo"` over `apps/web/src` finds prose only]: a free account that removes a premium body after its pass ends
+  cannot put it back, because the stored revision no longer holds it. That is Q8's rule working; W5 should say so
+  before a removal. (b) The mint stores the seeded L fixture as the first revision, and counting by resolved type
+  makes every type the fixture resolves to a free baseline: were `wall-cabinet` or `open-shelf` made premium, a free
+  account could place as many as the fixture holds in every new kitchen. **Never make premium a type the fixture
+  resolves to** unless W4 changes the baseline; `wall-lift` and `tall-fridge-housing` (Q5's candidates) are
+  unaffected.
+
+### 12.3 W2 slices
+
+One implementer, in order (S2 needs S1; S4 needs S3). Production files: the five below plus `index.ts`
+(re-exports only, declared as the sixth).
+
+| Slice | Items | Production file | Paired tests | Reading |
+| --- | --- | --- | --- | --- |
+| S1 | Allowance field, `new-kitchen` subject, `freeConsumerEntitlements`, R9; migrate W1's tests (`FREE_CONSUMER_ENTITLEMENTS` → `freeConsumerEntitlements(1)`; caller-built values at `entitlements.test.ts:20,77` and `entitlements.adversarial.test.ts:32` gain `newKitchensPerDay`) | `src/entitlement/entitlements.ts` | `tests/entitlement/new-kitchen-allowance.test.ts` (new); `entitlements.test.ts`, `entitlements.adversarial.test.ts` (migrated) | §6.2, §12.2 R1, R9; W2-7; `src/entitlement/*`; `tests/entitlement/*`; `staff-changes/chisinau-day.ts` (validation precedent) |
+| S2 | `resolveEntitlements`, the domain's kind union, the parity test | `src/entitlement/resolve-entitlements.ts` | `tests/entitlement/resolve-entitlements.test.ts`; `packages/persistence/tests/organization-kind.domain-parity.test.ts` | §6.2, R5, R6; W2-2, W2-3; ADR 0197 (d3: organization 1 is consumer; d9: by kind, never by id); `persistence/src/organization-directory.ts:44-61` |
+| S3 | Placement-tier rule; the generator property | `src/entitlement/placement-tier.ts` | `tests/entitlement/placement-tier.test.ts`; `tests/entitlement/generator-is-basic.property.test.ts` | §6.3, §6.4, R3, R7; W2-1, W2-5; ADR 0022 (with its 2026-08-27 amendment); ADR 0110 (the corner is structural data); `catalog.ts:1029-1053`; `void-engine.ts:180-210`; `fixtures/kitchen-l-design.ts:130-200, 700-726`; `generation/generate-kitchen.ts:188-325` (entry only); the R7 helpers |
+| S4 | `addedGatedPlacements`, `lockedAdditionsOf` | `src/entitlement/added-gated-placements.ts` | `tests/entitlement/added-gated-placements.test.ts`; `tests/entitlement/added-gated-placements.commands.test.ts` | §6.3, R2–R4; W2-4; `design.ts` (whole); `commands/resolve-column-members.ts:170-190`; `commands/rebuild-resized-bodies.ts`; `commands/set-cabinet-depth.ts:160-210`; `tests/commands/set-width.test.ts:495-520`; `tests/support/{commands,kitchen-world}.ts` |
+| S5 | `allowanceDayOf` | `src/entitlement/daily-allowance.ts` | `tests/entitlement/daily-allowance.test.ts` | §6.5, R6, R8; W2-6, W2-8; `staff-changes/chisinau-day.ts`; `apps/web/tests/lib/server/staff/qa-l3-s8-query.adversarial.test.ts:700-745` |
+
+**Exported names** (all through `src/entitlement/index.ts`, except where marked):
+
+```ts
+// entitlements.ts
+export type NewKitchenAllowance = number | "unlimited";
+export interface Entitlements { readonly unlockedTiers: readonly CabinetTier[]; readonly newKitchensPerDay: NewKitchenAllowance }
+export interface NewKitchenSubject { readonly kind: "new-kitchen"; readonly usedToday: number }
+export type EntitlementSubject = CabinetTypeSubject | NewKitchenSubject;
+export const UNRESTRICTED_ENTITLEMENTS: Entitlements;            // every tier, "unlimited"
+export function freeConsumerEntitlements(newKitchensPerDay: number): Entitlements;   // basic only; RangeError
+export function canUse(entitlements: Entitlements, subject: EntitlementSubject): boolean;
+export function canUseTier(entitlements: Entitlements, tier: CabinetTier): boolean;  // unchanged
+// module export only, not in the index: createEntitlements(tiers, newKitchensPerDay) for the resolver
+// resolve-entitlements.ts
+export const ORGANIZATION_KINDS: readonly ["consumer", "manufacturer"];   // frozen
+export type OrganizationKind = (typeof ORGANIZATION_KINDS)[number];
+export interface EntitlementFacts {
+  readonly organizationKind: OrganizationKind;
+  readonly nowMs: number;
+  readonly premiumPassExpiresAtMs?: number | undefined;   // absent: no pass
+  readonly freeNewKitchensPerDay: number;
+}
+export function resolveEntitlements(facts: EntitlementFacts): Entitlements;
+// placement-tier.ts
+export interface CabinetTiering { readonly catalog: BodyCatalog; readonly tierOf: (buildId: string) => CabinetTier }
+export type PlacementTier =
+  | { readonly kind: "tiered"; readonly tier: CabinetTier; readonly typeId: string }
+  | { readonly kind: "unresolved"; readonly buildId: string };
+export function placementTierOf(buildId: string, tiering: CabinetTiering): PlacementTier;
+// added-gated-placements.ts (renamed from the plan's addedPremiumPlacements: it also counts unresolved bodies)
+export interface DesignRevisions { readonly stored: Design; readonly candidate: Design }
+export interface TypeAddition { readonly typeId: string; readonly count: number }
+export interface GatedAdditions { readonly premium: readonly TypeAddition[]; readonly unresolved: readonly TypeAddition[] }
+export function addedGatedPlacements(revisions: DesignRevisions, tiering: CabinetTiering): GatedAdditions;
+export function lockedAdditionsOf(additions: GatedAdditions, entitlements: Entitlements): readonly TypeAddition[];
+// daily-allowance.ts
+export type AllowanceDayKey = string;   // YYYY-MM-DD, UTC
+export function allowanceDayOf(epochMs: number): AllowanceDayKey;   // RangeError when not finite or beyond ±8.64e15
+```
+
+`TypeAddition` lists are sorted by `typeId`. Production builds the tiering as `{ catalog:
+buildKitchenLBodyCatalog(cabinetDepthMmOf(candidate)), tierOf: cabinetTierOf }`; W2-1 proves the answer is
+depth-independent, so one catalogue serves both revisions.
+
+**Run** (dist is absent in a fresh worktree; the module-graph test fails on a missing or stale build):
+
+```sh
+pnpm --filter @lemnaria/configurator-domain run build
+pnpm --filter @lemnaria/configurator-domain exec vitest run --config vitest.config.ts tests/entitlement \
+  tests/contact/qa-8h-package-purity.adversarial.test.ts tests/dist-module-graph.test.ts
+pnpm --filter @lemnaria/configurator-domain run typecheck   # vitest does not type-check; the migrated W1 values need this
+pnpm --filter @lemnaria/configurator-domain run lint
+pnpm --filter @lemnaria/persistence exec vitest run --config vitest.config.ts tests/organization-kind.domain-parity.test.ts
+pnpm --filter @lemnaria/persistence run typecheck   # the parity test's mutual-assignability half is compile-time
+```
+
+**Reading, QA:** §2 *Must not happen*; §6.2–§6.5 with their 2026-12-25 corrections; §8 W2 (the corrected set); §12;
+`best-practices/engineering-conventions.md`, *Coverage an adversarial pass owes* and *Three guards that look thorough
+and cannot fail* (both sides fed by one source; a floor per arm); the slices' paired tests. **Reading, logic
+reviewer:** §6.2–§6.5, §12.2; ADR 0022; ADR 0110 (the corner is structural data); ADR 0197 d3, d9; backlog 382;
+`catalog.ts:1029-1053`; `commands/resolve-column-members.ts:170-190`; `commands/rebuild-resized-bodies.ts`; the wave's
+diff. **Reading, clean-code reviewer:** `best-practices/engineering-conventions.md`; §12.3's exported names; the
+wave's diff.
