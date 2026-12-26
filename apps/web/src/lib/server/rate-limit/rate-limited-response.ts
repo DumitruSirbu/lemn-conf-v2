@@ -16,6 +16,7 @@ import {
   refusedPageHeaders,
 } from "@/lib/server/rate-limit/page-limit-page";
 import {
+  DAILY_ALLOWANCE_REACHED_CODE,
   MINT_LIMIT_REACHED_CODE,
   MINT_LIMIT_REACHED_STATUS,
   SAVE_LIMIT_REACHED_CODE,
@@ -27,6 +28,7 @@ import {
 } from "@/preset/preset-wire-contract";
 
 export {
+  DAILY_ALLOWANCE_REACHED_CODE,
   MINT_LIMIT_REACHED_CODE,
   PRESET_LIMIT_REACHED_CODE,
   PRESET_UNAVAILABLE_CODE,
@@ -65,6 +67,8 @@ const CONTACT_UNAVAILABLE_SENTENCE =
   "A contact request cannot be taken right now.";
 
 const SHORTEST_WAIT_SECONDS = 1;
+/** A UTC day always has 86,400 seconds, unlike a Chișinău day, which has 25 hours when daylight saving time ends. */
+const LONGEST_UTC_DAY_SECONDS = 24 * 60 * 60;
 
 /**
  * `429`: the limit is reached. `Retry-After` is the whole seconds to the end of the day and is the only number in it:
@@ -79,6 +83,21 @@ export function mintLimitReachedResponse(
     sentence: LIMIT_REACHED_SENTENCE,
     retryAfterSeconds,
     longestWaitSeconds: LONGEST_DAY_SECONDS,
+  });
+}
+
+/**
+ * `429` for a consumer organization's mint whose account has spent the UTC day's free allowance. `Retry-After` is the
+ * whole seconds to the next UTC midnight and is the only number in it, as the other mint limit's is.
+ */
+export function dailyAllowanceReachedResponse(
+  retryAfterSeconds: number,
+): NextResponse {
+  return refusalResponse({
+    code: DAILY_ALLOWANCE_REACHED_CODE,
+    sentence: LIMIT_REACHED_SENTENCE,
+    retryAfterSeconds,
+    longestWaitSeconds: LONGEST_UTC_DAY_SECONDS,
   });
 }
 

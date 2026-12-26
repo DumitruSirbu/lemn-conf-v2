@@ -1,0 +1,37 @@
+import "server-only";
+
+import { NextResponse } from "next/server";
+
+import { limitedAnswerHeaders } from "@/lib/server/rate-limit/page-limit-page";
+
+export const SIGN_IN_REQUIRED_CODE = "SIGN_IN_REQUIRED";
+export const SIGN_IN_REQUIRED_STATUS = 401;
+export const VERIFIED_CLIENT_ACCOUNT_REQUIRED_CODE =
+  "VERIFIED_CLIENT_ACCOUNT_REQUIRED";
+export const VERIFIED_CLIENT_ACCOUNT_REQUIRED_STATUS = 403;
+
+const SIGN_IN_REQUIRED_SENTENCE = "Sign in to make a new design.";
+const VERIFIED_CLIENT_ACCOUNT_REQUIRED_SENTENCE =
+  "A confirmed client account is needed to make a new design.";
+
+/** `401`: the request carries no live session. It describes the caller's own session and no one else's. */
+export function signInRequiredResponse(): NextResponse {
+  return NextResponse.json(
+    { error: SIGN_IN_REQUIRED_SENTENCE, code: SIGN_IN_REQUIRED_CODE },
+    { status: SIGN_IN_REQUIRED_STATUS, headers: limitedAnswerHeaders() },
+  );
+}
+
+/** `403`: a live session whose account may not make a design of its own: an unconfirmed address, or staff. */
+export function verifiedClientAccountRequiredResponse(): NextResponse {
+  return NextResponse.json(
+    {
+      error: VERIFIED_CLIENT_ACCOUNT_REQUIRED_SENTENCE,
+      code: VERIFIED_CLIENT_ACCOUNT_REQUIRED_CODE,
+    },
+    {
+      status: VERIFIED_CLIENT_ACCOUNT_REQUIRED_STATUS,
+      headers: limitedAnswerHeaders(),
+    },
+  );
+}

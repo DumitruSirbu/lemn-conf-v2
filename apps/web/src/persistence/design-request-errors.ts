@@ -63,6 +63,9 @@ export class WriteConflictError extends WriteNotRetryableError {
  *  `429` from anything else, a firewall's, is not this limit. */
 export const MINT_LIMIT_REACHED_STATUS = 429;
 export const MINT_LIMIT_REACHED_CODE = "MINT_LIMIT_REACHED";
+/** The code a consumer organization's mint answers with, under the same status, when the account's free allowance of
+ *  new kitchens for the UTC day is spent. It is the same limit to the browser. */
+export const DAILY_ALLOWANCE_REACHED_CODE = "DAILY_ALLOWANCE_REACHED";
 
 /**
  * The mint was refused because the limit on new designs is reached for today. Its own type, and a subtype of the

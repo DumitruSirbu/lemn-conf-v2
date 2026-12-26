@@ -15,6 +15,7 @@ import { withCreateDesignLock } from "./create-design-lock";
 import {
   DesignRequestFailedError,
   isRetryableStatus,
+  DAILY_ALLOWANCE_REACHED_CODE,
   MINT_LIMIT_REACHED_CODE,
   MINT_LIMIT_REACHED_STATUS,
   MintLimitReachedError,
@@ -113,22 +114,21 @@ function isNotAuthorized(status: number): boolean {
 }
 
 /**
- * Whether an answer is one of this application's limit refusals: the status, and a body whose own `code` is the
- * limit's. Any other `429` (no body, not JSON, another code, a body that will not read) is a throttle like any other
- * and keeps its retry. The code is compared and never shown.
+ * Whether an answer is one of this application's limit refusals: the status, and a body whose own `code` is one the
+ * limit answers with. The body is read once, since a second read of the same answer fails. Any other `429` (no body,
+ * not JSON, another code, a body that will not read) is a throttle like any other and keeps its retry. The code is
+ * compared and never shown.
  */
 async function isLimitRefusal(
   response: Response,
-  limit: { readonly status: number; readonly code: string },
+  limit: { readonly status: number; readonly codes: readonly string[] },
 ): Promise<boolean> {
   if (response.status !== limit.status) return false;
   try {
     const body: unknown = await response.json();
-    return (
-      typeof body === "object" &&
-      body !== null &&
-      (body as { code?: unknown }).code === limit.code
-    );
+    if (typeof body !== "object" || body === null) return false;
+    const { code } = body as { code?: unknown };
+    return typeof code === "string" && limit.codes.includes(code);
   } catch {
     return false;
   }
@@ -136,11 +136,11 @@ async function isLimitRefusal(
 
 const MINT_LIMIT = {
   status: MINT_LIMIT_REACHED_STATUS,
-  code: MINT_LIMIT_REACHED_CODE,
+  codes: [MINT_LIMIT_REACHED_CODE, DAILY_ALLOWANCE_REACHED_CODE],
 };
 const SAVE_LIMIT = {
   status: SAVE_LIMIT_REACHED_STATUS,
-  code: SAVE_LIMIT_REACHED_CODE,
+  codes: [SAVE_LIMIT_REACHED_CODE],
 };
 
 /** The failure a status deserves: something no retry can change, or a transient fault worth
