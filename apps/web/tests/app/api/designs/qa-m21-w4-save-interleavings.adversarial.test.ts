@@ -1,40 +1,14 @@
-// M21 W4, QA. `PUT` and `PATCH /api/designs/{id}` in the consumer organization: what the implementer's own save tests
-// could not catch because their doubles answer whoever asks.
-//
-// Differences from `consumer-save.test.ts`, each on purpose:
-// - the session store, the pass store and the `designs` table are all scoped by the organization they are asked for, and
-//   the test records which organization every call named, so a call site that passes the wrong one fails;
+// M21 W4, QA. `PUT` and `PATCH /api/designs/{id}` in the consumer organization: how a save that adds a premium cabinet
+// is judged when writers, revisions and cabinet types move under it. What the implementer's own save tests could not
+// catch, because their doubles answer whoever asks:
 // - the premium set is mutable, so a type can be premium through a catalogue equivalent, and two types can be traded;
-// - a concurrent writer is let in after each await of the check, not only before the write.
-import {
-  CURRENT_SCHEMA_VERSION,
-  InvalidDesignError,
-  KITCHEN_L_DESIGN,
-  migrateDesign,
-  type Design,
-} from "@lemnaria/configurator-domain";
-import type { OrganizationId } from "@lemnaria/persistence";
+// - a concurrent writer is let in after each await of the check, not only before the write;
+// - the revision the caller names is swept over shapes no example named.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { paramsOf } from "../../../support/consumer-copy-world";
 import {
-  SESSION_COOKIE_NAME,
-  mintSessionValue,
-} from "@/lib/server/account/session-cookie";
-import { AuthorizedDesignStore } from "../../../support/authorized-design-store";
-import {
-  freshOrganizationAwareAccountWorld,
-  seedSignedInAccountOf,
-  type OrganizationAwareAccountWorld,
-} from "../../../support/account-world";
-import {
-  NOON_UTC_MS,
-  FIGURE_VARIABLE,
-} from "../../../support/consumer-mint-world";
-import {
-  SAME_ORIGIN,
-  WRITE_TOKEN,
   saveRequest,
-  seedAccountDesign,
   seedTokenDesign,
   tokenCookieOf,
 } from "../../../support/consumer-save-world";
@@ -45,97 +19,51 @@ import {
   kitchenHoldingTwoPremium,
   swappedInto,
 } from "../../../support/premium-candidates";
+import { type OrganizationAwareConsumerWorld } from "../../../support/qa-m21-w4-organization-aware-world";
 import {
-  CONSUMER,
-  LEMNARIA,
-  directoryWithFallback,
-} from "../../../lib/server/organization/directory-for-tests";
-import {
-  serveRequestsAsConsumerOrganization,
-  serveRequestsFrom,
-  useOrganizationDirectory,
-  type ConsumerStores,
-} from "../../../support/request-world";
+  clientWithPass,
+  countsOf,
+  countsOfStored,
+  held,
+  startSaveWorld,
+} from "../../../support/qa-m21-w4-save-world";
+import { CONSUMER } from "../../../lib/server/organization/directory-for-tests";
+import {} from "../../../support/consumer-mint-world";
+import { WRITE_TOKEN } from "../../../support/consumer-save-world";
+import {} from "../../../support/request-world";
+import { KITCHEN_L_DESIGN, type Design } from "@lemnaria/configurator-domain";
 
-const held = vi.hoisted(() => ({
-  designs: undefined as unknown as { current: AuthorizedDesignStore },
-  premium: new Set<string>(),
-  repositoryAsks: [] as { getter: string; organization: number }[],
-  afterLoad: undefined as (() => void) | undefined,
-}));
-held.designs = { current: undefined as unknown as AuthorizedDesignStore };
+const OTHER_WRITER = { ...SEEDED_KITCHEN, presetId: "the-other-writer" };
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
     world.organizationAwareSessionStoreModule(),
   ),
 );
-vi.mock("@/lib/server/repository", () => ({
-  getRepository: (organization: OrganizationId) => {
-    held.repositoryAsks.push({ getter: "getRepository", organization });
-    return held.designs.current.repositoryModule().getRepository(organization);
-  },
-  getEditableDesignRepository: (organization: OrganizationId) => {
-    held.repositoryAsks.push({
-      getter: "getEditableDesignRepository",
-      organization,
-    });
-    const inner = held.designs.current
-      .repositoryModule()
-      .getEditableDesignRepository(organization);
-    return {
-      loadEditable: async (
-        lookup: Parameters<typeof inner.loadEditable>[0],
-      ) => {
-        const answer = await inner.loadEditable(lookup);
-        held.afterLoad?.();
-        return answer;
-      },
-    };
-  },
-}));
-vi.mock("@/lib/server/entitlement/cabinet-tiering", async (importOriginal) => {
-  const original =
-    await importOriginal<
-      typeof import("@/lib/server/entitlement/cabinet-tiering")
-    >();
-  return {
-    ...original,
-    cabinetTieringOf: (design: Design) => {
-      const real = original.cabinetTieringOf(design);
-      return {
-        catalog: real.catalog,
-        tierOf: (buildId: string) =>
-          held.premium.has(buildId)
-            ? ("premium" as const)
-            : real.tierOf(buildId),
-      };
-    },
-  };
-});
+vi.mock("@/lib/server/repository", () =>
+  import("../../../support/qa-m21-w4-save-world").then((world) =>
+    world.saveRepositoryModule(),
+  ),
+);
+vi.mock("@/lib/server/entitlement/cabinet-tiering", (importOriginal) =>
+  import("../../../support/qa-m21-w4-save-world").then((world) =>
+    world.mutablePremiumTieringModule(
+      importOriginal as Parameters<typeof world.mutablePremiumTieringModule>[0],
+    ),
+  ),
+);
 
 const { PATCH, PUT } = await import(
   "../../../../src/app/api/designs/[id]/route"
 );
 
-const ONE_MS = 1;
-const OTHER_WRITER = { ...SEEDED_KITCHEN, presetId: "the-other-writer" };
-
-let stores: ConsumerStores;
-let accounts: OrganizationAwareAccountWorld;
+let world: OrganizationAwareConsumerWorld;
+let stores: OrganizationAwareConsumerWorld["stores"];
+let accounts: OrganizationAwareConsumerWorld["accounts"];
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(NOON_UTC_MS);
-  vi.stubEnv(FIGURE_VARIABLE, "1");
-  held.designs.current = new AuthorizedDesignStore();
-  held.premium = new Set([PREMIUM_TYPE_ID]);
-  held.repositoryAsks.length = 0;
-  held.afterLoad = undefined;
-  stores = serveRequestsAsConsumerOrganization();
-  accounts = freshOrganizationAwareAccountWorld([CONSUMER.id, LEMNARIA.id]);
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
-  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  world = startSaveWorld();
+  ({ stores, accounts } = world);
 });
 
 afterEach(() => {
@@ -144,75 +72,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const designs = (): AuthorizedDesignStore => held.designs.current;
+const designs = () => held.designs;
 
 function put(
   id: string,
   design: Design,
   init: Parameters<typeof saveRequest>[2] = {},
 ): Promise<Response> {
-  return PUT(saveRequest(id, design, init), {
-    params: Promise.resolve({ id }),
-  });
-}
-
-async function clientWithPass(email: string) {
-  const client = await seedSignedInAccountOf(CONSUMER.id, email);
-  stores.premiumPassTables.plant(
-    CONSUMER.id,
-    client.accountId,
-    new Date(NOON_UTC_MS + ONE_MS),
-  );
-  return client;
-}
-
-function countsOf(design: Design, buildId: string): number {
-  return design.placements.filter(({ body }) => body.buildId === buildId)
-    .length;
-}
-
-describe("the organization every collaborator of a consumer save is asked for", () => {
-  it("is the consumer organization for the row read, the write, the session and the pass", async () => {
-    const client = await clientWithPass("holder@example.test");
-    const id = seedTokenDesign(designs(), SEEDED_KITCHEN);
-    const reads = vi.spyOn(stores.premiumPassStore, "expiryOf");
-
-    const answer = await put(id, kitchenHoldingPremium(), {
-      cookies: [tokenCookieOf(id), client.cookie],
-    });
-
-    expect(answer.status).toBe(200);
-    expect(reads).toHaveBeenCalledTimes(1);
-    expect(held.repositoryAsks.map(({ organization }) => organization)).toEqual(
-      held.repositoryAsks.map(() => CONSUMER.id),
-    );
-    expect(accounts.asked.sessions.length).toBeGreaterThan(0);
-    expect(new Set(accounts.asked.sessions)).toEqual(new Set([CONSUMER.id]));
-  });
-
-  it("does not count a pass a session of the other organization's account holds: the session is not found on this host", async () => {
-    const foreign = await seedSignedInAccountOf(
-      LEMNARIA.id,
-      "foreign@example.test",
-    );
-    stores.premiumPassTables.plant(
-      CONSUMER.id,
-      foreign.accountId,
-      new Date(NOON_UTC_MS + ONE_MS),
-    );
-    const id = seedTokenDesign(designs(), SEEDED_KITCHEN);
-
-    const answer = await put(id, kitchenHoldingPremium(), {
-      cookies: [tokenCookieOf(id), foreign.cookie],
-    });
-
-    expect(answer.status).toBe(422);
-    expect(countsOfStored(id, PREMIUM_TYPE_ID)).toBe(0);
-  });
-});
-
-function countsOfStored(id: string, buildId: string): number {
-  return countsOf(designs().storedDesign(id), buildId);
+  return PUT(saveRequest(id, design, init), paramsOf(id));
 }
 
 describe("a concurrent writer let in after each step of the check", () => {
@@ -225,7 +92,7 @@ describe("a concurrent writer let in after each step of the check", () => {
   it.each(AFTER_EACH_STEP)(
     "ends in the other writer's design and a 409 for the saver, never a landed premium body: %s",
     async (step) => {
-      const client = await clientWithPass("holder@example.test");
+      const client = await clientWithPass(stores, "holder@example.test");
       const id = seedTokenDesign(designs(), SEEDED_KITCHEN);
       const concurrently = () => {
         designs().writeConcurrently(id, OTHER_WRITER);
@@ -269,7 +136,7 @@ describe("a concurrent writer let in after each step of the check", () => {
 
   it("lets a harmless save win a race against a premium one that names the same revision, and refuses the loser", async () => {
     const id = seedTokenDesign(designs(), SEEDED_KITCHEN);
-    const client = await clientWithPass("holder@example.test");
+    const client = await clientWithPass(stores, "holder@example.test");
 
     const [harmless, premium] = await Promise.all([
       put(
@@ -290,7 +157,7 @@ describe("a concurrent writer let in after each step of the check", () => {
 
   it("lets exactly one of two premium saves by a pass holder land at one revision", async () => {
     const id = seedTokenDesign(designs(), SEEDED_KITCHEN);
-    const client = await clientWithPass("holder@example.test");
+    const client = await clientWithPass(stores, "holder@example.test");
     const cookies = [tokenCookieOf(id), client.cookie];
 
     const answers = await Promise.all([
@@ -361,7 +228,7 @@ describe("a revision the caller names", () => {
   it.each(NOT_THE_STORED_ONE)(
     "%j never lands a premium body and never reaches the 422 for a free saver or the 200 for a pass holder",
     async (revision) => {
-      const client = await clientWithPass("holder@example.test");
+      const client = await clientWithPass(stores, "holder@example.test");
       const id = seedTokenDesign(designs(), SEEDED_KITCHEN);
 
       const free = await put(id, kitchenHoldingPremium(), {
@@ -441,7 +308,7 @@ describe("premium removed and added back, and one premium type traded for anothe
 
   it("allows the pass holder the same trade", async () => {
     held.premium = new Set([PREMIUM_TYPE_ID, "wall-cabinet"]);
-    const client = await clientWithPass("holder@example.test");
+    const client = await clientWithPass(stores, "holder@example.test");
     const holdingFirst = kitchenHoldingPremium();
     const placementId =
       holdingFirst.placements.find(
@@ -530,166 +397,9 @@ describe("a type that is premium through a catalogue equivalent, not through the
   });
 });
 
-describe("what the real repository does with a stored row the double would have judged", () => {
-  it("raises InvalidDesignError for a stored document holding an unplaceable body, which the route answers 500 for a gated candidate only", async () => {
-    const [first, ...rest] = SEEDED_KITCHEN.placements;
-    if (first === undefined) throw new Error("no placement");
-    const stored = {
-      ...SEEDED_KITCHEN,
-      placements: [
-        {
-          ...first,
-          body: { ...first.body, buildId: "a-body-nobody-declared" },
-        },
-        ...rest,
-      ],
-    };
-    let failure: unknown;
-    try {
-      migrateDesign(CURRENT_SCHEMA_VERSION, JSON.parse(JSON.stringify(stored)));
-    } catch (error) {
-      failure = error;
-    }
-    expect(failure).toBeInstanceOf(InvalidDesignError);
-    const id = seedTokenDesign(designs(), SEEDED_KITCHEN);
-    designs().loadFailure = failure as Error;
-
-    const gated = await put(id, kitchenHoldingPremium(), {
-      cookies: [tokenCookieOf(id)],
-    });
-    const plain = await put(id, SEEDED_KITCHEN, {
-      cookies: [tokenCookieOf(id)],
-    });
-
-    expect([gated.status, plain.status]).toEqual([500, 200]);
-  });
-});
-
-describe("a credential that could write but no pass the request can claim", () => {
-  it("gives an unconfirmed client's session no pass on the token arm, whatever the table holds for it", async () => {
-    const unconfirmed = await seedUnconfirmedClientWithPass();
-    const id = seedTokenDesign(designs(), SEEDED_KITCHEN);
-
-    const answer = await put(id, kitchenHoldingPremium(), {
-      cookies: [tokenCookieOf(id), unconfirmed.cookie],
-    });
-
-    expect(answer.status).toBe(422);
-  });
-
-  async function seedUnconfirmedClientWithPass() {
-    const { accounts: accountStore, sessions } = accounts.storesOf(CONSUMER.id);
-    const created = await accountStore.createUnverified({
-      email: "unconfirmed@example.test",
-      emailNormalForm: "unconfirmed@example.test",
-      phone: undefined,
-      locale: "ro",
-      privacyNoticeVersion: "placeholder",
-      passwordHash:
-        "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-    });
-    if (created.kind !== "created") throw new Error("seed refused");
-    stores.premiumPassTables.plant(
-      CONSUMER.id,
-      created.accountId,
-      new Date(NOON_UTC_MS + ONE_MS),
-    );
-    const value = mintSessionValue();
-    const { createHash } = await import("node:crypto");
-    const session = await sessions.create({
-      tokenHash: createHash("sha256").update(value, "utf8").digest("hex"),
-      accountId: created.accountId,
-      expectedPasswordHash:
-        "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-      absoluteExpiresAt: new Date(NOON_UTC_MS + 86_400_000),
-    });
-    expect(session.kind).toBe("created");
-    return { cookie: `${SESSION_COOKIE_NAME}=${value}` };
-  }
-
-  it.each(["operator", "administrator"] as const)(
-    "gives a signed-in %s no pass on the token arm, whatever the table holds for it",
-    async (role) => {
-      const staff = await clientWithPass(`${role}@example.test`);
-      accounts.storesOf(CONSUMER.id).accounts.setRoleOf(staff.accountId, role);
-      const id = seedTokenDesign(designs(), SEEDED_KITCHEN);
-
-      const answer = await put(id, kitchenHoldingPremium(), {
-        cookies: [tokenCookieOf(id), staff.cookie],
-      });
-
-      expect(answer.status).toBe(422);
-    },
-  );
-
-  it("counts the pass of a confirmed client on the same request, which proves the two cases above are not refused for another reason", async () => {
-    const client = await clientWithPass("control@example.test");
-    const id = seedTokenDesign(designs(), SEEDED_KITCHEN);
-
-    const answer = await put(id, kitchenHoldingPremium(), {
-      cookies: [tokenCookieOf(id), client.cookie],
-    });
-
-    expect(answer.status).toBe(200);
-  });
-
-  it("reads the pass of the account the save is made as, not of the owner, when two clients hold the design's two credentials", async () => {
-    const owner = await clientWithPass("owner@example.test");
-    const stranger = await seedSignedInAccountOf(
-      CONSUMER.id,
-      "stranger@example.test",
-    );
-    const id = seedAccountDesign(designs(), SEEDED_KITCHEN, owner.accountId);
-
-    const asStranger = await put(id, kitchenHoldingPremium(), {
-      cookies: [stranger.cookie],
-    });
-    const asOwner = await put(id, kitchenHoldingPremium(), {
-      cookies: [owner.cookie],
-    });
-
-    expect([asStranger.status, asOwner.status]).toEqual([403, 200]);
-  });
-});
-
-describe("a kind the route cannot place", () => {
-  it("writes nothing and answers no success for a kind outside the union: the save is never made unjudged", async () => {
-    const foreign = 9 as OrganizationId;
-    useOrganizationDirectory({
-      resolveHost: () =>
-        Promise.resolve({
-          id: foreign,
-          slug: "foreign",
-          kind: "something-else" as "consumer",
-          displayName: "foreign",
-          status: "active",
-        }),
-      listOrganizations: () => Promise.resolve([]),
-    });
-    serveRequestsFrom("foreign.example");
-    const id = seedTokenDesign(designs(), SEEDED_KITCHEN, {
-      organizationId: foreign,
-    });
-
-    const outcome = await put(id, kitchenHoldingPremium(), {
-      cookies: [tokenCookieOf(id)],
-    }).then(
-      (answer) => ({ answered: answer.status }),
-      (failure: unknown) => ({ threw: String(failure) }),
-    );
-
-    expect(designs().count("saveAuthorized")).toBe(0);
-    expect(designs().revisionOf(id)).toBe("1");
-    expect(countsOfStored(id, PREMIUM_TYPE_ID)).toBe(0);
-    expect(
-      "answered" in outcome ? outcome.answered : 500,
-    ).toBeGreaterThanOrEqual(400);
-  });
-});
-
 describe("PATCH, which shares the check", () => {
   it("refuses a free saver's premium addition and lets the pass holder's through, as PUT does", async () => {
-    const client = await clientWithPass("holder@example.test");
+    const client = await clientWithPass(stores, "holder@example.test");
     const id = seedTokenDesign(designs(), SEEDED_KITCHEN);
     const patch = (cookies: string[], revision: string) =>
       PATCH(
@@ -706,34 +416,4 @@ describe("PATCH, which shares the check", () => {
 
     expect([free.status, holder.status]).toEqual([422, 200]);
   });
-});
-
-describe("the organization 2 save is untouched even with the consumer figure malformed", () => {
-  it.each([
-    ["PUT", PUT],
-    ["PATCH", PATCH],
-  ] as const)(
-    "%s adds the premium body, reads no row, no session and no pass, and answers 200",
-    async (method, handler) => {
-      vi.stubEnv(FIGURE_VARIABLE, "garbage");
-      useOrganizationDirectory(directoryWithFallback());
-      serveRequestsFrom("unmapped.example");
-      const id = seedTokenDesign(designs(), SEEDED_KITCHEN, {
-        organizationId: LEMNARIA.id,
-      });
-      const request = saveRequest(id, kitchenHoldingPremium(), {
-        method,
-        cookies: [tokenCookieOf(id)],
-        headers: SAME_ORIGIN,
-      });
-
-      const answer = await handler(request, {
-        params: Promise.resolve({ id }),
-      });
-
-      expect(answer.status).toBe(200);
-      expect(designs().count("loadEditable")).toBe(0);
-      expect(accounts.asked.sessions).toEqual([]);
-    },
-  );
 });

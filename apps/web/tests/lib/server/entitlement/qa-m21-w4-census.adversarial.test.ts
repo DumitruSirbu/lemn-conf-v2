@@ -80,7 +80,7 @@ describe("who calls the writers the statements sit behind", () => {
     ]);
   });
 
-  it("gives every row the mint and the copy make, through the one generator both call, the id shape the save check's guard accepts", () => {
+  it("gives every row the mint and the copy make, through the one generator both call, the id shape the save check's guard does not answer 403 to", () => {
     for (let made = 0; made < 3000; made += 1) {
       expect(isDesignId(generateDesignId())).toBe(true);
     }
