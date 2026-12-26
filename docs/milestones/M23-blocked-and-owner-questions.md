@@ -12,7 +12,8 @@ beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md
    `lemn_conf_m18_test`.
 2. **Read `0056`, `0057` and `0058`** before they go to preview and production.
 3. **Done on the test database (2026-12-23):** `0001` to `0060` (the last on 2026-12-24) and the grants, read back.
-4. **Done, except the settings restore drill:** every database test M23 owes passes there
+4. **Done, except the settings restore drill, which is yours** (a real export from Blob, a new throwaway database; the step
+   itself passes on the test database): every database test M23 owes passes there
    ([`M23-owed-database-checks.md`](M23-owed-database-checks.md)).
 5. **Done on the test database (2026-12-24, your "Yes, create it"):** the role `app_provisioning` and its grants. Every
    database of the staging project lists the role; it holds grants on `lemn_conf_m23_test` only. **Yours:** the role on
@@ -27,8 +28,9 @@ beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md
    `docs/runbooks/m18-break-glass.md` from then on, also before the merge (the M18 session's report).
 9. **Browser tests on the test domain** (E4 DNS, E5 Turnstile hostnames): the sign-up form, the inbox page, the verify page
    at phone size, and one Turnstile answer on a subdomain.
-10. **One production build** with a host source set and the fake mail sender: two organizations each get only their own
-    mail, and Lemnaria's inbox only its own.
+10. **Done on the test database (2026-12-26):** one production build with a host source, two organizations beside
+    Lemnaria. No design, link, session, request or mail crossed from one to another. Two points came of it: Q-H-1 below and
+    backlog 425.
 11. **One real mail send** from an organization's own identity, to see what Gmail does with the display name and the
     Reply-To. Until then that part is inference.
 12. **Vercel's Fluid compute setting**, and the figure for the digest route's `maxDuration` (set to 300 in code; its
@@ -74,6 +76,7 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 | Q-S4a-2 What a visitor is told past three attempts for one address in a day | **Today:** "check your inbox", with nothing sent, the same as a first attempt, so the answer reveals nothing. An honest "too many attempts" would reveal nothing the repeat does not already reveal (the visitor has just made the attempts), and would stop a visitor who mistyped their company name three times from waiting for a mail that never comes. **Kept as it is until you answer** | W5 plan §6, As built, W5-S4a part 2 |
 | Q-S5-1 The terms and the data processing agreement (added 2026-12-26) | The confirmation page asks people to agree to both and shows neither. **Needed before sign-up is switched on:** the texts, or links to them. When they change, the page says "reload and read them again", which means nothing until there is something to read | W5 plan, As built, W5-S5 |
 | Q-S5-2 Three sentences that may be untrue (added 2026-12-26) | (a) A submit that got no answer says "Cererea nu a putut fi trimisă"; it may have arrived. Proposed: "Nu știm dacă cererea a ajuns. Verifică-ți e-mailul înainte să încerci din nou." (b) A confirmation page that is reloaded says the link is no longer valid; it may still be. Proposed: "Deschide din nou link-ul din e-mail." (c) When the terms change, the page says to reload, which would lose the link. Proposed: "Termenii s-au schimbat. Citește-i din nou și bifează acordul." **Kept as they are until you answer** | W5 plan, Still without words |
+| Q-H-1 The bare platform domain and deeper addresses show Lemnaria (added 2026-12-26) | `shop.<apex>` that nobody took answers `404`, as designed (SU-6). The apex itself, and `a.b.<apex>`, still answer Lemnaria's page, because the rule covers one label only. Recommended: decide what the apex shows (a platform page, or a redirect to the sign-up host) **before sign-up goes live**; until then point no DNS record of the bare apex at the site | Seen on a production build with a host source |
 | Q-S6-1 "Lemnaria" on another organization's host during a database outage (added 2026-12-26) | While the directory cannot be read, a page renders the deployed words with no organization's data (ADR 0188 D3, ADR 0202 decision 1, as designed), and the deployed brand is "Lemnaria". With one organization that is right; with more, another organization's customers would see that name until the database answers. Recommended: a neutral word in that one case, **decided before the second organization is live** | Seen in W5-S6 with every database host refused |
 
 **What was not described to you when you accepted ADR 0201** (its decision 5, *What remains*). Someone who took control of

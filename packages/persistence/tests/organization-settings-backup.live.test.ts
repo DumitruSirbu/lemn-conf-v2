@@ -45,7 +45,7 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * record's line as base64, once) and sends it as one script. A script that leaves a transaction open is rolled back by
  * this file, as the runbook's last line says to do for anything but `UPDATE 1`.
  *
- * The runbook marks that step as never run until this file has been run once on a database; that run is the drill.
+ * This proves the step on a database, not a restore from a file the nightly job wrote: the runbook still owes that drill.
  */
 interface PlantedRow {
   readonly locales: readonly string[];
