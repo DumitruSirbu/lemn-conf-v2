@@ -4,7 +4,7 @@ import { readMigrationFiles } from "../src/migration-files.js";
 import type { MigrationFile } from "../src/migration-files.js";
 import { laterMigrationIsolationFindings } from "./support/later-migration-isolation.js";
 import type { IsolationRule } from "./support/later-migration-isolation.js";
-import { TENANT_TABLES } from "./support/tenant-tables.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 
 /**
  * W9-4 (D12): the static check that refuses a migration after 0055 which would open a hole under row security. The
@@ -437,7 +437,7 @@ describe("the cut-off version", () => {
 describe("the real migrations", () => {
   const realFiles = readMigrationFiles();
 
-  it("hold no hole after 0055 (today there is no such file, and a later one must keep this empty)", () => {
+  it("hold no hole after 0055 (today that is 0056 to 0060, and a later one must keep this empty)", () => {
     expect(laterMigrationIsolationFindings(realFiles)).toEqual([]);
   });
 
@@ -620,7 +620,7 @@ describe("the real migrations", () => {
       ({ rule }) => rule === "insert-without-organization",
     );
 
-    expect([...created].sort()).toEqual([...TENANT_TABLES].sort());
+    expect([...created].sort()).toEqual([...M18_TENANT_TABLES].sort());
     expect(seeds.map(({ fileName }) => fileName.slice(0, 4))).toEqual([
       "0009",
       "0024",

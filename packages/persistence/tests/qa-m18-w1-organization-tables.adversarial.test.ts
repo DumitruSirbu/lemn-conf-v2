@@ -19,6 +19,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 import { PLATFORM_TABLES, TENANT_TABLES } from "./support/tenant-tables.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -58,6 +59,15 @@ const INDEXES_OF_0042: readonly string[] = [
   "csp_report_cursor_organization_unique",
   "csp_reports_organization_slot_unique",
 ];
+
+/** The role that creates organizations (ADR 0201). It exists nowhere yet; its module lands with M23. */
+const PROVISIONING_ROLE_NAME = "app_provisioning";
+
+/** The one index of 0056: at most one canonical host per organization, on the host map that carries an organization_id. */
+const INDEXES_OF_0056: readonly string[] = [
+  "organization_domains_one_canonical",
+];
+const INDEXES_OF_0057: readonly string[] = ["organization_settings_pkey"];
 
 /** The expand indexes of 0043 to 0047, written out and not read from the files, so that a renamed or dropped one fails here. */
 const INDEXES_OF_THE_0043_TO_0047_EXPANDS: readonly string[] = [
@@ -137,6 +147,18 @@ async function applyFresh(client: Client, version: number): Promise<void> {
   await client.query(fileOf(version).sql);
 }
 
+/** `0056` adds checks and one index to these two tables after `0036`; the deployed tables carry them. */
+const HOST_AND_ID_CHECKS_FILE_NAME = "0056_organization_host_and_id_checks.sql";
+
+async function applyHostAndIdChecks(client: Client): Promise<void> {
+  const file = readMigrationFiles().find(
+    ({ fileName }) => fileName === HOST_AND_ID_CHECKS_FILE_NAME,
+  );
+  if (file === undefined)
+    throw new Error(`no migration ${HOST_AND_ID_CHECKS_FILE_NAME}`);
+  await client.query(file.sql);
+}
+
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   let sql: Sql;
 
@@ -158,7 +180,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   describe("the catalogue, in both directions", () => {
-    it("holds exactly the 27 tables of section 3 and the three platform tables in public, and nothing else", async () => {
+    it("holds exactly the listed tenant tables and the platform tables in public, and nothing else", async () => {
       const relations = (await sql.query(
         `select c.relname as name
          from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -171,7 +193,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       );
     });
 
-    it("gives every table that is not a platform table the column, and no platform table but the domain map the column", async () => {
+    it("gives every table that is not a platform table the column, and no platform table but the domain map and the sign-up table the column", async () => {
       const withColumn = (await sql.query(
         `select c.relname as name
          from pg_attribute a
@@ -182,7 +204,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       )) as { name: string }[];
 
       expect(withColumn.map(({ name }) => name)).toEqual(
-        [...TENANT_TABLES, "organization_domains"].sort(),
+        [
+          ...TENANT_TABLES,
+          "organization_domains",
+          "organization_signups",
+        ].sort(),
       );
     });
 
@@ -200,7 +226,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(stray).toEqual([]);
     });
 
-    it("has no index touching organization_id other than the two of 0042 and the sixteen expand indexes of 0043 to 0047 (rate_limit_counters in particular has none)", async () => {
+    it("has no index touching organization_id other than the two of 0042, the sixteen expand indexes of 0043 to 0047, the canonical host index of 0056 and the settings key of 0057 (rate_limit_counters in particular has none)", async () => {
       const indexes = (await sql.query(
         `select i.indexrelid::regclass::text as name
          from pg_index i
@@ -212,7 +238,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       )) as { name: string }[];
 
       expect(indexes.map(({ name }) => name).sort()).toEqual(
-        [...INDEXES_OF_0042, ...INDEXES_OF_THE_0043_TO_0047_EXPANDS].sort(),
+        [
+          ...INDEXES_OF_0042,
+          ...INDEXES_OF_THE_0043_TO_0047_EXPANDS,
+          ...INDEXES_OF_0056,
+          ...INDEXES_OF_0057,
+        ].sort(),
       );
     });
 
@@ -298,7 +329,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   describe("the platform tables' surface beyond the application role (role-agnostic)", () => {
-    it("grants no role but the owner anything on the tables themselves, and no column privilege but select, never with grant option, never to PUBLIC", async () => {
+    it("grants no role but the owner anything on the tables themselves, and no column privilege but select, save the insert of app_provisioning, never with grant option, never to PUBLIC", async () => {
       const tableLevel = await sql.query(
         `select c.relname as table_name, a.grantee::regrole::text as grantee, a.privilege_type
          from pg_class c, aclexplode(c.relacl) a
@@ -306,7 +337,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
            and a.grantee <> c.relowner`,
       );
       const columnLevel = (await sql.query(
-        `select c.relname as table_name, a.attname as column_name, g.grantee, g.privilege_type, g.is_grantable
+        `select c.relname as table_name, a.attname as column_name, g.grantee, g.privilege_type, g.is_grantable,
+           pg_get_userbyid(g.grantee)::text as grantee_name
          from pg_attribute a
          join pg_class c on c.oid = a.attrelid, aclexplode(a.attacl) g
          where a.attrelid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)
@@ -317,33 +349,50 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         grantee: number | string;
         privilege_type: string;
         is_grantable: boolean;
+        grantee_name: string;
       }[];
+      const beyondSelect = columnLevel.filter(
+        ({ privilege_type }) => privilege_type !== "SELECT",
+      );
 
       expect(tableLevel).toEqual([]);
-      expect(new Set(columnLevel.map((grant) => grant.privilege_type))).toEqual(
-        new Set(["SELECT"]),
-      );
+      expect(columnLevel.length).toBeGreaterThan(beyondSelect.length);
+      expect(
+        beyondSelect.filter(
+          ({ grantee_name, privilege_type }) =>
+            grantee_name !== PROVISIONING_ROLE_NAME ||
+            privilege_type !== "INSERT",
+        ),
+      ).toEqual([]);
       expect(columnLevel.filter((grant) => grant.is_grantable)).toEqual([]);
       expect(
         columnLevel.filter((grant) => Number(grant.grantee) === 0),
       ).toEqual([]);
     });
 
-    it("lets no role but the owner touch the identity sequence: a USAGE or UPDATE there would let a role move the id past a chosen one", async () => {
+    it("lets no role but the owner touch the identity sequence, save app_provisioning, which may only draw from it: an UPDATE there would let a role move the id past a chosen one", async () => {
       const grants = await sql.query(
         `select a.grantee::regrole::text as grantee, a.privilege_type
          from pg_class c, aclexplode(c.relacl) a
          where c.oid = pg_get_serial_sequence('public.organizations', 'id')::regclass and a.grantee <> c.relowner`,
       );
 
-      expect(grants).toEqual([]);
+      expect(
+        grants.filter(
+          (grant) =>
+            grant["grantee"] !== PROVISIONING_ROLE_NAME ||
+            grant["privilege_type"] !== "USAGE",
+        ),
+      ).toEqual([]);
     });
 
-    it("has no schema named app, no function in public, no row-level security, no policy and no user trigger on either table", async () => {
+    it("has no schema named app, no function in public but 0060's guard, no row-level security, no policy and no user trigger on either table but 0060's guard on the host map", async () => {
       const [facts] = (await sql.query(
         `select
            (select count(*)::int from pg_namespace where nspname = 'app') as app_schemas,
-           (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace) as public_functions,
+           (select count(*)::int from pg_proc
+             where pronamespace = 'public'::regnamespace
+               and proname <> 'refuse_provisioning_insert_for_an_existing_organization') as public_functions,
            (select count(*)::int from pg_class
              where oid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)
                and (relrowsecurity or relforcerowsecurity)) as secured_tables,
@@ -351,7 +400,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
              where polrelid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)) as policies,
            (select count(*)::int from pg_trigger
              where tgrelid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)
-               and not tgisinternal) as user_triggers`,
+               and not tgisinternal
+               and not (tgname = 'provisioning_insert_guard' and tgrelid = 'public.organization_domains'::regclass)
+          ) as user_triggers`,
       )) as Row[];
 
       expect(facts).toEqual({
@@ -436,7 +487,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
 
     it(
-      "matches the deployed tables: the same columns, defaults, identity, constraints and indexes",
+      "matches the deployed tables, with 0056 applied after 0036: the same columns, defaults, identity, constraints and indexes",
       async () => {
         const normalised = (value: unknown) =>
           JSON.stringify(value)
@@ -459,6 +510,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         const fromTheFile = await inScratchSchema(async (client) => {
           await applyFresh(client, 36);
+          await applyHostAndIdChecks(client);
           return rowsOf(client, shapeQuery(SCRATCH_SCHEMA));
         });
 
@@ -855,7 +907,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   describe("migrations 0037 to 0042 applied to populated tables (rolled back)", () => {
     async function createPopulatedStubs(client: Client): Promise<void> {
-      for (const table of TENANT_TABLES) {
+      for (const table of M18_TENANT_TABLES) {
         if (table === "csp_reports") {
           await client.query(
             `create table ${table} (slot integer primary key, payload text)`,
@@ -881,7 +933,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     async function censusOf(client: Client): Promise<Row[]> {
       const counts: Row[] = [];
-      for (const table of TENANT_TABLES) {
+      for (const table of M18_TENANT_TABLES) {
         const [row] = await rowsOf(
           client,
           `select count(*)::int as total, count(*) filter (where organization_id = 2)::int as in_two from ${table}`,

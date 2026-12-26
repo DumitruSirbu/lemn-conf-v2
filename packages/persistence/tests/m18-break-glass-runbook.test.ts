@@ -9,7 +9,7 @@ import {
   textBetween,
   valuesListOf,
 } from "./support/m18-runbook-text.js";
-import { TENANT_TABLES } from "./support/tenant-tables.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 
 const LEMNARIA_WINDOW_COUNT_HEADING =
   "#### After the after-`0055` form: what landed in Lemnaria during the window";
@@ -17,7 +17,7 @@ const LEMNARIA_WINDOW_COUNT_HEADING =
 /**
  * The break-glass runbook read as text, with no database (M18 W8b, W8b-15). The generator's STOP compares the catalogue
  * with the generator's own literal list, so that list is checked against two sources that are not the runbook: the
- * tables `0054`'s SQL file forces, and the hand-written `TENANT_TABLES`. What the generator emits on a real catalogue
+ * tables `0054`'s SQL file forces, and the hand-written `M18_TENANT_TABLES`. What the generator emits on a real catalogue
  * is the coordinator's live run, and the disable itself is the W8-5 drill's.
  */
 const RUNBOOK_PATH = "docs/runbooks/m18-break-glass.md";
@@ -132,7 +132,7 @@ describe("the generator select compares the catalogue with 0054's list (W8b-15)"
 
       expect(tablesForcedBy0054()).toHaveLength(27);
       expect(sorted(listed)).toEqual(sorted(tablesForcedBy0054()));
-      expect(sorted(listed)).toEqual(sorted(TENANT_TABLES));
+      expect(sorted(listed)).toEqual(sorted(M18_TENANT_TABLES));
     },
   );
 

@@ -5,12 +5,15 @@ import {
   executableStatementsOf,
   unattendedMigrationRefusals,
 } from "../src/migration-safety.js";
-import { PLATFORM_TABLES, TENANT_TABLES } from "./support/tenant-tables.js";
+import {
+  M18_PLATFORM_TABLES,
+  M18_TENANT_TABLES,
+} from "./support/m18-tables.js";
 
 /**
  * Migration `0054` read as text, with no database (M18 W8b, ADR 0197 decision 2). The expected statements are written
  * out by hand from the plan's section 4 and never read from the file they check. The table list is compared with two
- * independent lists: `TENANT_TABLES` (hand-written test support) and the organization foreign keys of `0051`, which
+ * independent lists: `M18_TENANT_TABLES` (hand-written test support) and the organization foreign keys of `0051`, which
  * the test parses from that file. What the database does with the policy is the live catalogue file's, run as the
  * application role: the owner bypasses row security, so nothing here or in an owner-run file shows the policy working.
  */
@@ -109,11 +112,11 @@ function occurrencesOf(text: string, part: string): number {
 function findingsIn(sql: string): string[] {
   const tables = forcedTablesOf(sql);
   const guardLiteralCount = occurrencesOf(sql, QUOTED_GUARD_LITERAL);
-  const mentionedPlatformTables = PLATFORM_TABLES.filter((table) =>
+  const mentionedPlatformTables = M18_PLATFORM_TABLES.filter((table) =>
     new RegExp(`(?<![\\w])${table}(?![\\w])`).test(sql),
   );
   return [
-    ...disagreement("TENANT_TABLES", tables, TENANT_TABLES),
+    ...disagreement("M18_TENANT_TABLES", tables, M18_TENANT_TABLES),
     ...disagreement(
       "0051's foreign keys",
       tables,
@@ -184,12 +187,12 @@ describe(FILE_NAME, () => {
   it("holds 81 statements: per tenant table, in the plan's order, the guard block, `enable`, then `force`", () => {
     const statements = executableStatementsOf(rawSql);
 
-    expect(TENANT_TABLES).toHaveLength(27);
+    expect(M18_TENANT_TABLES).toHaveLength(27);
     expect(statements).toHaveLength(81);
-    expect(statements).toEqual(expectedStatementsFor(TENANT_TABLES));
+    expect(statements).toEqual(expectedStatementsFor(M18_TENANT_TABLES));
   });
 
-  it("names the same 27 tables as TENANT_TABLES and as 0051's organization foreign keys, each once, in both directions", () => {
+  it("names the same 27 tables as M18_TENANT_TABLES and as 0051's organization foreign keys, each once, in both directions", () => {
     const fromTheForeignKeys = organizationForeignKeyTablesOf0051();
 
     expect(fromTheForeignKeys).toHaveLength(27);
@@ -197,24 +200,28 @@ describe(FILE_NAME, () => {
       disagreement("0051", forcedTablesOf(rawSql), fromTheForeignKeys),
     ).toEqual([]);
     expect(
-      disagreement("TENANT_TABLES", forcedTablesOf(rawSql), TENANT_TABLES),
+      disagreement(
+        "M18_TENANT_TABLES",
+        forcedTablesOf(rawSql),
+        M18_TENANT_TABLES,
+      ),
     ).toEqual([]);
     expect(
       disagreement(
-        "0051 against TENANT_TABLES",
+        "0051 against M18_TENANT_TABLES",
         fromTheForeignKeys,
-        TENANT_TABLES,
+        M18_TENANT_TABLES,
       ),
     ).toEqual([]);
   });
 
   it("names no platform table", () => {
-    expect(PLATFORM_TABLES).toEqual([
+    expect(M18_PLATFORM_TABLES).toEqual([
       "organizations",
       "organization_domains",
       "schema_migrations",
     ]);
-    for (const table of PLATFORM_TABLES) {
+    for (const table of M18_PLATFORM_TABLES) {
       expect(rawSql, table).not.toMatch(
         new RegExp(`(?<![\\w])${table}(?![\\w])`),
       );
@@ -242,7 +249,7 @@ describe(FILE_NAME, () => {
     );
 
     expect(creations).toEqual(
-      TENANT_TABLES.map((table) => [POLICY_NAME, table]),
+      M18_TENANT_TABLES.map((table) => [POLICY_NAME, table]),
     );
     expect(
       statements.filter((statement) => statement.includes("alter policy")),
@@ -324,7 +331,7 @@ describe("the checks fail on a sabotaged copy", () => {
 
     expect(forcedTablesOf(withoutTheDesignsBlock())).toHaveLength(26);
     expect(findings).toContain(
-      "TENANT_TABLES: designs is missing from the file",
+      "M18_TENANT_TABLES: designs is missing from the file",
     );
     expect(findings).toContain(
       "0051's foreign keys: designs is missing from the file",
@@ -335,7 +342,7 @@ describe("the checks fail on a sabotaged copy", () => {
     const findings = findingsIn(withAnOrganizationDomainsBlock());
 
     expect(findings).toContain(
-      "TENANT_TABLES: organization_domains is in the file and not in the list",
+      "M18_TENANT_TABLES: organization_domains is in the file and not in the list",
     );
     expect(findings).toContain("platform table organization_domains appears");
   });
@@ -361,7 +368,7 @@ describe("the checks fail on a sabotaged copy", () => {
         ),
     );
 
-    expect(findings).toContain("TENANT_TABLES: designs is named twice");
+    expect(findings).toContain("M18_TENANT_TABLES: designs is named twice");
   });
 });
 

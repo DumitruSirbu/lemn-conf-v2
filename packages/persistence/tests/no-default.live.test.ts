@@ -1,4 +1,4 @@
-// Live, as the database owner, after migration 0054 and, for these assertions to hold, after 0055 (M18 W9-2, D1 arms (a) and (b)): an insert that does not name organization_id fails 23502 on that column in each of the 27 tenant tables, under no context and under a test organization's context, and the catalogue shows 27 organization_id columns that are not null and have no default. The owner holds BYPASSRLS, so row security refuses nothing here and the not-null constraint is the only thing that can; the application role's own refusal of the same omission (42501) is no-default.application-role.test.ts. Run at ledger 54 this file is red by design (the default 2 still applies): that is the falsification W9-2.4 asks for, and the ledger it ran at is printed. Every insert is in a transaction that is always rolled back; the context is the number 3 and no organization is created, since the context is irrelevant to a role that bypasses row security. The file calls no migration runner.
+// Live, as the database owner, after migration 0054 and, for these assertions to hold, after 0055 (M18 W9-2, D1 arms (a) and (b)): an insert that does not name organization_id fails 23502 on that column in each listed tenant table, under no context and under a test organization's context, and the catalogue shows an organization_id column that is not null and have no default. The owner holds BYPASSRLS, so row security refuses nothing here and the not-null constraint is the only thing that can; the application role's own refusal of the same omission (42501) is no-default.application-role.test.ts. Run at ledger 54 this file is red by design (the default 2 still applies): that is the falsification W9-2.4 asks for, and the ledger it ran at is printed. Every insert is in a transaction that is always rolled back; the context is the number 3 and no organization is created, since the context is irrelevant to a role that bypasses row security. The file calls no migration runner.
 import type { Client } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -16,7 +16,10 @@ import {
   readOrganizationIdColumns,
 } from "./support/row-security-catalogue.js";
 import { rowsOf } from "./support/rows-of.js";
-import { ORGANIZATION_COLUMN_EXCLUSION } from "./support/tenant-table-agreement.js";
+import {
+  ORGANIZATION_COLUMN_EXCLUSION,
+  ORGANIZATION_COLUMN_EXCLUSIONS,
+} from "./support/tenant-table-agreement.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 import { FIRST_TEST_ORGANIZATION_ID } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
@@ -106,17 +109,21 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   describe("W9-2 (D1 b): the catalogue", () => {
-    it("holds the 27 tenant organization_id columns of public, each not null and with no default, both ways with the hand-written list, and organization_domains has none", async () => {
+    it("holds the tenant organization_id columns of public, each not null and with no default, both ways with the hand-written list, and organization_domains has none", async () => {
       const columns = await readOrganizationIdColumns(session, PUBLIC_SCHEMA);
+      // The sign-up table's organization_id is nullable and names an organization only once its row is consumed.
       const tenantColumnTables = columns
-        .filter(({ tableName }) => tableName !== ORGANIZATION_COLUMN_EXCLUSION)
+        .filter(
+          ({ tableName }) =>
+            !ORGANIZATION_COLUMN_EXCLUSIONS.includes(tableName),
+        )
         .map(({ tableName }) => tableName)
         .sort();
       const domains = columns.find(
         ({ tableName }) => tableName === ORGANIZATION_COLUMN_EXCLUSION,
       );
 
-      expect(tenantColumnTables).toHaveLength(27);
+      expect(tenantColumnTables).toHaveLength(TENANT_TABLES.length);
       expect(tenantColumnTables).toEqual([...TENANT_TABLES].sort());
       expect(organizationIdColumnDisagreements(columns, TENANT_TABLES)).toEqual(
         [],

@@ -6,8 +6,11 @@ import { createHash } from "node:crypto";
 
 import type { Client } from "@neondatabase/serverless";
 
-import { SINGLETON_TABLES } from "./m18-contract-catalogue.js";
-import { clonedFromOrganizationTwo } from "./m18-singleton-clone.js";
+import {
+  TABLES_CLONED_FROM_ORGANIZATION_TWO,
+  clonedFromOrganizationTwo,
+} from "./m18-singleton-clone.js";
+import { consumedSignUpStatement } from "./consumed-sign-up-row.js";
 import { PNG_BYTES } from "./png-probe-bytes.js";
 import { rowsOf } from "./rows-of.js";
 import {
@@ -71,7 +74,7 @@ function staffId(label: string): string {
 const PASSWORD_HASH =
   "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
 
-/** One insert per tenant table, every one naming the organization: the 22 plantable tables, then the 5 singleton clones. */
+/** One insert per tenant table, every one naming the organization: the 22 plantable tables, the host map, the consumed sign-up row, then the 6 clones. */
 export function survivorStatements(
   organizationId: number,
   slug: string,
@@ -86,7 +89,8 @@ export function survivorStatements(
     ...telemetryStatements(org),
     `insert into organization_domains (host, organization_id, kind)
        values ('${slug}.invalid', ${org}, 'probe')`,
-    ...SINGLETON_TABLES.map(({ table }) =>
+    consumedSignUpStatement("w9-survivor-sign-up", organizationId),
+    ...TABLES_CLONED_FROM_ORGANIZATION_TWO.map((table) =>
       clonedFromOrganizationTwo(table, organizationId),
     ),
   ];

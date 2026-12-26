@@ -6,8 +6,10 @@ import type {
   PlantedOrganization,
   PlantedOrganizations,
 } from "./m18-rehearsal-plants.js";
-import { SINGLETON_TABLES } from "./m18-contract-catalogue.js";
-import { clonedFromOrganizationTwo } from "./m18-singleton-clone.js";
+import {
+  TABLES_CLONED_FROM_ORGANIZATION_TWO,
+  clonedFromOrganizationTwo,
+} from "./m18-singleton-clone.js";
 import {
   FIRST_TEST_ORGANIZATION_ID,
   createTestOrganizations,
@@ -59,7 +61,7 @@ export async function plantPair(
   };
   const statements = [a, b].flatMap((organization) => [
     ...plantStatementsFor(organization, all),
-    ...SINGLETON_TABLES.map(({ table }) =>
+    ...TABLES_CLONED_FROM_ORGANIZATION_TWO.map((table) =>
       clonedFromOrganizationTwo(table, organization.id),
     ),
   ]);

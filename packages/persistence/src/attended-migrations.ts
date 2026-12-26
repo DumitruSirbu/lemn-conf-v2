@@ -1,6 +1,7 @@
 /**
  * The migrations the pipeline must never apply, because each needs an operator (ADR 0096 decision 5): every one drops
- * a key, rewrites a constraint, changes row security or drops a column default, which the unattended screen refuses.
+ * a key, rewrites a constraint, changes row security, drops a column default or creates a function or a trigger, which
+ * the unattended screen refuses.
  * The owner applies them by hand (`docs/runbooks/m18-deploy-order.md`).
  *
  * Written out by hand and never derived from the screen's output, which would agree with itself. Two checks hold the
@@ -17,4 +18,6 @@ export const ATTENDED_MIGRATIONS: readonly string[] = [
   "0053_csp_keys_contract.sql",
   "0054_enable_row_level_security.sql",
   "0055_organization_has_no_default.sql",
+  "0057_create_organization_settings.sql",
+  "0060_guard_provisioning_inserts.sql",
 ];
