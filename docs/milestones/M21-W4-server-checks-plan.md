@@ -1,6 +1,8 @@
 # M21 W4 — The server checks: dispatch plan
 
-> **STATUS: PLANNED, 2026-12-26.** Written at `44f45605` on `claude/m21-free-limits-aef6a8`. Nothing is built.
+> **STATUS: DONE ON THE BRANCH, 2026-12-27. Not pushed, not merged, not on preview or production.** Planned
+> 2026-12-26 at `44f45605`; built on `claude/m21-free-limits-aef6a8`. Outcome, evidence and deviations: §11. The text
+> below is the plan as written, with the corrections marked *Corrected 2026-12-27* in §2.6, §2.7, §9 and §10.
 > Parent: [the M21 plan](M21-consumer-organization-free-limits-and-premium-cabinet-types.md) (§2, §6.2–§6.5,
 > §7 W4 row, §8 W4, §9, §10). W3: [`M21-W3-tables-plan.md`](M21-W3-tables-plan.md) (D4, D5, D7, R4, R5).
 > **Tier: Full, with a security reviewer.** Four slices, one implementer, one tree, run in order.
@@ -181,8 +183,8 @@ the one step that can fail after a counted spend.
 | Failure | Mint | Copy | Save |
 | --- | --- | --- | --- |
 | Organization unresolved | 404 or 503, unchanged | unchanged | unchanged |
-| Kind outside the union | Not reachable from the directory, which types `kind` (`packages/persistence/src/organization-directory.ts:52-63`). Each route switches exhaustively after its limiter: `consumer` takes the new path, `manufacturer` today's, anything else **throws** and answers the route's 503. "Not consumer" never means ungated (parent §12.2 R5) | same | same |
-| Figure misconfigured | 503 `MINT_UNAVAILABLE` | 503 `unavailable` | 503 `SAVE_UNAVAILABLE`, only when step 4 of §2.7 is reached |
+| Kind outside the union | Not reachable from the directory, which types `kind` (`packages/persistence/src/organization-directory.ts:52-63`). Each route switches exhaustively after its limiter: `consumer` takes the new path, `manufacturer` today's, anything else **throws**. "Not consumer" never means ungated (parent §12.2 R5). *Corrected 2026-12-27 (source-verified at `7fe98cf9`): the plan said the throw answers the route's 503. It does not.* **Mint** (`route.ts:53-64`) and **save** (`[id]/route.ts:259-265`, through `designErrorResponse`, `design-errors.ts:91-92`): the failure is logged with `reportDesignFailure` and **rethrown**, so the platform answers its own **500**; nothing is written. **Copy**: `kitchen-mutations.ts:121-130` rejects the same way, and the route's `answerUnavailableOnFailure` (`account-request.ts:121-163`) catches it, logs `unavailable` and answers the account wire's **503**, with nothing copied (the throw is after both buckets and before the spend) | See the Mint cell | See the Mint cell |
+| Figure misconfigured | 503 `MINT_UNAVAILABLE` | 503 `unavailable`; *added 2026-12-27 (source-verified, `kitchen-mutations.ts:168-178`):* logged as event `kitchen-duplicate`, outcome `unavailable`, after both buckets and before the existence read, nothing spent | 503 `SAVE_UNAVAILABLE`, only when step 4 of §2.7 is reached |
 | Session store throws | 503 | 503, as today (`own-kitchen-session.ts:42`) | only for a write-token save with premium additions: 503 |
 | Allowance store throws, or its getter throws | 503, nothing minted, `reportDesignFailure` line | 503 (`answerUnavailableOnFailure`) | not asked |
 | Pass store throws | not asked | not asked | 503 `SAVE_UNAVAILABLE`, nothing written. Asked only when premium is added (lazy) |
@@ -203,6 +205,9 @@ the one step that can fail after a counted spend.
    `getEditableDesignRepository(organization).loadEditable({ id, credential })` (`lib/server/repository.ts:73-77`).
    - It is readable **iff** `saveAuthorized` with the same credential would be authorised (`:242-246`), compare
      `configuration-statements.ts:236-261` with `:101-104`, `:147-150`.
+   - *Corrected 2026-12-27 (source-verified, `premium-save-check.ts:83`):* a candidate that holds something gated and
+     whose id is **not of a design id's shape** answers `writeForbiddenResponse` (403) **itself**, before any read, and
+     goes no further; it does not "go on to today's path".
    - `none` answers `writeForbiddenResponse` (403) **directly**.
    - A loaded revision different from `x-expected-revision` answers `writeConflictResponse` (409) **directly**. These
      are the same builders `designErrorResponse` uses (`lib/server/design-errors.ts:79-84`).
@@ -521,6 +526,10 @@ pnpm format:check
 - **Organization 1 is unreachable live** until the host gate opens (parent §10). W4 is proved on fakes and on one live
   store file.
 - **A merge before the apply makes every consumer mint answer 503** (ADR 0204; W3 R3). Lemnaria is unaffected.
+- **Known limit, added 2026-12-27: the allowance is per account, not per person.** One person with several confirmed
+  accounts has several allowances. It is bounded by the per-network mint limit (ADR 0147's bucket) and by the
+  registration limits, and changing networks avoids both. **Accepted for now; for the owner to confirm** (§10, Q-W4-5).
+- **Known limit, added 2026-12-27: the default of 1 refuses a second composition.** See §10, Q-W4-4.
 
 ## 10. Owner questions (none blocking; work proceeds on each recommendation)
 
@@ -528,4 +537,47 @@ pnpm format:check
 | --- | --- | --- |
 | Q-W4-1 | May a free account copy its own kitchen that holds premium bodies from a lapsed pass? | **Yes:** a copy is neither an insert nor a swap (Q8). Revisit if abuse shows. |
 | Q-W4-2 | May organization 1's staff or owner create kitchens through the consumer mint? | **No:** they hold no `design.edit.own`, so 403. They use the working copy. Revisit at M20 |
-| Q-W4-3 | Whose pass judges a save: the signed-in saver's, or the design owner's? | **The saver's.** It needs no new read and fails closed. The owner's would need `loadEditable` to return `account_id` |
+| Q-W4-3 | Whose pass judges a save: the signed-in saver's, or the design owner's? | **The saver's.** It needs no new read and fails closed. The owner's would need `loadEditable` to return `account_id`. Built so (ADR 0172, dated note on D9) |
+| Q-W4-4 | **OPEN, added 2026-12-27, to settle before launch.** At the default figure of 1, should composing again be refused for the rest of the UTC day? | **Open to the owner; built at the default of 1.** Every Step 1 composition and every preset copy mints a kitchen, and a consumer mint spends the day's allowance. So after one composition, composing again, for instance after changing the room, answers 429 `DAILY_ALLOWANCE_REACHED`, the client shows `limited`, and nothing is offered again until the next UTC day. The same holds for a preset copy, and a mint and an account copy share one count. Source-verified: `apps/web/src/room/use-generation.ts:1-13` (a composition is a mint then a save; a preset copy is "the same mint-then-save"), `:226`, `:195`, `:372`; `consumer-mint.ts`; `free-allowance-figure.ts:4`. Whether the editor has an in-editor regeneration that avoids the mint was not checked. The figure is configuration, so a higher value needs no code. The owner may also rule that a composition inside one design is not a new kitchen |
+| Q-W4-5 | **Open for the owner to confirm, added 2026-12-27.** The allowance is per account, so one person with several confirmed accounts has several (§9) | **Accepted for now.** Bounded by the per-network mint limit and the registration limits |
+
+## 11. Outcome (2026-12-27)
+
+Evidence tiers: **[coord]** run by the coordinator and relayed to the scribe, who ran nothing; **[src]** read by the
+scribe at the tree of `7fe98cf9`.
+
+**Shipped on the branch** (not pushed, not merged, not on preview or production):
+
+| Commit | Slice (named as §4 names the slices; the scribe did not read the diffs) |
+| --- | --- |
+| `99781625` | S1: the figure reader, the two store instances, the resolver's organization kind |
+| `f1425be8` | S2: the consumer mint (401, 403, spend, 429) and the client's mapping of `DAILY_ALLOWANCE_REACHED` |
+| `d4e78b0e` | S3: the account copy spends the same allowance |
+| `09686340` | S4: a consumer organization's save may not add a premium cabinet its saver cannot use |
+| `7fcfca8a` | QA: interleavings, wrong-organization reads and the retry count |
+| `aff5f37e` | Review fixes: no gated save goes unjudged, one answer for a malformed allowance figure |
+| `7fe98cf9` | Closing: QA's files split by concern and the review round's cases added (the only one of the seven with the commit hook on; the six before it used `--no-verify`) |
+
+**Reviews:** logic, clean code and security; no blockers [coord].
+
+**Verification [coord], at the tree of `7fe98cf9`:**
+- `apps/web`, `tests/app`, `tests/lib/server`, `tests/persistence`, `tests/support`: 762 files, 19,310 passed, 2 skipped.
+- Persistence fake allowance store: 56 passed.
+- Builds, typechecks, web lint and `format:check`: exit 0.
+- Live on `lemn_conf_m21_test`, owner shape: `neon-daily-allowance-store.live` 53 passed, `daily-allowance-concurrency.live`
+  12 passed; the state summary before and after was identical.
+- **Not run:** `pnpm check`, `pnpm ci:local`, e2e, CI, any browser check, the test audit (owed at the milestone's close).
+
+**Deviations from this plan, with the reason:**
+- A kind outside the union answers the platform's 500 on the mint and the save, not the route's 503 (§2.6): both
+  handlers rethrow after logging. The copy answers 503.
+- A gated save with an id not of a design id's shape answers 403 itself (§2.7), where §2.7 step 2 said it goes on to
+  today's path. No row is read, and nothing is written.
+- Corrections listed in §5 for the parent plan are applied to it (parent §7 W4 row, §8 W4, §10).
+
+**Documentation updated:** ADR 0147 (amendment 2026-12-27), ADR 0155 (note on decision 9), ADR 0172 (notes on D8 and D9),
+the parent plan, `docs/STATUS.md`.
+
+**Deferred:** W5 (the editor: locks, the `limited` wording, no prices) and W6 (English), not started and not asked for; the
+test audit and `pnpm ci:local` at the milestone's close; the owner's apply of `0061` and `0062` with grants before the
+merge, and the undoing of the test-database guard (parent §11). Q-W4-4 and Q-W4-5 before launch.

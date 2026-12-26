@@ -1,5 +1,10 @@
 # M21 — Consumer organization 1: free limits and premium cabinet types (roadmap §0, L4)
 
+> **W4 done on the branch, 2026-12-27** (`99781625`, `f1425be8`, `d4e78b0e`, `09686340`, `7fcfca8a`, `aff5f37e`,
+> `7fe98cf9`; not pushed, not merged, not on preview or production). Reviews (logic, clean code, security) closed with no
+> blockers; results and what was not run: [`M21-W4-server-checks-plan.md`](M21-W4-server-checks-plan.md) §11. **Next: W5,
+> not started and not asked for**, then W6. **Owner decision open before launch:** §10, last bullet.
+>
 > **STATUS: IN PROGRESS, NOT MERGED — 2026-12-26.** Branch `claude/m21-free-limits-aef6a8` (base `7ff63691`, nothing
 > pushed). **W1:** `b5f2d9fc`, in M18. **W2 done on the branch:** `5dae195a`, QA and the logic and clean-code reviews
 > closed; coordinator's run 21 files, 628 passed, 1 skipped, persistence parity 2 passed. **W3 done on the branch:**
@@ -289,7 +294,7 @@ At most five must-fix items each; production files counted without their paired 
 | **W1 Tiers and the entitlement check** (dispatched 2026-12-12 from the coordinator's design, concurrently with this plan) | (1) `CABINET_TIERS`, the private frozen per-id tier record, `cabinetTierOf` with `UnknownCabinetTypeError` (own keys only), `tieredBuildIds()`; (2) `Entitlements` (frozen `readonly CabinetTier[]`), `UNRESTRICTED_ENTITLEMENTS`, `FREE_CONSUMER_ENTITLEMENTS`; (3) `EntitlementSubject` (one member) and `canUse`, exhaustive with a `never` check; (4) `canUseTier`, the injectable inner check, basic short-circuited; (5) the folder index | `src/entitlement/cabinet-tier.ts`, `entitlements.ts`, `index.ts` | This plan §2 *Must not happen*, §6.1, §6.2; the coordinator's design spec (W1 section); `catalog.ts:512-834`; `account/capabilities.ts` (the own-key pattern, `isRole`); ADR 0197 d3; backlog 382 | Full | Nothing |
 | **W2 Domain rules the server and editor need** | (1) the placement-tier rule over a `BodyCatalog` and a tier lookup passed in as a parameter (production passes `cabinetTierOf`; tests pass a lookup that makes a type premium, since the tier record is private): insertable → own; equivalent → equivalent's; none → `basic`; (2) `resolveEntitlements` from kind, pass expiry and `now`; (3) `addedPremiumPlacements({ stored, candidate }, tiering)`, where `tiering` groups the catalogue and the tier lookup, and a judgement naming each added type; (4) the `new-kitchen` subject and `allowanceDayOf(instant)` (UTC day key); (5) the generator-is-basic property test (test only) | `src/entitlement/placement-tier.ts`, `resolve-entitlements.ts`, `added-premium-placements.ts`, `daily-allowance.ts`, `entitlements.ts` (the new member) | §6.2–§6.5; `catalog.ts:1033-1053`; `design.ts:58`; `generation/generate-kitchen.ts` (entry only); `fixtures/kitchen-l-design.ts:340,511,531`; ADR 0022; ADR 0110 (the corner is structural data); W1's files. ***Corrected 2026-12-25 (§12):*** *items are now (1) the allowance in `Entitlements` and the `new-kitchen` subject; (2) `resolveEntitlements` over epoch milliseconds and a domain-declared kind; (3) the placement-tier rule (resolved type, structural → basic, else unresolved) and the generator property; (4) `addedGatedPlacements` and `lockedAdditionsOf` keyed by resolved type; (5) `allowanceDayOf(epochMs)`. Files and reading per §12.3* | Full | W1 (in the tree) |
 | **W3 The two tables** | (1) the pass table: migration, store under the executor, fake, contract with the two-organization case; (2) the allowance table: same, with the one-statement judge-and-count upsert; (3) the column grants and the privilege test; (4) the prune job, iterating consumer organizations; (5) the live falsifiers of §8 W3 on `lemn_conf_m21_test` | 2 migrations, 2 Neon stores, 2 statement modules, the prune module (excess: migrations, declared) | §6.5, §6.7; M18 §5.2 (statement rule), §7 W1b T-4 (prune shape), W8b, W9; ADR 0197 d2, d9–d12 and its W0 note (S0.4 grants); ADR 0006, 0151; `scoped-executor.ts`; `application-role-privileges.test.ts`; the grants runbook | Full (security reviewer added) | M18 W3, W4b; M18's migrations through `0055` in the tree |
-| **W4 The server checks** | (1) the entitlement resolver in `apps/web` (resolved organization's kind + the account's pass → `Entitlements`); (2) the mint: organization 1 requires a verified account and spends one allowance after ADR 0147's bucket; (3) the account copy route counts the same allowance; (4) the save check on `PUT`/`PATCH /api/designs/[id]` refuses added premium placements, organization 1 only; (5) ADR 0147's dated amendment (scribe); **the account id comes from the session, never from the request**: row security separates organizations, not accounts inside one (W3 security review, 2026-12-26) | `lib/server/entitlement/request-entitlements.ts` (new), `app/api/designs/route.ts`, `app/api/designs/[id]/route.ts`, `lib/server/account/kitchen-mutations.ts`, `rate-limit/rate-limited-response.ts` (the new refusal) | §2, §6.3, §6.5; ADR 0147 (with Amendment A), 0155, 0172 d7–D8, 0187 (staff exemption), 0197 d4, d6; M18 §7 W3 rulings (a)–(h); `route.ts:42-111`; `[id]/route.ts:170,177` (`PUT`, `PATCH`; read 2026-12-25); `duplicate/route.ts`; `limit-policy.ts:34,58,289-306,728-735` | Full (security reviewer added) | W2, W3, M18 W1b, W4a, W4b |
+| **W4 The server checks** | (1) the entitlement resolver in `apps/web` (resolved organization's kind + the account's pass → `Entitlements`); (2) the mint: organization 1 requires a verified account and spends one allowance after ADR 0147's bucket; (3) the account copy route counts the same allowance; (4) the save check on `PUT`/`PATCH /api/designs/[id]` refuses added premium placements, organization 1 only; (5) ADR 0147's dated amendment (scribe); **the account id comes from the session, never from the request**: row security separates organizations, not accounts inside one (W3 security review, 2026-12-26) | `lib/server/entitlement/request-entitlements.ts` (new), `app/api/designs/route.ts`, `app/api/designs/[id]/route.ts`, `lib/server/account/kitchen-mutations.ts`, `rate-limit/rate-limited-response.ts` (the new refusal) | §2, §6.3, §6.5; ADR 0147 (with Amendment A), 0155, 0172 d7–D8, 0187 (staff exemption), 0197 d4, d6; M18 §7 W3 rulings (a)–(h); `route.ts:42-111`; `[id]/route.ts:170,177` (`PUT`, `PATCH`; read 2026-12-25); `duplicate/route.ts`; `limit-policy.ts:34,58,289-306,728-735`. ***Done 2026-12-27 on the branch; corrected (W4 plan §5, item 1):*** *the kind is discarded today by `read-organization-or-refuse.ts`, so W4 also changed that file and the duplicate route, and the browser needed `persistence/{design-request-errors,fetch-configuration-repository}.ts`. Further new files under `lib/server/entitlement/`: `free-allowance-figure.ts`, the two store instances, `cabinet-tiering.ts`, `premium-save-check.ts`, `entitlement-responses.ts`, `consumer-mint.ts`. Outcome: W4 plan §11* | Full (security reviewer added) | W2, W3, M18 W1b, W4a, W4b |
 | **W5 The editor** | (1) insert and swap offers show a premium type locked, disabled with its reason; (2) presets with a locked type shown locked, Select disabled; (3) organization 1's editor, review and contact form show no price; (4) the `limited` hand-off names the daily allowance in organization 1; (5) mobile capture at the agreed viewport | the offer-list query or panel section, the preset card, the price bar and review sections, `generation-steps.tsx`, message files (excess declared at dispatch) | §6.3, §6.4, §6.6; DEVELOPMENT-SPEC §9, §10.1, §13.1; ADR 0109; `milestones/README.md` *Rules every phase inherits*, *Mobile gate*; `docs/design/mockups/platform/`; `best-practices/browser-and-visual-qa.md` | Light + visual review | W4, M18 W6b |
 | **W6 English** | (1) `en` in routing; (2) a complete `en` message file with a parity test against `ro`; (3) the translations overlay accepts `en`; (4) ADR 0095 and 0188 amendments (scribe); (5) the language switcher lists three | `i18n/routing.ts`, `messages/en.json`, the overlay's locale list, the switcher | OD-12; ADR 0095, 0188; backlog 354, 380; `routing.ts:4` | Light | Nothing in M18; coordinate with L2's 380 |
 
@@ -464,6 +469,26 @@ tiering whose `tierOf` answers `premium` for each id in an injected set and defe
 - **W4-5 (no client say).** No header, body field, cookie or query sent by the client changes the resolved
   entitlements (property over injected header names and values).
 
+*Corrected 2026-12-27 (W4 plan §5; W4 built; the criteria above stay as written):*
+
+- **W4-1** gains the copy route, `PATCH`, operator and administrator callers, "no pass-store call" and "no extra design
+  read". **With `wall-lift` injected as premium, an organization 2 `PUT` and `PATCH` that add it answer 200**, with no
+  `loadEditable`, no session read for entitlements and no pass getter call.
+- **W4-2.** "Writes no counter" becomes "writes no allowance row": ADR 0147's bucket counts an anonymous mint as it
+  counts every mint. "The sign-in refusal" becomes **401** (no session) or **403** (a session without `design.edit.own`).
+  "Shown as the existing `limited` hand-off" (§6.5) holds only with W4's client change, which maps
+  `DAILY_ALLOWANCE_REACHED` to the day's limit (ADR 0155, dated note on decision 9).
+- **W4-3** gains the shared count (a mint then a copy at figure 1 refuses the copy, and the reverse) and "no spend on a
+  404": a copy of an unknown, foreign, hidden or deleted id answers 404 without spending; both copy buckets are asked
+  before the spend.
+- **W4-4.** The injected type is `wall-lift`, not a type the fixture resolves to (§12.2 R11b). It gains the no-oracle,
+  no-fall-through, laziness and whose-pass cases. The W4 note "judge a save against the stored revision named by
+  `x-expected-revision`" is safe only with the direct 409 when the loaded revision differs.
+- **W4-6 and W4-7 are new** (parity of the day key and of the count against the domain's `canUse`; the static censuses).
+- **As built, two behaviours the plan did not state.** A kind outside the union answers the platform's 500 on the mint
+  and the save and the account wire's 503 on the copy; nothing is written. A gated candidate with an id not of a design
+  id's shape answers 403 itself. Detail: W4 plan §2.6, §2.7.
+
 **W4 notes (2026-12-25, from the W2 and W3 reviews; for W4's planner):**
 
 - The account id comes from the session, never from the request.
@@ -523,6 +548,18 @@ layout carry a picture*).
 - **The free allowance is enforced at the mint, not at generation** [inf]. A consumer can regenerate inside one
   minted design without limit; the count limits *kitchens*, not *compositions*. Accepted: generation is free compute
   in the browser; what costs the platform is a stored row and, later, a render.
+  *Corrected 2026-12-27 (W4 plan §5 item 8, §9; source-verified `room/use-generation.ts:1-13`): this does not hold for
+  Step 1.* Each composition and each preset copy mints a row, so each uses the day's allowance. Whether the editor has an
+  in-editor regeneration that avoids the mint was not checked.
+- **OPEN OWNER DECISION, before launch (added 2026-12-27; W4 plan §10, Q-W4-4).** At the default figure of 1, **every
+  Step 1 composition and every preset copy that mints a kitchen uses the day's allowance**, so composing again after
+  changing the room is refused (429 `DAILY_ALLOWANCE_REACHED`, shown as `limited`) until the next UTC day. W4 is built at
+  the default of 1; the figure is configuration (`CONSUMER_FREE_NEW_KITCHENS_PER_DAY`). Q1's recommendation of 1 rests on "such as one new
+  kitchen a day" and on §10's reading above that the count bounds kitchens, not compositions [inference]; it should be put
+  to the owner in this form.
+- **The allowance is per account, not per person** (added 2026-12-27; W4 plan §9). One person with several confirmed
+  accounts has several allowances, bounded by the per-network mint limit and the registration limits. Accepted for now;
+  for the owner to confirm.
 - **Organization 1 is unreachable live until the host gate opens** (M18 §2 amendment; backlog 388). W4 and W5 are
   proved with fakes and mapped test hosts; their live arm waits for L2. A plan that reads W4 as "consumers can sign up"
   is wrong.

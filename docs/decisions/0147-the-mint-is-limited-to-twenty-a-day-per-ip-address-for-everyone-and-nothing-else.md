@@ -243,3 +243,36 @@ scribe].
 
 **Not done here:** organization 1's free daily allowance, which ADR 0197's table says sits beside this limit, belongs to
 P4. Nothing else in this record changes.
+
+## Amendment — 2026-12-27: in a consumer organization the mint and the account copy also spend a per-account daily allowance (M21 W4; the scribe; the earlier text is not edited)
+
+Recorded from the [W4 plan](../milestones/M21-W4-server-checks-plan.md) (§2.3, §2.4, §2.5, §8) and from the code at
+`7fe98cf9` on `claude/m21-free-limits-aef6a8`, read by the scribe [source-verified: `apps/web/src/app/api/designs/route.ts`,
+`lib/server/entitlement/{consumer-mint,request-entitlements,free-allowance-figure}.ts`,
+`lib/server/account/kitchen-mutations.ts`]. **Built on that branch only: not pushed, not merged, not on preview or
+production.** The earlier text above is not edited, and *Not done here* (2026-12-12) is answered by this amendment.
+
+- **What is added.** Only in an organization of kind `consumer`, a new kitchen costs one unit of a per-account
+  allowance for the UTC day. Both row-creating routes spend it: `POST /api/designs` and the account copy
+  (`POST /api/account/kitchens/[id]/duplicate`), from one shared count.
+- **The figure** is `CONSUMER_FREE_NEW_KITCHENS_PER_DAY`: absent means **1**; present, it is a decimal whole number from 0
+  to 2,147,483,647 and nothing else; any other value, the empty string included, is misconfigured and **fails closed**
+  with the route's own 503, which names neither the variable nor its value. The log names the cause for the mint
+  (`ALLOWANCE_FIGURE_MISCONFIGURED`); the copy logs its outcome as `unavailable`.
+- **Where it sits.** After this record's per-network bucket and after the account check, and before the visitor, the
+  token, the defaults and the row. This record's bucket (20, Chișinău day, a block of 256, per organization) is
+  **unchanged**, and a request it refuses spends nothing. Beyond the figure the mint answers 429
+  `DAILY_ALLOWANCE_REACHED` with `Retry-After` in whole seconds to the next UTC midnight; the copy answers the account
+  wire's `rate-limited`.
+- **Who may mint.** A signed-in client with a confirmed address: no session answers 401 `SIGN_IN_REQUIRED`; a session
+  without `design.edit.own` (an unconfirmed address, staff) answers 403 `VERIFIED_CLIENT_ACCOUNT_REQUIRED`. An anonymous
+  request is still counted in this record's bucket and writes no row and no allowance row. See ADR 0172, dated note on D8.
+- **What the count is.** Of attempts, never given back, as this record's own *Note — 2026-10-09* says of its bucket. A
+  lost spend reply or an insert that fails after the spend costs one unit. **No idempotency key** (W4 plan §2.4): a
+  key needs a column or table, and the migrations are frozen.
+- **ADR 0187's exemption covers this record's bucket only.** The capability `rate-limit.exempt` is never held by a
+  client, so no session is both exempt and able to spend an allowance.
+- **A manufacturer organization is never asked.** Neither allowance store's getter is called for it, and its mint keeps
+  this record's order and answers.
+- **Open to the owner:** the default of 1 means every Step 1 composition and every preset copy, each a mint, uses the
+  day's allowance (W4 plan §9, §10).
