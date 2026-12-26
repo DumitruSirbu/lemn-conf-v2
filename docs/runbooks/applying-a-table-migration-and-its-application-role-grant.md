@@ -3508,7 +3508,8 @@ shell for that environment, and never print it, paste it or write it into the se
 **The order is apply, then grant, then merge.** This is the order of the `0057` section above. It is **not** the order of
 the `0056` to `0060` section. That section merges first, because no code on `main` reads M23's tables. M21's merge
 carries two readers: the nightly prune route, whose schedule is in `apps/web/vercel.json`, and from wave W4 the mint of
-organization 1. So the tables must exist, and the grants must be held, before the merge.
+organization 1. So the tables must exist, and the grants must be held, before the merge
+([ADR 0204](../decisions/0204-m21s-two-migrations-are-applied-and-granted-on-preview-and-production-before-its-code-is-merged.md)).
 
 **No branch may carry the `vercel.json` entry, or any reader of either table, onto `main` before the apply.** That
 includes an early pull request that holds only the schema.

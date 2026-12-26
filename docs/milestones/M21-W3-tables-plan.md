@@ -11,8 +11,7 @@
 > **`0061` and `0062` are applied on `lemn_conf_m21_test` (2026-12-26), so their bytes are frozen from `828084b6` on.**
 > That commit is the runbook's `<tested commit>`. They are applied nowhere else. Results: §7, *Results*.
 >
-> **Not run:** `migration-0057.live` (one of its tests creates a role; it needs the owner's yes each time),
-> `migration-0060.provisioning-role.live` (no provisioning URL here), `pnpm check`, `pnpm ci:local`, e2e, CI.
+> **Not run:** `migration-0060.provisioning-role.live` (no provisioning URL here), `pnpm check`, `pnpm ci:local`, e2e, CI.
 > **Owed at M21's close:** the owner's apply and grants on preview and production before the merge (D7), and the S0
 > undo as the last commit before it (D3; how: parent plan §11, not a plain `git revert`).
 
@@ -416,7 +415,8 @@ not apply.**
   - the nightly prune route, through the `vercel.json` entry of this wave;
   - from W4 on, the mint of organization 1.
 - So the order is the opposite of ADR 0203's, and no ADR is overturned (ADR 0203 is scoped to M23's files). M21
-  deploys whole at its close [doc: WORKFLOW, *Nothing ships mid-milestone*].
+  deploys whole at its close [doc: WORKFLOW, *Nothing ships mid-milestone*]. Recorded as
+  [ADR 0204](../decisions/0204-m21s-two-migrations-are-applied-and-granted-on-preview-and-production-before-its-code-is-merged.md).
 - **No branch may carry the `vercel.json` entry, or any reader of either table, onto `main` before the apply.** This
   includes an early schema-only pull request in the shape of ADR 0203.
 
@@ -1134,8 +1134,8 @@ secret, a Vercel variable, preview or production.
    2. `tests/neon-daily-allowance-store.live.test.ts tests/neon-premium-pass-store.live.test.ts tests/daily-allowance-concurrency.live.test.ts tests/daily-allowance-prune.live.test.ts`
    3. `tests/no-default.live.test.ts tests/migration-0054-catalogue.live.test.ts tests/migrate.test.ts tests/migration-0051-0052-foreign-keys.live.test.ts tests/qa-m18-w1-organization-tables.adversarial.test.ts`
    4. `tests/test-organization-cleanup.live.test.ts tests/qa-m18-w8b-guard-drift-and-break-glass.live.test.ts`
-   5. **Then every other file of the package in the owner shape**, except `migration-0057.live.test.ts`. One of its
-      tests creates a role and needs the owner's yes each time [doc: `M23-owed-database-checks.md:16-17`].
+   5. **Then every other file of the package in the owner shape**, `migration-0057.live.test.ts` included. The copy on
+      `main` and here creates no role; the test that does is on M23's branch only [src] and needs the owner's yes.
       `neon-catalogue-availability-store.live` can fail once on a new database and pass on a rerun [doc: `:24-26`];
       record a rerun as a rerun.
 9. **Application-role files, in the application shape:**
@@ -1180,6 +1180,11 @@ the runbook says.
 The rerun is `neon-catalogue-availability-store.live`: 6 of 33 red on the first run, 33 passed unchanged on the next, as
 step 8.5 foretold for a new database. The skip compares the test database with the application's own and needs
 `DATABASE_URL`, which the owner shape leaves empty.
+
+[run] **`migration-0057.live`, later the same day, at `80b2c229`: 36 passed, 0 failed.** It was left out above because
+`M23-owed-database-checks.md` says that one of its tests creates a role. That test is not in this branch's copy of the
+file, so no role was created and that test was not run here. The role list, the schemas and the two settings rows read
+the same before and after.
 
 [run] Afterwards: organizations 1 and 2 only; 0 usage rows, passes, sign-ups, accounts and designs; no other host; 30
 tables with forced row security; ledger level.
@@ -1235,9 +1240,7 @@ All [src] unless marked.
 - **Coordinator:**
   - dispatch round 1 once S0 is committed, then rounds 2 and 3 (§3);
   - tell the M23 session that M21 holds `0061` and `0062`, so M23 starts at `0063`;
-  - run §7 after round 3;
-  - decide whether D7's apply-first order for M21 needs a dated decision record beside ADR 0203 (this plan records
-    it; ADR 0203 is scoped to M23's files and names this order as its own alternative).
+  - run §7 after round 3.
 - **Owner:**
   - nothing for the test database (§7);
   - at M21's close, the D7 order on preview and then production, before the merge, with `0056`–`0060` applied first.
