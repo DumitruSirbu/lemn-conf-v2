@@ -39,7 +39,8 @@ const ALLOWLIST: readonly Opener[] = [
   // Not tenant stores: the openers themselves, the executor, the host directory, the platform's rate-limit counter
   // and the public sign-up store (tables with no organization), the provisioning role's opener and its store, which
   // creates the organization every tenant row belongs to, the live directory read of the names a settlement
-  // checks, the migration runner's status reader and the test-database guard.
+  // checks, the migration runner's status reader, the platform command (the owner's statements over the two tables with
+  // no organization, `organizations` and `organization_signups`) and the test-database guard.
   ...owedTo(
     PLATFORM,
     "open-database.ts",
@@ -54,6 +55,7 @@ const ALLOWLIST: readonly Opener[] = [
     "neon-public-sign-up-store.ts",
     "migrate.ts",
     "migrate-status.ts",
+    "platform-organization.ts",
     "test-database-url.ts",
   ),
 ];

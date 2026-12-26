@@ -822,6 +822,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "adversarial QA of M23 W4's migration 0060 as the provisioning role (PROVISIONING_DATABASE_URL, beside the owner's and the application role's URLs, one test database): makes an organization in the role's own transaction and attacks another with multi-row, merge, view, DO-block and prepared inserts, shows the guard answering before row security, reads the row counts a silently skipped seed would hide, and, as the owner switched to the role in a rolled-back transaction, an old created_at beside this transaction's xmin and a sign-up pointed at Lemnaria; commits only one organization of its own marker and removes it; skips until the owner has applied 0060",
   },
+  "platform-organization.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W6 S1 (platform:org): as the owner, suspends and reactivates three organizations it creates (ids from 3), refuses the fallback, organization 1 and an unknown status by only reading them, holds a suspend uncommitted so a reactivate waits on its row lock, runs the real command line against the database, and runs expire-signups, whose prune deletes every expired row of a table that is not organization-scoped, so no other file that writes organization_signups runs beside it; asserts on its own rows by id and removes its sign-up rows by id prefix and its organizations by their marker",
+  },
   "neon-public-sign-up-store.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",

@@ -12,15 +12,17 @@ or running the command anywhere but `lemn_conf_m23_test`.
 | # | Decision | Why |
 | --- | --- | --- |
 | D1 | `pnpm platform:org <environment> <action> [slug]`. Actions: `list`, `suspend <slug>`, `reactivate <slug>`, `expire-signups`. No default for any argument; an extra argument, an unknown action, or a slug given to `list` or `expire-signups` is refused | A guess here writes on the wrong shop |
-| D2 | Connects as the owner by `MIGRATION_DATABASE_URL`, after `assertDeclaredEnvironmentReaches` (ADR 0169), and **asks the connected server for `current_database()`** before any write: a name other than the one the string gave ends the run. Every line names the reached database | §8's W6 focus: a command that runs against the wrong database |
+| D2 | Connects as the owner by `MIGRATION_DATABASE_URL`, after `assertDeclaredEnvironmentReaches` (ADR 0169). **The expected database name is also a condition inside each statement** (in one transaction with the reused prune for `expire-signups`), so a wrong database writes nothing. Every line names the reached database | §8's W6 focus: a command that runs against the wrong database. Over HTTP a separate `current_database()` query proves nothing about the next request |
 | D3 | `suspend` and `reactivate` are **one statement each**, which locks the row, decides and writes, and answers the row before and after. Only `status` is written | Two statements can disagree, and a reader between them sees a state the command never reported |
 | D4 | `suspend` refuses: an unknown slug; the fallback organization (W6-1); an organization that is not a `manufacturer` (organization 1 is the platform's own); a status other than `active` or `suspended`. `reactivate` refuses an unknown slug and a status other than those two, and **may** reactivate the fallback | The fallback is refused so that no deployment serves nobody. A fallback suspended by hand must be repairable |
 | D5 | Already in the asked state: nothing is written, the line says so, exit 0. A refusal exits 1 and writes nothing | A repeated command is not a fault |
 | D6 | A write is sent **once**. A lost reply says the outcome is unknown and to run `list`; it never says "nothing changed" | The rule of ADR 0201 d4 |
 | D7 | A stranger typed the display name, so it is printed as a JSON string with every character outside printable text escaped (control, bidi, zero-width). No e-mail, token or sign-up name is ever printed; `expire-signups` prints counts only (live, expired, consumed; before, removed, after) | Terminal escapes, and personal data in a session record |
 | D8 | `expire-signups` runs the nightly prune's own statement (`pruneExpiredSignUpsStatement`), not a second one | One rule for what is expired |
-| D9 | The line after a change says that servers follow within 30 seconds (the snapshot, W1) | An operator who looks at once would repeat the command |
+| D9 | The line after a change says that servers follow "usually within about half a minute"; the journey polls for 60 s | The snapshot is refreshed every 30 s, and a server was seen to follow after 30.8 s |
 | D10 | The journey has **its own Playwright config** and server, on its own ports, reusing `tests/e2e-signup/support`. Its mail goes through the real Gmail adapter to a local double that the preload redirects to; invented credentials; every other outside host refused | The fake sender cannot be read from a production build, and no run has yet followed a link out of a mail |
+| D11 | The modules are not exported from the package's `index.ts`, and a test pins it | The web app must not be able to suspend an organization |
+| D12 | `expire-signups` never runs live beside a browser suite of the sign-up | It deletes every expired row of the database, and those suites plant some and take no lock |
 
 ## 2. Slices
 
