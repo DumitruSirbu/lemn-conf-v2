@@ -48,7 +48,7 @@ export interface PlatformArguments {
 
 const COMMAND_NAME = "platform-org";
 const USAGE =
-  "Usage: pnpm platform:org <environment> list | suspend <slug> | reactivate <slug> | expire-signups.";
+  "Usage: pnpm --silent platform:org <environment> list | suspend <slug> | reactivate <slug> | expire-signups.";
 
 const ENVIRONMENT_NAME = /^[A-Za-z0-9_-]{1,63}$/;
 
@@ -236,12 +236,16 @@ async function listOrganizations(
   target: PlatformTarget,
 ): Promise<PlatformResult> {
   const rows = await readRows(sql, target);
-  if (!isExpectedDatabase(rows))
-    return { kind: "refused", action: "list", reason: "wrong-database" };
-  const organizations = rows.flatMap((row) =>
-    row["id"] === null ? [] : [listedOrganizationOf(row, target)],
-  );
-  return { kind: "listed", organizations };
+  const [only] = rows;
+  if (rows.length === 1 && only?.["id"] === null) return emptyListingOf(only);
+  return { kind: "listed", organizations: listedOrganizationsOf(rows, target) };
+}
+
+/** The one row that has no organization: a database that is not the one named, or a table with none. */
+function emptyListingOf(row: Row): PlatformResult {
+  return row["is_expected_database"] === true
+    ? { kind: "listed", organizations: [] }
+    : { kind: "refused", action: "list", reason: "wrong-database" };
 }
 
 async function readRows(
@@ -272,8 +276,23 @@ async function readRows(
   }
 }
 
-function isExpectedDatabase(rows: readonly Row[]): boolean {
-  return rows.every((row) => row["is_expected_database"] === true);
+/** Every row is an organization of the database named, and the ids rise strictly: a doubled or a nameless row is no list. */
+function listedOrganizationsOf(
+  rows: readonly Row[],
+  target: PlatformTarget,
+): ListedOrganization[] {
+  const organizations = rows.map((row) => listedOrganizationOf(row, target));
+  const ids = organizations.map(({ id }) => id);
+  const isAscending = ids.every(
+    (id, index) => index === 0 || id > (ids[index - 1] ?? id),
+  );
+  if (
+    !isAscending ||
+    !rows.every((row) => row["is_expected_database"] === true)
+  ) {
+    throw unreadableListing(target);
+  }
+  return organizations;
 }
 
 function listedOrganizationOf(
@@ -283,11 +302,15 @@ function listedOrganizationOf(
   const organization = organizationOf(row, row["status"]);
   const isFallback = row["is_fallback"];
   if (organization === "unreadable" || typeof isFallback !== "boolean") {
-    throw new MigrationExecutionError(
-      `Could not list the organizations of ${printedDatabaseOf(target)}: a row is not one the directory can read. Nothing was changed: this action only reads.`,
-    );
+    throw unreadableListing(target);
   }
   return { ...organization, isFallback };
+}
+
+function unreadableListing(target: PlatformTarget): MigrationExecutionError {
+  return new MigrationExecutionError(
+    `Could not list the organizations of ${printedDatabaseOf(target)}: a row is not one the directory can read, or the list repeats or skips one. Nothing was changed: this action only reads.`,
+  );
 }
 
 function organizationOf(
@@ -327,47 +350,90 @@ async function changeStatus(
   return statusResultOf(reply, run);
 }
 
+const ORGANIZATION_COLUMNS = [
+  "id",
+  "slug",
+  "kind",
+  "display_name",
+  "status_before",
+  "status_after",
+  "outcome",
+] as const;
+
+/** The reply names a database and no organization: the slug has none, or the database is not the one named. */
+function isWithoutOrganization(row: Row): boolean {
+  return ORGANIZATION_COLUMNS.every((column) => row[column] === null);
+}
+
 function statusResultOf(reply: unknown, run: StatusRun): PlatformResult {
   const { target, action } = run;
   const row = onlyRowOf(reply, target, action);
   const reachedExpected = row["is_expected_database"];
-  if (typeof reachedExpected !== "boolean") {
+  if (typeof reachedExpected !== "boolean")
     throw unknownOutcome(target, action);
+  if (isWithoutOrganization(row)) {
+    const reason = reachedExpected ? "unknown-organization" : "wrong-database";
+    return { kind: "refused", action, reason };
   }
-  if (!reachedExpected) {
-    return { kind: "refused", action, reason: "wrong-database" };
-  }
-  if (row["outcome"] === null && row["id"] === null) {
-    return { kind: "refused", action, reason: "unknown-organization" };
-  }
-  const outcome = row["outcome"];
-  const organization = organizationOf(row, row["status_before"]);
-  if (organization === "unreadable" || !isStatusOutcome(outcome))
-    throw unknownOutcome(target, action);
-  return settledStatusResult({
-    outcome,
-    organization,
-    statusAfter: row["status_after"],
-    run,
-  });
+  if (!reachedExpected) throw unknownOutcome(target, action);
+  return settledStatusResult(statusFactsOf(row, run), run);
 }
 
-interface SettledStatus {
+interface StatusFacts {
   readonly outcome: (typeof STATUS_OUTCOMES)[number];
   readonly organization: Organization;
   readonly statusAfter: unknown;
-  readonly run: StatusRun;
 }
 
-function settledStatusResult({
-  outcome,
-  organization,
-  statusAfter,
-  run,
-}: SettledStatus): PlatformResult {
-  const { action, target, rule } = run;
+/** The row of the slug asked for, readable, with an outcome the rule can give. Anything else is not a reply to this run. */
+function statusFactsOf(row: Row, run: StatusRun): StatusFacts {
+  const organization = organizationOf(row, row["status_before"]);
+  const outcome = row["outcome"];
+  const facts =
+    organization !== "unreadable" && isStatusOutcome(outcome)
+      ? { outcome, organization, statusAfter: row["status_after"] }
+      : undefined;
+  if (facts === undefined || !isAnswerToRun(facts, run)) {
+    throw unknownOutcome(run.target, run.action);
+  }
+  return facts;
+}
+
+function isAnswerToRun(facts: StatusFacts, { slug, rule }: StatusRun): boolean {
+  return facts.organization.slug === slug && isOutcomePossible(facts, rule);
+}
+
+/** What the statement can answer for this rule, from the status it found and the status it left. */
+function isOutcomePossible(
+  { outcome, organization, statusAfter }: StatusFacts,
+  rule: StatusRule,
+): boolean {
+  const before = organization.status;
+  switch (outcome) {
+    case "change":
+      return before === rule.from && statusAfter === rule.to;
+    case "already":
+      return before === rule.to && statusAfter === rule.to;
+    case "refused-fallback":
+      return rule.isFallbackRefused && statusAfter === before;
+    case "refused-kind":
+      return (
+        rule.isNonManufacturerRefused &&
+        organization.kind !== "manufacturer" &&
+        statusAfter === before
+      );
+    case "refused-status":
+      return (
+        before !== rule.from && before !== rule.to && statusAfter === before
+      );
+  }
+}
+
+function settledStatusResult(
+  { outcome, organization }: StatusFacts,
+  { action, rule }: StatusRun,
+): PlatformResult {
   if (outcome === "change") {
-    if (statusAfter !== rule.to) throw unknownOutcome(target, action);
     return { kind: "changed", action, organization, statusAfter: rule.to };
   }
   if (outcome === "already") return { kind: "unchanged", action, organization };
@@ -470,12 +536,18 @@ function prunedResultOf(
     reply.length !== Object.keys(EXPIRE_REPLY).length
   )
     throw unsettled();
+  if (!isGuardAnswer(reply[EXPIRE_REPLY.guard])) throw unsettled();
   const before = countsOf(reply[EXPIRE_REPLY.before]);
   const removed = removedOf(reply[EXPIRE_REPLY.prune]);
   const after = countsOf(reply[EXPIRE_REPLY.after]);
   if (before === undefined || removed === undefined || after === undefined)
     throw unsettled();
   return { kind: "signups-pruned", before, removed, after };
+}
+
+/** The guard's one row holds 1: the server is the database named. Absent, doubled or 0 is not a pass. */
+function isGuardAnswer(rows: unknown): boolean {
+  return singleRowOf(rows)?.["is_expected_database"] === 1;
 }
 
 function singleRowOf(rows: unknown): Row | undefined {

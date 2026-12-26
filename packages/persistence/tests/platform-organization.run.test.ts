@@ -58,6 +58,17 @@ const ROW = {
   outcome: "change",
 };
 
+const NO_ORGANIZATION = (isExpectedDatabase: boolean) => ({
+  is_expected_database: isExpectedDatabase,
+  id: null,
+  slug: null,
+  kind: null,
+  display_name: null,
+  status_before: null,
+  status_after: null,
+  outcome: null,
+});
+
 async function failureOf(attempt: () => Promise<unknown>): Promise<unknown> {
   try {
     await attempt();
@@ -99,13 +110,17 @@ describe("a status change", () => {
   );
 
   it.each([
-    ["refused-fallback", "fallback"],
-    ["refused-kind", "not-a-manufacturer"],
-    ["refused-status", "unknown-status"],
+    ["refused-fallback", "fallback", {}],
+    ["refused-kind", "not-a-manufacturer", { kind: "consumer" }],
+    [
+      "refused-status",
+      "unknown-status",
+      { status_before: "archived", status_after: "archived" },
+    ],
   ])(
     "answers %s as a refusal for %s, with the organization it found",
-    async (outcome, reason) => {
-      answerQueryWith([{ ...ROW, status_after: "active", outcome }]);
+    async (outcome, reason, found) => {
+      answerQueryWith([{ ...ROW, status_after: "active", outcome, ...found }]);
 
       expect(await suspend()).toMatchObject({
         kind: "refused",
@@ -116,8 +131,8 @@ describe("a status change", () => {
   );
 
   it("tells a slug nobody has from a database that is not the one named", async () => {
-    answerQueryWith([{ is_expected_database: true, outcome: null, id: null }]);
-    answerQueryWith([{ is_expected_database: false, outcome: null, id: null }]);
+    answerQueryWith([NO_ORGANIZATION(true)]);
+    answerQueryWith([NO_ORGANIZATION(false)]);
 
     expect(await suspend()).toEqual({
       kind: "refused",
@@ -141,6 +156,15 @@ describe("a status change", () => {
       [{ ...ROW, is_expected_database: "t" }],
     ],
     ["no outcome beside a row that has an id", [{ ...ROW, outcome: null }]],
+    ["a row of another slug than the one asked", [{ ...ROW, slug: "other" }]],
+    [
+      "a database that is not the one named, beside an organization",
+      [{ ...ROW, is_expected_database: false }],
+    ],
+    [
+      "a refusal that moved the status",
+      [{ ...ROW, outcome: "refused-fallback" }],
+    ],
     ["a row that is not an organization", [{ ...ROW, kind: "enterprise" }]],
     [
       "a change whose status after is not the one asked",
@@ -352,6 +376,20 @@ describe("expire-signups", () => {
   );
 
   it.each([
+    ["a guard with no row", [[], REPLY[1], REPLY[2], REPLY[3]]],
+    [
+      "a guard that answered 0",
+      [[{ is_expected_database: 0 }], REPLY[1], REPLY[2], REPLY[3]],
+    ],
+    [
+      "a guard that answered twice",
+      [
+        [{ is_expected_database: 1 }, { is_expected_database: 1 }],
+        REPLY[1],
+        REPLY[2],
+        REPLY[3],
+      ],
+    ],
     ["three results", REPLY.slice(0, 3)],
     [
       "a count that is not a number",

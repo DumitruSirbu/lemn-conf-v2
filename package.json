@@ -21,7 +21,7 @@
     "gate:sca": "pnpm audit --audit-level=high --prod",
     "lint": "pnpm --workspace-concurrency=1 --recursive run lint",
     "lint:fix": "pnpm --workspace-concurrency=1 --recursive run lint:fix",
-    "platform:org": "pnpm --filter @lemnaria/persistence run platform-org",
+    "platform:org": "pnpm --silent --filter @lemnaria/persistence run platform-org",
     "prepare": "git config core.hooksPath .githooks || true",
     "test": "pnpm --workspace-concurrency=1 --recursive run test",
     "test:e2e": "pnpm --filter @lemnaria/web run test:e2e",

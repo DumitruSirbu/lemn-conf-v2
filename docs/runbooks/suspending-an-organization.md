@@ -31,6 +31,7 @@ organization is a different act that has no command (backlog 348).
 
    Source-verified, 2026-12-26: `apps/web/src/lib/server/organization/host-source.ts` (`selectHostSource`) and `apps/web/src/proxy.ts`
    (`proxy`: a `none` source answers the request without a directory read).
+
 4. **Read the list first.** The slug you will type is the one `list` prints.
 
 ## The commands
@@ -38,11 +39,15 @@ organization is a different act that has no command (backlog 348).
 The first argument is the environment, always typed, never defaulted. From the repository root:
 
 ```sh
-pnpm platform:org production list
-pnpm platform:org production suspend <slug>
-pnpm platform:org production reactivate <slug>
-pnpm platform:org production expire-signups
+pnpm --silent platform:org production list
+pnpm --silent platform:org production suspend <slug>
+pnpm --silent platform:org production reactivate <slug>
+pnpm --silent platform:org production expire-signups
 ```
+
+Always give `--silent`: without it `pnpm` prints what you typed, the arguments in full, before any script runs and before the
+command can refuse them. That echo of the outer `pnpm` cannot be switched off from inside the command and is accepted when
+`--silent` is left out, so never paste a connection string, or anything else secret, as an argument.
 
 For preview, the same with `preview`, under the subshell of step 1 above. An environment that is not the one the credential
 reaches ends the run before any connection: `MigrationTargetMismatchError`, exit 1. Slugs are DNS labels (lower case letters,
@@ -50,24 +55,24 @@ digits and hyphens, at most 63 characters); anything else, and any extra argumen
 
 **Do not follow the advice that ends a mismatch refusal.** The text is shared with the migration commands and its example
 names `migrate <environment>`. Never run `migrate` to get past it; set `MIGRATION_DATABASE_URL` for that one invocation as
-*Before you run it*, step 1, says, and run `platform:org` again.
+_Before you run it_, step 1, says, and run `platform:org` again.
 
 ## Reading the output
 
 Every line starts `[platform-org] <database>:`, naming the database the run reached, so read that first. Results and refusals
 go to standard output, faults to standard error.
 
-| Line says | Meaning | Exit |
-| --- | --- | --- |
-| `suspended organization 7 acme "Acme": active -> suspended.` then a line that servers pick the change up usually within about half a minute | Done | 0 |
-| `reactivated organization 7 acme "Acme": suspended -> active.` and the same second line | Done | 0 |
-| `... is already suspended; nothing was written.` (or `active`) | A repeat. Nothing was written | 0 |
-| `suspend refused: ... the fallback ...` | Organization 2, Lemnaria, answers every unmapped host; suspending it would leave a deployment serving nobody. Nothing was written | 1 |
-| `suspend refused: ... not a manufacturer` | Organization 1 is the platform's own. Nothing was written | 1 |
-| `... refused: ... neither active nor suspended` | The row's status is one this command does not move. Nothing was written | 1 |
-| `refused: no organization has that slug` | Nothing was written | 1 |
-| `refused: the server answered as a database other than the one this run reached by name` | The statement compared `current_database()` with the name in the connection string and they differ. Nothing was written. Stop and ask the owner | 1 |
-| `PlatformOutcomeUnknownError: The outcome of ... is not known` | See *A lost reply* | 1 |
+| Line says                                                                                                                                   | Meaning                                                                                                                                         | Exit |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| `suspended organization 7 acme "Acme": active -> suspended.` then a line that servers pick the change up usually within about half a minute | Done                                                                                                                                            | 0    |
+| `reactivated organization 7 acme "Acme": suspended -> active.` and the same second line                                                     | Done                                                                                                                                            | 0    |
+| `... is already suspended; nothing was written.` (or `active`)                                                                              | A repeat. Nothing was written                                                                                                                   | 0    |
+| `suspend refused: ... the fallback ...`                                                                                                     | Organization 2, Lemnaria, answers every unmapped host; suspending it would leave a deployment serving nobody. Nothing was written               | 1    |
+| `suspend refused: ... not a manufacturer`                                                                                                   | Organization 1 is the platform's own. Nothing was written                                                                                       | 1    |
+| `... refused: ... neither active nor suspended`                                                                                             | The row's status is one this command does not move. Nothing was written                                                                         | 1    |
+| `refused: no organization has that slug`                                                                                                    | Nothing was written                                                                                                                             | 1    |
+| `refused: the server answered as a database other than the one this run reached by name`                                                    | The statement compared `current_database()` with the name in the connection string and they differ. Nothing was written. Stop and ask the owner | 1    |
+| `PlatformOutcomeUnknownError: The outcome of ... is not known`                                                                              | See _A lost reply_                                                                                                                              | 1    |
 
 `reactivate` may reactivate the fallback, so a fallback suspended by hand can be repaired. A display name is printed as a quoted
 string with every unprintable character written `\uXXXX`: a name that looks odd here was typed by a stranger. The command
@@ -106,7 +111,7 @@ change again only if the status is not the one you wanted; a repeat of an applie
 
 ## Undo
 
-`pnpm platform:org <environment> reactivate <slug>`. The organization serves again within about half a minute, with its design
+`pnpm --silent platform:org <environment> reactivate <slug>`. The organization serves again within about half a minute, with its design
 and prices as they were, because nothing was removed.
 
 ## Related

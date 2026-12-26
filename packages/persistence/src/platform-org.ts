@@ -7,7 +7,7 @@
  * database `MIGRATION_DATABASE_URL` names (ADR 0169) before any connection is opened.
  */
 
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { loadEnvLocal } from "./load-env.js";
@@ -26,12 +26,13 @@ import {
 } from "./platform-organization-report.js";
 import { readMigrationDatabaseUrl } from "./read-database-url.js";
 
-// Compared as filesystem paths, as `migrate.ts` does: `import.meta.url` percent-encodes a space and `process.argv[1]`
-// does not (ADR 0013).
+// Compared as real paths: `import.meta.url` percent-encodes a space and `process.argv[1]` does not (ADR 0013), and
+// Node resolves a symlinked script for the module but not for `argv[1]`, so a link to this file would otherwise exit 0
+// having done nothing.
 const invokedPath = process.argv[1];
 const isDirectCliInvocation =
   invokedPath !== undefined &&
-  resolve(fileURLToPath(import.meta.url)) === resolve(invokedPath);
+  realpathSync(fileURLToPath(import.meta.url)) === realpathSync(invokedPath);
 
 if (isDirectCliInvocation) {
   await runPlatformOrganizationCli();

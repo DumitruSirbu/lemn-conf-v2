@@ -828,6 +828,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M23 W6 S1 (platform:org): as the owner, suspends and reactivates three organizations it creates (ids from 3), refuses the fallback, organization 1 and an unknown status by only reading them, holds a suspend uncommitted so a reactivate waits on its row lock, runs the real command line against the database, and runs expire-signups, whose prune deletes every expired row of a table that is not organization-scoped, so no other file that writes organization_signups runs beside it; asserts on its own rows by id and removes its sign-up rows by id prefix and its organizations by their marker",
   },
+  "qa-m23-w6-s1-races.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M23 W6 S1 (platform:org): as the owner, makes organizations of its own marker m23w6qa- (ids from 3) and suspends and reactivates only those, behind a holder session whose uncommitted edit, rename, delete or lock the commands are proven to wait on (pg_blocking_pids), compares whole rows with xmin and ctid, sends names that differ from the database reached, runs the real command line over display names of escape codes, and reads organizations 1 and 2 without ever naming them in a command; never runs expire-signups, so it needs no exclusive lock; removes its organizations by marker",
+  },
   "neon-public-sign-up-store.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",

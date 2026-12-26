@@ -1,4 +1,8 @@
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import { neon } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -35,6 +39,12 @@ import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 // Exclusive: `expire-signups` deletes every expired row of a table that is not organization-scoped, so no other file
 // that writes `organization_signups` runs beside this one (as `neon-public-sign-up-store.live.test.ts`).
 holdExclusiveTestSchemaLock();
+
+const REPOSITORY_ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../..",
+);
+const execFileAsync = promisify(execFile);
 
 const SUITE_NAME = "platform:org (live test database)";
 const SLUG_MARKER = "m23w6-platform-org-live-";
@@ -350,6 +360,27 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         expect(result.stderr).toBe("");
         expect(result.stdout).not.toContain("postgres");
       }
+    });
+
+    it("through the root script with --silent, prints the command's own lines and nothing of what was typed or run", async () => {
+      const { stdout, stderr } = await execFileAsync(
+        "pnpm",
+        ["--silent", "platform:org", ENVIRONMENT, "list"],
+        {
+          cwd: REPOSITORY_ROOT,
+          env: {
+            PATH: process.env["PATH"] ?? "",
+            HOME: process.env["HOME"] ?? "",
+            MIGRATION_DATABASE_URL: liveTestDatabaseUrl,
+          },
+        },
+      );
+
+      expect(stderr).toBe("");
+      const lines = stdout.trimEnd().split("\n");
+      expect(lines.length).toBeGreaterThan(2);
+      for (const line of lines) expect(line).toMatch(/^\[platform-org\] /);
+      expect(stdout).not.toMatch(/pnpm|^> /m);
     });
 
     it("refuses a label that is not this database's, exit 1, before it connects", async () => {
