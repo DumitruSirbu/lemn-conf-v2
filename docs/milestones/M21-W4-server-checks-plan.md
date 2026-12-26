@@ -262,7 +262,9 @@ receives none of these.** The mint's 429 builder joins `rate-limit/rate-limited-
 builders live in one new file, `lib/server/entitlement/entitlement-responses.ts`. The copy's log policy
 `daily-allowance` matches `POLICY_NAME_SHAPE` (`account-log.ts:87`).
 `DAILY_ALLOWANCE_REACHED_CODE` lives beside `MINT_LIMIT_REACHED_CODE` in `persistence/design-request-errors.ts:64-65`,
-because the client compares it.
+because the client compares it. **The client must read the 429's body once and compare it with both codes:**
+`isLimitRefusal` calls `response.json()` (`fetch-configuration-repository.ts:120-135`), and a second call on the same
+answer fails and reads as "not the limit" (coordinator).
 
 ### 2.10 Test shape
 
@@ -306,6 +308,10 @@ must turn the suite red; moving the correlate with the behaviour kept must leave
   top-level body members. The arbitraries exclude the inputs the routes legitimately read: `cookie` names used by the
   session, token and visitor; `x-expected-revision`; `content-type`; `sec-fetch-site`; `origin`; `host` and the host
   source's header; and the network source's header.
+  - **Random names alone cannot find a real leak** (coordinator). Mix in a fixed dictionary of names: `accountId`,
+    `x-account-id`, `account_id`, `organizationKind`, `x-organization-kind`, `unlockedTiers`, `premiumPassExpiresAt`,
+    `now`, `usedToday`, `newKitchensPerDay`. Mix in hostile values, one of them the id of a **second account that holds
+    an unexpired pass and an unused allowance**. The "read a header" sabotage uses a name from this list.
 - **W4-6 parity:**
   - For every `ms` from `Date.parse("0001-01-01T00:00:00.000Z")` to `Date.parse("9999-12-31T23:59:59.999Z")`,
     `allowanceDayOf(ms)` satisfies `requireAllowanceDay` **and** equals `new Date(ms).toISOString().slice(0, 10)`,
@@ -380,6 +386,10 @@ property file.
     callers exactly as at `44f45605`: statuses, cookie names and attributes (values aside), and body shapes.
   - Neither store getter is called (the throwing getters of §2.10).
   - No `loadEditable` is made by a save.
+  - **With `wall-lift` injected as premium, an organization 2 `PUT` and `PATCH` that add it answer 200**, with no
+    `loadEditable`, no session read for entitlements and no pass getter call. Without the injection this proof is empty:
+    every real type is basic, so step 1 of §2.7 returns before any getter. Sabotage: remove the kind gate on the save,
+    and this case goes red (coordinator, 2026-12-26).
   - Every suite listed in §2.10 passes with no edit.
 - **W4-2 (consumer mint).**
   - No session answers 401 `SIGN_IN_REQUIRED`. A session without `design.edit.own` (unconfirmed address, operator,
@@ -506,7 +516,8 @@ pnpm format:check
   stored revision": the copy adds nothing to its source. A lapsed pass holder can therefore multiply premium kitchens,
   one allowance unit each. See Q-W4-1.
 - **The shared resolver type gains a field.** Every design and account route reads it; the call sites were not
-  counted. The field is additive. The one test mock that omits it stops at the limiter (§2.10).
+  counted. The field is additive. The test mocks that omit it stop at the
+  limiter (§2.10) or serve only refusals given before the kind is read (coordinator's grep, 2026-12-26).
 - **Organization 1 is unreachable live** until the host gate opens (parent §10). W4 is proved on fakes and on one live
   store file.
 - **A merge before the apply makes every consumer mint answer 503** (ADR 0204; W3 R3). Lemnaria is unaffected.
