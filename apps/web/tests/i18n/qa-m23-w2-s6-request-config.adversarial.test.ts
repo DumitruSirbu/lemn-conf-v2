@@ -17,6 +17,7 @@ import {
 } from "../../src/i18n/pseudo-locale";
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
+import { PLATFORM_NAME } from "../../src/signup/platform-name";
 import { OrganizationSuspendedError } from "../../src/lib/server/organization/request-organization";
 import {
   ACME,
@@ -107,15 +108,18 @@ describe("the request config's brand, asked of every kind of directory answer", 
 
   describe.each(LOCALES)("in %s", (locale) => {
     it.each(["database", "unavailable", "misconfigured"] as const)(
-      "falls back to the files' own catalogue, `Lemnaria` and all, on an outage of kind `%s`, whatever host asked (the recorded residual of D8, Q14)",
+      "falls back to the files' own catalogue under the platform's name for `brand`, never `Lemnaria`, on an outage of kind `%s`, whatever host asked (Q-S6-1)",
       async (failure) => {
         useOrganizationDirectory(directoryThatFailsWith(failure));
         serveRequestsFrom(ACME_HOST);
 
         const messages = await configOf(locale);
 
-        expect(messages).toEqual(shopCatalogueOf(FILES[locale]));
-        expect(messages.brand).toBe("Lemnaria");
+        expect(messages).toEqual({
+          ...shopCatalogueOf(FILES[locale]),
+          brand: PLATFORM_NAME,
+        });
+        expect(messages.brand).not.toBe("Lemnaria");
       },
     );
 
@@ -144,7 +148,7 @@ describe("the request config's brand, asked of every kind of directory answer", 
 
       const after = await configOf(locale);
 
-      expect([during.brand, after.brand]).toEqual(["Lemnaria", "Acme"]);
+      expect([during.brand, after.brand]).toEqual([PLATFORM_NAME, "Acme"]);
     });
 
     it("answers two organizations one after the other each their own name, and the first again after the second", async () => {

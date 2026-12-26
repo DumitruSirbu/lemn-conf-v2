@@ -83,7 +83,7 @@ prints no e-mail address, token or sign-up name, and never a connection string.
 ## What a suspension stops, and what it does not
 
 **Stops** (source-read from [the W1 plan](../milestones/M23-W1-host-gate-plan.md), D9 to D10 and S3; not re-run here): the
-organization's pages, its staff pages and its routes answer an empty `503` with `X-Robots-Tag: noindex` and write nothing,
+organization's pages, its staff pages and its routes answer `503` (a short page for a page, empty for a route) with `X-Robots-Tag: noindex` and write nothing,
 the contact form included, so nothing a visitor sends while it is suspended is stored. The `503` is temporary, never a `404`.
 During a database outage the proxy lets a request through and the route refuses it, so a page may show the framework's error
 instead.
@@ -91,7 +91,7 @@ instead.
 **Does not stop:** the nightly jobs and backups. They list organizations of every status (`statuses: EVERY` in
 `backup-designs.ts`, `backup-presets.ts`, `backup-price-dashboard.ts`, the rate-limit prune and the staff-change digest), so a
 suspended organization is still backed up. Nothing is deleted: designs, prices, accounts, sessions, hosts and the slug stay, so
-the name is still taken and the sign-up form refuses it. The Q12 page a visitor would see (backlog) is not built: the `503` is empty.
+the name is still taken and the sign-up form refuses it. A visitor of a page sees two sentences in the language of the address (Q12): the page is unavailable for now, come back later.
 
 **How long it takes.** A server reads the directory at most every 30 seconds (`SNAPSHOT_INTERVAL_MS`), and one measurement
 of the change reaching a server took 30.8 s (relayed by the coordinator, 2026-12-26; not re-measured here). Say "about half a

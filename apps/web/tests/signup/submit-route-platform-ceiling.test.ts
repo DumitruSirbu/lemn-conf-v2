@@ -162,7 +162,7 @@ describe("the platform's share of sign-up mails", () => {
     ]);
   });
 
-  it("is spent by its own bucket alone: the same count past the figure refuses on the third hit of a request and no other", async () => {
+  it("is not counted for an address past its ceiling: that request is answered 429 on its second hit and never makes a third", async () => {
     const store = currentPlatformCeilingStore();
     const real = store.recordHits.bind(store);
     let calls = 0;
@@ -175,7 +175,8 @@ describe("the platform's share of sign-up mails", () => {
 
     const response = await route.POST(visitorNumber(1));
 
-    expect(response.status).toBe(202);
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ status: "rate-limited" });
     expect(calls).toBe(2);
     expect(currentSignUpWorld().database.committed().signUps.size).toBe(0);
   });

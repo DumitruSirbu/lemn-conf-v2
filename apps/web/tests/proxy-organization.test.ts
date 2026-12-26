@@ -6,6 +6,7 @@ import type {
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import roMessages from "../src/messages/ro.json";
 import {
   ACCOUNT_PAGE_HEADERS,
   CONTENT_SECURITY_POLICY_MODE,
@@ -230,21 +231,55 @@ describe("proxy: inbound x-lemnaria-organization* headers never reach the applic
   );
 });
 
-const SUSPENDED_PATHS = [
-  "/",
-  "/ro",
-  "/ro/privacy-notice",
+const SUSPENDED_PAGES = ["/", "/ro", "/ro/privacy-notice"] as const;
+const SUSPENDED_EMPTY_PATHS = [
   "/api/presets",
   API_ROUTE,
+  "/api/presets/abc/image",
+  "/api/staff/presets/abc/image",
 ] as const;
+const RO_SUSPENDED_WORDS = [
+  roMessages.designLoadError.suspendedTitle,
+  roMessages.designLoadError.suspendedBody,
+] as const;
+const RU_SUSPENDED_WORDS = [
+  "Эта страница временно недоступна",
+  "Пожалуйста, зайди позже.",
+] as const;
+
+function expectNoPassOn(answer: Response): void {
+  expect(answer.headers.get("x-middleware-next")).toBeNull();
+  expect(answer.headers.get("x-middleware-override-headers")).toBeNull();
+  expect(answer.headers.get("location")).toBeNull();
+}
 
 describe("proxy: a suspended organization (W1-4)", () => {
   beforeEach(() => {
     vi.stubEnv(TRUSTED_HOST_SOURCE_VARIABLE, "host");
   });
 
-  it.each(SUSPENDED_PATHS)(
-    "answers %s with an empty 503 and noindex, never the fallback's page, and forwards nothing",
+  it.each(SUSPENDED_PAGES)(
+    "answers the page %s with a 503 in words, never stored and noindex, and forwards nothing",
+    async (path) => {
+      const proxy = await freshProxy();
+
+      const answer = await proxy(requestTo(path, { host: SUSPENDED_HOST }));
+      const html = await answer.text();
+
+      expect(answer.status).toBe(503);
+      expect(answer.headers.get("content-type")).toBe(
+        "text/html; charset=utf-8",
+      );
+      expect(answer.headers.get("cache-control")).toBe("no-store");
+      expect(answer.headers.get("x-robots-tag")).toBe("noindex");
+      for (const sentence of RO_SUSPENDED_WORDS)
+        expect(html).toContain(sentence);
+      expectNoPassOn(answer);
+    },
+  );
+
+  it.each(SUSPENDED_EMPTY_PATHS)(
+    "answers %s, which no person reads, with an empty 503, never stored and noindex, and forwards nothing",
     async (path) => {
       const proxy = await freshProxy();
 
@@ -252,10 +287,31 @@ describe("proxy: a suspended organization (W1-4)", () => {
 
       expect(answer.status).toBe(503);
       expect(await answer.text()).toBe("");
+      expect(answer.headers.get("content-type")).toBeNull();
+      expect(answer.headers.get("cache-control")).toBe("no-store");
       expect(answer.headers.get("x-robots-tag")).toBe("noindex");
-      expect(answer.headers.get("x-middleware-next")).toBeNull();
-      expect(answer.headers.get("x-middleware-override-headers")).toBeNull();
-      expect(answer.headers.get("location")).toBeNull();
+      expectNoPassOn(answer);
+    },
+  );
+
+  it.each([undefined, "vercel"])(
+    "gives the suspended answer of an account page the headers of every refusal of a page, whether a network source is named or not (%s)",
+    async (networkSource) => {
+      if (networkSource !== undefined) {
+        vi.stubEnv("CLIENT_NETWORK_SOURCE", networkSource);
+      }
+      const proxy = await freshProxy();
+
+      const answer = await proxy(
+        requestTo("/ro/account/login", { host: SUSPENDED_HOST }),
+      );
+
+      expect(answer.status).toBe(503);
+      expect(answer.headers.get("x-robots-tag")).toBe("noindex");
+      expect(answer.headers.get("cache-control")).toBe("no-store");
+      expect(answer.headers.get("content-type")).toBe(
+        "text/html; charset=utf-8",
+      );
     },
   );
 
@@ -267,6 +323,122 @@ describe("proxy: a suspended organization (W1-4)", () => {
 
     expect(answer.status).toBe(503);
     expect(pageLimiter.refusalOfPageRead).not.toHaveBeenCalled();
+  });
+
+  it.each(["/ru", "/ru/privacy-notice", "/ru/d/V1StGXR8Z5jdHi6BmyT_a"])(
+    "tells %s in Russian, with the page's language declared",
+    async (path) => {
+      const proxy = await freshProxy();
+
+      const answer = await proxy(requestTo(path, { host: SUSPENDED_HOST }));
+      const html = await answer.text();
+
+      expect(answer.status).toBe(503);
+      expect(html).toContain('<html lang="ru">');
+      for (const sentence of RU_SUSPENDED_WORDS)
+        expect(html).toContain(sentence);
+      for (const sentence of RO_SUSPENDED_WORDS)
+        expect(html).not.toContain(sentence);
+    },
+  );
+
+  it.each(["/", "/xx", "/xx/privacy-notice", "/rox", "/r"])(
+    "tells %s, whose first segment is no offered language, in the default language",
+    async (path) => {
+      const proxy = await freshProxy();
+
+      const answer = await proxy(requestTo(path, { host: SUSPENDED_HOST }));
+      const html = await answer.text();
+
+      expect(answer.status).toBe(503);
+      expect(html).toContain('<html lang="ro">');
+      for (const sentence of RO_SUSPENDED_WORDS)
+        expect(html).toContain(sentence);
+    },
+  );
+
+  it.each(["/apiary", "/api-docs", "/ro/api", "/ro/api/presets", "/ru/api"])(
+    "reads %s as a page, since only a first segment of exactly `api` is a route",
+    async (path) => {
+      const proxy = await freshProxy();
+
+      const answer = await proxy(requestTo(path, { host: SUSPENDED_HOST }));
+
+      expect(answer.status).toBe(503);
+      expect(answer.headers.get("content-type")).toBe(
+        "text/html; charset=utf-8",
+      );
+      expect(await answer.text()).not.toBe("");
+    },
+  );
+
+  it.each(["/api", "/api/", "/api/presets/abc/image/"])(
+    "reads %s as a route and answers it with an empty 503",
+    async (path) => {
+      const proxy = await freshProxy();
+
+      const answer = await proxy(requestTo(path, { host: SUSPENDED_HOST }));
+
+      expect(answer.status).toBe(503);
+      expect(await answer.text()).toBe("");
+      expect(answer.headers.get("content-type")).toBeNull();
+    },
+  );
+
+  it("gives no reason and no organization name, loads nothing and runs nothing", async () => {
+    const proxy = await freshProxy();
+
+    const answer = await proxy(requestTo("/ro", { host: SUSPENDED_HOST }));
+    const html = await answer.text();
+
+    expect(html).not.toMatch(/suspend/i);
+    expect(html).not.toContain(SUSPENDED.displayName);
+    expect(html).not.toContain(SUSPENDED_HOST);
+    expect(html).not.toMatch(/<script|<link|<img|<iframe|src=|href=/i);
+  });
+
+  it("answers a HEAD request as it answers a GET: 503, never stored, noindex, the page's type", async () => {
+    const proxy = await freshProxy();
+    const head = new NextRequest(new URL("/ro", "https://lemnaria.test"), {
+      method: "HEAD",
+      headers: { host: SUSPENDED_HOST },
+    });
+
+    const answer = await proxy(head);
+
+    expect(answer.status).toBe(503);
+    expect(answer.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(answer.headers.get("cache-control")).toBe("no-store");
+    expect(answer.headers.get("x-robots-tag")).toBe("noindex");
+    expectNoPassOn(answer);
+  });
+
+  it("answers an empty 503 with the same headers when the page's words cannot load, and still hits no limiter", async () => {
+    vi.stubEnv("CLIENT_NETWORK_SOURCE", "vercel");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.doMock("@/lib/server/organization/suspended-page", () => {
+      throw new Error("the page's module cannot load");
+    });
+    const proxy = await freshProxy();
+
+    try {
+      const answer = await proxy(requestTo("/ro", { host: SUSPENDED_HOST }));
+
+      expect(answer.status).toBe(503);
+      expect(await answer.text()).toBe("");
+      expect(answer.headers.get("content-type")).toBeNull();
+      expect(answer.headers.get("cache-control")).toBe("no-store");
+      expect(answer.headers.get("x-robots-tag")).toBe("noindex");
+      expect(pageLimiter.refusalOfPageRead).not.toHaveBeenCalled();
+      expect(warn.mock.calls).toEqual([
+        [
+          "[organization]",
+          { event: "suspended-page-unavailable", errorName: "Error" },
+        ],
+      ]);
+    } finally {
+      vi.doUnmock("@/lib/server/organization/suspended-page");
+    }
   });
 
   it.each(["/api/cron/prune-rate-limits", "/api/cron/backup-presets"])(
@@ -308,7 +480,7 @@ describe("proxy: a suspended organization on a counted page read (W1-4)", () => 
     ["/ro/d/V1StGXR8Z5jdHi6BmyT_a", "noindex"],
     [SHARE_PATH, "noindex, nofollow"],
   ])(
-    "answers an empty 503 with noindex and the page's headers, and counts nothing: %s, no host source",
+    "answers the 503 page in words with noindex and the page's headers, and counts nothing: %s, no host source",
     async (path, robotsTag) => {
       useDirectory(countingDirectory(directoryWhoseFallbackIsSuspended()));
       const proxy = await freshProxy();
@@ -316,7 +488,10 @@ describe("proxy: a suspended organization on a counted page read (W1-4)", () => 
       const answer = await proxy(requestTo(path));
 
       expect(answer.status).toBe(503);
-      expect(await answer.text()).toBe("");
+      expect(answer.headers.get("content-type")).toBe(
+        "text/html; charset=utf-8",
+      );
+      expect(await answer.text()).toContain(RO_SUSPENDED_WORDS[0]);
       expect(answer.headers.get("x-robots-tag")).toBe(robotsTag);
       expect(
         answer.headers.has(cspResponseHeaderName(CONTENT_SECURITY_POLICY_MODE)),

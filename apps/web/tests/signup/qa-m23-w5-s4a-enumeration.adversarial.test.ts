@@ -8,7 +8,10 @@ import { asciiMailboxOf } from "@/lib/server/mail/plain-mailbox";
 import { judgeSignUp } from "@/signup/signup-form-model";
 
 import { drainAfterTasks, forgetAfterTasks } from "../support/after-queue";
-import { currentPlatformCeilingStore } from "../support/platform-ceiling-store";
+import {
+  currentPlatformCeilingStore,
+  freshPlatformCeilingStore,
+} from "../support/platform-ceiling-store";
 import { currentSignUpWorld } from "../support/signup-store";
 import { HOUR_MS, plantSignUpRow } from "../support/signup-rows";
 import {
@@ -53,8 +56,9 @@ const availability = await import("@/app/api/signup/availability/route");
 
 /**
  * M23 W5-S4a (QA), plan section 5 and SU-3/SU-8: what a caller can learn about an ADDRESS from the answer. Byte-for-byte
- * comparison over spellings and states, the counting of spellings, and, as recorded facts, the two things that do depend
- * on an address's state: its ceiling (the name stays free and an outage answers differently) and nothing else.
+ * comparison over spellings and states, the counting of spellings, and, as recorded facts, the one thing that does depend
+ * on an address's count: its ceiling, told `429` with the wait (Q-S4a-2, 2026-12-26) whoever holds the address, with the
+ * name left free.
  */
 
 const CHECK_INBOX_ANSWER = {
@@ -126,7 +130,11 @@ function plantOwnerOf(address: string, isConsumed: boolean): void {
   row.emailNormalForm = address.toLowerCase();
 }
 
-const STATES: readonly (readonly [string, (address: string) => void])[] = [
+type AddressState = readonly [string, (address: string) => void];
+
+/** The states an address can be in that the answer must not tell apart: the ceiling is not one of them (Q-S4a-2). The
+ *  loops over them reset the platform's counter after each, since the address's own count is a state of its own. */
+const STATES: readonly AddressState[] = [
   ["unknown", () => undefined],
   [
     "with a pending sign-up",
@@ -141,12 +149,6 @@ const STATES: readonly (readonly [string, (address: string) => void])[] = [
     },
   ],
   [
-    "past its ceiling",
-    () => {
-      spendTheAddressCeilingOnce();
-    },
-  ],
-  [
     "whose mail the sender refuses",
     () => senders.scriptedOutcomes.push({ ok: false, kind: "refused" }),
   ],
@@ -157,6 +159,13 @@ const STATES: readonly (readonly [string, (address: string) => void])[] = [
         .spyOn(currentSignUpWorld().store, "holdName")
         .mockRejectedValue(new SignUpStoreError("hold a name")),
   ],
+];
+
+const PAST_ITS_CEILING: AddressState = [
+  "past its ceiling",
+  () => {
+    spendTheAddressCeilingOnce();
+  },
 ];
 
 /** Spellings of one mailbox that the form accepts, and what the counted form of each is. */
@@ -195,6 +204,30 @@ describe("every accepted spelling of an address, in every state, is answered wit
         CHECK_INBOX_ANSWER,
       );
       vi.restoreAllMocks();
+      freshPlatformCeilingStore();
+      senders.scriptedOutcomes.length = 0;
+      stubSiteverify();
+    }
+  });
+});
+
+describe("every accepted spelling past the address's ceiling is told 429 with the wait, whoever holds the address", () => {
+  it.each(ACCEPTED_SPELLINGS)("%j", async (spelling) => {
+    for (const [name, arrange] of STATES) {
+      arrange(spelling);
+      PAST_ITS_CEILING[1](spelling);
+      const { request } = freshRequest(spelling);
+
+      const response = await route.POST(request);
+      await drainAfterTasks();
+
+      const whole = await wholeOf(response);
+      expect(whole.status, `${name}: ${spelling}`).toBe(429);
+      expect(whole.body).toBe(JSON.stringify({ status: "rate-limited" }));
+      expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      vi.restoreAllMocks();
+      freshPlatformCeilingStore();
       senders.scriptedOutcomes.length = 0;
       stubSiteverify();
     }
@@ -205,7 +238,7 @@ describe("every refused spelling is refused in the same words whoever holds it, 
   it.each(REFUSED_SPELLINGS)("%j", async (spelling) => {
     const answers: string[] = [];
     const bodies: string[] = [];
-    for (const [, arrange] of STATES) {
+    for (const [, arrange] of [...STATES, PAST_ITS_CEILING]) {
       arrange(spelling);
       const { request } = freshRequest(spelling);
 
@@ -215,6 +248,7 @@ describe("every refused spelling is refused in the same words whoever holds it, 
       answers.push(JSON.stringify(whole));
       bodies.push(whole.body);
       vi.restoreAllMocks();
+      freshPlatformCeilingStore();
       stubSiteverify();
     }
 
@@ -347,7 +381,7 @@ describe("an address the form accepts is never answered 503 by the ceiling, over
 });
 
 describe("what an address's state does change, recorded as facts and not as a ruling", () => {
-  it("a past-ceiling address leaves the name free, so the same name asked again reads available: the one thing a caller can learn is that the address was past its ceiling", async () => {
+  it("a past-ceiling address is told 429 and leaves the name free, so the same name asked again reads available", async () => {
     spendTheAddressCeilingOnce();
     const { slug, request } = freshRequest("victim@acme-mobila.example.test");
 
@@ -360,7 +394,7 @@ describe("what an address's state does change, recorded as facts and not as a ru
       }),
     );
 
-    expect(spent.status).toBe(202);
+    expect(spent.status).toBe(429);
     expect(await afterwards.json()).toEqual({ status: "available" });
   });
 
@@ -378,7 +412,7 @@ describe("what an address's state does change, recorded as facts and not as a ru
     expect(await afterwards.json()).toEqual({ status: "taken" });
   });
 
-  it("the same name submitted twice for one address answers 202 then 409 under the ceiling, and 202 then 202 past it", async () => {
+  it("the same name submitted twice for one address answers 202 then 409 under the ceiling, and 429 then 429 past it", async () => {
     const underCeiling = freshRequest("v1@acme-mobila.example.test");
     const first = await route.POST(underCeiling.request);
     const again = await route.POST(
@@ -414,7 +448,7 @@ describe("what an address's state does change, recorded as facts and not as a ru
     );
 
     expect([first.status, again.status]).toEqual([202, 409]);
-    expect([spentFirst.status, spentAgain.status]).toEqual([202, 202]);
+    expect([spentFirst.status, spentAgain.status]).toEqual([429, 429]);
   });
 
   it("in an outage of the mail (no sender) an under-ceiling address and a past-ceiling one are both answered 503: the mail is made before the ceilings count (A10), so the outage tells nothing of the address", async () => {
@@ -430,7 +464,7 @@ describe("what an address's state does change, recorded as facts and not as a ru
     expect([under.status, past.status]).toEqual([503, 503]);
   });
 
-  it("three submits for one address, from anyone, leave its owner's own sign-up answered 202 with nothing held and nothing sent that day", async () => {
+  it("three submits for one address, from anyone, leave its owner's own sign-up answered 429 with nothing held and nothing sent that day", async () => {
     const victim = "owner@acme-mobila.example.test";
     for (let probe = 0; probe < 3; probe += 1) {
       await route.POST(freshRequest(victim).request);
@@ -443,7 +477,7 @@ describe("what an address's state does change, recorded as facts and not as a ru
     const answered = await route.POST(theirOwn.request);
     await drainAfterTasks();
 
-    expect(answered.status).toBe(202);
+    expect(answered.status).toBe(429);
     expect(sentMails().length).toBe(sentBefore);
     expect(currentSignUpWorld().database.committed().signUps.size).toBe(
       heldBefore,

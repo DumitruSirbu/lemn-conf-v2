@@ -43,6 +43,8 @@ import { postJson } from "./signup-wire";
 export interface SignUpConfirmation {
   /** Whether the address held a token: `reading` until the page has looked, which is what the server renders. */
   readonly tokenStatus: FragmentTokenStatus;
+  /** The address held something that is no token: the link itself is damaged, so opening it again mends nothing. */
+  readonly isLinkBroken: boolean;
   readonly phase: Phase;
   readonly feedback: Feedback;
   readonly password: string;
@@ -69,6 +71,7 @@ export function useSignUpConfirmation({
   const reopenedRef = useRef<(fragment: FragmentRead) => void>(ignoreFragment);
   const {
     status: tokenStatus,
+    isFragmentBroken,
     tokenRef,
     discard,
     adopt,
@@ -273,6 +276,7 @@ export function useSignUpConfirmation({
 
   return {
     tokenStatus,
+    isLinkBroken: isFragmentBroken,
     phase,
     feedback,
     password,

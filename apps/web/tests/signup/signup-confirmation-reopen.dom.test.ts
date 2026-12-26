@@ -213,7 +213,7 @@ describe("the mail's link opened again in the tab that holds the page", () => {
     expect(input("password").value).toBe(PASSWORD);
   });
 
-  it("shows the link that is not complete for a fragment that is no token when no good token is held", async () => {
+  it("says the link is not complete for a fragment that is no token when no good token is held", async () => {
     await mountReady();
     await submitWithPassword();
     await answer(confirms()[0], 200, { outcome: "address-taken" });
@@ -223,6 +223,7 @@ describe("the mail's link opened again in the tab that holds the page", () => {
 
     expect(address.hash).toBe("");
     expect(textOf()).toContain(copy.expiredBody);
+    expect(textOf()).not.toContain(copy.reopenBody);
     expect(reads()).toHaveLength(1);
   });
 

@@ -47,7 +47,7 @@ const LEAVES = FILES.flatMap(([locale, messages]) =>
 
 describe("A1-8 the editor round-trips", () => {
   it("serialises the fields of every leaf, unchanged, to exactly that leaf", () => {
-    expect(LEAVES).toHaveLength(4064);
+    expect(LEAVES).toHaveLength(4068);
     for (const { locale, key, text } of LEAVES) {
       expect(
         serialiseEditorModel(editorModelOf(text, locale)),

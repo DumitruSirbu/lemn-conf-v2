@@ -65,11 +65,12 @@ const LOOSE_WRITERS: readonly LooseWriter[] = [
       "It is about the process's configuration (`TURNSTILE_SECRET_KEY`), not about the attempt that happened to be first; the three lines that are about an attempt (`reportNotConfigured`) carry the organization.",
   },
   {
-    key: "proxy.ts#announceHostUnavailable",
-    reason: "The host resolver's own failure: no organization is held yet.",
+    key: "proxy.ts#announceWithoutOrganization",
+    reason:
+      "The process's own failures, met with no organization in hand: the host resolver's, and the suspended page's module.",
     runLevelSites: 2,
     runLevelReason:
-      "Both call sites are the resolver-unavailable line, which the census states names none.",
+      "One site is the resolver-unavailable line, which the census states names none; the other is the module of a page that is the same for every suspended organization.",
   },
   {
     key: "proxy.ts#announceSignUpPageCountUnavailable",

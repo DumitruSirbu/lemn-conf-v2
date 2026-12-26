@@ -200,7 +200,7 @@ Figures are W3's, **provisional, owner has not ruled** (Q7) [src: `SRV/rate-limi
 | Page reads on the sign-up host | proxy branch, before the page | `signup-page-by-block`, 300 an hour | **Served** after 300 ms, one line: a page is worth more than its count (as every page read, ADR 0156) |
 | `POST /api/signup/availability` (on blur or 400 ms after typing stops, never per key) | surface → cross-site, JSON, body cap → ceiling → `judgeSignUpAvailability` (store first, then the live directory) | `signup-availability-by-block`, 60 an hour | `503`; the form shows `signUp.availability.unanswerable`, never "available" |
 | `POST /api/signup/submit` | surface → cross-site, JSON, 8 KiB cap → **block ceiling** → Turnstile (expected host `PLATFORM_SIGNUP_HOST`) → `judgeSignUp` on the server → availability again (a taken name is answered here, the same for every address) → mint the token (256 bits, `SRV/account/email-token.ts:10-14, 42-45`) → build the mail and make the sender, from memory (A10) → **address ceiling** on the e-mail's normal form → **platform ceiling** (A10) → `holdName`, sent once (D17 for a lost reply) → `202` → mail queued after the response | block: 5 a Chișinău day; address: 3 a Chișinău day; platform: 100 a UTC day (provisional) | `503`, nothing held, nothing sent (writes fail closed: ADR 0172 D5; `SRV/rate-limit/refusal-of-write-limit.ts:43-45`) |
-| Past the address ceiling | — | — | The same `202` and inbox state; nothing held or sent (parent §5.3 step 3) |
+| Past the address ceiling | — | — | **Changed 2026-12-26 (owner, Q-S4a-2, relayed):** `429` `rate-limited` with the wait; nothing held or sent. Before: the same `202` and inbox state (parent §5.3 step 3) |
 | Past the platform ceiling | — | — | `503` `unavailable` for every address; nothing held or sent; `[signup] signup-platform-ceiling-reached` once per process (A10) |
 | `POST /api/signup/verify/read` and `/confirm` | surface → cross-site, JSON, 8 KiB cap → **verify ceiling** → token shape (`isWellFormedEmailToken`) → `readLink` → (confirm only) `judgeConfirmation` against the row's address → terms version equal to the page's → breach check (platform scope) → **hash** → `provisionOrganization` | `signup-verify-by-block`, 20 an hour; read and confirm each count one | `503`, nothing read, judged or hashed |
 | Verification mail | inside both mail factories | `mail-sent`, 400 a UTC day | **Sent uncounted**, one line (W3 D8; `SRV/mail/platform-mail-ceiling.ts:14`) |
@@ -320,9 +320,10 @@ What the slice built differs from, or adds to, what the sections above say:
 - **The form's submit gives up after 35 s** (`SUBMIT_TIMEOUT_MS`, provisional, above the route's 32 s worst case of §6) and
   says the request failed, as it does after a status it does not know. An availability answer is asked once for each
   name for the life of the page (at most 16 names), and none is listened to once a submit has started.
-- **Still without words, for the owner**: after an answer that leaves the outcome unknown (a `500`, `502` or `504`, or the
-  35 s timeout) the form says "Cererea nu a putut fi trimisă" and asks for a reload, which may be untrue: the sign-up may
-  have been received. No approved sentence says "we do not know whether it was sent".
+- **Answered and built 2026-12-26 (owner, relayed):** an answer that leaves the outcome unknown (a server error that is not
+  the exact `503`, a success the form cannot read, or the 35 s timeout) says "Nu știm dacă cererea a ajuns. Verifică-ți
+  e-mailul înainte să încerci din nou." A connection that broke keeps "Conexiunea s-a întrerupt", which may also follow a
+  request that arrived.
 - **Structure**: the form is `signup-form.tsx` (composition only) with the state in `use-sign-up.ts`, the address's
   question in `use-availability.ts`, one file for each group of fields, the inbox state and the notices, and the pure
   decisions in `signup-wire.ts`, `signup-refusals.ts`, `signup-feedback.ts`, `signup-values.ts` and
@@ -395,13 +396,10 @@ What the slice built differs from, or adds to, what the sections above say:
   `307`), four census files gained the three new entries, the 108-combination table of handlers gained the two routes
   (and counts the provisioning store's calls), and a 108-combination table exists for the verify page.
 - **Still without words, for the owner:**
-  - `signUp.confirmation.errors.termsChanged` ("Reîncarcă pagina și citește-i din nou") tells people to reload, which they
-    must not do (the token is gone from the address, so a reload shows the expired screen), and to reread terms that the
-    page does not show. Told as the approved sentence, beside the box. Proposal: "Termenii s-au schimbat. Citește-i din
-    nou și bifează acordul."
-  - **Any reload of the good form** (a person who presses reload, or a browser that restores the tab) finds no token in
-    the address and shows the "expired" screen, which may be untrue. Left as it is; suggested sentence: "Deschide din nou
-    link-ul din e-mail."
+  - **Answered and built 2026-12-26 (owner, relayed):** changed terms say "Termenii s-au schimbat. Citește-i din nou și
+    bifează acordul."; a page with no token in its address (a reload) says "Deschide din nou link-ul din e-mail." under
+    the page's own title. An address that holds a damaged token keeps the "not complete" words, since opening the same
+    link again mends nothing.
   - The `unsettled` screen's button uses the account forms' retry word ("Încearcă din nou"); no approved sentence says
     what it does.
   - The screen for a read that failed (a limit, an outage, no connection) has no heading of its own and uses the page's
@@ -615,7 +613,9 @@ Builder." So the mail needs an identity of its own in place of `DEPLOYMENT_MAIL_
 | `signUp.confirmation.submit` | verify page | "Creează configuratorul" | approved 2026-12-25 |
 | `signUp.confirmation.submitting` | verify page | "Se creează configuratorul…" | approved 2026-12-25 |
 | errors | verify page | reuse `signUp.confirmation.errors.consentNotGiven`; password: `accountFieldErrors.passwordRequired`, `passwordTooShort`, `passwordTooLong`, `passwordIsEmail`, `passwordBreached`, `passwordNotText` | reused |
-| `signUp.confirmation.errors.termsChanged` | verify page | "Termenii s-au schimbat. Reîncarcă pagina și citește-i din nou." | approved 2026-12-25 |
+| `signUp.confirmation.errors.termsChanged` | verify page | "Termenii s-au schimbat. Citește-i din nou și bifează acordul." | approved 2026-12-26 (relayed; replaces the text of 2026-12-25) |
+| `signUp.confirmation.reopenBody` | verify page, no token | "Deschide din nou link-ul din e-mail." | approved 2026-12-26 (relayed) |
+| `signUp.outcomeUnknown.title`, `.body` | form, outcome unknown | "Nu știm dacă cererea a ajuns." / "Verifică-ți e-mailul înainte să încerci din nou." | approved 2026-12-26 (relayed) |
 | limits, network | both pages | reuse `accountForm.rateLimited*`, `offlineTitle`, `offlineBody`, `requestFailedTitle`, `requestFailedTokenBody`, `retry` | reused, live |
 | unavailable before any attempt | both pages | reuse `accountForm.unavailableTitle`, `unavailableBody` ("Nu am schimbat nimic…") | reused, live; **never after an attempt**, where it may be false |
 | `signUp.confirmation.unsettledTitle` | after an attempt with no answer | "Nu știm încă dacă s-a terminat" | approved 2026-12-25 |

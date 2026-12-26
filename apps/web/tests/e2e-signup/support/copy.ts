@@ -11,6 +11,7 @@ interface SignUpMessages {
   readonly languages: { readonly legend: string };
   readonly submit: string;
   readonly startAgain: string;
+  readonly outcomeUnknown: { readonly title: string; readonly body: string };
   readonly errors: Readonly<Record<string, string>>;
   readonly availability: Readonly<Record<string, string>>;
   readonly confirmation: {
@@ -18,6 +19,7 @@ interface SignUpMessages {
     readonly consent: { readonly label: string };
     readonly submit: string;
     readonly expiredBody: string;
+    readonly reopenBody: string;
     readonly takenTitle: string;
     readonly errors: Readonly<Record<string, string>>;
   };
@@ -29,6 +31,10 @@ interface MessageFile {
   readonly accountReset: { readonly linkInvalidTitle: string };
   readonly accountNotFound: { readonly title: string; readonly body: string };
   readonly accountForm: Readonly<Record<string, string>>;
+  readonly designLoadError: {
+    readonly suspendedTitle: string;
+    readonly suspendedBody: string;
+  };
 }
 
 export const romanianMessages = JSON.parse(

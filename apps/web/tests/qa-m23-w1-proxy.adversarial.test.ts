@@ -6,6 +6,7 @@ import type {
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import roMessages from "../src/messages/ro.json";
 import { TRUSTED_HOST_SOURCE_VARIABLE } from "../src/lib/server/organization/host-source";
 import {
   ACME_HOST,
@@ -113,8 +114,17 @@ describe("a suspended organization is a 503 on every method and every request sh
     { "next-action": "00abc", accept: "text/x-component" },
   ];
 
+  const RO_TITLE = roMessages.designLoadError.suspendedTitle;
+  const RU_TITLE = "Эта страница временно недоступна";
+
+  /** What the suspended host's answer to a path must say: nothing for a route, two sentences for a page. */
+  function wordsExpectedAt(path: string): string | undefined {
+    if (path.split("/")[1] === "api") return undefined;
+    return path === "/ru" ? RU_TITLE : RO_TITLE;
+  }
+
   it.each([undefined, "none-needed"])(
-    "answers an empty 503 with noindex for every path, method and RSC shape on the suspended host (network source %j)",
+    "answers a 503 never stored, with noindex and nothing passed on, for every path, method and RSC shape on the suspended host: empty for a route, two sentences for a page (network source %j)",
     async (networkSource) => {
       vi.stubEnv(TRUSTED_HOST_SOURCE_VARIABLE, "host");
       if (networkSource !== undefined) {
@@ -124,15 +134,24 @@ describe("a suspended organization is a 503 on every method and every request sh
       const wrong: string[] = [];
 
       for (const path of PATHS) {
+        const words = wordsExpectedAt(path);
         for (const method of METHODS) {
           for (const shape of RSC_SHAPES) {
             const headers = new Headers(shape);
             headers.set("host", SUSPENDED_HOST);
             const answer = await proxy(requestTo(path, headers, method));
             const robots = answer.headers.get("x-robots-tag");
+            const body = await answer.text();
             const isRefusal =
               answer.status === 503 &&
-              (await answer.text()) === "" &&
+              (words === undefined
+                ? body === "" && answer.headers.get("content-type") === null
+                : body.includes(words) &&
+                  answer.headers.get("content-type") ===
+                    "text/html; charset=utf-8") &&
+              (answer.headers.get("cache-control") ?? "").includes(
+                "no-store",
+              ) &&
               robots !== null &&
               robots.includes("noindex") &&
               answer.headers.get("x-middleware-next") === null &&

@@ -95,6 +95,7 @@ const MISCONFIGURED_HOST_STATUS = 503;
 /** A suspended organization is away for a while, which a `404` would tell a search engine it is not. */
 const SUSPENDED_HOST_STATUS = 503;
 const SUSPENDED_HOST_ROBOTS_TAG = "noindex";
+const HTML_CONTENT_TYPE = "text/html; charset=utf-8";
 /** The sign-up host's Russian pages go to their Romanian twin until the owner approves Russian (plan D15). */
 const SIGN_UP_REDIRECT_STATUS = 307;
 
@@ -121,6 +122,10 @@ const HOST_LABEL_AND_EVENT = {
   label: "[organization]",
   event: "host-resolution-unavailable",
 } as const;
+const SUSPENDED_PAGE_SOURCE: LineSource = {
+  label: "[organization]",
+  event: "suspended-page-unavailable",
+};
 /** The sign-up host's own line, which names no organization: the host has none. */
 const SIGN_UP_PAGE_COUNT_SOURCE: LineSource = {
   label: "[signup]",
@@ -294,7 +299,10 @@ async function judgedWithinReadDeadline(
       );
     }
     if (outcome.status === "suspended") {
-      return { kind: "refused", refusal: refusalOfSuspendedOrganization() };
+      return {
+        kind: "refused",
+        refusal: await refusalOfSuspendedOrganization(request),
+      };
     }
     // `proxy` refused a misconfigured source before this ran, so what is left is not-found.
     return {
@@ -337,12 +345,43 @@ async function offeredLocalesOf(
   }
 }
 
-/** Empty, and no limiter hit: the organization is paused, not gone. */
-function refusalOfSuspendedOrganization(): NextResponse {
-  return new NextResponse(null, {
+/**
+ * No limiter hit, and never stored: the organization is paused, not gone. A page says so in words; a route under `/api`
+ * and a picture, which no person reads, are answered empty.
+ */
+async function refusalOfSuspendedOrganization({
+  nextUrl: { pathname },
+}: NextRequest): Promise<NextResponse> {
+  const html = isReadAsAPage(pathname)
+    ? await suspendedPageOrNothing(pathname)
+    : undefined;
+  return new NextResponse(html ?? null, {
     status: SUSPENDED_HOST_STATUS,
-    headers: { "X-Robots-Tag": SUSPENDED_HOST_ROBOTS_TAG },
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": SUSPENDED_HOST_ROBOTS_TAG,
+      ...(html === undefined ? {} : { "Content-Type": HTML_CONTENT_TYPE }),
+    },
   });
+}
+
+function isReadAsAPage(pathname: string): boolean {
+  return pathname.split("/")[1] !== "api" && !isPresetImagePath(pathname);
+}
+
+/** The words load by dynamic import, for this file may hold no message file. Without them the refusal still stands. */
+async function suspendedPageOrNothing(
+  pathname: string,
+): Promise<string | undefined> {
+  try {
+    const { suspendedPageHtml } = await import(
+      "@/lib/server/organization/suspended-page"
+    );
+    return suspendedPageHtml(pathname);
+  } catch (failure) {
+    announceWithoutOrganization(SUSPENDED_PAGE_SOURCE, failure);
+    return undefined;
+  }
 }
 
 /** The resolver's two modules, imported once per process: a request waits on the import already under way, and a
@@ -710,7 +749,10 @@ async function answerCountedRead({
     return withPageHeaders(unmapped, pageHeaders);
   }
   if (judgement.kind === "suspended") {
-    return withPageHeaders(refusalOfSuspendedOrganization(), pageHeaders);
+    return withPageHeaders(
+      await refusalOfSuspendedOrganization(request),
+      pageHeaders,
+    );
   }
   if (await isExemptFromThePageLimit(request, judgement.organization)) {
     return response;
@@ -890,11 +932,17 @@ async function isExemptFromThePageLimit(
 }
 
 /**
- * The host resolver failed, so no organization is held and the line names none: it is one of the two lines of this file
- * the log census lists as a line of no organization (the other is the sign-up page count's).
+ * The host resolver failed, so no organization is held and the line names none: it is one of the three lines of this file
+ * the log census lists as a line of no organization (the others are the suspended page's and the sign-up page count's).
  */
 function announceHostUnavailable(failure: unknown): void {
-  const { label, event } = HOST_LABEL_AND_EVENT;
+  announceWithoutOrganization(HOST_LABEL_AND_EVENT, failure);
+}
+
+function announceWithoutOrganization(
+  { label, event }: LineSource,
+  failure: unknown,
+): void {
   const errorName = errorNameOf(failure);
   if (
     !claimFirstLine(

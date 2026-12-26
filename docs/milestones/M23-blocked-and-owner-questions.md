@@ -1,7 +1,7 @@
 # M23: what it waits for, in one list
 
 Written 2026-12-23. This is the page for the owner. Everything that can be built without a database, a role or a
-deployment is built. **Updated 2026-12-26:** W5 is built too. **The branch is not pushed, merged or deployed. Its database part is merged (pull request 39), and `0056` to `0060` are applied on staging, M23's test database, preview and production (the last two relayed, 2026-12-26). You have ruled on Q1, Q5, Q10, Q15, Q16 and Q17 and approved the
+deployment is built. **Updated 2026-12-26:** W5 is built too. **The branch is pushed and in draft pull request 40 (your "Push and open", 2026-12-26); it is not merged or deployed. Its database part is merged (pull request 39), and `0056` to `0060` are applied on staging, M23's test database, preview and production (the last two relayed, 2026-12-26). You have ruled on Q1, Q5, Q10, Q15, Q16 and Q17 and approved the
 Romanian sign-up texts (all 2026-12-23, relayed by the M18 session).** Every
 other recommendation below is "recommended, built on, owner has not ruled". Where this page repeats a detail, the file named
 beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md).
@@ -52,7 +52,7 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 | Q9 Reuse a slug after 24 hours | Yes | §9 |
 | Q10 Accept ADR 0201 (it amends 0197 d5 and 0172 d7) | **Accepted** ("Accept ADR 0201"). You were not told of the two amendments or of the remaining risks; the ADR's status lists them. Say so if any changes your answer | ADR 0201 |
 | Q11 Refuse names containing `lemnaria` | Yes, in W5 | §9 |
-| Q12 What a suspended organization's visitor sees | A short neutral page in the organization's language, no reason given. Today it is the browser's own "This page isn't working, HTTP ERROR 503". [Picture](M23-Q12-suspended-page.png): "Această pagină nu este disponibilă momentan" / "Te rugăm să revii mai târziu." and "Эта страница временно недоступна" / "Пожалуйста, зайди позже." The words are drafts and none is in the code | §9 |
+| Q12 What a suspended organization's visitor sees | **Answered 2026-12-26** (you, "rest go with recommentation", relayed by the M18 session), built: a short page in the language of the address, no reason and no organization name (the [picture](M23-Q12-suspended-page.png) shows a name; the built page has none). "Această pagină nu este disponibilă momentan" / "Te rugăm să revii mai târziu." and "Эта страница временно недоступна" / "Пожалуйста, зайди позже." Still `503`; `/api` stays empty | §9 |
 | Q13 A 5 second limit on the organization lookup | Yes | §9 |
 | Q14 Directory outage: other organizations' pages show Lemnaria's texts | Show a neutral error there instead; only Lemnaria's own address keeps its texts. Not built yet | §9 |
 | Q15 Choose the password at the confirmation step | **Ruled yes** (you, 2026-12-23, "Yes, at confirmation", relayed by the M18 session). ADR 0201 carries a note with what it changes; read that note with the ADR | §9 |
@@ -72,11 +72,11 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 | The shop's real phone number | Yours to give: the one in the code is a placeholder | `apps/web/src/shop/shop-phone.ts` |
 | Accept ADR 0198 and ADR 0202 | 0202 is built on, not ruled | STATUS |
 | Q-S4a-1 How many sign-ups a day the whole platform may send a verification mail for | **Answered 2026-12-25: "100 is good"** (relayed by the M18 session). 100 a UTC day (a quarter of the 400 mails a day the one mailbox allows), counted only for a request that would send a mail and answered `503` for everyone past it. Built | W5 plan A10, `limit-policy.ts` |
-| Q-S4a-2 What a visitor is told past three attempts for one address in a day | **Today:** "check your inbox", with nothing sent, the same as a first attempt, so the answer reveals nothing. An honest "too many attempts" would reveal nothing the repeat does not already reveal (the visitor has just made the attempts), and would stop a visitor who mistyped their company name three times from waiting for a mail that never comes. **Kept as it is until you answer** | W5 plan §6, As built, W5-S4a part 2 |
-| Q-S5-1 The terms and the data processing agreement (added 2026-12-26) | The confirmation page asks people to agree to both and shows neither. **Needed before sign-up is switched on:** the texts, or links to them. When they change, the page says "reload and read them again", which means nothing until there is something to read | W5 plan, As built, W5-S5 |
-| Q-S5-2 Three sentences that may be untrue (added 2026-12-26) | (a) A submit that got no answer says "Cererea nu a putut fi trimisă"; it may have arrived. Proposed: "Nu știm dacă cererea a ajuns. Verifică-ți e-mailul înainte să încerci din nou." (b) A confirmation page that is reloaded says the link is no longer valid; it may still be. Proposed: "Deschide din nou link-ul din e-mail." (c) When the terms change, the page says to reload, which would lose the link. Proposed: "Termenii s-au schimbat. Citește-i din nou și bifează acordul." **Kept as they are until you answer** | W5 plan, Still without words |
-| Q-H-1 The bare platform domain and deeper addresses show Lemnaria (added 2026-12-26) | `shop.<apex>` that nobody took answers `404`, as designed (SU-6). The apex itself, and `a.b.<apex>`, still answer Lemnaria's page, because the rule covers one label only. Recommended: decide what the apex shows (a platform page, or a redirect to the sign-up host) **before sign-up goes live**; until then point no DNS record of the bare apex at the site | Seen on a production build with a host source |
-| Q-S6-1 "Lemnaria" on another organization's host during a database outage (added 2026-12-26) | While the directory cannot be read, a page renders the deployed words with no organization's data (ADR 0188 D3, ADR 0202 decision 1, as designed), and the deployed brand is "Lemnaria". With one organization that is right; with more, another organization's customers would see that name until the database answers. Recommended: a neutral word in that one case, **decided before the second organization is live** | Seen in W5-S6 with every database host refused |
+| Q-S4a-2 What a visitor is told past three attempts for one address in a day | **Answered 2026-12-26** (you, "rest go with recommentation", relayed by the M18 session), built: "Prea multe încercări" with the wait (`429`), nothing held or sent. It tells that the address had several attempts today, never whether it has an account | W5 plan §6 |
+| Q-S5-1 The terms and the data processing agreement (added 2026-12-26) | The confirmation page asks people to agree to both and shows neither. **Needed before sign-up is switched on:** the texts, or links to them. When they change, the page asks people to read them again, which means nothing until there is something to read | W5 plan, As built, W5-S5 |
+| Q-S5-2 Three sentences that may be untrue | **Answered 2026-12-26** (you, "rest go with recommentation", relayed by the M18 session), built: (a) "Nu știm dacă cererea a ajuns. Verifică-ți e-mailul înainte să încerci din nou." (b) "Deschide din nou link-ul din e-mail." (c) "Termenii s-au schimbat. Citește-i din nou și bifează acordul." The Russian of all three is an unapproved draft that no page serves | W5 plan, Still without words |
+| Q-H-1 What the bare platform domain shows (added 2026-12-26) | **Answered 2026-12-26** (you, relayed by the M18 session): a landing page, later, not now ([backlog 441](../backlog/open.md)). **Not settled:** what it shows until then. Today the apex, and `a.b.<apex>`, answer Lemnaria's page (a name nobody took, `shop.<apex>`, answers `404`). Proposed: redirect the apex to the sign-up host. That is a proposal and not your words, and it is not built; until it is settled, point no DNS record of the bare apex at the site | Seen on a production build with a host source |
+| Q-S6-1 The name on every host while the organization directory cannot be read | **Answered 2026-12-26** (you, "rest go with recommentation", relayed by the M18 session), built: "Furniture Builder". **It shows on Lemnaria's own address too**, because during the outage the host cannot be told; the other words of the files (Lemnaria's among them) still show, which is Q14 | ADR 0202, note of 2026-12-26 |
 
 **What was not described to you when you accepted ADR 0201** (its decision 5, *What remains*). Someone who took control of
 the public app's process could still, with the new login:
@@ -111,8 +111,7 @@ database (probe P7) and is on no other database.
 
 ## D. Before M23 merges
 
-0. **What keeps M23 open after W6** (2026-12-26): your items of part A, the open questions of part B that gate a launch, and
-   your yes to push this branch and open its pull request. The test audit's "cannot fail" findings are all fixed
+0. **What keeps M23 open after W6** (2026-12-26): your items of part A, the open questions of part B that gate a launch. The test audit's "cannot fail" findings are all fixed
    ([persistence](../test-audits/2026-12-26-m23-close-persistence.md), [web](../test-audits/2026-12-26-m23-close-web.md)); the
    files it did not read are backlog 427 and block nothing. Running `platform:org` on preview or production is yours alone
    ([runbook](../runbooks/suspending-an-organization.md)); it has run on `lemn_conf_m23_test` only.
@@ -120,5 +119,4 @@ database (probe P7) and is on no other database.
    `migration-target.ts` are gone; that file and `test-database-url.ts` are `main`'s.
 2. **From that merge on, the code no longer refuses `lemnaria_test` and `lemn-conf-v2-staging`, and refuses
    `lemn_conf_m23_test` for live tests.** Before any live run on this branch, check which database the connection strings name.
-3. **For CI after the merge:** the bound-role case of `migration-0057.live.test.ts` creates a role inside a transaction it
-   always rolls back, on the database CI uses. Pull request 39 left that case out; decide with the pull request.
+3. **Done 2026-12-26:** the case of `migration-0057.live.test.ts` that created a role is left out, as in pull request 39 (your answer, relayed).

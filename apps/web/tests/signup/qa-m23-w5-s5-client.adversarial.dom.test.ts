@@ -233,6 +233,7 @@ describe("the token", () => {
       expect(network.requests, hash).toEqual([]);
       expect(address.hash, hash).toBe("");
       expect(textOf(), hash).toContain(confirmation.expiredBody);
+      expect(textOf(), hash).not.toContain(confirmation.reopenBody);
       page?.unmount();
       page = undefined;
       document.body.replaceChildren();
@@ -1022,7 +1023,7 @@ describe("no state the person cannot read, and where focus is", () => {
     expect(document.activeElement).toBe(noticeFocus);
   });
 
-  it("reads 'the link is not complete' at once for an address that holds no fragment, with the way to begin again, and no request", async () => {
+  it("asks at once to open the mail's link again for an address that holds no fragment, with the way to begin again, and no request", async () => {
     await mountPage("");
 
     expect(network.requests).toEqual([]);
@@ -1031,7 +1032,7 @@ describe("no state the person cannot read, and where focus is", () => {
     expect(document.activeElement?.tagName).toBe("H1");
   });
 
-  it("is the same after a reload as for a link that was never good: the token left the address, so the page has nothing to read", async () => {
+  it("is the same after a reload as for an address that never held a link: the token left the address, so the page asks for the mail's link to be opened again", async () => {
     await mountReady();
     expect(address.hash).toBe("");
     page?.unmount();
@@ -1042,7 +1043,8 @@ describe("no state the person cannot read, and where focus is", () => {
     await mountPage(address.hash);
 
     expect(network.requests).toEqual([]);
-    expect(textOf()).toContain(confirmation.expiredBody);
+    expect(textOf()).toContain(confirmation.reopenBody);
+    expect(textOf()).not.toContain(confirmation.expiredBody);
   });
 });
 

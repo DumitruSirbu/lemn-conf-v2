@@ -23,6 +23,7 @@ import {
 } from "@/lib/server/organization/log-organization";
 import { perOrganization } from "@/lib/server/organization/per-organization";
 import type roMessages from "@/messages/ro.json";
+import { PLATFORM_NAME } from "@/signup/platform-name";
 import { isRecord } from "@/translations/is-record";
 import { isInCreatedRowNamespace } from "@/translations/created-row-keys";
 import { mergeCreatedRowTexts } from "@/translations/created-row-overlay";
@@ -739,15 +740,17 @@ export function isDirectoryOutage(
 /**
  * The deploy's own catalogue, under no organization: what the request config serves when the directory cannot say which
  * organization the host names. That is a failure of the overlay and never of the page (ADR 0188 R2); it writes one line
- * of its cause, throttled like the overlay's own. It needs no `connection()`: it is reached only after the request's
+ * of its cause, throttled like the overlay's own. The name shown is the platform's: the files' `brand` is one shop's, and
+ * the host may be another's (M23 Q-S6-1). It needs no `connection()`: it is reached only after the request's
  * headers were read, which already keeps the route from being prerendered.
  */
-export function loadDeployedMessagesAfterDirectoryFailure(
+export async function loadDeployedMessagesAfterDirectoryFailure(
   failure: OrganizationDirectoryError,
   locale: AppLocale,
 ): Promise<DeployedMessages> {
   reportDirectoryFailure(failure);
-  return DEPLOYED_MESSAGES[locale]();
+  const deployed = await DEPLOYED_MESSAGES[locale]();
+  return { ...deployed, brand: PLATFORM_NAME as string } as DeployedMessages;
 }
 
 /**

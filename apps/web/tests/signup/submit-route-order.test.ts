@@ -336,13 +336,15 @@ describe("each step that refuses leaves the later ones uncalled", () => {
     });
   });
 
-  it("the address's ceiling spent: the same 202 as a success, with the token and sender made before it and nothing held or sent, and the platform not counted", async () => {
+  it("the address's ceiling spent: 429 with a wait, with the token and sender made before it and nothing held or sent, and the platform not counted", async () => {
     const { observed } = observedWith(counterAnswering({ 2: "refuse" }));
 
     const response = await route.POST(submitPost());
 
-    expect(response.status).toBe(202);
-    expect(await response.json()).toEqual({ status: "check-inbox" });
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toMatch(/^[1-9]\d*$/);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({ status: "rate-limited" });
     expect(observed()).toMatchObject({
       counts: 2,
       holds: 0,
@@ -497,7 +499,7 @@ describe("the two ceilings, counted for real", () => {
     expect(other.status).toBe(202);
   });
 
-  it("answers the fourth sign-up for one address, in whatever case it is written, as the first: nothing more is held or sent", async () => {
+  it("answers the fourth sign-up for one address, in whatever case it is written, 429 with the wait where the first three were 202: nothing more is held or sent", async () => {
     const spellings = ["A@x.md", "a@x.md", "A@X.MD", "a@x.md"];
     const networks = ["10.1.1.1", "10.2.2.2", "10.3.3.3", "10.4.4.4"];
     const answers: unknown[] = [];
@@ -513,9 +515,12 @@ describe("the two ceilings, counted for real", () => {
       await drainAfterTasks();
     }
 
-    expect(answers).toEqual(
-      spellings.map(() => [202, { status: "check-inbox" }]),
-    );
+    expect(answers).toEqual([
+      [202, { status: "check-inbox" }],
+      [202, { status: "check-inbox" }],
+      [202, { status: "check-inbox" }],
+      [429, { status: "rate-limited" }],
+    ]);
     expect(currentSignUpWorld().database.committed().signUps.size).toBe(
       ADDRESS_FIGURE,
     );

@@ -78,7 +78,10 @@ interface ScreenProps {
 function Screen({ confirmation, targets }: ScreenProps) {
   if (confirmation.tokenStatus === "absent") {
     return (
-      <EndedScreen ending="link-expired" retryRead={confirmation.retryRead} />
+      <EndedScreen
+        ending={confirmation.isLinkBroken ? "link-expired" : "link-missing"}
+        retryRead={confirmation.retryRead}
+      />
     );
   }
   switch (confirmation.phase.kind) {
@@ -200,9 +203,10 @@ function ReadyScreen({
   );
 }
 
-/** The screens that end the page. A link that is gone or an address that went to someone else offers the way to begin
- *  again; the one nobody can settle offers to read the link again, which still holds the token: its answer is the login
- *  if the organization was made, and the form if the link is still live. */
+/** The screens that end the page. A link that is gone, an address that went to someone else and a page that holds no link
+ *  offer the way to begin again; the last asks first for the mail's link to be opened again. The one nobody can settle
+ *  offers to read the link again, which still holds the token: its answer is the login if the organization was made, and
+ *  the form if the link is still live. */
 function EndedScreen({
   ending,
   retryRead,
@@ -217,11 +221,12 @@ function EndedScreen({
   useFocusOnMount(headingRef);
   const words = wordsOfEnding(copy.confirmation, ending);
   const isUnsettled = ending === "unsettled";
+  const isNoFailure = isUnsettled || ending === "link-missing";
   const hero = (
     <AccountPane>
       <OutcomeHero
-        tone={isUnsettled ? "neutral" : "error"}
-        {...(isUnsettled ? { glyph: "question" as const } : {})}
+        tone={isNoFailure ? "neutral" : "error"}
+        {...(isNoFailure ? { glyph: "question" as const } : {})}
         title={words.title}
         headingRef={headingRef}
       >
@@ -261,6 +266,8 @@ function wordsOfEnding(
   switch (ending) {
     case "link-expired":
       return { title: words.expiredTitle, body: words.expiredBody };
+    case "link-missing":
+      return { title: words.title, body: words.reopenBody };
     case "address-taken":
       return { title: words.takenTitle, body: words.takenBody };
     case "unsettled":

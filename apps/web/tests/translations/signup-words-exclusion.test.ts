@@ -68,7 +68,7 @@ describe("the keys a text may be stored under", () => {
   it("are every leaf of the Romanian file but those of the sign-up namespace", () => {
     const shopKeys = catalogueLeaves(shopCatalogueOf(ro)).map(([key]) => key);
 
-    expect(SIGN_UP_KEYS).toHaveLength(50);
+    expect(SIGN_UP_KEYS).toHaveLength(53);
     expect([...DEPLOYED_KEYS]).toEqual(shopKeys);
     expect(DEPLOYED_KEY_LIST).toEqual(shopKeys);
     expect(

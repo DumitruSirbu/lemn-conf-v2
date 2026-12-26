@@ -84,6 +84,8 @@ export function useFragmentToken(): FragmentToken {
 }
 
 interface FragmentTokenState extends FragmentToken {
+  readonly isFragmentBroken: boolean;
+  readonly setIsFragmentBroken: (isBroken: boolean) => void;
   readonly setStatus: (status: FragmentTokenStatus) => void;
 }
 
@@ -92,6 +94,7 @@ function useFragmentTokenState(): FragmentTokenState {
   const hasReadRef = useRef(false);
   const hadFragmentRef = useRef(false);
   const [status, setStatus] = useState<FragmentTokenStatus>("reading");
+  const [isFragmentBroken, setIsFragmentBroken] = useState(false);
 
   useLayoutEffect(() => {
     if (hasReadRef.current) return;
@@ -99,6 +102,7 @@ function useFragmentTokenState(): FragmentTokenState {
     hadFragmentRef.current = window.location.hash !== "";
     const read = takeTokenFromFragment(window);
     tokenRef.current = read.kind === "token" ? read.token : undefined;
+    setIsFragmentBroken(hadFragmentRef.current && read.kind === "none");
     setStatus(read.kind === "token" ? "present" : "absent");
   }, []);
 
@@ -112,10 +116,20 @@ function useFragmentTokenState(): FragmentTokenState {
     tokenRef.current = undefined;
   }, []);
 
-  return { status, setStatus, tokenRef, discard };
+  return {
+    status,
+    setStatus,
+    isFragmentBroken,
+    setIsFragmentBroken,
+    tokenRef,
+    discard,
+  };
 }
 
 export interface ReopenableFragmentToken extends FragmentToken {
+  /** The last fragment read held something that is no token, as a link a mail program cut short does. An address with no
+   *  fragment at all is not broken: a reload leaves one. */
+  readonly isFragmentBroken: boolean;
   /** Makes a token taken from a reopened address the one the page holds, and the status `present`. */
   readonly adopt: (token: string) => void;
 }
@@ -133,7 +147,7 @@ export interface ReopenableFragmentToken extends FragmentToken {
 export function useReopenableFragmentToken(
   onReopen: (read: FragmentRead) => void,
 ): ReopenableFragmentToken {
-  const { setStatus, ...token } = useFragmentTokenState();
+  const { setStatus, setIsFragmentBroken, ...token } = useFragmentTokenState();
   const onReopenRef = useRef(onReopen);
 
   useLayoutEffect(() => {
@@ -143,13 +157,15 @@ export function useReopenableFragmentToken(
   useEffect(() => {
     const onHashChange = () => {
       if (window.location.hash === "") return;
-      onReopenRef.current(takeTokenFromFragment(window));
+      const read = takeTokenFromFragment(window);
+      setIsFragmentBroken(read.kind === "none");
+      onReopenRef.current(read);
     };
     window.addEventListener("hashchange", onHashChange);
     return () => {
       window.removeEventListener("hashchange", onHashChange);
     };
-  }, []);
+  }, [setIsFragmentBroken]);
 
   const adopt = useCallback(
     (reopened: string) => {

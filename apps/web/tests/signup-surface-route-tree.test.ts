@@ -114,7 +114,7 @@ describe("the listed sign-up pages", () => {
 });
 
 describe("proxy.ts", () => {
-  it("makes its dynamic imports of the same five modules as before the sign-up surface, and the one of the sign-up page count (plan A7)", async () => {
+  it("makes its dynamic imports of the same five modules as before the sign-up surface, the one of the sign-up page count (plan A7) and the one of the suspended organization's page (M23 Q12)", async () => {
     const { readFileSync } = await import("node:fs");
     const source = readFileSync(PROXY_SOURCE, "utf8");
 
@@ -126,6 +126,8 @@ describe("proxy.ts", () => {
       "@/lib/server/organization/organization-directory-instance",
       "@/lib/server/organization/organization-of-request",
       "@/lib/server/organization/organization-settings-reader",
+      // The suspended organization's page, its words from the message files, which this file may not import itself.
+      "@/lib/server/organization/suspended-page",
       "@/lib/server/rate-limit/limits-unless-exempt",
       "@/lib/server/rate-limit/page-limit-response",
       "@/lib/server/rate-limit/signup-page-count",

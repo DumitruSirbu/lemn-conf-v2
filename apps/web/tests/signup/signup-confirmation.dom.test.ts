@@ -176,19 +176,38 @@ describe("the token", () => {
     expect(document.title).not.toContain(TOKEN);
   });
 
-  it("asks nothing when the address held no token, and says the link is not complete", async () => {
+  it("asks nothing when the address held no token, and says to open the mail's link again, under the page's own title", async () => {
     await mountPage("");
 
     expect(network.requests).toEqual([]);
-    expect(textOf()).toContain(confirmation.expiredBody);
-    expect(textOf()).toContain(roMessages.accountReset.linkInvalidTitle);
+    expect(document.querySelector("h1")?.textContent).toBe(confirmation.title);
+    expect(textOf()).toContain(confirmation.reopenBody);
+    expect(textOf()).toContain(copy.startAgain);
+    expect(textOf()).not.toContain(confirmation.expiredBody);
+    expect(textOf()).not.toContain(roMessages.accountReset.linkInvalidTitle);
   });
 
-  it("asks nothing when the fragment is not a token", async () => {
+  it("asks nothing when the fragment is not a token, and says the link is not complete: opening it again mends nothing", async () => {
     await mountPage("#t=short");
 
     expect(network.requests).toEqual([]);
     expect(textOf()).toContain(confirmation.expiredBody);
+    expect(textOf()).not.toContain(confirmation.reopenBody);
+  });
+
+  it("changes its words when a damaged link is opened in the tab that held none", async () => {
+    await mountPage("");
+    expect(textOf()).toContain(confirmation.reopenBody);
+
+    await act(async () => {
+      window.location.hash = "#t=short";
+      window.dispatchEvent(new Event("hashchange"));
+      await Promise.resolve();
+    });
+
+    expect(textOf()).toContain(confirmation.expiredBody);
+    expect(textOf()).not.toContain(confirmation.reopenBody);
+    expect(network.requests).toEqual([]);
   });
 
   it("is sent with the confirmation, and never again once the link has ended", async () => {

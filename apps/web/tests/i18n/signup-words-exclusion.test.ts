@@ -12,6 +12,7 @@ import { pseudoLocalizeCatalogue } from "../../src/i18n/pseudo-locale";
 import { createI18nRequestConfig } from "../../src/i18n/request";
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
+import { PLATFORM_NAME } from "../../src/signup/platform-name";
 import { SIGN_UP_NAMESPACE } from "../../src/translations/text-admission";
 import {
   ACME,
@@ -135,7 +136,7 @@ describe("the namespace", () => {
         .map(([key]) => key)
         .filter((key) => key.startsWith(`${SIGN_UP_NAMESPACE}.`));
 
-    expect(keysOf(roMessages)).toHaveLength(50);
+    expect(keysOf(roMessages)).toHaveLength(53);
     expect(keysOf(ruMessages as Catalogue)).toEqual(keysOf(roMessages));
   });
 
@@ -174,7 +175,7 @@ describe.each(LOCALES)(
       expect(messages.brand).toBe(ACME.displayName);
     });
 
-    it("is the same when the directory cannot answer and the files alone are served", async () => {
+    it("is the files alone, under the platform's own name for `brand`, when the directory cannot answer", async () => {
       const consoleError = vi
         .spyOn(console, "error")
         .mockImplementation(() => undefined);
@@ -183,7 +184,11 @@ describe.each(LOCALES)(
 
       const messages = await catalogueOfRequest(locale);
 
-      expect(messages).toEqual(shopCatalogueOf(files));
+      expect(messages).toEqual({
+        ...shopCatalogueOf(files),
+        brand: PLATFORM_NAME,
+      });
+      expect(SIGN_UP_NAMESPACE_NAME in messages).toBe(false);
       consoleError.mockRestore();
     });
 

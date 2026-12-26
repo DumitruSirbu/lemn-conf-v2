@@ -60,8 +60,7 @@ import { SIGN_UP_TURNSTILE_ACTION } from "@/signup/signup-turnstile-action";
 // is spent), the address's ceiling, the platform's share of sign-up mails, and only then the name is held and the mail
 // queued. The answer for an address that has a pending sign-up, one that has an account and a new one is the same `202`
 // with the same headers and body: the mail goes out after the response, so nothing the caller can observe tells them
-// apart. An address past its ceiling is answered `202` too, but it is NOT indistinguishable: it skips the hold, so it
-// answers faster, its name stays available and a repeat of the same name answers `202` and not `409`. What that shows is
+// apart. An address past its ceiling is told so, `429` with the wait, and nothing is held or sent. What that shows is
 // that the address had several sign-up attempts today, never whether it has an account. A platform past its share is
 // `503` for every address alike. A name that is taken is told `taken` to every address alike.
 
@@ -160,15 +159,15 @@ type SubmissionMail =
 
 /**
  * The address's ceiling, then the platform's share of sign-up mails, so that only a request that would send a mail is
- * counted against the platform. Past the address's ceiling the answer is the same `202` as a hold, which sends nothing;
- * past the platform's, and for either that cannot be judged, `503`, the same for every address.
+ * counted against the platform. Past the address's ceiling the answer is `429` with the wait (the owner's answer to
+ * Q-S4a-2, 2026-12-26); past the platform's, and for either that cannot be judged, `503`, the same for every address.
  */
 async function refusalOfCeilings(
   emailNormalForm: string,
 ): Promise<NextResponse | undefined> {
   const address = await judgeAddressCeiling(ADDRESS_CEILING, emailNormalForm);
-  if (address.kind === "unavailable") return unavailableResponse();
-  if (address.kind === "refuse") return checkInboxResponse();
+  const limited = answerOfJudgement({ decision: address, policy: NO_POLICY });
+  if (limited !== undefined) return limited;
   const platform = await judgePlatformCeiling(PLATFORM_CEILING);
   if (platform.kind === "unavailable") return unavailableResponse();
   if (platform.kind === "refuse") {

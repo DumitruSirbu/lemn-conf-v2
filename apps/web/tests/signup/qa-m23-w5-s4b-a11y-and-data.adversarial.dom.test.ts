@@ -201,7 +201,7 @@ describe("what is announced, and how often", () => {
     expect(requireIn(screen.container, "[role=status]").textContent).toBe("");
   });
 
-  it("tells a failed request once, as one notice, with no field marked and no duplicate in another live region", async () => {
+  it("tells an unknown outcome once, as one notice, with no field marked and no duplicate in another live region", async () => {
     const screen = await mountReady();
     fillTheForm(screen);
     await submitWith(screen, { status: 500, rawBody: "<html>boom</html>" });
@@ -210,7 +210,8 @@ describe("what is announced, and how often", () => {
       .map((node) => announcedTextOf(node))
       .filter((text) => text !== "");
     expect(said).toHaveLength(1);
-    expect(said[0]).toContain(kit.requestFailedTitle);
+    expect(said[0]).toContain(copy.outcomeUnknown.title);
+    expect(said[0]).toContain(copy.outcomeUnknown.body);
     expect(allIn(screen.container, "[aria-invalid]")).toEqual([]);
   });
 
@@ -486,6 +487,7 @@ describe("the answers the form cannot place", () => {
     ["a 202 with HTML", { status: 202, rawBody: "<html></html>" }],
     ["a 202 with an unknown word", { status: 202, body: { status: "queued" } }],
     ["an empty 200", { status: 200 }],
+    ["a 500", { status: 500, rawBody: "<html>boom</html>" }],
     ["a 502", { status: 502, rawBody: "bad gateway" }],
     ["a 504", { status: 504, rawBody: "" }],
     [
@@ -497,16 +499,38 @@ describe("the answers the form cannot place", () => {
       { status: 503, body: { status: "maintenance" } },
     ],
   ])(
-    "tells %s as a failed request: never as received and never that nothing was changed",
+    "tells %s as an unknown outcome, in its own words: never as received, never as a failure and never that nothing was changed",
+    async (_label, answer) => {
+      const screen = await mountReady();
+      fillTheForm(screen);
+      await submitWith(screen, answer);
+
+      expect(screen.container.textContent).toContain(copy.outcomeUnknown.title);
+      expect(screen.container.textContent).toContain(copy.outcomeUnknown.body);
+      expect(screen.container.textContent).not.toContain(
+        kit.requestFailedTitle,
+      );
+      expect(screen.container.textContent).not.toContain(kit.unavailableBody);
+      // The inbox state replaces the form (signup-form.dom.test.ts holds that for a 202 check-inbox); the form is still here.
+      expect(screen.container.querySelector("form")).not.toBeNull();
+    },
+  );
+
+  it.each([
+    ["a 404 with a gateway's page", { status: 404, rawBody: "<html></html>" }],
+    ["a 403 with an unknown word", { status: 403, body: { status: "nope" } }],
+    ["a 409 with no body", { status: 409 }],
+    ["a 499", { status: 499, rawBody: "" }],
+  ])(
+    "tells %s, a refusal nobody can place, as a failed request and not as an unknown outcome",
     async (_label, answer) => {
       const screen = await mountReady();
       fillTheForm(screen);
       await submitWith(screen, answer);
 
       expect(screen.container.textContent).toContain(kit.requestFailedTitle);
-      expect(screen.container.textContent).not.toContain(kit.unavailableBody);
       expect(screen.container.textContent).not.toContain(
-        roMessages.accountCheckInbox.title,
+        copy.outcomeUnknown.title,
       );
     },
   );
@@ -528,6 +552,29 @@ describe("the answers the form cannot place", () => {
       ).getAttribute("aria-disabled"),
     ).toBeNull();
   });
+
+  it.each([["600"], ["1800"], ["3600"], ["12600"]])(
+    "does not hold the button for the wait of %s seconds an address's own ceiling tells, so a corrected address can be sent at once",
+    async (wait) => {
+      const screen = await mountReady();
+      fillTheForm(screen);
+      await submitWith(screen, {
+        status: 429,
+        body: { status: "rate-limited" },
+        headers: { "retry-after": wait },
+      });
+      typeInto(field(screen, "email"), "ana2@exemplu.md");
+      turnstile.solve("token-2");
+
+      expect(
+        requireIn<HTMLButtonElement>(
+          screen.container,
+          "button[type=submit]",
+        ).getAttribute("aria-disabled"),
+      ).toBeNull();
+      expect(pressSubmit(screen)).toBe(true);
+    },
+  );
 
   it("tells a 503 unavailable, and only that, as the service not being there", async () => {
     const screen = await mountReady();

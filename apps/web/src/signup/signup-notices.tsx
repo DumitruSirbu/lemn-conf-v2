@@ -14,7 +14,8 @@ import { useAccountKitCopy, useSignUpCopy } from "@/i18n/use-content";
 import type { SubmitFeedback } from "./signup-feedback";
 import type { SignUp } from "./use-sign-up";
 
-/** The form-level message: a limit, an unavailable service, a request that got no answer or one that failed. A refused
+/** The form-level message: a limit, an unavailable service, a request that got no answer, one
+ *  whose outcome nobody knows or one that failed. A refused
  *  field is said beside the field. It stands inside the form, so what was typed is still there. */
 export function FeedbackNotice({
   feedback,
@@ -23,6 +24,7 @@ export function FeedbackNotice({
   readonly feedback: SubmitFeedback;
   readonly noticeRef: RefObject<HTMLDivElement | null>;
 }) {
+  const copy = useSignUpCopy();
   const kit = useAccountKitCopy();
   switch (feedback.kind) {
     case "rate-limited":
@@ -37,6 +39,16 @@ export function FeedbackNotice({
       return (
         <FormNotice tone="error" title={kit.offline.title} ref={noticeRef}>
           {kit.offline.body}
+        </FormNotice>
+      );
+    case "outcome-unknown":
+      return (
+        <FormNotice
+          tone="error"
+          title={copy.outcomeUnknown.title}
+          ref={noticeRef}
+        >
+          {copy.outcomeUnknown.body}
         </FormNotice>
       );
     case "request-failed":

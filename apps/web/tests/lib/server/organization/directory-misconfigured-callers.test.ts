@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HOST_DIRECTORY_SNAPSHOT_KEY } from "@/lib/server/organization/snapshot-organization-directory";
 import roMessages from "@/messages/ro.json";
+import { PLATFORM_NAME } from "@/signup/platform-name";
 
 import { shopCatalogueOf } from "../../../support/catalogues";
 
@@ -109,12 +110,15 @@ describe.each(MISCONFIGURATIONS)(
     });
 
     describe("the request config (i18n/request.ts), the one caller that falls back", () => {
-      it("serves the deploy's files and writes one line whose cause is the misconfiguration, under the unresolved organization", async () => {
+      it("serves the deploy's files under the platform's name and writes one line whose cause is the misconfiguration, under the unresolved organization", async () => {
         const { createI18nRequestConfig } = await import("@/i18n/request");
 
         const config = await createI18nRequestConfig("ro");
 
-        expect(config.messages).toEqual(shopCatalogueOf(roMessages));
+        expect(config.messages).toEqual({
+          ...shopCatalogueOf(roMessages),
+          brand: PLATFORM_NAME,
+        });
         expect(errorLines.mock.calls).toEqual([
           [
             "[translations]",

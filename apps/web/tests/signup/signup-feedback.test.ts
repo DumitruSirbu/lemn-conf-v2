@@ -99,7 +99,7 @@ describe("feedbackOfSubmit", () => {
     expect(feedback.kind).toBe("rate-limited");
   });
 
-  it("is an unavailable service only for an exact 503 unavailable", () => {
+  it("is an unavailable service only for an exact 503 unavailable, and a 503 that says anything else may have taken the sign-up", () => {
     expect(
       feedbackOfSubmit(
         answer(503, { status: "unavailable" }),
@@ -108,7 +108,7 @@ describe("feedbackOfSubmit", () => {
       ),
     ).toEqual({ kind: "unavailable" });
     expect(feedbackOfSubmit(answer(503, {}), "a@b.md", ANSWER_AT)).toEqual({
-      kind: "request-failed",
+      kind: "outcome-unknown",
     });
   });
 
@@ -119,14 +119,110 @@ describe("feedbackOfSubmit", () => {
   });
 
   it.each([
-    ["a code on the wrong status", answer(200, { status: "check-inbox" })],
-    ["an unknown code", answer(202, { status: "queued" })],
-    ["a 500", answer(500, { status: "unavailable" })],
-    ["an empty body", answer(409, undefined)],
-  ])("is a failed request for %s", (_name, given) => {
-    expect(feedbackOfSubmit(given, "a@b.md", ANSWER_AT)).toEqual({
-      kind: "request-failed",
-    });
+    [
+      "a 500 with the word of an unavailable service",
+      answer(500, { status: "unavailable" }),
+    ],
+    ["a 502 with no body", answer(502, undefined)],
+    ["a 504 with a gateway's page", answer(504, "<html></html>")],
+    [
+      "a 200 that says check-inbox, a status the route never gives it",
+      answer(200, { status: "check-inbox" }),
+    ],
+    [
+      "a 202 with a word the form does not know",
+      answer(202, { status: "queued" }),
+    ],
+    ["a 202 with no body", answer(202, undefined)],
+    ["a request given up on", answer(0, undefined)],
+  ])(
+    "is an unknown outcome for %s: whether the request arrived is not known",
+    (_name, given) => {
+      expect(feedbackOfSubmit(given, "a@b.md", ANSWER_AT)).toEqual({
+        kind: "outcome-unknown",
+      });
+    },
+  );
+
+  it.each([
+    ["a 409 with no body", answer(409, undefined)],
+    ["a 409 whose word is not taken", answer(409, { status: "unavailable" })],
+    ["a 400 with an unknown word", answer(400, { status: "queued" })],
+    ["a 403 with no body", answer(403, undefined)],
+    ["a 429 whose word is another's", answer(429, { status: "unavailable" })],
+  ])(
+    "is a failed request for %s: a refusal the form cannot place, which took nothing",
+    (_name, given) => {
+      expect(feedbackOfSubmit(given, "a@b.md", ANSWER_AT)).toEqual({
+        kind: "request-failed",
+      });
+    },
+  );
+
+  it.each([
+    [199, "request-failed"],
+    [200, "outcome-unknown"],
+    [201, "outcome-unknown"],
+    [299, "outcome-unknown"],
+    [300, "request-failed"],
+    [399, "request-failed"],
+    [400, "request-failed"],
+    [499, "request-failed"],
+    [500, "outcome-unknown"],
+    [599, "outcome-unknown"],
+    [0, "outcome-unknown"],
+  ])(
+    "tells the status %i, whose body the form cannot place, as %s",
+    (status, kind) => {
+      expect(feedbackOfSubmit(answer(status, {}), "a@b.md", ANSWER_AT)).toEqual(
+        {
+          kind,
+        },
+      );
+    },
+  );
+
+  it("tells every status from 100 to 599 by its class: only a 2xx or a 5xx with a body nobody can place may have taken the sign-up", () => {
+    const outcomes = new Map<string, number[]>();
+    for (let status = 100; status <= 599; status += 1) {
+      const { kind } = feedbackOfSubmit(
+        answer(status, { status: "unplaceable" }),
+        "a@b.md",
+        ANSWER_AT,
+      );
+      outcomes.set(kind, [...(outcomes.get(kind) ?? []), status]);
+    }
+
+    const rangeOf = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, index) => from + index);
+    expect(outcomes.get("request-failed")).toEqual([
+      ...rangeOf(100, 199),
+      ...rangeOf(300, 499),
+    ]);
+    expect(outcomes.get("outcome-unknown")).toEqual([
+      ...rangeOf(200, 299),
+      ...rangeOf(500, 599),
+    ]);
+    expect([...outcomes.keys()].sort()).toEqual([
+      "outcome-unknown",
+      "request-failed",
+    ]);
+  });
+
+  it("keeps a known word on its own status a placed answer, and never an unknown outcome", () => {
+    const placed: readonly [number, string, string][] = [
+      [202, "check-inbox", "check-inbox"],
+      [409, "taken", "fields-refused"],
+      [403, "challenge-failed", "challenge-failed"],
+      [429, "rate-limited", "rate-limited"],
+      [503, "unavailable", "unavailable"],
+    ];
+    for (const [status, word, kind] of placed) {
+      expect(
+        feedbackOfSubmit(answer(status, { status: word }), "a@b.md", ANSWER_AT)
+          .kind,
+      ).toBe(kind);
+    }
   });
 });
 
@@ -230,12 +326,15 @@ describe("focusTargetOf", () => {
     ).toBe("subdomain");
   });
 
-  it.each(["rate-limited", "unavailable", "unanswered", "request-failed"])(
-    "is the notice for %s",
-    (kind) => {
-      expect(focusTargetOf({ kind } as SubmitFeedback)).toBe("notice");
-    },
-  );
+  it.each([
+    "rate-limited",
+    "unavailable",
+    "unanswered",
+    "outcome-unknown",
+    "request-failed",
+  ])("is the notice for %s", (kind) => {
+    expect(focusTargetOf({ kind } as SubmitFeedback)).toBe("notice");
+  });
 
   it("is the challenge for a refused challenge, which is told beside the challenge", () => {
     expect(focusTargetOf({ kind: "challenge-failed" })).toBe("challenge");

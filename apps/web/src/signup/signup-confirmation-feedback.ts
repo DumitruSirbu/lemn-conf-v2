@@ -40,8 +40,13 @@ export type Feedback =
 
 export const NO_FEEDBACK: Feedback = { kind: "none" };
 
-/** What ends the page: the link is no longer good, its address went to someone else, or nobody can say what happened. */
-export type Ending = "link-expired" | "address-taken" | "unsettled";
+/** What ends the page: the link is no longer good, the address holds none (a reload finds it gone, and the link itself
+ *  may still be good), its address went to someone else, or nobody can say what happened. */
+export type Ending =
+  | "link-expired"
+  | "link-missing"
+  | "address-taken"
+  | "unsettled";
 
 /** What an answer comes to. `go-to-login` carries an address already checked. */
 export type Resolution =

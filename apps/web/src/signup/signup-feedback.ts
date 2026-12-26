@@ -8,7 +8,7 @@ import {
   FIELD_ORDER,
 } from "./signup-refusals";
 import type { FormValues } from "./signup-values";
-import { memberOf, wordOf, type Answer } from "./signup-wire";
+import { GAVE_UP_STATUS, memberOf, wordOf, type Answer } from "./signup-wire";
 
 // What the last attempt left on the page, which feedback an answer is, and what editing takes back. No React here.
 
@@ -18,6 +18,9 @@ const CONFLICT_STATUS = 409;
 const INVALID_INPUT_STATUS = 400;
 const RATE_LIMITED_STATUS = 429;
 const UNAVAILABLE_STATUS = 503;
+const FIRST_SUCCESS_STATUS = 200;
+const LAST_SUCCESS_STATUS = 299;
+const FIRST_SERVER_ERROR_STATUS = 500;
 
 /** Everything stays until the next submit, a refused challenge included. Only `check-inbox` replaces the form. */
 export type SubmitFeedback =
@@ -27,6 +30,7 @@ export type SubmitFeedback =
   | { readonly kind: "rate-limited"; readonly notice: AccountRateLimitNotice }
   | { readonly kind: "unavailable" }
   | { readonly kind: "unanswered" }
+  | { readonly kind: "outcome-unknown" }
   | { readonly kind: "request-failed" }
   | { readonly kind: "check-inbox"; readonly address: string };
 
@@ -34,9 +38,10 @@ export const NO_FEEDBACK: SubmitFeedback = { kind: "none" };
 export const REQUEST_FAILED: SubmitFeedback = { kind: "request-failed" };
 
 /**
- * Which feedback a submit's answer is. Every answer is a status and a code; a code this form does not know, on any
- * status, is a failed request, and only an exact `503` `unavailable` says the service was not there. An `undefined`
- * answer is one that never came.
+ * Which feedback a submit's answer is. Every answer is a status and a code, and only an exact `503` `unavailable`
+ * says the service was not there. An answer the form cannot place is a failed request when it is a refusal (a `4xx`) and
+ * an unknown outcome when the sign-up may have been taken: given up on, a server error, or a success nobody can read. An
+ * `undefined` answer is one that never came.
  */
 export function feedbackOfSubmit(
   answer: Answer | undefined,
@@ -69,7 +74,19 @@ export function feedbackOfSubmit(
   if (answer.status === UNAVAILABLE_STATUS && word === "unavailable") {
     return { kind: "unavailable" };
   }
-  return REQUEST_FAILED;
+  return mayHaveBeenTaken(answer.status)
+    ? { kind: "outcome-unknown" }
+    : REQUEST_FAILED;
+}
+
+function mayHaveBeenTaken(status: number): boolean {
+  const isSuccess =
+    status >= FIRST_SUCCESS_STATUS && status <= LAST_SUCCESS_STATUS;
+  return (
+    status === GAVE_UP_STATUS ||
+    isSuccess ||
+    status >= FIRST_SERVER_ERROR_STATUS
+  );
 }
 
 function refusedFieldsOf(body: unknown): SubmitFeedback {
@@ -148,6 +165,7 @@ export function focusTargetOf(feedback: SubmitFeedback): FocusName | "nowhere" {
     case "rate-limited":
     case "unavailable":
     case "unanswered":
+    case "outcome-unknown":
     case "request-failed":
       return "notice";
     case "challenge-failed":

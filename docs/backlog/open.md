@@ -3812,6 +3812,17 @@ remains** for the account. **Owner:** the account-erasure wave (not scheduled).
 
 **Wanted.** Give each active branch its own test database, or serialise the gates. **Owner:** owner.
 
+## 441. A landing page on the platform's main domain — RECORDED 2026-12-26 (owner, relayed by the M18 session)
+
+**Owner's words (relayed).** "on main domain will be the the landing page that will describe the app , what it can do with mini videos and
+clear ui, from it will be for manufacturers and for simple users 2 types of registrsation. There will be published pricing and other
+details, but now lets focus on app not on landing"
+
+**What.** A page on the bare platform domain that describes the app with short videos, publishes the pricing, and leads to two kinds of
+registration: manufacturers and ordinary users. **Not now:** no work starts on it until the owner asks. M23's sign-up covers manufacturers
+only. **Until then** the bare domain is owner question Q-H-1 in `docs/milestones/M23-blocked-and-owner-questions.md`. Numbered 441
+because M21's branch uses the numbers up to 440. **Owner:** owner.
+
 ## 427. The M23 test audit was partial, and three of its findings are open — RECORDED 2026-12-26 (M23 W6)
 
 **What.** Read: 50 of 148 persistence files and 35 of 454 web files; the rest are named in the two reports

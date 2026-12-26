@@ -265,7 +265,8 @@ which keeps its current values byte for byte.
    `organization_signups` row. No password: it is chosen at step 4 (Q15):
    *Dated note, 2026-12-23 (recommended, owner has not ruled):* the order is fixed. Turnstile, the ceilings and a body cap
    come first, and the form's rules and the availability rules run again on the server.
-   Past the per-address ceiling the answer is the same "check your inbox" and nothing is sent.
+   Past the per-address ceiling the answer is "too many attempts" with the wait (`429`; owner, 2026-12-26, relayed) and
+   nothing is held or sent.
    - id, the e-mail and its normal form, slug, display name, locales, default locale, a token hash, `organization_id` (null until consumed), `expires_at` (24 h), `created_at`, `consumed_at`;
    - a partial unique index on the slug among unconsumed rows, so two sign-ups cannot hold one name;
    - **the same batch first deletes an expired, unconsumed row with that slug.** An index cannot test the clock, so
@@ -688,7 +689,8 @@ page, the ceilings' wiring and the Turnstile hostname.
   `judgeSignUp` and the availability rules run again on the server, whatever the
   form said.
 - **Availability** asks "is the name held" (the sign-up table) before the live directory.
-- **Past the per-address ceiling** the answer is the same "check your inbox" and nothing is sent.
+- **Past the per-address ceiling** the answer is "too many attempts" with the wait (`429`; owner, 2026-12-26, relayed)
+  and nothing is held or sent.
 - **The mail** goes out as the platform's own identity, with no typed company name in it (a stranger's text must not
   reach a subject or a sender name).
 - **`TENANT_APEX`.** A missing apex, or one with a single label, is refused where the variable is read.
@@ -787,7 +789,7 @@ default.
 | Q9 | May a pending sign-up's slug be reused after 24 hours? | Yes. The next submit for that name removes the expired row (§5.3); the reserved list keeps platform words | W4 |
 | Q10 | Accept ADR 0201, which would amend ADR 0197 d5, d9 and ADR 0172 d7? What it asks the owner to accept is in its decision 5, *What remains* | **Accepted 2026-12-23** ("Accept ADR 0201", relayed; *What remains* was not described to them). It needs no `BYPASSRLS`, keeps `app_designs` unable to write `role`, and is the only way open sign-up (OD-15) can create an administrator | W4 |
 | Q11 | Refuse any subdomain that contains `lemnaria` (brand lookalikes such as `lemnaria-shop`)? Low priority | Yes, in W5, once the production brand is settled. Exact matching is in code now | Nothing before W5 |
-| Q12 | What does a visitor see on a suspended organization's address? W1 answers an empty `503` | A short neutral page in the organization's language, with no reason given. Asked with a picture before W6, when the owner first gets a way to suspend | W6 |
+| Q12 (answered and built 2026-12-26, relayed) | What does a visitor see on a suspended organization's address? W1 answers an empty `503` | A short neutral page, with no reason given. Built in the language of the address (Romanian for one that names none), since the settings of a suspended organization are not read. Asked with a picture before W6, when the owner first gets a way to suspend | W6 |
 | Q13 | May W1 put a 5 s limit on the organization lookup in production too? Without a host source, a request whose lookup takes longer fails where today it waits (W1 plan D7; the one exception to M-1, during a database outage only) | Yes. Otherwise a silent database holds requests with no limit | W1 |
 | Q14 (added 2026-12-23, from W1's build) | During a full directory outage, text-only pages show Lemnaria's own texts on every address (the request config falls back to the deploy's files, ADR 0188 D3 step 4). Must other organizations' hosts show an error instead? | Yes (coordinator's recommendation, 2026-12-23): in an outage only Lemnaria's own configured address keeps the texts; every other address shows a neutral error. Not built. Not ruled | Serving a second organization |
 | Q15 (added 2026-12-23, from the reviews of W4's and W5's early parts) | Is the password chosen at the confirmation step and not at sign-up? As §5.3 is written, the form takes the password with the e-mail. Someone can then sign up with another person's address and their own password. If that person clicks the link, the stranger holds an administrator account under an address that is now confirmed | **Ruled yes** (the owner, 2026-12-23, "Yes, at confirmation", relayed by the M18 session). The sign-up row then holds no password hash, the mail link leads to a page where the confirmed address's owner chooses the password, and the provisioning transaction takes the hash from that step. It changes §5.3 steps 1, 3 and 4, ADR 0201 d6's column list, and 0059's checks | W4 (the table's columns) and W5 (the form and the verify page) |

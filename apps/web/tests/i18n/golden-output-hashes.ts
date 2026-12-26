@@ -166,6 +166,10 @@
  * already-sent advice for an organization whose phone is not shown (W2 plan §8). Its Romanian is proposed for the owner's
  * correction and its Russian is a draft: neither is approved. The three keys that now take `{brand}`
  * (`whatsappMessageToShop` here) render "Lemnaria" for Lemnaria, so **no existing hash moved.**
+ * **Grown by two, never rebaselined, by M23's suspended-organization page (owner's answer, 2026-12-26)** —
+ * `designLoadError.suspendedTitle` and `.suspendedBody`, the two sentences of the page a suspended host is answered with.
+ * Each hash is the SHA-256 of the owner's Romanian sentence as written, computed from the sentence and not read off the
+ * resolver's output. **No existing hash moved.**
  */
 export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
   "catalog.base-3drawer.300":
@@ -750,6 +754,10 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "db577ead559c57c58be0ffd14930668a76ba180eeab88c402dfcaa1a441b6574",
   "content.static.designLoadError.startOver":
     "f8bd1e318dbd3207ab51234b0fb230f5f56670d0076c392747c50bcaa5e53f66",
+  "content.static.designLoadError.suspendedBody":
+    "1cbf4adb55d271320add728b1e31a426c324af3cb371f540206c4e5ebb6aaed9",
+  "content.static.designLoadError.suspendedTitle":
+    "db91298639ce6a3879a6e481404deaefc31a461e8144191e615ee938265d6b63",
   "content.static.designLoadError.title":
     "4103e060bec73757ae0e165cfc31caed62f4f99e393ce63a2044bab20eb55e5b",
   "content.static.designLoadError.tooManyRequests":

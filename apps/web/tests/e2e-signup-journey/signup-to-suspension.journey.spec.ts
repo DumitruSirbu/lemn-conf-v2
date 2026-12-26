@@ -5,6 +5,7 @@ import {
 import { expect, test, type Page } from "@playwright/test";
 
 import { FIRST_PASSWORD } from "../e2e-signup/support/confirmation-page";
+import { romanianMessages } from "../e2e-signup/support/copy";
 import { expectCleanContext } from "../e2e-signup/support/fixtures";
 import { slugOfTheRun } from "../e2e-signup/support/run-environment";
 import { factsOfOrganization } from "../e2e-signup/support/sign-up-rows";
@@ -63,6 +64,7 @@ const RAISE_OF_A_PRICE_LEI = 3000;
 const MINOR_PER_LEU = 100;
 /** A page that answers for any organization that is served and nothing for one that is not. */
 const ENTRY_PATH = "/ro/account/login";
+const API_PATH = "/api/presets";
 /** A one-off: when it names a file, step 6 saves what a phone's browser is shown on the suspended shop there. */
 const SUSPENDED_SHOT_VARIABLE = "E2E_JOURNEY_SUSPENDED_SHOT";
 const PUBLISHED_VERSION_NAME = "Pret nou al calatorului";
@@ -337,8 +339,26 @@ test("one organization, from the sign-up form to a suspension", async ({
       if (stopped === undefined) throw new Error("the shop never stopped");
       expect(
         stopped.first,
-        "it is the proxy's refusal, not a page that failed",
-      ).toMatchObject({ robotsTag: "noindex", bodyBytes: 0 });
+        "it is the proxy's refusal in two sentences, never stored and never indexed",
+      ).toMatchObject({
+        robotsTag: "noindex",
+        cacheControl: "no-store",
+        contentType: "text/html; charset=utf-8",
+      });
+      expect(stopped.first.bodyText).toContain(
+        romanianMessages.designLoadError.suspendedTitle,
+      );
+      expect(stopped.first.bodyText).toContain(
+        romanianMessages.designLoadError.suspendedBody,
+      );
+      expect(
+        stopped.first.bodyText,
+        "it names no organization and gives no reason",
+      ).not.toContain(slug);
+      expect(
+        await statusOfShop(host, API_PATH),
+        "a route under /api is refused empty",
+      ).toMatchObject({ status: STOPPED, bodyBytes: 0, robotsTag: "noindex" });
       expect(
         readThatFollowedTheChange(suspending, stopped),
         "a snapshot read began after the command and ended before the first 503",

@@ -49,8 +49,9 @@ const route = await import("@/app/api/signup/submit/route");
 
 /**
  * M23 W5-S4a, plan section 5, SU-3 and SU-10: the answers that must not differ, the challenge, and a hold whose reply is
- * lost. A known address, an unknown one, one past its ceiling, one whose mail fails and one whose hold's reply was lost
- * answer with the same status, headers and body; a name that is taken is answered the same for every address.
+ * lost. A known address, an unknown one, one whose mail fails and one whose hold's reply was lost answer with the
+ * same status, headers and body; one past its ceiling is told so, `429`, the same for every one of them; a name that is
+ * taken is answered the same for every address.
  */
 
 const CHECK_INBOX = { status: "check-inbox" };
@@ -144,7 +145,6 @@ describe("the answer does not tell whose address it is", () => {
         plantOwnerOf(VALID_FORM.email, "done1", true);
       },
     ],
-    ["an address past its ceiling", spendTheAddressCeiling],
     [
       "an address whose mail the sender refuses",
       () => senders.scriptedOutcomes.push({ ok: false, kind: "refused" }),
@@ -186,6 +186,50 @@ describe("the answer does not tell whose address it is", () => {
       });
     },
   );
+
+  it("tells an address past its ceiling 429 with the wait, the same whether nobody, a pending sign-up or an organization holds it", async () => {
+    const answers: unknown[] = [];
+    const states: readonly (() => void)[] = [
+      () => undefined,
+      () => {
+        plantOwnerOf(VALID_FORM.email, "pend2", false);
+      },
+      () => {
+        plantOwnerOf(VALID_FORM.email, "done2", true);
+      },
+    ];
+    for (const [index, arrange] of states.entries()) {
+      arrange();
+      spendTheAddressCeiling();
+      const response = await route.POST(
+        submitPost(VALID_FORM, { network: `10.7.0.${String(index)}` }),
+      );
+      const whole = await wholeOf(response);
+      answers.push({
+        ...whole,
+        headers: whole.headers.filter(([name]) => name !== "retry-after"),
+        retryAfter: Number(response.headers.get("retry-after")),
+      });
+      vi.restoreAllMocks();
+    }
+
+    for (const answer of answers) {
+      expect(answer).toMatchObject({
+        status: 429,
+        headers: [
+          ["cache-control", "private, no-store"],
+          ["content-type", "application/json"],
+        ],
+        body: JSON.stringify({ status: "rate-limited" }),
+      });
+      const { retryAfter } = answer as { retryAfter: number };
+      expect(Number.isInteger(retryAfter)).toBe(true);
+      expect(retryAfter).toBeGreaterThan(0);
+      expect(retryAfter).toBeLessThanOrEqual(86_400);
+    }
+    expect(sentMails()).toEqual([]);
+    expect(heldRows()).toHaveLength(2);
+  });
 
   it("answers a name that is taken the same for every address, whoever holds it: a live sign-up of another address, or an organization", async () => {
     const answers: unknown[] = [];

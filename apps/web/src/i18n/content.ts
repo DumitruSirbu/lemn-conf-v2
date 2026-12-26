@@ -2465,6 +2465,10 @@ export function resolveSignUpCopy(translate: ContentTranslator) {
     submit: translate("signUp.submit"),
     submitting: translate("signUp.submitting"),
     startAgain: translate("signUp.startAgain"),
+    outcomeUnknown: {
+      title: translate("signUp.outcomeUnknown.title"),
+      body: translate("signUp.outcomeUnknown.body"),
+    },
     errors: {
       companyNameRequired: translate("signUp.errors.companyNameRequired"),
       companyNameNotUsable: translate("signUp.errors.companyNameNotUsable"),
@@ -2526,6 +2530,7 @@ export function resolveSignUpCopy(translate: ContentTranslator) {
       takenBody: translate("signUp.confirmation.takenBody"),
       expiredTitle: translate("accountReset.linkInvalidTitle"),
       expiredBody: translate("signUp.confirmation.expiredBody"),
+      reopenBody: translate("signUp.confirmation.reopenBody"),
     },
     notFound: {
       title: translate("accountNotFound.title"),
@@ -2988,6 +2993,9 @@ export function resolveContent(translate: ContentTranslator) {
       tooManyRequests: translate("designLoadError.tooManyRequests"),
       // The label of the one link on that page, which is the page's own word and not another surface's.
       tryAgain: translate("designLoadError.tryAgain"),
+      // The two sentences of a suspended organization's page: the interceptor reads them from the catalogue itself.
+      suspendedTitle: translate("designLoadError.suspendedTitle"),
+      suspendedBody: translate("designLoadError.suspendedBody"),
     },
     share: {
       title: translate("share.title"),

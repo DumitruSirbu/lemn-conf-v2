@@ -446,7 +446,9 @@
     "bodyClient": "Bucătăria nu este disponibilă. Poate a fost ștearsă sau ascunsă, sau a fost creată în alt browser fără cont.",
     "startOver": "Începe o configurare nouă",
     "tooManyRequests": "Prea multe cereri într-un timp scurt. Încearcă din nou peste puțin timp.",
-    "tryAgain": "Încearcă din nou"
+    "tryAgain": "Încearcă din nou",
+    "suspendedTitle": "Această pagină nu este disponibilă momentan",
+    "suspendedBody": "Te rugăm să revii mai târziu."
   },
   "share": {
     "title": "Link de vizualizare",
@@ -2395,6 +2397,10 @@
     "submit": "Creează contul",
     "submitting": "Se creează contul…",
     "startAgain": "Începe din nou",
+    "outcomeUnknown": {
+      "title": "Nu știm dacă cererea a ajuns.",
+      "body": "Verifică-ți e-mailul înainte să încerci din nou."
+    },
     "errors": {
       "companyNameRequired": "Introdu numele companiei.",
       "companyNameNotUsable": "Numele conține caractere care nu pot fi folosite.",
@@ -2433,7 +2439,7 @@
       "submitting": "Se creează configuratorul…",
       "errors": {
         "consentNotGiven": "Trebuie să fii de acord pentru a continua.",
-        "termsChanged": "Termenii s-au schimbat. Reîncarcă pagina și citește-i din nou."
+        "termsChanged": "Termenii s-au schimbat. Citește-i din nou și bifează acordul."
       },
       "unsettledTitle": "Nu știm încă dacă s-a terminat",
       "unsettledBody": "Așteaptă un minut și deschide din nou link-ul din e-mail. Dacă configuratorul a fost creat, vei ajunge la pagina de intrare.",
@@ -2441,7 +2447,8 @@
       "tryAgainBody": "Încearcă din nou cu același link.",
       "takenTitle": "Adresa a fost luată între timp",
       "takenBody": "Altcineva folosește deja această adresă. Începe din nou și alege alta.",
-      "expiredBody": "A expirat sau nu este complet. Începe din nou ca să primești altul."
+      "expiredBody": "A expirat sau nu este complet. Începe din nou ca să primești altul.",
+      "reopenBody": "Deschide din nou link-ul din e-mail."
     },
     "notFound": {
       "body": "Adresa nu duce la nicio pagină de înregistrare."

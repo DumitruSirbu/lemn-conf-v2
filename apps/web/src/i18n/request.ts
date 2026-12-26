@@ -74,8 +74,8 @@ async function isRequestOnSignUpHost(): Promise<boolean> {
  * request's host names (ADR 0188 D3 step 4, ADR 0197 decision 6). Only an outage of the directory falls back
  * (`isDirectoryOutage`): an unmapped host (`notFound()`), a suspended organization, a row the directory cannot read
  * (`unexpected-answer`), a misconfigured host source and Next's own control flow (all rethrown as they are) end the
- * request as they would anywhere else. During an outage no organization is known, so no name can be used: the files'
- * own `brand` shows, as it does today.
+ * request as they would anywhere else. During an outage no organization is known, so no shop's name can be used: the
+ * platform's own shows in place of `brand`.
  */
 async function messagesOfRequest(locale: AppLocale): Promise<DeployedMessages> {
   let organization: Organization;

@@ -128,7 +128,7 @@ test("an expired link says so, offers to begin again and makes nothing", async (
   expectTokenInNoRequest(expired.token, watched);
 });
 
-test("a link no one made, and an address with no good token, are answered as an expired link", async ({
+test("a link no one made is answered as an expired link, an address with no token asks for the mail's link to be opened again, and a damaged one is told as not complete", async ({
   page,
   watched,
 }) => {
@@ -140,15 +140,36 @@ test("a link no one made, and an address with no good token, are answered as an 
     "read",
   ]);
 
-  for (const address of [
-    "/ro/signup/verify",
-    "/ro/signup/verify#t=abc",
-    "/ro/signup/verify#t=",
+  const { title, reopenBody, expiredBody } = signUpCopy.confirmation;
+  for (const { address, heading, shown, absent } of [
+    {
+      address: "/ro/signup/verify",
+      heading: title,
+      shown: reopenBody,
+      absent: expiredBody,
+    },
+    {
+      address: "/ro/signup/verify#t=abc",
+      heading: linkGoneTitle,
+      shown: expiredBody,
+      absent: reopenBody,
+    },
+    {
+      address: "/ro/signup/verify#t=",
+      heading: linkGoneTitle,
+      shown: expiredBody,
+      absent: reopenBody,
+    },
   ]) {
     await page.goto(address);
     await expect(
-      page.getByText(signUpCopy.confirmation.expiredBody),
+      page.getByRole("heading", { name: heading, exact: true }),
     ).toBeVisible();
+    await expect(page.getByText(shown)).toBeVisible();
+    await expect(page.getByText(absent)).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: signUpCopy.startAgain }),
+    ).toHaveAttribute("href", "/ro/signup");
   }
   expect(
     watched.verifyPosts,

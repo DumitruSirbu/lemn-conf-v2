@@ -355,17 +355,20 @@ describe("every answer the real submit route gives, as the form reads it", () =>
     ["a number", 202],
     ["null", null],
     ["a prototype member", Object.create({ status: "check-inbox" }) as object],
-  ])("does not read the word from a body that is %s", (_label, body) => {
-    const feedback = feedbackOfSubmit(
-      { status: 202, retryAfter: null, body },
-      "a@b.co",
-      NOW_MS,
-    );
+  ])(
+    "does not read the word from a body that is %s, and tells the 202 an unknown outcome",
+    (_label, body) => {
+      const feedback = feedbackOfSubmit(
+        { status: 202, retryAfter: null, body },
+        "a@b.co",
+        NOW_MS,
+      );
 
-    expect(feedback.kind).toBe("request-failed");
-  });
+      expect(feedback.kind).toBe("outcome-unknown");
+    },
+  );
 
-  it("a 202 whose body is HTML (a gateway's page) is a failed request, not a success", async () => {
+  it("a 202 whose body is HTML (a gateway's page) is an unknown outcome, not a success and not a failure", async () => {
     vi.stubGlobal("fetch", () =>
       Promise.resolve(
         new Response("<html>ok</html>", {
@@ -377,7 +380,7 @@ describe("every answer the real submit route gives, as the form reads it", () =>
 
     const { feedback } = await submitted();
 
-    expect(feedback.kind).toBe("request-failed");
+    expect(feedback.kind).toBe("outcome-unknown");
   });
 
   it.each([

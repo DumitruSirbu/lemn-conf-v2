@@ -17,6 +17,7 @@ import {
 import { createI18nRequestConfig } from "../../src/i18n/request";
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
+import { PLATFORM_NAME } from "../../src/signup/platform-name";
 import {
   ACME,
   ACME_HOST,
@@ -28,7 +29,8 @@ import {
 } from "../support/request-world";
 
 // M23 W2 S6 (D8): the request config's `brand` is the name of the organization the request's host names, Lemnaria's own
-// for Lemnaria, and the files' for a request whose organization could not be told (an outage; open question Q14).
+// for Lemnaria, and the platform's (`PLATFORM_NAME`) for a request whose organization could not be told, an outage of the
+// directory (owner's answer to Q14 and Q-S6-1, 2026-12-26): nothing else of the files' text changes.
 
 const translationStore = vi.hoisted(() => ({
   texts: {} as unknown,
@@ -151,7 +153,7 @@ describe("the request config's brand", () => {
     expect(messages.brand).toBe("Acme Plus");
   });
 
-  it("is the files' for a request whose organization the directory could not tell, in an outage", async () => {
+  it("is the platform's name and the files' text for all else, for a request whose organization the directory could not tell", async () => {
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
@@ -163,7 +165,11 @@ describe("the request config's brand", () => {
 
     const messages = await messagesOf("ro");
 
-    expect(messages).toEqual(shopCatalogueOf(roMessages));
+    expect(messages.brand).toBe(PLATFORM_NAME);
+    expect(messages).toEqual({
+      ...shopCatalogueOf(roMessages),
+      brand: PLATFORM_NAME,
+    });
     consoleError.mockRestore();
   });
 

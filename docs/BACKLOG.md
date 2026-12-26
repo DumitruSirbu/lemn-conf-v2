@@ -465,6 +465,7 @@ status corrections, in one of these two files:
 
 *Notes of 2026-12-23 (M23 W2b, built, database checks pending) on existing entries:* 388 (the fourth gate is met in code, not proven; stays open), 392 (built, closable at M23's merge; stays open) and 415 (cause known) carry dated notes in `open.md`.
 | 430 | Two M10 release-note items were owed and had no backlog entry | open.md — recorded 2026-12-25 (documentation clean-up); not re-checked |
+| 441 | A landing page on the platform's main domain: what the app does, pricing, two kinds of registration | open.md — recorded 2026-12-26 (owner, relayed: later, not now) |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

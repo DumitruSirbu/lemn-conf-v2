@@ -72,15 +72,19 @@ describe("the submit's own deadline", () => {
     const screen = await submitAndWaitFor(SUBMIT_TIMEOUT_MS - 1);
 
     expect(screen.container.textContent).not.toContain(form.requestFailedBody);
+    expect(screen.container.textContent).not.toContain(
+      copy.outcomeUnknown.title,
+    );
     expect(network.submits()[0]?.isSettled()).toBe(false);
   });
 
-  it("ends in the failed-request notice, with focus on it and everything typed kept, once the deadline passes", async () => {
+  it("ends in the unknown-outcome notice, with focus on it and everything typed kept, once the deadline passes: the request may have arrived", async () => {
     const screen = await submitAndWaitFor(SUBMIT_TIMEOUT_MS);
 
-    expect(requireIn(screen.container, "[role=alert]").textContent).toContain(
-      form.requestFailedBody,
-    );
+    const notice = requireIn(screen.container, "[role=alert]").textContent;
+    expect(notice).toContain(copy.outcomeUnknown.title);
+    expect(notice).toContain(copy.outcomeUnknown.body);
+    expect(notice).not.toContain(form.requestFailedBody);
     expect(document.activeElement).toBe(
       requireIn(screen.container, "[role=alert]"),
     );

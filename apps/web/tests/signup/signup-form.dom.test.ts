@@ -675,17 +675,30 @@ describe("the answers", () => {
       "a 503 with another word",
       { status: 503, body: { status: "maintenance" } },
     ],
-    ["a 413", { status: 413, body: { status: "body-too-large" } }],
   ])(
-    "tells the failed request for %s, never that nothing was changed",
+    "tells the unknown outcome for %s, in its own words: it may have taken the sign-up",
     async (_label, answer) => {
       const page = await submitted(answer);
 
-      expect(page.container.textContent).toContain(form.requestFailedBody);
+      expect(page.container.textContent).toContain(copy.outcomeUnknown.title);
+      expect(page.container.textContent).toContain(copy.outcomeUnknown.body);
+      expect(page.container.textContent).not.toContain(form.requestFailedBody);
       expect(page.container.textContent).not.toContain(form.unavailableBody);
       expectEverythingTypedKept(page);
     },
   );
+
+  it("tells the failed request for a 413, a refusal that took nothing, and not the unknown outcome", async () => {
+    const page = await submitted({
+      status: 413,
+      body: { status: "body-too-large" },
+    });
+
+    expect(page.container.textContent).toContain(form.requestFailedBody);
+    expect(page.container.textContent).not.toContain(copy.outcomeUnknown.title);
+    expect(page.container.textContent).not.toContain(form.unavailableBody);
+    expectEverythingTypedKept(page);
+  });
 
   it("tells the lost connection when the request never gets an answer", async () => {
     const page = mountForm();

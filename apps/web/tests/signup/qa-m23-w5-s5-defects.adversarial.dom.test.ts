@@ -118,9 +118,9 @@ async function openTheMailsLinkInThisTab(token: string): Promise<void> {
 }
 
 describe("D1: the mail's link opened again in the tab that holds the page", () => {
-  it("from the 'link is not complete' screen reads the new token and takes it out of the address", async () => {
+  it("from the 'open the link again' screen reads the new token and takes it out of the address", async () => {
     await mountPage("");
-    expect(root().textContent).toContain(confirmation.expiredBody);
+    expect(root().textContent).toContain(confirmation.reopenBody);
 
     await openTheMailsLinkInThisTab(NEW_TOKEN);
 

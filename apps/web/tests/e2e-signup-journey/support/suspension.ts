@@ -69,7 +69,10 @@ export interface Answer {
   readonly status: number;
   readonly answeredAt: number;
   readonly robotsTag: string | undefined;
+  readonly cacheControl: string | undefined;
+  readonly contentType: string | undefined;
   readonly bodyBytes: number;
+  readonly bodyText: string;
 }
 
 /** One GET to the front with the shop's `Host`, answering its status and the moment the answer was complete. */
@@ -86,16 +89,19 @@ export function statusOfShop(host: string, path: string): Promise<Answer> {
         rejectUnauthorized: false,
       },
       (answer) => {
-        let bodyBytes = 0;
+        const chunks: Buffer[] = [];
         answer.on("data", (chunk: Buffer) => {
-          bodyBytes += chunk.length;
+          chunks.push(chunk);
         });
         answer.on("end", () => {
           resolveAnswer({
             status: answer.statusCode ?? 0,
             answeredAt: Date.now(),
             robotsTag: answer.headers["x-robots-tag"]?.toString(),
-            bodyBytes,
+            cacheControl: answer.headers["cache-control"]?.toString(),
+            contentType: answer.headers["content-type"]?.toString(),
+            bodyBytes: Buffer.concat(chunks).length,
+            bodyText: Buffer.concat(chunks).toString("utf8"),
           });
         });
       },
@@ -185,8 +191,7 @@ export async function statusInBrowser(
 
 /**
  * A one-off, asked for by the environment and never part of the spec's own run: what a full Chromium (the new headless
- * mode, which draws its own error page; the headless shell the project's browser is draws nothing for an empty 503) shows
- * on a phone at the address, saved to `capturePath`. Answers the page's title and the first words it shows.
+ * mode) shows on a phone at the address: the suspended page's two sentences, now that a page is answered in words, saved to `capturePath`. Answers the page's title and the first words it shows.
  */
 export async function captureAsChromeShowsIt(
   url: string,
