@@ -18,12 +18,16 @@ import { readDatabaseUrl } from "./read-database-url.js";
  * (ADR 0006). Exported so `migration-target.ts` lists `test`'s names as this same array, not a second copy.
  */
 export const ALLOWED_TEST_DATABASE_NAMES: readonly string[] = [
-  // Only this branch's own destructive-test database, so no run from here reaches a shared one. Widened back before M23
-  // merges.
-  "lemn_conf_m23_test",
+  // ADR 0006's default: the database `resolveTestDatabaseUrl` derives when nothing overrides it.
+  "lemnaria_test",
+  // The database `TEST_DATABASE_URL` points at, a named destructive-test target (ADR 0006's amendment). It shares a
+  // Neon project with the application database (`lemn-conf-v2`), so the name, not the host, separates them. Despite its
+  // name it is NOT a staging environment: every live-suite run deletes design rows from it, and allowlisting a name is
+  // what authorises deletion there.
+  "lemn-conf-v2-staging",
 ];
 
-/** The name a test URL derives to when none is supplied. Not allowlisted on this branch, so it is refused. */
+/** The name a test URL derives to when none is supplied. Allowlisted by construction. */
 const TEST_DATABASE_NAME = "lemnaria_test";
 
 /** What a message says in place of a database name this repository does not list. */

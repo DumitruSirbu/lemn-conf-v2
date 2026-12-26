@@ -1,5 +1,7 @@
 # Claude Design brief — Dashboard v2, fix round 1
 
+> **Archived 2026-12-25. Do not read this to act.** A one-time Claude Design brief; the price dashboard shipped with M10. Live knowledge: the mockups in `docs/design/mockups/` and ADRs 0175 to 0178.
+
 Attach: `Lemnaria Dashboard v2.dc.html` (the updated version, reviewed 2026-10-25).
 Owner rulings, 2026-10-25: depth 700 is priced now as one percentage (ADR 0100's deferral lifted); 10-lei rounding
 accepted; deactivating anything used by saved kitchens must be designed properly. Everything else in the reviewed v2 is

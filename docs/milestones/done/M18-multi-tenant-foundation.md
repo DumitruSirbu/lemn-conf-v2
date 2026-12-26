@@ -1,16 +1,19 @@
 # M18 — Multi-tenant foundation (platform phase P1)
 
+> **Closed 2026-12-24, archived. Do not read this to act.** M18 is merged (PR #28, `71a37d0e`) and live on preview and
+> production. Live knowledge: ADR 0197 and [`STATUS.md`](../../STATUS.md).
+
 > **STATUS: PLANNED — 2026-12-11, revised the same day after the independent review**
-> ([`../research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md`](../research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md);
+> ([`../research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md`](../../research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md);
 > disposition in §12), and again the same day for the owner's rulings on Q1 (rate limits per organization, with
 > global default figures and per-organization overrides), Q5 and Q6 (no soak) (§9, §12). Nothing built, no branch.
 > Entry gates in §4. Program context:
-> [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md). Governing record:
-> [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
-> (Proposed). Every wave follows [`../WORKFLOW.md`](../WORKFLOW.md); QA gates review.
+> [`../PLATFORM_ROADMAP.md`](../../PLATFORM_ROADMAP.md). Governing record:
+> [ADR 0197](../../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+> (Proposed). Every wave follows [`../WORKFLOW.md`](../../WORKFLOW.md); QA gates review.
 >
 > **Amended 2026-12-11 (W0 finding):** W0 is done
-> ([report](../research/2026-12-platform/m18-w0/REPORT.md); decision in ADR 0197's note of this date): the executor
+> ([report](../../research/2026-12-platform/m18-w0/REPORT.md); decision in ADR 0197's note of this date): the executor
 > keeps the Neon HTTP driver. Its plan changes are marked with this phrase in §5.4, §5.5, §6, §7 and §8.
 
 **Evidence tiers.** **[owner]** the owner, 2026-12-11, relayed by the coordinator. **[src]** read at `8c977f4b`.
@@ -321,6 +324,10 @@ holds, so these are footnotes, not re-measured claims.
 - **Step 3 and the pipeline.** `deploy.yml`'s unattended check refuses every run from `0048`; this is an M18 deploy blocker
   that W8b closes with option (c) (plan §5.1), and ADR 0096 d5's amendment is owed when it ships.
 
+*Amended 2026-12-23 (coordinator; the table above is not edited).* "Per environment, in this order" cannot be followed
+literally: step 2 is one merge, and it deploys production. Steps 0 to 1b run on preview **and** production before it, and
+steps 3 to 5 on each after it. The runbook (`docs/runbooks/m18-deploy-order.md`) carries the order and its stop.
+
 **Step 0, the restore point (owner-run, per environment, before step 1).** Record the instant for Neon's instant
 restore (`runbooks/design-db-restore.md`, Path 1) and run the three backup exports (ADR 0012), quoting their names and
 counts; M-3's before-counts are read in the same session. Kept despite Q6 because it is cheap and the data on these
@@ -357,7 +364,7 @@ Node host [owner, 2026-12-11, relayed: *"need to see if there is a better altern
 HTTP `sql.transaction` and the `pg`-shaped form is not built. **If `pg` (or the WebSocket `Pool`) is ever adopted**,
 for instance for P4's `FOR UPDATE`: every exit path either rolls back or calls `release(true)` — S0.2 measured that a
 JS throw after `set_config` followed by a plain `release()` hands the next borrower the abandoned transaction and its
-organization ([report](../research/2026-12-platform/m18-w0/REPORT.md), S0.2).
+organization ([report](../../research/2026-12-platform/m18-w0/REPORT.md), S0.2).
 
 ## 6. Waves
 
@@ -370,7 +377,7 @@ it needs. 13 waves.
 
 | Wave | Items | Production files | Reading | Tier | Depends |
 | --- | --- | --- | --- | --- | --- |
-| **W0 Spike** — **Done 2026-12-11** (*Amended 2026-12-11 (W0 finding)*: HTTP driver kept; [report](../research/2026-12-platform/m18-w0/REPORT.md), ADR 0197 note of this date) | S0.1–S0.7 (§7). A measurement, not an implementation dispatch, so the five-item limit does not apply; the probe schema and role stay for the owner to keep or remove (agents delete no resource) | None committed; the probe lives in the session scratchpad and its outputs are quoted | ADR 0197 d2, d7, d8, d12; ADR 0008; ADR 0006; ADR 0145; ADR 0146; research 01 §3.1–3.2, §3.5; research 07 §6; `open-database.ts`; `retry-on-transient-failure.ts`; `migrate.ts:155-180`; `environments-and-resources.md` | Coordinator re-runs the probe; architect adjudicates | E3 |
+| **W0 Spike** — **Done 2026-12-11** (*Amended 2026-12-11 (W0 finding)*: HTTP driver kept; [report](../../research/2026-12-platform/m18-w0/REPORT.md), ADR 0197 note of this date) | S0.1–S0.7 (§7). A measurement, not an implementation dispatch, so the five-item limit does not apply; the probe schema and role stay for the owner to keep or remove (agents delete no resource) | None committed; the probe lives in the session scratchpad and its outputs are quoted | ADR 0197 d2, d7, d8, d12; ADR 0008; ADR 0006; ADR 0145; ADR 0146; research 01 §3.1–3.2, §3.5; research 07 §6; `open-database.ts`; `retry-on-transient-failure.ts`; `migrate.ts:155-180`; `environments-and-resources.md` | Coordinator re-runs the probe; architect adjudicates | E3 |
 | **W1 Organizations and columns** | (1) `ci.yml` jobs read the M18 secrets on M18's branch; (2) 0036 and 0037–0042 with their migration-text tests; (3) `OrganizationId`; (4) `OrganizationDirectory` Neon + fake; (5) the grants runbook section and the privilege test extended | `ci.yml`, 7 migrations, directory port, Neon directory, fake directory, `index.ts` (excess: migrations, declared) | ADR 0197 d1, d3, d6, d9, d10, d11; ADR 0008; ADR 0020, 0042, 0096; ADR 0054; ADR 0162 (the ring's keys); §3, §4; `migration-safety.ts` (`ADDITIVE_STATEMENT_SHAPES`, `isSafeAddColumnClause`, `isConstraintGuardedDoBlock`); `migrate.ts:155-180`; `0004_add_design_revision.sql`; `0007`, `0009`; runbook; `application-role-privileges.test.ts`; `best-practices/ci-and-local-gates.md` | Full + mini-review | W0, E1, E4 |
 | **W3 Executor and resolver** | the scoped executor and its statement rule; the census test; `TRUSTED_HOST_SOURCE` and `resolveRequestOrganization`; `proxy.ts` unknown host and header strip; pilot: the thumbnail store and its getter converted end to end | executor, `neon-design-thumbnail-store.ts`, `design-thumbnail-statements.ts`, `request-organization.ts` and `host-source.ts` (new), `proxy.ts`, thumbnail instance + its callers (excess: callers) | ADR 0197 d6, d7; ADR 0155 (`network-source.ts` as the pattern); W0 findings; ADR 0145, 0146, 0181; research 01 §1.1, §3.2; research 07 §3.6; `proxy.ts`; `open-application-database.ts`; Next proxy docs under `apps/web/node_modules/next/dist/docs/` | Full (security reviewer added) | W1 |
 | **W1b Rate limits and CSP per organization** | (1) the rate-limit store under the executor: the organization in the upsert, its `do update` guard, `totalsOfWindow` and the prune; the test helpers (`delete-rate-limit-counters-for-tests.ts`, `staff-fixtures-for-tests.ts`) name the organization; (2) `keyOf` digests the organization, and `effectiveFigureOf` (the seam, default only) is the one place a judge reads a figure; (3) every limiter call site passes the request's organization, `proxy.ts`'s page limiter included (resolver first); (4) the CSP store and route per organization (cursor `where organization_id`, insert names it, `on conflict (organization_id, slot)`); (5) `prune-rate-limits` iterates every organization | rate-limit store, CSP store, `proxy.ts`, the CSP route, and in `apps/web/src/lib/server/rate-limit/` (22 files at `18651cd0`) at least `enforce-rate-limit.ts`, `limit-policy.ts` (the seam), the `judge-*` modules, `limits-unless-exempt.ts`, `page-limit-*` and `prune-rate-limits.ts`; the two process-wide instance modules `rate-limit-store-instance.ts` and `csp-report-store-instance.ts` (F-2, M-6). Excess, declared: those modules plus the 16 call-site files outside `rate-limit/` | ADR 0197 d9, d11, d13; ADR 0019 d3, d5; ADR 0147, 0149, 0155, 0156, 0157, 0161, 0162, 0172 (limits), 0187; ADR 0151; §5.2 *Rate limits*, §5.3; `enforce-rate-limit.ts:126-170`; `bucket-subject.ts`; `limit-policy.ts`; `neon-rate-limit-store.ts:75-150`; `neon-csp-report-store.ts`; `security-headers.ts:27,172`; `proxy.ts` | Full + mini-review (security reviewer added) | W3 |
@@ -467,7 +474,7 @@ until W9 and so fails every two-organization test.
   drivers' evidence and S0.1's attributes are a dated note on ADR 0197 before W1 is dispatched.
 - **Result — Done 2026-12-11. *Amended 2026-12-11 (W0 finding).*** S0.2 and S0.3 pass for HTTP, array and function
   forms, both hosts, so §5.5's `pg`-shaped form is not selected; S0.4 to S0.7 measured; the coordinator re-ran S0.2 and
-  S0.3 with the same results. Evidence: [`research/2026-12-platform/m18-w0/REPORT.md`](../research/2026-12-platform/m18-w0/REPORT.md)
+  S0.3 with the same results. Evidence: [`research/2026-12-platform/m18-w0/REPORT.md`](../../research/2026-12-platform/m18-w0/REPORT.md)
   and its logs; the decision is ADR 0197's note of this date. **S0.1 is measured on staging only**; preview and
   production (application and migration roles) are owner-run and still owed. That blocks nothing in W1 to W8a; it is
   owed **before W8b closes** (I2, and W8-4's "no `BYPASSRLS`" on production). Still owed at this wave's close (§6,
@@ -832,6 +839,13 @@ steps 2 and 3 of one attended session, and organization 2 is the only manufactur
 push to main runs the live suites against the shared database, which by then receives 0036+ in §5.4's sequence); the
 archive commit then removes `lemn_conf_m18_test`, the `ci.yml` branch condition, the M18 CI action or script, the boundary
 step and the `gate:boundary` addition.
+**The same commit has a second half (found 2026-12-23):** delete `SHARED_TEST_DATABASE_NAMES` and its two uses from
+`packages/persistence/src/migration-target.ts`, and return the tests that assert the narrowed state to the restored one
+(`migration-target.test.ts`, `migration-target-cli.test.ts`, `qa-8b-test-database-guard.adversarial.test.ts`).
+**Done 2026-12-23.** Two more files asserted the narrowed state and were returned too: `test-database-url.test.ts` and
+`test-database-connection-errors.test.ts`. The test skipped while one name was listed
+(`e2e-server-database-url.test.ts`) runs again and was shown red under the audit's mutation B2. `lemn_conf_m18_test`
+stays listed until the archive commit, because the branch's CI uses it.
 
 The coordinator runs `pnpm check` and `pnpm ci:local` at each wave close and quotes them; e2e is re-run alone before
 any red is diagnosed. At the close: the test audit (`skills/lemnaria-test-audit/SKILL.md`); §5.4 applied per

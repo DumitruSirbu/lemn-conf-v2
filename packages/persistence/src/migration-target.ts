@@ -35,25 +35,6 @@ export const DATABASE_NAMES_BY_ENVIRONMENT: ReadonlyMap<
   ["test", ALLOWED_TEST_DATABASE_NAMES],
 ]);
 
-/**
- * Test databases that no label may reach on this branch. No environment claims them, so the ad-hoc rule would accept
- * one as "the exact, unclaimed name". Removed before M23 merges.
- */
-const SHARED_TEST_DATABASE_NAMES: readonly string[] = [
-  "lemnaria_test",
-  "lemn-conf-v2-staging",
-];
-
-/** Every database whose name starts with this is M18's, including one made later. */
-const M18_DATABASE_NAME_PREFIX = "lemn_conf_m18_";
-
-function isSharedTestDatabase(databaseName: string): boolean {
-  return (
-    SHARED_TEST_DATABASE_NAMES.includes(databaseName) ||
-    databaseName.startsWith(M18_DATABASE_NAME_PREFIX)
-  );
-}
-
 const LISTED_DATABASE_NAMES: readonly string[] = [
   ...DATABASE_NAMES_BY_ENVIRONMENT.values(),
 ].flat();
@@ -123,7 +104,6 @@ function reachesItsOwnUnclaimedName(
 ): boolean {
   if (isNeverTrustedShape(databaseName)) return false;
   if (environment !== databaseName) return false;
-  if (isSharedTestDatabase(databaseName)) return false;
   return environmentClaiming(databaseName) === undefined;
 }
 
@@ -175,13 +155,6 @@ function refuseUnlistedMismatch(
   databaseName: string,
 ): MigrationTargetMismatchError {
   const claimedBy = environmentClaiming(databaseName);
-  if (claimedBy === undefined && isSharedTestDatabase(databaseName)) {
-    return buildRefusal(
-      environment,
-      databaseName,
-      "That is a shared test database, which no migration run from M23's branch may reach under any label.",
-    );
-  }
   const expectation =
     claimedBy === undefined
       ? `An undeclared label may only name the exact, unclaimed database it reaches, and ` +

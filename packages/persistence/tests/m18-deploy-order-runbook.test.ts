@@ -60,7 +60,10 @@ const VALIDITY_RULE =
 
 /** Every refusal of W8-3, as the distinctive opening of its **Stop** sentence, in the order the runbook reaches it. */
 const STOP_SENTENCES: readonly string[] = [
+  "**Stop** before step 2 unless both environments' session records hold step 1's level read-back",
   "**Stop** if `rolbypassrls` is false",
+  "**Stop** before step 2 if either is not so",
+  "**Stop** if an unfinished session is listed",
   "**Stop** before step 1 unless the ledger ends at `0035`",
   "**Stop** before step 1 unless step 0's instant",
   "**Stop** before step 2 unless step 1 left the ledger at `0047`",
@@ -73,8 +76,11 @@ const STOP_SENTENCES: readonly string[] = [
 ];
 
 const STEP_HEADINGS: readonly string[] = [
+  "## The order across the two environments: merge once",
   "## The open gate: S0.1",
   "## The identity row",
+  "## The two variables",
+  "## The unfinished sessions",
   "## Pre-check A",
   "## Step 0: the restore point",
   "### M-3: what the counts must show",
@@ -129,6 +135,25 @@ describe("the deploy-order runbook (W8b-14)", () => {
     expectAscending(positions);
   });
 
+  it("expands both environments before the one merge, and contracts only after it", () => {
+    const order = collapseWhitespace(
+      textBetween(
+        runbook,
+        "## The order across the two environments",
+        "## The open gate: S0.1",
+      ),
+    );
+
+    expectAscending(
+      [
+        "step 1 and step 1b on **preview**, then the same four on **production**",
+        "Step 2, the merge, **once**",
+        "steps 3 to 5 and **After** on **preview**, then the same on **production**",
+      ].map((fragment) => positionOf(order, fragment)),
+    );
+    expect(flatRunbook).not.toContain("one attended session per environment");
+  });
+
   it("opens every refusal with the bold word Stop, so none hides in prose", () => {
     const refusals =
       flatRunbook.match(/\*\*Stop\*\* (?:before|if|on)\b/g) ?? [];
@@ -163,13 +188,13 @@ describe("the deploy-order runbook (W8b-14)", () => {
     ]);
   });
 
-  it("names the pipeline's refusal, the S0.1 gate as open, and no URL", () => {
+  it("names the pipeline's refusal, the S0.1 gate as met, and no URL", () => {
     expect(runbook).toContain("migrate:attended-pending-check <environment>");
     expect(flatRunbook).toContain(
       "refuses (exit 1) while an attended file is pending",
     );
     expect(flatRunbook).toContain("S0.1");
-    expect(flatRunbook).toContain("**not met**");
+    expect(flatRunbook).toContain("S0.1 (owner-run, met 2026-12-24)");
     expect(runbook).not.toContain("://");
   });
 
@@ -251,7 +276,10 @@ describe("the deploy-order runbook (W8b-14)", () => {
       (match[1] ?? "").replaceAll("`", ""),
     );
 
-    expect(named).toHaveLength(5);
+    expect(named).toHaveLength(6);
+    expect(named).toContain(
+      "## For 0036_create_organizations.sql (M18 wave W1, added 2026-12-11)",
+    );
     for (const heading of named) {
       expect(grantsHeadings).toContain(heading);
     }

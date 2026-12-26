@@ -98,7 +98,7 @@ this record is evidence for why writing a procedure down is not the same as havi
 
 ## Amendment — 2026-12-13: the export runs once per organization (M18 W4a, decisions R9, R10, R11)
 
-Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4) and
+Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/done/M18-W4a-designs-plan.md) §4) and
 the code on branch `claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge. Nothing above is edited.
 
 - **R11.** The export runs once per organization, under that organization's executor, over every organization
@@ -124,7 +124,7 @@ the code on branch `claude/m18-w4a-designs-33b152`, awaiting the coordinator's m
 
 ## Amendment — 2026-12-14: the per-organization restore, every export row names its organization, the legacy files, and the drills (M18 W7, decisions D2, D4, D5; the scribe; nothing above is edited)
 
-Recorded from [`M18-W7-cross-check-plan.md`](../milestones/M18-W7-cross-check-plan.md) (§4 D2, D4, D5, D9; §6 C5) and the
+Recorded from [`M18-W7-cross-check-plan.md`](../milestones/done/M18-W7-cross-check-plan.md) (§4 D2, D4, D5, D9; §6 C5) and the
 code on branch `claude/m18-w7-cross-check-85309c` at `17b96777`. The scribe ran no command. Tiers: **[plan]** quoted from
 the plan; **[src]** read at this commit; **[doc]** read in a record. This amendment discharges the *Not done here* line
 of the 2026-12-13 amendment above (the restore procedure and the drill), except where it names what is still owed.

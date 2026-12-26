@@ -1,9 +1,12 @@
 # M18 W7 — Cross-check (wave plan)
 
+> **Closed 2026-12-24, archived. Do not read this to act.** M18 is merged (PR #28, `71a37d0e`) and live on preview and
+> production. Live knowledge: ADR 0197 and [`STATUS.md`](../../STATUS.md).
+
 > **STATUS: PLANNED 2026-12-14. Nothing built.** Branch `claude/m18-w7-cross-check-85309c`, cut at `47e543fe`
 > (= `m18-multi-tenant-foundation` with W1 to W6a merged) [git]. Parent:
 > [`M18-multi-tenant-foundation.md`](M18-multi-tenant-foundation.md) §6 row *W7 Cross-check*, §7 *W7*, §8 *W7*. Every
-> slice follows [`../WORKFLOW.md`](../WORKFLOW.md). QA gates review. **The work splits at W6b's merge (§5).** Phase A
+> slice follows [`../WORKFLOW.md`](../../WORKFLOW.md). QA gates review. **The work splits at W6b's merge (§5).** Phase A
 > runs now and touches no file W6b owns. Phase B starts once W6b is merged into the M18 branch.
 
 **Evidence tiers.** **[doc]** quoted from a record, with its line. **[src]** read in this tree at `47e543fe`.

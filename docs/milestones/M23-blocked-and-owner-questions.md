@@ -1,7 +1,7 @@
 # M23: what it waits for, in one list
 
 Written 2026-12-23. This is the page for the owner. Everything that can be built without a database, a role or a
-deployment is built. **Updated 2026-12-26:** W5 is built too. **The branch is not pushed, merged or deployed. Its database part is pull request 39, open; `0056` to `0060` are applied on staging and on M23's test database, not on preview or production. You have ruled on Q1, Q5, Q10, Q15, Q16 and Q17 and approved the
+deployment is built. **Updated 2026-12-26:** W5 is built too. **The branch is not pushed, merged or deployed. Its database part is merged (pull request 39), and `0056` to `0060` are applied on staging, M23's test database, preview and production (the last two relayed, 2026-12-26). You have ruled on Q1, Q5, Q10, Q15, Q16 and Q17 and approved the
 Romanian sign-up texts (all 2026-12-23, relayed by the M18 session).** Every
 other recommendation below is "recommended, built on, owner has not ruled". Where this page repeats a detail, the file named
 beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md).
@@ -10,7 +10,7 @@ beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md
 
 1. **Done, except the CI secret:** `lemn_conf_m23_test` exists and, on your direct word, M23 works there. Never use
    `lemn_conf_m18_test`.
-2. **Read `0056`, `0057` and `0058`** before they go to preview and production.
+2. **Done 2026-12-26:** `0056` to `0060` are on preview and production, on your word (relayed).
 3. **Done on the test database (2026-12-23):** `0001` to `0060` (the last on 2026-12-24) and the grants, read back.
 4. **Done, except the settings restore drill, which is yours** (a real export from Blob, a new throwaway database; the step
    itself passes on the test database): every database test M23 owes passes there
@@ -19,9 +19,8 @@ beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md
    database of the staging project lists the role; it holds grants on `lemn_conf_m23_test` only. **Yours:** the role on
    preview and production, and its variable `PROVISIONING_DATABASE_URL` on a deployment, after every host is mapped there.
 6. **Probes P0 to P8 pass on the test database (P6 to P8 with the guard `0060` applied, 2026-12-24).**
-7. **Done on the test database (2026-12-24):** `0059`, the sign-up table, and its grants. Preview and production are yours.
-8. **Before the merge, apply to preview and then production**: the migrations, the grants and Lemnaria's settings row,
-   in the order of the deploy runbook. Before that, list Lemnaria's published overrides of `brand` and of the 18 mail keys
+7. **Done on the test database (2026-12-24):** `0059`, the sign-up table, and its grants; on preview and production 2026-12-26 (relayed).
+8. **The migrations and grants are applied (point 2). Still yours before the merge:** list Lemnaria's published overrides of `brand` and of the 18 mail keys
    and of W2's three changed keys (read-only, empty means go on), and check that organization 2's `display_name` is
    exactly `Lemnaria`.
    From the moment `0057` is applied, the emergency script on M18's branch stops at its own check. Use this branch's
@@ -112,24 +111,14 @@ database (probe P7) and is on no other database.
 
 ## D. Before M23 merges
 
-0. **What keeps M23 open after W6** (2026-12-26). In order: your yes to merge pull request 39; this branch then takes `main`
-   (points 1 to 3) and its checks run again; the owner's items of part A. The test audit's "cannot fail" findings are all fixed
-   ([persistence](../test-audits/2026-12-26-m23-close-persistence.md), [web](../test-audits/2026-12-26-m23-close-web.md)); the files it did not read are backlog 427 and block nothing. Running `platform:org` on preview or
-   production is yours alone ([runbook](../runbooks/suspending-an-organization.md)); it has run on `lemn_conf_m23_test` only.
-
-1. **Revert `3f06f390`** (the S0 commit).
-2. **Merge M18's final tip only then** (it contains `eb4eb104`; the tip was `1e886d28` on 2026-12-23). `eb4eb104` opens the shared test databases again, and this branch should
-   stay refused from them until its own merge. It removes `SHARED_TEST_DATABASE_NAMES`; this branch had added the
-   `lemn_conf_m18_` refusal beside it in `packages/persistence/src/migration-target.ts`, and that part goes by hand:
-   the file ends as M18 has it. `design-db-restore.md` keeps M18's imported version constant (checked on M18's branch,
-   2026-12-23).
-   **From that merge on, the code no longer refuses `lemnaria_test` and `lemn-conf-v2-staging`.** Before any live run or
-   migration on this branch, check which database `TEST_DATABASE_URL` and `MIGRATION_DATABASE_URL` name: `0056` to `0058`
-   must not reach those two while other branches use them.
-   **The same merge brings main's PR 35:** a connection that never opened is now repeated under every repeat policy
-   except `never`. Read against M23's code, not run: the platform rate-limit store gains the repeat, which is safe since
-   no statement ran; provisioning uses `never` and is unchanged; the W3 S1 tests raise failures without a socket cause,
-   so they should not change. Re-run `qa-m23-w3-s1-*` and `neon-platform-rate-limit-store.test.ts` after the merge. Any
-   test from main that opens the organizations' `NeonRateLimitStore` by URL must open it through `openScopedExecutor`.
-3. M18's own gates stay open (restore drills with `0054` and `0055`, your S0.1 on preview and production, option (c));
-   see STATUS.
+0. **What keeps M23 open after W6** (2026-12-26): your items of part A, the open questions of part B that gate a launch, and
+   your yes to push this branch and open its pull request. The test audit's "cannot fail" findings are all fixed
+   ([persistence](../test-audits/2026-12-26-m23-close-persistence.md), [web](../test-audits/2026-12-26-m23-close-web.md)); the
+   files it did not read are backlog 427 and block nothing. Running `platform:org` on preview or production is yours alone
+   ([runbook](../runbooks/suspending-an-organization.md)); it has run on `lemn_conf_m23_test` only.
+1. **Done 2026-12-26:** this branch took `main` at `b36547b3`. `3f06f390`, the CI arms (`a8ff24b5`, `69839d17`) and the refusal list in
+   `migration-target.ts` are gone; that file and `test-database-url.ts` are `main`'s.
+2. **From that merge on, the code no longer refuses `lemnaria_test` and `lemn-conf-v2-staging`, and refuses
+   `lemn_conf_m23_test` for live tests.** Before any live run on this branch, check which database the connection strings name.
+3. **For CI after the merge:** the bound-role case of `migration-0057.live.test.ts` creates a role inside a transaction it
+   always rolls back, on the database CI uses. Pull request 39 left that case out; decide with the pull request.

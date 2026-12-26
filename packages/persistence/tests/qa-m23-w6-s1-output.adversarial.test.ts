@@ -223,20 +223,19 @@ describe("the environment label, against the database the string names, before a
     `postgres://probe-user:${SECRET}@${HOST}/${databaseName}`;
 
   it.each([
-    ["TEST", "lemn_conf_m23_test"],
-    ["Test", "lemn_conf_m23_test"],
-    ["lemn_conf_m23_test", "lemn_conf_m23_test"],
-    ["production", "lemn_conf_m23_test"],
-    ["lemn_conf_m23_tes", "lemn_conf_m23_test"],
-    ["lemn_conf_m23_test_", "lemn_conf_m23_test"],
-    ["__proto__", "lemn_conf_m23_test"],
-    ["constructor", "lemn_conf_m23_test"],
+    ["TEST", "lemnaria_test"],
+    ["Test", "lemnaria_test"],
+    ["lemnaria_test", "lemnaria_test"],
+    ["production", "lemnaria_test"],
+    ["lemnaria_tes", "lemnaria_test"],
+    ["lemnaria_test_", "lemnaria_test"],
+    ["__proto__", "lemnaria_test"],
+    ["constructor", "lemnaria_test"],
     ["hasOwnProperty", "lemnaria_qa_probe"],
     ["test", "lemn-conf-v2"],
     ["Production", "lemn-conf-v2"],
     ["lemn-conf-v2", "lemn-conf-v2"],
     ["preview", "lemn-conf-v2-preview-x"],
-    ["test", "lemn-conf-v2-staging"],
   ])(
     "label %s against a string naming %s: refused with the target mismatch, exit 1, nothing connected, nothing printed on stdout",
     async (label, databaseName) => {
@@ -264,7 +263,8 @@ describe("the environment label, against the database the string names, before a
   );
 
   it.each([
-    ["test", "lemn_conf_m23_test"],
+    ["test", "lemnaria_test"],
+    ["test", "lemn-conf-v2-staging"],
     ["lemnaria_qa_probe", "lemnaria_qa_probe"],
     ["production", "lemn-conf-v2"],
   ])(
@@ -413,12 +413,12 @@ describe("a whole printed result, whatever the organization's fields hold", () =
             ],
           ];
           return results.every(([result, lineCount]) => {
-            const lines = describePlatformResult(result, "lemn_conf_m23_test");
+            const lines = describePlatformResult(result, "lemnaria_test");
             return (
               lines.length === lineCount &&
               lines.every(
                 (line) =>
-                  line.startsWith("[platform-org] lemn_conf_m23_test: ") &&
+                  line.startsWith("[platform-org] lemnaria_test: ") &&
                   !NEVER_ON_A_TERMINAL.test(line),
               )
             );

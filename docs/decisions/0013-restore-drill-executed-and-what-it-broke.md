@@ -145,3 +145,26 @@ W8b changed the scripts in `docs/runbooks/design-db-restore.md` so that each one
 `0054`'s row-level security, the application role sees and writes nothing without that context. Offline tests pin the
 scripts' shape (`restore-scripts-set-context.test.ts`). No drill has run the changed scripts yet. The drills recorded
 above are therefore owed again, against a database with `0054` applied. The owner owes them at M18's close.
+
+## Note, 2026-12-23: both drills re-run with `0054` and `0055` applied (M18 close), and a defect found
+
+Run by the coordinator on the owner's approval, from `docs/runbooks/design-db-restore.md` at `b5d41380`, into the fresh
+database `lemn_conf_m18_drill2`: created empty, then migrated `0001` to `0055` in one runner invocation (19.6 s).
+
+- **Designs:** 97 organization-2 designs exported from `lemn_conf_m18_test`, 97 restored, 0 skipped; one row in the
+  per-organization counts (organization 2, 97), total 97.
+- **Presets:** 3 exported from `lemn_conf_m18_dev`, 3 restored, 0 unplaced; total 3; a second restore wrote nothing
+  ("already present 3"). A re-export compared equal in all 17 columns.
+- **Refusals:** both edited files of each kind (every row organization 3; 1 of 2 rows) refused whole, with and without a
+  database connection; the counts did not change.
+
+**The defect.** The counts passed and the content did not. The designs script stamped every row with its own
+`CURRENT_SCHEMA_VERSION = 3`, while the domain's is 5. Loading a restored version 5 design therefore walked the arms from
+version 3: 2 of the 97 opened with `cabinetDepthMm` 600 instead of 700. The script now imports the domain's constant, and
+`restore-scripts-set-context.test.ts` refuses a number of its own. Re-run with the corrected script, all 97 load equal to
+their originals. No recorded restore of live data used the old script. **A drill compares loaded content, not counts.**
+
+**Stated deviations.** (1) The exports were local, not from Blob, as before. (2) The restore ran as the owner, which
+bypasses row security, so the drill does not show the policies admitting or refusing a restore; the offline tests pin the
+context statement. (3) The scripts ran from a scratch folder linked to the package, not from `packages/persistence/`.
+(4) The refused files were run before the restore and again after it.

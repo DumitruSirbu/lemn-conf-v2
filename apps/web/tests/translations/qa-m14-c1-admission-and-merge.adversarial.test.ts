@@ -143,7 +143,9 @@ function shapeEntriesOf(
   elements: readonly MessageFormatElement[],
   path: string,
 ): string[] {
-  return elements.flatMap((element, index): string[] => {
+  // Words are not structure, so they take no place in the path: a word typed before a plural moves nothing.
+  const structure = elements.filter(({ type }) => type !== TYPE.literal);
+  return structure.flatMap((element, index): string[] => {
     const here = `${path}/${String(index)}`;
     switch (element.type) {
       case TYPE.literal:
@@ -271,6 +273,25 @@ function expectRenderableInPlaceOf(
 }
 
 describe("a text admission lets through, however its characters were mangled (A1-3, A1-4, A1-12, A1-13)", () => {
+  it("may hold a new word before the file text's plural", () => {
+    const leaf = LEAVES.find(
+      ({ locale, key }) =>
+        locale === "ro" && key === "priceDashboard.cabinet.liftCount",
+    );
+    if (leaf === undefined) throw new Error("the plural leaf is gone");
+    const text = `Total: ${leaf.text}`;
+
+    expect(
+      admitText({
+        locale: leaf.locale,
+        key: leaf.key,
+        text,
+        baseText: leaf.text,
+      }),
+    ).toEqual({ ok: true, text });
+    expectRenderableInPlaceOf(text, leaf, "a word before a plural");
+  });
+
   it(
     "formats with the file text's own arguments and shape, and holds no control character, empty run or new link",
     () => {

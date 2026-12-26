@@ -1,5 +1,7 @@
 # Claude Design prompt — Lemnaria account screens
 
+> **Archived 2026-12-25. Do not read this to act.** A one-time Claude Design prompt; the account screens shipped with M8B. Live knowledge: the mockups in `docs/design/mockups/` and ADRs 0172 to 0174.
+
 > **How to use this file (owner).** It is written to be pasted into Claude Design in pieces, not all at once:
 > one run = **Part 0 (shared brief)** + **one batch** (Part 1, 2 or 3). A single paste of everything is likely
 > to be truncated or answered shallowly. Attach the three existing mock-up files to every run

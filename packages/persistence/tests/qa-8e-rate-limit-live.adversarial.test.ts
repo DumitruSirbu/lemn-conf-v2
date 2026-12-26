@@ -177,14 +177,18 @@ function isStorableText(key: string): boolean {
 
 /**
  * Routes the driver's requests through the real fetch and notes every reply that is not a 200, by its status alone,
- * and every request that got no reply, by its error's name. Nothing of a reply's body or of the request is kept.
+ * and every request that got no reply, by its error's name and the socket's own words for it. Nothing of a reply's body
+ * or of the request is kept. A connection that never opened is kept apart: it sent nothing and the store repeats it
+ * (ADR 0145), so it disturbs no count.
  */
 function watchingHowTheProxyAnswers(): {
   readonly troubles: string[];
+  readonly connectionsNeverOpened: string[];
   restore: () => void;
 } {
   const previous: unknown = neonConfig.fetchFunction;
   const troubles: string[] = [];
+  const connectionsNeverOpened: string[] = [];
   neonConfig.fetchFunction = async (
     ...request: Parameters<typeof fetch>
   ): Promise<Response> => {
@@ -193,16 +197,49 @@ function watchingHowTheProxyAnswers(): {
       if (reply.status !== 200) troubles.push(`HTTP ${String(reply.status)}`);
       return reply;
     } catch (error) {
-      troubles.push(error instanceof Error ? error.name : typeof error);
+      const isNeverOpened = hasNeverOpened(error);
+      (isNeverOpened ? connectionsNeverOpened : troubles).push(
+        nameOfTheFetchFailure(error),
+      );
       throw error;
     }
   };
   return {
     troubles,
+    connectionsNeverOpened,
     restore: () => {
       neonConfig.fetchFunction = previous;
     },
   };
+}
+
+interface SocketFailure {
+  readonly syscall?: string;
+  readonly code?: string;
+  readonly errors?: readonly SocketFailure[];
+}
+
+/** `fetch` keeps the socket's failure on `cause`; Node gathers one for each address of the host it tried. */
+function socketFailuresOf(error: unknown): readonly SocketFailure[] {
+  const cause = (error as { cause?: SocketFailure } | undefined)?.cause;
+  if (cause === undefined) return [];
+  return cause.errors ?? [cause];
+}
+
+function hasNeverOpened(error: unknown): boolean {
+  const failures = socketFailuresOf(error);
+  return (
+    failures.length > 0 &&
+    failures.every((failure) => failure.syscall === "connect")
+  );
+}
+
+function nameOfTheFetchFailure(error: unknown): string {
+  const name = error instanceof Error ? error.name : typeof error;
+  const sockets = socketFailuresOf(error).map(
+    ({ syscall, code }) => `${String(syscall)} ${String(code)}`,
+  );
+  return [name, ...sockets].join(", ");
 }
 
 function rejectionsOf(
@@ -356,6 +393,11 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
           oneToN(hits).map(() => limiter.recordHits([bucket])),
         ).finally(transport.restore);
 
+        if (transport.connectionsNeverOpened.length > 0) {
+          console.info(
+            `[qa-8e] connections that never opened, repeated by the store: ${transport.connectionsNeverOpened.join("; ")}`,
+          );
+        }
         // Stated first, so a run the proxy itself disturbed says so and is not read as a lost update.
         expect(transport.troubles).toEqual([]);
         expect(causesOf(rejectionsOf(settled))).toEqual([]);

@@ -1,5 +1,8 @@
 # M18 W9 — No default, and the proof that row security isolates alone (wave plan)
 
+> **Closed 2026-12-24, archived. Do not read this to act.** M18 is merged (PR #28, `71a37d0e`) and live on preview and
+> production. Live knowledge: ADR 0197 and [`STATUS.md`](../../STATUS.md).
+
 > **Planned 2026-12-16, nothing verified built.** Wave plan for M18 wave W9 (`docs/WORKFLOW.md` step 1). Parent:
 > [`M18-multi-tenant-foundation.md`](M18-multi-tenant-foundation.md) §5.1 row `0055`, §5.4, §6 W9 row, §7 W8-5 and
 > W9-1 to W9-6, §8 *W8a–W9*, and its 2026-12-15 amendments. Predecessor: [`M18-W8b-rls-and-deploy-plan.md`](M18-W8b-rls-and-deploy-plan.md)

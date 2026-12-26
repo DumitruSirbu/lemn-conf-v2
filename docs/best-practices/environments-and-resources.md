@@ -127,6 +127,15 @@ Used 2026-12-15 by M18 W8b, coordinator-approved, nothing created or removed:
   one transaction per table with a count guard. The W8b plan §13 records the counts.
 - `lemn_conf_m18_test` was not touched by W8b. The coordinator applies `0054` there at merge.
 
+Added 2026-12-23 for M18's close, owner-approved: the database `lemn_conf_m18_drill2`, in the same branch, migrated to
+`0055`, the target of the close's restore drill (ADR 0013, note of that date). It holds no grants. Retiring it is the
+owner's decision.
+
+After M18's close (2026-12-24): CI and local live suites use `lemn-conf-v2-staging` alone, and `lemn_conf_m18_test` is off
+the test-URL allowlist, so no suite can write to it. The databases, `app_m18` and both repository secrets are kept; retiring
+them is the owner's decision. On `lemn-conf-v2-staging`, `app_designs` was given `0036`'s two `SELECT` grants that day, with
+the owner's yes; it holds no other grant there.
+
 ## Test-database isolation
 
 `resolveTestDatabaseUrl` refuses to run the live suite if its target resolves to the same database
@@ -221,11 +230,11 @@ has the rules; ~~`apps/web/.env.example`~~ the repo-root `.env.example` names bo
 
 No agent sets, reads or prints it. It follows the selection pattern of `CLIENT_NETWORK_SOURCE` above
 ([ADR 0155](../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md),
-[M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 W3).
+[M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §7 W3).
 
 - **Absent:** every request resolves to the fallback organization (Lemnaria) and no header is read; the proxy asks no
   directory. This is the only supported state today.
-  **Amended 2026-12-12 (M18 W1b review; [M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 W3 ruling (a)):**
+  **Amended 2026-12-12 (M18 W1b review; [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §7 W3 ruling (a)):**
   for **counted page reads only**, the proxy resolves the organization (the limiter needs it, T-6) under one 300 ms
   deadline shared with the limiter; a timeout or directory failure serves the page uncounted. Every other request
   still asks no directory. With no fallback, counted reads answer `404`.

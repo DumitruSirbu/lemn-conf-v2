@@ -9,7 +9,7 @@ read of 2026-11-14 [sec, relayed by the coordinator]: no blocker; its findings S
 0185 and into W6a-W6f below, each marked with its finding number.
 Branch: `fix/owner-feedback-2026-11-14`, cut from `origin/main` at `c48992e8` (M11 merged as PR #17). Uncommitted owner
 doc edits are in the tree (STATUS, archive, several ADRs and plans); this plan does not touch them.
-Source of the work: [`docs/OWNER_FEEDBACK.md`](../../OWNER_FEEDBACK.md), *Round 2026-11-14*, items 1-7. The owner's top
+Source of the work: [`docs/OWNER_FEEDBACK.md`](../../archive/OWNER_FEEDBACK-2026-11-14.md), *Round 2026-11-14*, items 1-7. The owner's top
 priority is to get these findings fixed.
 Decision records: [ADR 0182](../../decisions/0182-a-corner-cabinet-that-carries-a-handle-takes-the-kitchens-handle-and-a-handle-choice-of-its-own.md)
 (items 1, 2), [ADR 0183](../../decisions/0183-generation-hangs-a-cabinet-over-the-freestanding-fridge-and-a-cabinet-over-that-fridge-is-built-700-mm-deep-at-every-cabinet-depth.md)

@@ -235,15 +235,12 @@ Save it, then run it against the ndjson file from step 2 and the organization wh
 // Usage: RESTORE_DATABASE_URL=... tsx restore-designs-from-backup.mts <ndjson file> <organization id>
 import { readFileSync } from "node:fs";
 
-import { migrateDesign, DesignSchema } from "@lemnaria/configurator-domain";
+import { CURRENT_SCHEMA_VERSION, DesignSchema, migrateDesign } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
 
-// Matches `packages/persistence/src/neon-configuration-repository.ts`'s CURRENT_SCHEMA_VERSION.
-// A restored row is written back at the *current* schema version, not whatever version the dump
-// carried — `migrateDesign` already brought the document up to date; re-storing the old version
-// number would make a future load try to migrate an already-current document.
-const CURRENT_SCHEMA_VERSION = 3;
-
+// A restored row is stamped with the domain's own `CURRENT_SCHEMA_VERSION`, because `migrateDesign` has brought the
+// document up to it. Never write the number here: a copy that said 3 while the domain said 5 made a later load walk old
+// migration arms over current documents and change their cabinet depth (ADR 0013, note of 2026-12-23).
 interface BackupRow {
   id: string;
   // The owning organization's id as text. Absent in a file written before M18, which holds organization 2's rows.
@@ -1059,6 +1056,8 @@ organization as an argument and refuses a foreign file, and the migrations add t
 
 **The scripts changed in M18 W8b** (each tenant statement now runs in one transaction behind the row-level-security context, and the counts script checks its role first), so ADR 0013's re-drill is owed again. The owner owes it at M18's close, as this section already says.
 
+**Re-drilled 2026-12-23** into the fresh database `lemn_conf_m18_drill2`, migrated to `0055` (ADR 0013, note of that date).
+
 **What it proves, and what it does not.** It proves that organization 2's designs, exported through the production row
 source under organization 2's context, restore into a fresh database as organization 2 and nobody else's, and that the
 same file edited to say organization 3 is refused whole with nothing written. **Stated deviation, as ADR 0013 stated its
@@ -1334,6 +1333,8 @@ into `lemn_conf_m18_drill`* first, including its stated deviation (the export is
 runs, not downloaded from Blob). Run every command from the repository root, in one terminal session.
 
 **The scripts changed in M18 W8b** (each tenant statement now runs in one transaction behind the row-level-security context, and the counts script checks its role first), so ADR 0013's re-drill is owed again. The owner owes it at M18's close, as this section already says.
+
+**Re-drilled 2026-12-23** into the fresh database `lemn_conf_m18_drill2`, migrated to `0055` (ADR 0013, note of that date).
 
 **What it proves.** Organization 2's presets, exported through the production row source under organization 2's context,
 are refused whole when the file says another organization (every row edited, or a single row edited among valid ones),

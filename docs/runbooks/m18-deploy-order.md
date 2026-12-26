@@ -1,26 +1,51 @@
 # Runbook — the M18 deploy order, per environment (M18 wave W8b)
 
 This is the owner's checklist for putting M18 onto **preview** and **production**: parent plan §5.4 steps 0 to 5, with
-its 2026-12-15 amendment (`docs/milestones/M18-multi-tenant-foundation.md`), and W8-3's pre-checks. The decisions behind
+its 2026-12-15 amendment (`docs/milestones/done/M18-multi-tenant-foundation.md`), and W8-3's pre-checks. The decisions behind
 it are ADR 0197 decision 11 (the order of a deploy is part of the design) and ADR 0096 decision 5 (an attended file is
 applied by hand, never by the pipeline). Preview and production receive nothing of M18 until this runs.
 
-**Who and when.** The owner, in one attended session per environment, with no soak between the steps (parent Q6).
-An agent never runs this against preview or production.
+**Who and when.** The owner, in one attended sitting that covers both environments, with no soak between the steps
+(parent Q6). An agent never runs this against preview or production.
 
 **Hygiene.** The environment is named `preview` or `production` in every command and is never a URL.
 `MIGRATION_DATABASE_URL` is set in your shell for that environment and is never printed, pasted or written into the
 session record. Delete nothing and overwrite nothing to make a check pass: report what you saw and let the owner decide.
 
+**Executed 2026-12-24 on both environments** (production last, 19:01:39 UTC). The record is ADR 0197's note of that date.
+This page is kept as the procedure that ran; do not run it again.
+
+**Sent here by `migrate:attended-pending-check` for `0057` or `0060`? (2026-12-25)** Their order is in
+[the grants runbook](applying-a-table-migration-and-its-application-role-grant.md), section *`0056` to `0060`, merged ahead
+of M23*, not here.
+
 ## How to read this runbook
 
 - Every refusal is a sentence that begins **Stop**. Where one applies and its condition is not met, do not run the next
   step. Write down what you saw and ask the owner.
-- The **session record** is your own note for this environment. It holds the restore instant, the export names and
+- The **session record** is your own note, one for each environment. It holds the restore instant, the export names and
   counts, the before-counts, the commit read back, and the output you quote. It holds no connection string.
 - `migrate:status` and `migrate:attended-pending-check` read the ledger and change nothing. `migrate` applies files.
 
-## The open gate: S0.1 (owner-run, **not met**)
+## The order across the two environments: merge once
+
+There is one merge, and it deploys **production** at once, whichever environment you are working on. So the steps are
+not "all of preview, then all of production":
+
+1. Pre-check A, step 0, step 1 and step 1b on **preview**, then the same four on **production**.
+2. Step 2, the merge, **once**.
+3. Pre-check C, steps 3 to 5 and **After** on **preview**, then the same on **production**, in the same sitting.
+
+**Stop** before step 2 unless both environments' session records hold step 1's level read-back and every read-back of
+step 1b. Merging with production not expanded puts M18 code on a database that lacks its columns.
+
+After steps 3 to 5 on preview, the preview deployments of branches that do not contain M18 stop working until they are
+rebased, because preview deployments share that database (ADR 0054).
+
+## The open gate: S0.1 (owner-run, met 2026-12-24)
+
+*Measured by the owner on 2026-12-24 on preview and production (ADR 0197's note of that date). The text below is the gate
+as it stood before that.*
 
 S0.1 is the role attributes on preview and production: whether each environment's migration role holds `BYPASSRLS`, and
 the attributes of its application role (ADR 0197, W0 note, S0.1). It was measured on staging only. **It is an open M18
@@ -44,9 +69,31 @@ above 0), so a zero-violation answer from it proves nothing.
 **Stop** if `rolbypassrls` is false: do not run the pre-flight or take counts with that role. Use the owner role, or
 tell the owner.
 
+## The two variables (once per environment, by name; never open a value)
+
+In Vercel's environment variables, for the environment this session deploys:
+
+- `LEMNARIA_E2E_RATE_LIMIT_POLICY` must be **absent**. It is test instrumentation that replaces the rate limits' figures.
+- `DIGEST_SECRET` must be **present**. The rate limits' keys are computed with it.
+
+**Stop** before step 2 if either is not so. Write down which name it was: changing a variable is the owner's own decision,
+never an agent's (`docs/best-practices/environments-and-resources.md`).
+
+## The unfinished sessions (before step 1, and again before steps 3 to 5)
+
+A migration that alters a table waits for every open transaction that has read it, and every later query waits behind
+the migration. One forgotten session can therefore make the whole site wait. In the environment's SQL editor:
+
+```sql
+select pid, usename, state, now() - xact_start as open_for from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and coalesce(backend_type, 'client backend') = 'client backend' and (xact_start < now() - interval '1 minute' or state is null)
+```
+
+**Stop** if an unfinished session is listed: close it where it was opened, if it is yours, and run the query again. A row
+whose `state` is empty belongs to a role you cannot inspect; ask before going on. End no session by its `pid` from here.
+
 ## Pre-check A: before step 0
 
-Run from a checkout of the tag `m18-expand` (the coordinator creates it at W7's close; its highest migration is `0047`):
+Run from a checkout of the tag `m18-expand` (commit `fcd49ed0`; its highest migration is `0047`):
 
 ```bash
 pnpm --filter @lemnaria/persistence run migrate:status <environment>
@@ -169,11 +216,16 @@ pnpm --filter @lemnaria/persistence run migrate:status <environment>
 Apply the M18 grant sections of `docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md`, each as
 its own section says, and quote each read-back:
 
+- `## For 0036_create_organizations.sql (M18 wave W1, added 2026-12-11)`
 - `## For M18 wave W6b: the presets' organization column (added 2026-12-13)`
 - `## For M18 W4b: INSERT (organization_id) on accounts (M18 wave W4b, added 2026-12-13)`
 - `## M18 W5 column grants (§5.4 step 1b)`
 - `## For the price dashboard's INSERT (organization_id) grants (M18 wave W6a, added 2026-12-13)`
 - `## For M18 wave W6b: the translations' organization column (added 2026-12-14)`
+
+*The first section was added on 2026-12-24, during the go-live: this list had left it out. Without its two `GRANT SELECT`
+statements the application role cannot read `organizations` or `organization_domains`, so no request resolves its
+organization.*
 
 M18 code needs them: without them the contact upsert and every insert on a column-`INSERT` table answer 42501.
 
@@ -187,16 +239,18 @@ Merge and deploy **through the merge (Vercel's Git integration), not through `de
 *Refuse a pending migration that needs an operator* runs `migrate:attended-pending-check` and exits 1 naming them.
 The pipeline is therefore not step 2's deploy path (ADR 0096 decision 5; plan D7).
 
-**Pre-check B, the deployed commit read back.** Open the deployment Vercel reports as current for the environment and
-read its Git commit SHA. Compare it with `git rev-parse <merge commit>` run in your checkout.
+**Pre-check B, the deployed commit read back.** Open the deployment Vercel reports as current for production and read
+its Git commit SHA. Compare it with `git rev-parse <merge commit>` run in your checkout. The merge does not deploy
+preview: there, M18 code is the preview deployment of M18's own branch, so compare that one with the branch's last commit.
 
-**Stop** before steps 3 to 5 if the SHA differs from the merge commit, or if the deployment is not *Ready*.
+**Stop** before steps 3 to 5 if the SHA differs from the merge commit (on preview, from the branch's last commit), or if
+the deployment is not *Ready*.
 
 *This is the last point where rolling the code back to pre-M18 is safe.*
 
 ## Between step 2 and step 3: the window
 
-The text below is W8a plan §5.2, carried here unchanged (`docs/milestones/M18-W8a-contract-plan.md`). It is a copy
+The text below is W8a plan §5.2, carried here unchanged (`docs/milestones/done/M18-W8a-contract-plan.md`). It is a copy
 that `packages/persistence/tests/m18-deploy-order-runbook.test.ts` compares with its own committed copy.
 
 > **Between step 2 and step 3** (M18 code on the expand-only schema, minutes, attended), four same-organization

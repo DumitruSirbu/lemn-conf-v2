@@ -2268,7 +2268,7 @@ run only where steps 5 to 7 are run.
 The steps at the top stand; the tables are `organizations` and `organization_domains`, the version is **36**. They are the two
 platform tables of [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 decision 9: they carry no organization and no policy, because they are read before any organization is known. The plan is
-`docs/milestones/M18-multi-tenant-foundation.md`, section 5.1 and wave W1. This section was written by the W1 developer
+`docs/milestones/done/M18-multi-tenant-foundation.md`, section 5.1 and wave W1. This section was written by the W1 developer
 **and has been executed only on M18's own test database, as `app_m18`** [src: W1's report quotes the run]. **Nothing of M18
 reaches preview, staging or production before the merge-time sequence of that plan's section 5.4**: apply `0036` to those
 databases only as part of that sequence, never on its own, and never from this section alone.
@@ -2437,7 +2437,7 @@ into a file.
 ## For M18 W4b: `INSERT (organization_id)` on `accounts` (M18 wave W4b, added 2026-12-13)
 
 The steps at the top stand, with no migration of its own: **this is one grant, owner-run, at step 1b of M18's section 5.4**
-(`docs/milestones/M18-multi-tenant-foundation.md`), **after** step 1 has applied `0044_accounts_keys_expand.sql` and
+(`docs/milestones/done/M18-multi-tenant-foundation.md`), **after** step 1 has applied `0044_accounts_keys_expand.sql` and
 **before** step 2, the merge that deploys M18's code. Its place in the plan is section 7, *Column grants*. It only widens
 `app_designs`, so pre-M18 code is unaffected by it, and M18's code needs it: the account store's insert (A7,
 `createUnverifiedStatement`) names `organization_id` in its column list, and `accounts` is granted `INSERT` by column
@@ -2535,8 +2535,8 @@ database it describes.
 
 The seven statements below are the column grants of M18 wave W5 (contact and staff), after `0045`
 (`0045_contact_and_digest_keys_expand.sql`) and before the merge deploys. The plan is
-`docs/milestones/M18-W5-contact-and-staff.md`, section 4.2; the sequence they belong to is section 5.4 step 1b of
-`docs/milestones/M18-multi-tenant-foundation.md`. No migration carries them: a `GRANT` is not a shape the unattended screen
+`docs/milestones/done/M18-W5-contact-and-staff.md`, section 4.2; the sequence they belong to is section 5.4 step 1b of
+`docs/milestones/done/M18-multi-tenant-foundation.md`. No migration carries them: a `GRANT` is not a shape the unattended screen
 recognises, so the owner issues them by hand, after the expand and before the merge deploys. The converted statements name
 `organization_id` (a filter, a join, an insert column, a conflict target), and the role holds no grant on that column of
 these tables until now. The grant is **by column and add-only**; nothing is revoked, and none of the seven is `UPDATE`.
@@ -2625,10 +2625,10 @@ error:
 
 ## For the price dashboard's `INSERT (organization_id)` grants (M18 wave W6a, added 2026-12-13)
 
-No migration. `0046` already put `organization_id` on these tables; this section is the owner-run **step 1b of `docs/milestones/M18-multi-tenant-foundation.md`
+No migration. `0046` already put `organization_id` on these tables; this section is the owner-run **step 1b of `docs/milestones/done/M18-multi-tenant-foundation.md`
 section 5.4** (after the expand, before the merge deploys). The three tables are granted `INSERT` **by column** (`0023`, `0025`, `0028`),
 so a statement that lists `organization_id` in its column list, as every W6a `insert` now does first, is a 42501 until the column is
-granted. The plan is `docs/milestones/M18-W6a-plan.md` section 7. This section was written by the W6a S4 developer **and has been executed
+granted. The plan is `docs/milestones/done/M18-W6a-plan.md` section 7. This section was written by the W6a S4 developer **and has been executed
 only on M18's own test database, as `app_m18`** [src: S4's report quotes the run]. Apply it to preview, staging and production only as part of
 that sequence, never on its own.
 
@@ -2703,9 +2703,91 @@ window is organization 2's (the column's default), and the designs and price-das
 field as organization 2 (D4, D5 of the W7 plan). Do not treat a price-dashboard export file from that window as
 missing data. Its rows belong to organization 2, and once the M18 code deploys, exports carry the field.
 
+## `0056` to `0060`, merged ahead of M23: the order for this merge (added 2026-12-25)
+
+**Applied on preview and production on 2026-12-26**, after the merge of pull request 39 (`b36547b3`), on the owner's word
+[relayed by the session that ran it; not re-checked here]: both ledgers level at 60, the grants of `0057` and `0059` issued
+and read back, the ten guard triggers of `0060` enabled, no `app_provisioning` role. The privilege test gave
+104 passed and 1 failed on each: the e-mail-change confirm, whose `UPDATE (email, email_normal_form)` on `accounts` is
+withheld on purpose (step 4b, ADR 0172; ADR 0197's note of 2026-12-24 names the same failure).
+**The steps below are kept as the record; do not run them again.** The five files reached `main` before the M23 code that uses them
+([ADR 0203](../decisions/0203-m23s-five-migrations-land-on-main-before-the-code-that-reads-them-and-the-merge-comes-before-the-apply.md)).
+No code on `main` reads the new tables, so **the merge comes first and the apply after it**, which reverses the order the
+four sections below were written for. Where they differ, this section wins until M23's code is merged:
+
+- the *named commit* is the merge commit on `main`, for both environments;
+- one `migrate` run applies all five files and ends at version **60**, 60 rows;
+- skip *The merge* of the `0057` section, and **skip the whole `app_provisioning` section**: that role is not created on
+  preview or production, so no `regrole` read-back of it is run;
+- in *If a step fails between the apply and the merge*, ignore every line about the merge: it has already happened, and no
+  code reads the tables, so no mail is lost meanwhile. A read-back that disagrees still stops the session, and production
+  is not started;
+- `0056` makes every host lookup wait while it holds its locks, and `0060` makes writers of ten tables wait: choose a quiet
+  moment, and end every open transaction first.
+
+For each environment, **preview first, then production**, in one attended session, from a checkout of the merge commit,
+with `MIGRATION_DATABASE_URL` set in the shell for that environment and never printed. Shown here for preview; on
+production write `production` in its place.
+
+1. Before: expect `behind` by five files, `0056` to `0060`, and exit 1; then exit 1 naming `0057` and `0060`.
+
+   ```bash
+   pnpm --filter @lemnaria/persistence run migrate:status preview
+   ```
+
+   ```bash
+   pnpm --filter @lemnaria/persistence run migrate:attended-pending-check preview
+   ```
+
+2. As the owner in the SQL editor, the preflight queries of step 0 of the `0057` section, and these. Then `rollback;`.
+
+   ```sql
+   -- Expect null, null and 0: nothing of 0059 or 0060 exists, and no user trigger does.
+   select to_regclass('public.organization_signups') as sign_ups,
+     to_regprocedure('public.refuse_provisioning_insert_for_an_existing_organization()') as guard,
+     (select count(*) from pg_trigger where not tgisinternal) as user_triggers;
+   ```
+
+3. Apply. Expect, command by command: exit 0 with the five files named as applied; `level` at 60 with exit 0; exit 0.
+
+   ```bash
+   pnpm --filter @lemnaria/persistence run migrate preview
+   ```
+
+   ```bash
+   pnpm --filter @lemnaria/persistence run migrate:status preview
+   ```
+
+   ```bash
+   pnpm --filter @lemnaria/persistence run migrate:attended-pending-check preview
+   ```
+
+4. Read `pg_default_acl` (step 1b of the `0057` section), then issue the grants of the `0057` section (two statements) and
+   of the `0059` section (three), exactly as written there. No code needs them yet; without them the privilege tests, which
+   read `DATABASE_URL`, fail on an environment that has the tables. **`0060` has no grant.**
+5. Read back what the `0057` and `0059` sections list, and from the `0060` section **only the SQL block under
+   "Quote the read-back, as the owner, after the apply"** (the ten triggers, the function, 60 and 60). Expect no
+   `app_provisioning` role:
+
+   ```sql
+   select count(*) from pg_roles where rolname = 'app_provisioning'; -- expect 0
+   ```
+
+   Leave out everything the sections below ask for as `app_provisioning`. Without the role
+   `migration-0060.provisioning-role.live.test.ts` **skips, and that is the expected result here**, and the
+   `pg_auth_members` query fails because the role does not exist. The privilege tests of this merge hold three new cases,
+   one for each table's exact grants. These land with M23, so leave them out too:
+   - the cases named below that plan statements or read the host directory;
+   - any test file named below that is not on `main`;
+   - the settings restore step in `design-db-restore.md`.
+6. Load a Lemnaria page: it is unchanged, the shop's phone included.
+
+If a file fails, it is rolled back alone and the files before it stay applied. Drop nothing; write down the output.
+
 ## For `0057_create_organization_settings.sql` and `0058_create_platform_rate_limit_counters.sql` (M23 waves W2 and W3, added 2026-12-23)
 
-**Run on the test database `lemn_conf_m23_test` only (2026-12-23), and not on preview or production.** The migrations,
+**Applied on preview and production on 2026-12-26 by the section above, which replaces steps 0 to 3 there** (relayed).
+Run first on the test database `lemn_conf_m23_test` (2026-12-23). The migrations,
 both grants and the live files (the list at the end) ran there; the results are in
 `docs/milestones/M23-owed-database-checks.md`.
 Every statement here is for the owner, in one attended session per environment, **preview first, then production**:
@@ -3063,7 +3145,8 @@ The files are `migration-0057.live.test.ts`, `neon-organization-settings-store.l
 
 ## For `0059_create_organization_signups.sql` (M23 wave W4, added 2026-12-23)
 
-**Run on the test database `lemn_conf_m23_test` only (2026-12-24), and not on preview or production.** The migration, its
+**Applied on preview and production on 2026-12-26 with its three grants** (relayed; section *`0056` to `0060`, merged ahead
+of M23*). Run first on the test database `lemn_conf_m23_test` (2026-12-24). The migration, its
 three grants and the tests that check it ran there; the results are in `docs/milestones/M23-owed-database-checks.md`.
 The decision is ADR 0201
 decisions 2, 4 and 6 with its note that the password is chosen at confirmation, and the owner's ruling that the terms

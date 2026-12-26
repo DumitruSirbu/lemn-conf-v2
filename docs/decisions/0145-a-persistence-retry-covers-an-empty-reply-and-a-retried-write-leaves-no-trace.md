@@ -83,7 +83,7 @@ The contact submissions store relies on decision 2's retry: a repeated statement
 
 ## Note — 2026-12-13: the designs family retries through the scoped executor (M18 W4a, decisions R1, R2, R3)
 
-Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4) and
+Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/done/M18-W4a-designs-plan.md) §4) and
 the code on branch `claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge. Decisions 1 to 3 are unchanged.
 
 - **R1.** The executor hands the attempt to the statement builder as `scope.isRetry`, so the retry-only relaxations
@@ -97,6 +97,23 @@ the code on branch `claude/m18-w4a-designs-33b152`, awaiting the coordinator's m
   option. The plan's "isolation pin dropped" is superseded.
 - **No earlier record is overturned.** The pin had been recorded only in code comments; this record does not mention
   isolation.
+
+## Amendment — 2026-12-23: a connection that never opened is retried too
+
+**Awaiting the owner's acceptance.** Decision 1 lists `NeonDbError("Error connecting to database…")` from a rejected fetch
+as not retried. That line is **narrowed**: it is retried when the socket failed while connecting, and still not otherwise.
+
+- **Why.** The only red test on `main` (`qa-u7s0-ssr.adversarial.e2e.spec.ts:92`, runs 48752753289, 49036193249 and
+  51185512691) answered 500 because five `loadOwned` reads failed this way at once: an `AggregateError`, code `ETIMEDOUT`,
+  over six addresses [source-verified, CI log]. A visitor whose page met the same moment would have had the same 500.
+- **How it is recognised.** `sourceError.cause` names the system call `connect`, or gathers failures that all do. The code
+  is not read: Node gives the gathering error the first address's code, and the rest may differ [ran, Node 24.19.0].
+- **Why it is safe for every caller.** No connection opened, so no statement was sent. Unlike the other two failures it
+  leaves nothing decision 2 has to make harmless, and a counter cannot count twice ([ADR 0149](0149-the-rate-limit-store-keeps-one-row-per-bucket-per-window-refuses-a-broken-promise-and-may-count-high-but-never-low-between-prunes.md)
+  decision 3).
+- **Still not retried:** a connection lost after it opened (`read ECONNRESET`), and undici's `UND_ERR_CONNECT_TIMEOUT`. The
+  second is safe to repeat, but each attempt waits 10 s, so an outage would hold a page for about 32 s.
+- Budget unchanged: 3 attempts, waits of 500 and 1 500 ms. A lasting outage therefore answers its error about 2 s later.
 
 ## Evidence
 

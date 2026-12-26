@@ -1,6 +1,6 @@
 # M23 — Organization sign-up and onboarding (launch step L2)
 
-> **STATUS: BUILT TO W5, NOT CLOSED — 2026-12-26** (planned 2026-12-12). The current state is the M23 row of
+> **STATUS: BUILT TO W6, NOT CLOSED — 2026-12-26** (planned 2026-12-12). The current state is the M23 row of
 > [`../STATUS.md`](../STATUS.md); what follows is the state of 2026-12-23, kept for its commits. Entry gates in §4: M18 merged and its §5.4 applied. The pure
 > subdomain rules of W5 item 1 are in code (`4cb7473e` to `2f3d585e`). **W1 is built, database checks pending (not
 > closed, not done; commits `a8ff24b5` to `3c602423`, local branch only, nothing pushed, P0 `e2951853` on top)**; its
@@ -14,8 +14,8 @@
 > with fakes and a contract in `packages/persistence`; the form rules, the availability check and the verification mail
 > in `apps/web` (to `b03a5b34`). Mutation sweeps ran for W2, W2b, W3 and the early W4 parts. `0057`, `0058` and their live tests are written.
 > **What M23 waits for, in the owner's order: [`M23-blocked-and-owner-questions.md`](M23-blocked-and-owner-questions.md).** Not run: any migration from `0056`, any live test, the probes, e2e, `pnpm
-> check`, `pnpm ci:local`. Before M23 merges, commit `3f06f390` (S0) must be reverted **and** the shared-database refusal in
-> `migration-target.ts` removed ([owed checks](M23-owed-database-checks.md)). W4 onward not started. W2's reasons:
+> check`, `pnpm ci:local`. Commit `3f06f390` (S0) and the shared-database refusal in
+> `migration-target.ts` came off on 2026-12-26, when the branch took `main` ([owed checks](M23-owed-database-checks.md)). W4 onward not started. W2's reasons:
 > [ADR 0202](../decisions/0202-an-organizations-languages-name-and-phone-come-from-its-own-settings-and-a-settings-row-that-cannot-be-read-enforces-no-language-and-hides-the-phone.md)
 > (Proposed). Owner questions stay open: W2's Qa to Qc and W3's Q7 figures are recommended, built on, owner has not
 > ruled. Gate numbers: [`../STATUS.md`](../STATUS.md).

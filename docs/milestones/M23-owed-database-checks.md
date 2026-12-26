@@ -201,7 +201,7 @@ SMTP double behind the real Gmail adapter (the fake sender cannot be read from a
   is none, only the offered language, no "Lemnaria". `pnpm check` and `pnpm ci:local`. The mutation sweeps have run (W2b `13a410f3`, W2 and W3 `cbb730c7`);
   two census-planting mutants that need a live edit are still owed, and the early W4 sweep has run (`911d152e`).
 - Everything M23 waits for, in one place: [`M23-blocked-and-owner-questions.md`](M23-blocked-and-owner-questions.md).
-- **Two protections of this branch come off before M23 merges, in two places.** `3f06f390` (S0) is reverted, **and**
+- **Done 2026-12-26, when the branch took `main`; what follows is the instruction as written. Two protections of this branch come off before M23 merges, in two places.** `3f06f390` (S0) is reverted, **and**
   `SHARED_TEST_DATABASE_NAMES` with the `lemn_conf_m18_` refusal in `packages/persistence/src/migration-target.ts` is
   removed by hand: it came with `3c602423`, so the revert leaves it in place, and with it `migrate` refuses the shared
   test databases. M18's `eb4eb104` deletes the list on its side, so the file ends as M18 has it. `ALLOWED_TEST_DATABASE_NAMES` in `test-database-url.ts` is widened back; the revert should do that, so

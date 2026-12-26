@@ -659,12 +659,6 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "unit test of the resolver: sets its variables and connects nowhere",
   },
-  "qa-m23-w1-s0-guard.adversarial.test.ts": {
-    gate: "none",
-    lock: "none",
-    reason:
-      "adversarial QA of M23 W1 S0: drives the test-database guard and the migration target check with `.invalid` URLs it sets and unsets itself, and connects nowhere",
-  },
   "read-database-url.test.ts": {
     gate: "none",
     lock: "none",

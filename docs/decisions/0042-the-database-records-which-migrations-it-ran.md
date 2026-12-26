@@ -289,7 +289,7 @@ which described the first three files, no longer describes the set.
 
 ## Dated note — 2026-12-15, M18 wave W8b, on decision 4: `0054` and the reapply's need for a bypassing owner (the scribe; the earlier text is not edited)
 
-From [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) (D2, §10, §16), branch `m18-w8b-rls` at `e7f93f79`, **not merged**. Figures are [coord, relayed]; the scribe ran nothing.
+From [`M18-W8b-rls-and-deploy-plan.md`](../milestones/done/M18-W8b-rls-and-deploy-plan.md) (D2, §10, §16), branch `m18-w8b-rls` at `e7f93f79`, **not merged**. Figures are [coord, relayed]; the scribe ran nothing.
 
 - **`0054` is re-runnable by a text guard (D2).** A drifted `organization_isolation` policy is dropped and re-created; a
   policy of any other name on a listed table aborts the file. `migrate.test.ts` forgetting and re-applying every file
@@ -301,7 +301,7 @@ From [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-pla
 
 ## Dated note — 2026-12-16, M18 wave W9, on decision 4: it survives `0055`, under two stated preconditions (the scribe; the earlier text is not edited)
 
-From [`M18-W9-no-default-plan.md`](../milestones/M18-W9-no-default-plan.md) (D4–D6, §12, §14) on branch
+From [`M18-W9-no-default-plan.md`](../milestones/done/M18-W9-no-default-plan.md) (D4–D6, §12, §14) on branch
 `claude/m18-w9-no-default-55ed25`, **not merged**. Figures are [coord, relayed]; the scribe ran nothing. This closes the
 W8a limit-2 note and the W8b note above, both of which left the decision to W9.
 
