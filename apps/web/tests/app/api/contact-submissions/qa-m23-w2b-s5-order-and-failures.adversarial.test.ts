@@ -706,10 +706,10 @@ describe("the notice's words rejecting with a value that cannot be asked what it
 });
 
 describe("the longest wait, alone and together", () => {
-  /** What the faked clock may run ahead of real work (a digest, an import) on a loaded machine: well under a second, so
-   *  one more deadline in the chain still fails. */
-  const CLOCK_LEAD_MS = 500;
+  const STEP_MS = 10;
   const REAL_TURNS_PER_STEP = 5;
+  /** Real time, read from a clock that is not faked: a route that hangs with no timer pending ends as not settled. */
+  const REAL_LIMIT_MS = 20_000;
 
   /** `setImmediate` is not faked, so real work under way gets its turns before the faked clock moves on. */
   async function letRealWorkRun(): Promise<void> {
@@ -718,24 +718,29 @@ describe("the longest wait, alone and together", () => {
     }
   }
 
+  /**
+   * The faked clock moves only while a timer is pending. With none, the route is doing real work (a digest, an import),
+   * and a clock that ran on would charge the machine's speed to the route's waits.
+   */
   async function timed(
     send: () => Promise<Response>,
     untilMs: number,
   ): Promise<{ status: number; elapsedMs: number; settled: boolean }> {
     const startedAt = Date.now();
+    const realStartedAt = performance.now();
     let settledAt: number | undefined;
     let status = 0;
     const pending = send().then((answer) => {
       settledAt = Date.now();
       status = answer.status;
     });
-    for (
-      let waited = 0;
-      waited < untilMs && settledAt === undefined;
-      waited += 10
+    while (
+      settledAt === undefined &&
+      Date.now() - startedAt < untilMs &&
+      performance.now() - realStartedAt < REAL_LIMIT_MS
     ) {
       await letRealWorkRun();
-      await vi.advanceTimersByTimeAsync(10);
+      if (vi.getTimerCount() > 0) await vi.advanceTimersByTimeAsync(STEP_MS);
     }
     await vi.advanceTimersByTimeAsync(0);
     if (settledAt !== undefined) await pending;
@@ -757,7 +762,7 @@ describe("the longest wait, alone and together", () => {
 
     expect(outcome).toMatchObject({ status: 503, settled: true });
     expect(outcome.elapsedMs).toBeGreaterThanOrEqual(4_900);
-    expect(outcome.elapsedMs).toBeLessThanOrEqual(5_000 + CLOCK_LEAD_MS);
+    expect(outcome.elapsedMs).toBeLessThanOrEqual(5_100);
     expect(rowsOf(acme)).toBe(0);
   });
 
@@ -811,7 +816,7 @@ describe("the longest wait, alone and together", () => {
     const outcome = await timed(() => post(bodyOf()), 9_000);
 
     expect(outcome).toMatchObject({ status: 200, settled: true });
-    expect(outcome.elapsedMs).toBeLessThanOrEqual(7_000 + CLOCK_LEAD_MS);
+    expect(outcome.elapsedMs).toBeLessThanOrEqual(7_100);
     const text = world.fakes[0]?.sent[0]?.text ?? "";
     expect(text).not.toMatch(/https?:\/\//u);
   });
@@ -822,9 +827,8 @@ describe("the longest wait, alone and together", () => {
     const outcome = await timed(() => post("{}"), 1_000);
 
     expect(outcome).toMatchObject({ status: 400, settled: true });
-    // The fake clock steps on while the body is really being read, so a busy machine adds steps. Any wait for the
-    // settings would last at least their reader's 1,000 ms.
-    expect(outcome.elapsedMs).toBeLessThanOrEqual(CLOCK_LEAD_MS);
+    // Any wait for the settings would last at least their reader's 1,000 ms.
+    expect(outcome.elapsedMs).toBeLessThanOrEqual(100);
   });
 });
 
