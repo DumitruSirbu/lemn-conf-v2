@@ -809,7 +809,9 @@ describe("the longest wait, alone and together", () => {
     const outcome = await timed(() => post("{}"), 1_000);
 
     expect(outcome).toMatchObject({ status: 400, settled: true });
-    expect(outcome.elapsedMs).toBeLessThanOrEqual(100);
+    // The fake clock steps on while the body is really being read, so a busy machine adds steps. Any wait for the
+    // settings would last at least their reader's 1,000 ms.
+    expect(outcome.elapsedMs).toBeLessThanOrEqual(500);
   });
 });
 

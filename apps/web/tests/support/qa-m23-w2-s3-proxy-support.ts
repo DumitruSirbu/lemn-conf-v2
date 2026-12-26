@@ -157,9 +157,17 @@ export async function untilIdle(turns = 5): Promise<void> {
   }
 }
 
-/** Waits, on the real clock, until `isTrue` holds, for the work a request starts after it loads its modules. */
+const LONGEST_WAIT_MS = 4_000;
+/** Taken when the module loads, so a test's fake clock never stands in for it. */
+const realNow = performance.now.bind(performance);
+
+/**
+ * Waits, on the real clock, until `isTrue` holds, for the work a request starts after it loads its modules. Bounded by
+ * time and not by turns: on a busy machine thousands of turns pass before the modules are read from disk.
+ */
 export async function untilTrue(isTrue: () => boolean): Promise<void> {
-  for (let turn = 0; turn < 2_000 && !isTrue(); turn += 1) {
+  const deadline = realNow() + LONGEST_WAIT_MS;
+  while (!isTrue() && realNow() < deadline) {
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
   if (!isTrue()) throw new Error("the work the test waits for never began");
