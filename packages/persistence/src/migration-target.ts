@@ -35,6 +35,33 @@ export const DATABASE_NAMES_BY_ENVIRONMENT: ReadonlyMap<
   ["test", ALLOWED_TEST_DATABASE_NAMES],
 ]);
 
+/**
+ * REVERT BEFORE M21's MERGE. The databases other branches use, which `ALLOWED_TEST_DATABASE_NAMES` omits on M21's
+ * branch so that no run of its migrations from here can reach them. While they are off that list no label claims
+ * them, so without this the ad-hoc rule below would accept `migrate lemn-conf-v2-staging` as "the exact, unclaimed
+ * name". Refused as labels until M21's last commit before the merge restores the allowlist (M21 W3 plan, D3): delete
+ * these constants, `isSharedTestDatabase` and its two uses then.
+ */
+const SHARED_TEST_DATABASE_NAMES: readonly string[] = [
+  "lemnaria_test",
+  "lemn-conf-v2-staging",
+];
+
+/** The prefixes of the other branches' test and development databases (M18's and M23's), refused as labels likewise. */
+const SHARED_TEST_DATABASE_PREFIXES: readonly string[] = [
+  "lemn_conf_m18_",
+  "lemn_conf_m23_",
+];
+
+function isSharedTestDatabase(databaseName: string): boolean {
+  return (
+    SHARED_TEST_DATABASE_NAMES.includes(databaseName) ||
+    SHARED_TEST_DATABASE_PREFIXES.some((prefix) =>
+      databaseName.startsWith(prefix),
+    )
+  );
+}
+
 const LISTED_DATABASE_NAMES: readonly string[] = [
   ...DATABASE_NAMES_BY_ENVIRONMENT.values(),
 ].flat();
@@ -104,6 +131,7 @@ function reachesItsOwnUnclaimedName(
 ): boolean {
   if (isNeverTrustedShape(databaseName)) return false;
   if (environment !== databaseName) return false;
+  if (isSharedTestDatabase(databaseName)) return false;
   return environmentClaiming(databaseName) === undefined;
 }
 
@@ -155,6 +183,13 @@ function refuseUnlistedMismatch(
   databaseName: string,
 ): MigrationTargetMismatchError {
   const claimedBy = environmentClaiming(databaseName);
+  if (claimedBy === undefined && isSharedTestDatabase(databaseName)) {
+    return buildRefusal(
+      environment,
+      databaseName,
+      "That is a shared test database, which no migration run from M21's branch may reach under any label.",
+    );
+  }
   const expectation =
     claimedBy === undefined
       ? `An undeclared label may only name the exact, unclaimed database it reaches, and ` +

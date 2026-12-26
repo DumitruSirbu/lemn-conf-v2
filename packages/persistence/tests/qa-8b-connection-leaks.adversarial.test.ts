@@ -182,7 +182,8 @@ describe("a site given a mistyped or mis-pasted connection value", () => {
 
   it("the lines the two CLIs print after their environment check show no marker", () => {
     const leaks: string[] = [];
-    for (const { label, value } of qaValuesFor("lemn-conf-v2-staging"))
+    // REVERT BEFORE M21's MERGE: M21's database is the one `test` lists on this branch; the revert restores staging.
+    for (const { label, value } of qaValuesFor("lemn_conf_m21_test"))
       for (const line of linesPrintedForARefusedTarget(value))
         for (const found of markersFoundOn(line, QA_MARKERS))
           leaks.push(`${label} -> ${found}`);

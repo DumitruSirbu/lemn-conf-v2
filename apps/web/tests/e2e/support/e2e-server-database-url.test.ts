@@ -9,10 +9,19 @@ import {
 const OWNER_PASSWORD = "owner-secret-9f3a";
 const APPLICATION_PASSWORD = "application-secret-7c21";
 
-const TEST_URL = `postgres://owner:${OWNER_PASSWORD}@ep-test.example.invalid/lemn-conf-v2-staging`;
-const APPLICATION_ROLE_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/lemn-conf-v2-staging`;
-const OTHER_ALLOWED_DATABASE_NAME = "lemnaria_test";
-const OTHER_HOST_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-elsewhere.example.invalid/lemn-conf-v2-staging`;
+// REVERT BEFORE M21's MERGE: the allowlist is lemn_conf_m21_test alone, so the shared names below are refused, and
+// with one name the "second allowlisted database on the same host" case cannot be built. The revert restores
+// lemn-conf-v2-staging here and the second-name case (see `git show eb4eb104`'s reverse).
+const ALLOWED_DATABASE_NAME = "lemn_conf_m21_test";
+const SHARED_DATABASE_NAMES = [
+  "lemnaria_test",
+  "lemn-conf-v2-staging",
+  "lemn_conf_m18_test",
+  "lemn_conf_m23_test",
+];
+const TEST_URL = `postgres://owner:${OWNER_PASSWORD}@ep-test.example.invalid/${ALLOWED_DATABASE_NAME}`;
+const APPLICATION_ROLE_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/${ALLOWED_DATABASE_NAME}`;
+const OTHER_HOST_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-elsewhere.example.invalid/${ALLOWED_DATABASE_NAME}`;
 const NOT_ALLOWLISTED_URL = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/production_like`;
 const UNPARSABLE = `not a url ${APPLICATION_PASSWORD}`;
 
@@ -80,11 +89,18 @@ describe("the DATABASE_URL the e2e server is started with", () => {
     },
   );
 
-  it("refuses an override that names a different allowlisted database on the same host", () => {
-    const override = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/${OTHER_ALLOWED_DATABASE_NAME}`;
+  it.each(SHARED_DATABASE_NAMES)(
+    "refuses an override that names the shared database %s on the same host, as it is off the allowlist",
+    (databaseName) => {
+      const override = `postgres://app_role:${APPLICATION_PASSWORD}@ep-test.example.invalid/${databaseName}`;
 
-    expect(ALLOWED_TEST_DATABASE_NAMES).toContain(OTHER_ALLOWED_DATABASE_NAME);
-    expect(refusalOf(override)).toMatch(/same host and database/);
+      expect(ALLOWED_TEST_DATABASE_NAMES).not.toContain(databaseName);
+      expect(refusalOf(override)).toMatch(/allows a destructive suite/);
+    },
+  );
+
+  it("lists exactly the one database the server override may name", () => {
+    expect(ALLOWED_TEST_DATABASE_NAMES).toEqual([ALLOWED_DATABASE_NAME]);
   });
 
   it("refuses an override that names a different database on the same host", () => {

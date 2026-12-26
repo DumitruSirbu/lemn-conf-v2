@@ -8,6 +8,8 @@ import {
   databaseReachingFiles,
   destructiveFilesNotExclusive,
   discoverTestFiles,
+  filesReadingAUrlWithoutTheGuard,
+  filesRunningMigrationsWithoutAUrl,
   gateOf,
   lockRegistrationOf,
   misplacedRegistrations,
@@ -659,6 +661,60 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "unit test of the resolver: sets its variables and connects nowhere",
   },
+  "qa-m21-w3-s0-guard.adversarial.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "M21 W3 S0 (REVERT BEFORE M21's MERGE): pins that the allowlist and the migration target check refuse every shared database and that an empty variable is absent; the URLs name an .invalid host and nothing connects",
+  },
+  "migrate.already-applied.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "runs applyMigrations over a scripted driver the file mocks, on an unreachable well-formed value: no database is reachable",
+    constructsWithoutConnecting:
+      "the driver module is replaced by a scripted ledger and the value names an unreachable host",
+  },
+  "migrate.driver-failure.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "runs applyMigrations over a driver the file mocks to fail, on an unreachable well-formed value: no database is reachable",
+    constructsWithoutConnecting:
+      "the driver module is replaced by one that fails and the value names an unreachable host",
+  },
+  "migration-connection-errors.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "feeds applyMigrations and runMigrations malformed or unreachable values to read the refusals: no database is reachable",
+    constructsWithoutConnecting:
+      "every value is malformed or names an unreachable host, so the opener refuses or the connect fails",
+  },
+  "qa-8b-connection-leaks.adversarial.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "adversarial QA of M8B wave 8b: stubs DATABASE_URL and MIGRATION_DATABASE_URL to values whose hosts end in .invalid or do not parse, and reads every refusal for leaked markers",
+    constructsWithoutConnecting:
+      "every value names a .invalid host or does not parse; runMigrations() with no argument reads only the stubbed value",
+  },
+  "qa-8b-query-through.adversarial.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "adversarial QA of M8B wave 8b: sends hostile values through the opener and the runner and reads the refusals for leaked markers: no database is reachable",
+    constructsWithoutConnecting:
+      "every value is malformed or names an unreachable host",
+  },
+  "qa-8b-thrown-cause.adversarial.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "adversarial QA of M8B wave 8b: runs applyMigrations over a driver the file mocks to throw hostile causes: no database is reachable",
+    constructsWithoutConnecting:
+      "the driver module is replaced by one that throws and the value names an unreachable host",
+  },
   "read-database-url.test.ts": {
     gate: "none",
     lock: "none",
@@ -782,9 +838,62 @@ const EXPECTED_CLASSIFICATION: Readonly<
   },
 };
 
+/**
+ * M21 W3 D3: every test file and every `tests/support` module that reads a database URL from the environment itself, so
+ * no guard has looked at it, each with why that is safe. Every other file gets its URL from `liveTestDatabaseUrl`, which
+ * `support/live-test-database.ts` resolves through `resolveTestDatabaseUrl`, the allowlist guard. A new reader is red
+ * until it is pinned here, with a reason, whether or not the table classifies it.
+ */
+const READS_A_URL_WITHOUT_THE_GUARD: Readonly<Record<string, string>> = {
+  "application-role-privileges.test.ts":
+    "connects as the application role on DATABASE_URL and sends catalogue reads, deletes of a row that does not exist after the catalogue has refused the role, and one insert its own check forbids; it holds no owner credential and migrates nothing",
+  "write-token-schema.adversarial.test.ts":
+    "connects as the application role on DATABASE_URL and sends catalogue reads only; it migrates nothing",
+  "migration-0051-0052-foreign-keys.application-role.test.ts":
+    "connects as the application role on DATABASE_URL and sends statements inside transactions made to fail or read-only selects; it holds no owner credential and migrates nothing",
+  "migration-0060.provisioning-role.live.test.ts":
+    "opens TEST_DATABASE_URL and the provisioning role's URL itself, then asks the server for current_database() and refuses unless ALLOWED_TEST_DATABASE_NAMES lists it, before it writes",
+  "neon-configuration-repository.test.ts":
+    "reads DATABASE_URL only to compare its database name with the test URL's; its connections use liveTestDatabaseUrl",
+  "no-default.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections, which refuses unless the server's current_database() is allowlisted, before anything is written",
+  "qa-m18-w8b-on-conflict-do-nothing.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "rls-isolation-property.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "rls-on-conflict.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "rls-organization-isolation.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "delete-designs-for-tests.test.ts":
+    "offline: sets and deletes the variables to exercise the guard, with the driver module replaced so no connection opens",
+  "read-database-url.test.ts":
+    "offline: sets and deletes the variables to read the two readers' refusals; the values name .invalid hosts and nothing connects",
+  "test-database-url.test.ts":
+    "offline: sets and deletes the variables to exercise the guard; it parses and refuses and nothing connects",
+  "qa-m21-w3-s0-guard.adversarial.test.ts":
+    "offline: stubs the variables to exercise the guard and the readers; the URLs name an .invalid host and nothing connects",
+};
+
+/**
+ * Files that call the migration runner with no URL, an `undefined` one, or one read straight from the environment, so it
+ * would take `MIGRATION_DATABASE_URL` past the test-URL guard. A live file must never; an offline one says why it may.
+ */
+const RUNS_MIGRATIONS_WITHOUT_A_GUARDED_URL: Readonly<Record<string, string>> =
+  {
+    "qa-8b-connection-leaks.adversarial.test.ts":
+      "offline: calls runMigrations() after stubbing MIGRATION_DATABASE_URL to a value whose host ends in .invalid or that does not parse, to read the refusal for leaked markers",
+  };
+
 /** The only files allowed to call a connection opener while connecting nowhere. A new one needs a
  *  ruling, not just a table edit, so the set is pinned here as well as in the table. */
 const EXPECTED_CONSTRUCTS_WITHOUT_CONNECTING: readonly string[] = [
+  "migrate.already-applied.test.ts",
+  "migrate.driver-failure.test.ts",
+  "migration-connection-errors.test.ts",
+  "qa-8b-connection-leaks.adversarial.test.ts",
+  "qa-8b-query-through.adversarial.test.ts",
+  "qa-8b-thrown-cause.adversarial.test.ts",
   "test-database-connection-errors.test.ts",
 ];
 
@@ -853,6 +962,30 @@ describe("the live-suite census (T-J7)", () => {
             expected.gate !== "none" ||
             expected.lock !== "none",
         )
+        .map(([name]) => name),
+    ).toEqual([]);
+  });
+
+  const everyTestAndSupportFile = [...tree.keys()].sort();
+
+  it("gives every file its URL through the guard: the files that read one from the environment themselves, classified or not, are pinned with a reason", () => {
+    expect(
+      filesReadingAUrlWithoutTheGuard(tree, everyTestAndSupportFile),
+    ).toEqual(Object.keys(READS_A_URL_WITHOUT_THE_GUARD).sort());
+    expect(
+      Object.entries(READS_A_URL_WITHOUT_THE_GUARD)
+        .filter(([, reason]) => reason.trim() === "")
+        .map(([name]) => name),
+    ).toEqual([]);
+  });
+
+  it("runs the migration runner with a URL in every file but the pinned offline ones, which would otherwise read MIGRATION_DATABASE_URL past the guard", () => {
+    expect(
+      filesRunningMigrationsWithoutAUrl(tree, everyTestAndSupportFile),
+    ).toEqual(Object.keys(RUNS_MIGRATIONS_WITHOUT_A_GUARDED_URL).sort());
+    expect(
+      Object.entries(RUNS_MIGRATIONS_WITHOUT_A_GUARDED_URL)
+        .filter(([, reason]) => reason.trim() === "")
         .map(([name]) => name),
     ).toEqual([]);
   });
