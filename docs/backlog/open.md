@@ -4102,6 +4102,15 @@ remains** for the account. **Owner:** the account-erasure wave (not scheduled).
 
 **Wanted.** Give each active branch its own test database, or serialise the gates. **Owner:** owner.
 
+## 426. Five command-line scripts do nothing, with exit 0, when started through a symlink; and a mismatch refusal always advises `migrate` — RECORDED 2026-12-26 (M23 W6 QA and security review)
+
+**What.** (1) `isDirectCliInvocation` in `migrate.ts`, `migrate-status.ts`, `migration-safety.ts`, `attended-pending-check.ts` and
+`seed-price-book.ts` compares `argv[1]` with the module's path without resolving links, so a symlinked path runs nothing and exits 0
+[measured on `platform-org.ts`, which is fixed; source-read for the five]. The `pnpm` scripts are not affected. **Wanted:** `realpathSync` on
+both sides, as `platform-org.ts` does. (2) `migration-target.ts`'s retry guidance ends with a `migrate <environment>` example whatever
+command was refused; `platform:org` adds a sentence that says not to run it. **Wanted:** the command's name as a parameter, once M23
+has taken `main` (the file is frozen here until then). **Severity.** Low. **Owner:** unassigned.
+
 ## 425. A page that fails in an organization-directory outage does so after about 10 s, not 5 — RECORDED 2026-12-26 (M23)
 
 **Measured (production build, each directory ask slowed to 60 s).** The contact, login and privacy pages answered `200` after 10.3 s, and the room page `500` after 20.4 s: the request config, the layout and the page each asked, one after another. **Fixed the same day** by keeping one answer per render (`resolveRequestOrganization` in `request-organization.ts`): 5.3 s for the three. **What is left:** the room page, which cannot render without an organization, answers `500` after 10.4 s. **Cause [inference]:** the error page is a second render, which asks again. M23 W1's D7 promises 5 s. **Wanted.** Decide whether a failing page may take two waits, or keep the failure for the request. **Owner:** unassigned.

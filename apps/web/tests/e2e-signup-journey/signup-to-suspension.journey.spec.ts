@@ -218,7 +218,7 @@ test("one organization, from the sign-up form to a suspension", async ({
       );
     });
 
-    await test.step("5. a second organization and Lemnaria keep their own prices", async () => {
+    await test.step("5. a second organization keeps its own prices, and what Lemnaria shows does not change", async () => {
       const own = kitchenOfA;
       const lemnariaPage = pageOfLemnaria;
       const pageA = pageOfA;

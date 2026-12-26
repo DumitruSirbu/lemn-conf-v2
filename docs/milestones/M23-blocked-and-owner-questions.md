@@ -53,7 +53,7 @@ All are "recommended, built on, owner has not ruled". `§9` is [M23](M23-organiz
 | Q9 Reuse a slug after 24 hours | Yes | §9 |
 | Q10 Accept ADR 0201 (it amends 0197 d5 and 0172 d7) | **Accepted** ("Accept ADR 0201"). You were not told of the two amendments or of the remaining risks; the ADR's status lists them. Say so if any changes your answer | ADR 0201 |
 | Q11 Refuse names containing `lemnaria` | Yes, in W5 | §9 |
-| Q12 What a suspended organization's visitor sees | A short neutral page, shown to you with a picture first | §9 |
+| Q12 What a suspended organization's visitor sees | A short neutral page in the organization's language, no reason given. Today it is the browser's own "This page isn't working, HTTP ERROR 503". [Picture](M23-Q12-suspended-page.png): "Această pagină nu este disponibilă momentan" / "Te rugăm să revii mai târziu." and "Эта страница временно недоступна" / "Пожалуйста, зайди позже." The words are drafts and none is in the code | §9 |
 | Q13 A 5 second limit on the organization lookup | Yes | §9 |
 | Q14 Directory outage: other organizations' pages show Lemnaria's texts | Show a neutral error there instead; only Lemnaria's own address keeps its texts. Not built yet | §9 |
 | Q15 Choose the password at the confirmation step | **Ruled yes** (you, 2026-12-23, "Yes, at confirmation", relayed by the M18 session). ADR 0201 carries a note with what it changes; read that note with the ADR | §9 |
@@ -111,6 +111,11 @@ database (probe P7) and is on no other database.
 - **The terms and their version.** The checkbox text is a placeholder (§2 of the plan).
 
 ## D. Before M23 merges
+
+0. **What keeps M23 open after W6** (2026-12-26). In order: your yes to merge pull request 39; this branch then takes `main`
+   (points 1 to 3) and its checks run again; the test audit is finished ([persistence](../test-audits/2026-12-26-m23-close-persistence.md):
+   50 of 148 files read; [web](../test-audits/2026-12-26-m23-close-web.md): 35 of 454); the owner's items of part A. Running `platform:org` on preview or
+   production is yours alone ([runbook](../runbooks/suspending-an-organization.md)); it has run on `lemn_conf_m23_test` only.
 
 1. **Revert `3f06f390`** (the S0 commit).
 2. **Merge M18's final tip only then** (it contains `eb4eb104`; the tip was `1e886d28` on 2026-12-23). `eb4eb104` opens the shared test databases again, and this branch should

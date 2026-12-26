@@ -162,7 +162,7 @@ describe("the sentence said where there is no number", () => {
 describe("the shop's number in the source", () => {
   it("is built in `shop-phone.ts` and read by three components and no others, each of which reads the flag", () => {
     const readers = filesMatching(
-      /shopTelAddress|shopWhatsAppDigits|shopPhoneDisplay|SHOP_PHONE_E164/,
+      /shopTelAddress|shopWhatsAppDigits|shopPhoneDisplay|SHOP_PHONE_(?:PLACEHOLDER_)?E164/,
     ).filter((path) => path !== "shop/shop-phone.ts");
 
     expect(readers).toEqual([
