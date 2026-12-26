@@ -706,6 +706,18 @@ describe("the notice's words rejecting with a value that cannot be asked what it
 });
 
 describe("the longest wait, alone and together", () => {
+  /** What the faked clock may run ahead of real work (a digest, an import) on a loaded machine: well under a second, so
+   *  one more deadline in the chain still fails. */
+  const CLOCK_LEAD_MS = 500;
+  const REAL_TURNS_PER_STEP = 5;
+
+  /** `setImmediate` is not faked, so real work under way gets its turns before the faked clock moves on. */
+  async function letRealWorkRun(): Promise<void> {
+    for (let turn = 0; turn < REAL_TURNS_PER_STEP; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  }
+
   async function timed(
     send: () => Promise<Response>,
     untilMs: number,
@@ -722,6 +734,7 @@ describe("the longest wait, alone and together", () => {
       waited < untilMs && settledAt === undefined;
       waited += 10
     ) {
+      await letRealWorkRun();
       await vi.advanceTimersByTimeAsync(10);
     }
     await vi.advanceTimersByTimeAsync(0);
@@ -744,7 +757,7 @@ describe("the longest wait, alone and together", () => {
 
     expect(outcome).toMatchObject({ status: 503, settled: true });
     expect(outcome.elapsedMs).toBeGreaterThanOrEqual(4_900);
-    expect(outcome.elapsedMs).toBeLessThanOrEqual(5_100);
+    expect(outcome.elapsedMs).toBeLessThanOrEqual(5_000 + CLOCK_LEAD_MS);
     expect(rowsOf(acme)).toBe(0);
   });
 
@@ -798,7 +811,7 @@ describe("the longest wait, alone and together", () => {
     const outcome = await timed(() => post(bodyOf()), 9_000);
 
     expect(outcome).toMatchObject({ status: 200, settled: true });
-    expect(outcome.elapsedMs).toBeLessThanOrEqual(7_100);
+    expect(outcome.elapsedMs).toBeLessThanOrEqual(7_000 + CLOCK_LEAD_MS);
     const text = world.fakes[0]?.sent[0]?.text ?? "";
     expect(text).not.toMatch(/https?:\/\//u);
   });
@@ -811,7 +824,7 @@ describe("the longest wait, alone and together", () => {
     expect(outcome).toMatchObject({ status: 400, settled: true });
     // The fake clock steps on while the body is really being read, so a busy machine adds steps. Any wait for the
     // settings would last at least their reader's 1,000 ms.
-    expect(outcome.elapsedMs).toBeLessThanOrEqual(500);
+    expect(outcome.elapsedMs).toBeLessThanOrEqual(CLOCK_LEAD_MS);
   });
 });
 

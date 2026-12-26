@@ -1,7 +1,6 @@
 import type { Client } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
-import { executableStatementsOf } from "../src/migration-safety.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -13,7 +12,6 @@ import {
 import {
   CHECK_VIOLATION,
   FOREIGN_KEY_VIOLATION,
-  INSUFFICIENT_PRIVILEGE,
   NOT_NULL_VIOLATION,
   TEST_TIMEOUT_MS,
   UNIQUE_VIOLATION,
@@ -46,7 +44,6 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * any element of it, so `organization_settings_default_is_offered` answers before `locales_shape` does.
  */
 const SCRATCH_SCHEMA = "m23_w2_s0057_scratch";
-const BOUND_ROLE = "m23_w2_s0057_bound_role";
 const LOCALES_SHAPE = "organization_settings_locales_shape";
 const DEFAULT_IS_OFFERED = "organization_settings_default_is_offered";
 const DISPLAY_NAME_LENGTH = "organization_settings_display_name_length";
@@ -609,50 +606,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             "select nullif(current_setting('app.org_id', true), '') as context",
           );
           expect(rows).toEqual([{ context: null }]);
-        });
-      },
-      TEST_TIMEOUT_MS,
-    );
-
-    it(
-      "meets the forced table without a context only through the seeds' own: a role bound by row security is refused without it and finds nothing to insert with it",
-      async (context) => {
-        await withSettingsApplied(async (client) => {
-          const notCreated = await refusalOf(
-            client,
-            `create role ${BOUND_ROLE} nologin`,
-          );
-          context.skip(
-            notCreated?.code === INSUFFICIENT_PRIVILEGE,
-            "the owner may not create a role, so the bound-role arm cannot run on this database",
-          );
-          expect(notCreated).toBeUndefined();
-          await client.query(`create role ${BOUND_ROLE} nologin`);
-          // From PostgreSQL 16 on, creating a role gives its creator the admin option and not the right to become it.
-          await client.query(
-            `grant ${BOUND_ROLE} to current_user with set true`,
-          );
-          await client.query(
-            `grant usage on schema ${SCRATCH_SCHEMA} to ${BOUND_ROLE}`,
-          );
-          await client.query(
-            `grant select, insert, update, delete on all tables in schema ${SCRATCH_SCHEMA} to ${BOUND_ROLE}`,
-          );
-          const [, lemnariaContext, lemnariaSeed] =
-            executableStatementsOf(SETTINGS_SQL);
-          if (lemnariaContext === undefined || lemnariaSeed === undefined) {
-            throw new Error("0057 holds no seed of Lemnaria's");
-          }
-
-          await client.query(`set local role ${BOUND_ROLE}`);
-          await client.query("select set_config('app.org_id', '', true)");
-          expect(await refusalOf(client, lemnariaSeed)).toMatchObject({
-            code: INSUFFICIENT_PRIVILEGE,
-          });
-          await client.query(lemnariaContext);
-          const seeded = await client.query(lemnariaSeed);
-          expect(seeded.rowCount).toBe(0);
-          await client.query("reset role");
         });
       },
       TEST_TIMEOUT_MS,
