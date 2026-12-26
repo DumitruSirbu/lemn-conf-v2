@@ -1,3 +1,7 @@
+// The persistence package's own test support is the one place an owner's query is opened with the allowlist guard in front
+// of it, and a Playwright file may not import a Postgres driver itself; the package's entry point does not export it
+// (it is test support, not an API), so this is the one climb into `packages`, at the site and with its reason.
+// eslint-disable-next-line no-restricted-imports -- the package's test support is not on its public entry point
 import {
   openOwnerQueries,
   type OwnerQueries,

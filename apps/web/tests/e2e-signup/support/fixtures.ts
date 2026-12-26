@@ -6,6 +6,7 @@ import {
   expect,
   test as base,
   type BrowserContext,
+  type BrowserContextOptions,
   type Page,
   type Request,
 } from "@playwright/test";
@@ -22,10 +23,28 @@ import { markerOfThisRun } from "./run-environment";
 // server is started with (`outbound-stub.mjs`). The double builds its markup with the DOM's API and sets no `style`
 // attribute, which the page's policy would refuse.
 
-const TURNSTILE_DOUBLE = `
+/**
+ * What the widget's double hands out, as the source of a function of the widget's own `options`. The default is the one
+ * fixed token the server's outbound stub accepts; a run whose siteverify double reads the host and the action from the
+ * token names a challenge that builds one from the page (`location.hostname`) and the widget's `options.action`.
+ */
+export interface ChallengeDouble {
+  readonly tokenExpression: string;
+}
+
+export const FIXED_CHALLENGE: ChallengeDouble = {
+  tokenExpression: JSON.stringify(E2E_CHALLENGE_TOKEN),
+};
+
+function turnstileDoubleOf(challenge: ChallengeDouble): string {
+  return `
 window.turnstile = {
   _callbacks: new Map(),
+  _options: new Map(),
   _next: 1,
+  _tokenOf(options) {
+    return ${challenge.tokenExpression};
+  },
   render(container, options) {
     const id = "widget-" + this._next++;
     const mark = document.createElement("div");
@@ -33,17 +52,20 @@ window.turnstile = {
     mark.style.height = "65px";
     container.appendChild(mark);
     this._callbacks.set(id, options.callback);
-    setTimeout(() => options.callback(${JSON.stringify(E2E_CHALLENGE_TOKEN)}), 50);
+    this._options.set(id, options);
+    setTimeout(() => options.callback(this._tokenOf(options)), 50);
     return id;
   },
   reset(id) {
     const callback = this._callbacks.get(id);
-    if (callback) setTimeout(() => callback(${JSON.stringify(E2E_CHALLENGE_TOKEN)}), 50);
+    if (callback) setTimeout(() => callback(this._tokenOf(this._options.get(id))), 50);
   },
   remove(id) {
     this._callbacks.delete(id);
+    this._options.delete(id);
   },
 };`;
+}
 
 const COUNTED_PATHS: readonly (readonly [
   RegExp,
@@ -83,15 +105,19 @@ function isARefusalTheSpecAsserts(text: string): boolean {
   );
 }
 
-function isOurs(url: URL): boolean {
+function isOurs(url: URL, ownHosts: readonly string[]): boolean {
   return (
+    ownHosts.includes(url.hostname) ||
     url.hostname === TENANT_APEX ||
     url.hostname.endsWith(`.${TENANT_APEX}`) ||
     url.hostname === "challenges.cloudflare.com"
   );
 }
 
-function watch(context: BrowserContext): RequestWatch {
+function watch(
+  context: BrowserContext,
+  ownHosts: readonly string[] = [],
+): RequestWatch {
   const watched: RequestWatch = {
     urls: [],
     referers: [],
@@ -106,7 +132,7 @@ function watch(context: BrowserContext): RequestWatch {
     watched.urls.push(request.url());
     const referer = request.headers().referer;
     if (referer !== undefined) watched.referers.push(referer);
-    if (!isOurs(url)) watched.foreign.push(request.url());
+    if (!isOurs(url, ownHosts)) watched.foreign.push(request.url());
     if (request.method() === "POST") {
       watched.posts.push(url.pathname);
       tallyOf(url, watched);
@@ -142,12 +168,13 @@ function tallyOf(url: URL, watched: RequestWatch): void {
   }
 }
 
-export async function installDoubles(context: BrowserContext): Promise<void> {
+export async function installDoubles(
+  context: BrowserContext,
+  challenge: ChallengeDouble = FIXED_CHALLENGE,
+): Promise<void> {
+  const body = turnstileDoubleOf(challenge);
   await context.route("https://challenges.cloudflare.com/**", (route) =>
-    route.fulfill({
-      contentType: "application/javascript",
-      body: TURNSTILE_DOUBLE,
-    }),
+    route.fulfill({ contentType: "application/javascript", body }),
   );
 }
 
@@ -197,13 +224,22 @@ export function expectCleanContext(watched: RequestWatch): void {
 
 export { expect };
 
+export interface WatchedContextOptions {
+  readonly challenge?: ChallengeDouble;
+  /** Hosts besides the apex's and Cloudflare's that a request may name without being counted as foreign. */
+  readonly ownHosts?: readonly string[];
+  /** What the context is made with, beyond this project's options: a viewport, touch. */
+  readonly contextOptions?: BrowserContextOptions;
+}
+
 /** A new browser context of this project's options, watched and given the doubles, for a spec that needs a second one. */
 export async function openWatchedContext(
   browser: import("@playwright/test").Browser,
+  { challenge, ownHosts, contextOptions }: WatchedContextOptions = {},
 ): Promise<{ context: BrowserContext; watched: RequestWatch }> {
-  const context = await browser.newContext();
-  await installDoubles(context);
-  return { context, watched: watch(context) };
+  const context = await browser.newContext(contextOptions);
+  await installDoubles(context, challenge);
+  return { context, watched: watch(context, ownHosts) };
 }
 
 const CAPTURE_VARIABLE = "E2E_SIGNUP_CAPTURES";
