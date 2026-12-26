@@ -454,6 +454,7 @@ status corrections, in one of these two files:
 | 421 | A published `brand` override can carry `=?` into a mail subject | open.md — recorded 2026-12-23 (M23 W2b close); low |
 | 422 | The staff-change digest starts its organizations in the same order every night | open.md — recorded 2026-12-23 (M23 W2b close; remainder of plan D12) |
 | 423 | The live registration form judges the password against the typed address, the server against the validated one | open.md — recorded 2026-12-23 (M23 W2b close); low |
+| 424 | A mail's link opened again in the same tab does nothing on the four account token pages | open.md — recorded 2026-12-26 (M23 W5-S5 QA) |
 
 *Notes of 2026-12-23 (M23 W1, built, database checks pending) on existing entries:* 384, 388, 391 and 401 carry dated notes in `open.md`; none is closed.
 

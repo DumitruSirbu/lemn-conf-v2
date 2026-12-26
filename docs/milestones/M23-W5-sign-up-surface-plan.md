@@ -506,6 +506,67 @@ so failures come from three places:
 - cleanup: every organization the run made (id ≥ 3, slug with the run's marker, ADR 0151 note of 2026-12-16) and its
   sign-up rows, as the owner, reporting the count; nothing of organizations 1 and 2 is touched.
 
+**The host check, measured 2026-12-26 (Chromium, production build), and the ruling.** Over plain http on
+`*.lemnaria-e2e.test` the served policy's `upgrade-insecure-requests` turns every script of the page into https and the
+page never starts. With the policy bypassed, the browser sends no `Sec-Fetch-Site`, so the POSTs answer `403` cross-site.
+Over local https with a self-signed certificate everything works with the policy as served. **Ruling:** the suite puts a
+small https front (`node:https`, forwarding to `next start`, keeping `Host`, adding `x-forwarded-proto`) before the server,
+with a certificate that the front makes at start with `openssl` into a temporary directory, reads and removes before its
+first request; the browser takes `ignoreHTTPSErrors` and `--host-resolver-rules`. **Never** `bypassCSP`, **never** a forged
+`Sec-Fetch-Site`. No private key is committed, and none stays on disk. The two candidates the plan named (an
+insecure-origin switch, a report-only policy) are not used.
+
+**As built, W5-S6 (2026-12-26).** `pnpm --filter @lemnaria/web run test:e2e:signup`, never CI (`ci.yml` untouched).
+- **Files.** `apps/web/playwright.signup.config.ts` (also listed in `tsconfig.json`), `apps/web/tests/e2e-signup/`:
+  `servers.ts` (ports, hosts, urls), `global-setup.ts` (whose returned function is the teardown), `*.signup.spec.ts` and
+  `support/` (`run-environment.ts`, `owner-database.ts`, `sign-up-rows.ts`, `organization-facts.ts`, `fixtures.ts`,
+  `budget.ts`, `raw-https.ts`, `https-front.mjs`, `outbound-stub.mjs`, `argon2-check.ts` and page helpers). No production file.
+- **Servers.** `next start` on 4350 (override `E2E_SIGNUP_PORT`; 4320 to 4324 are refused) and the front on 4351, both from
+  one `pnpm run build` (`E2E_SIGNUP_REUSE_BUILD=1` skips it for a developer). Server environment: the application role as
+  `DATABASE_URL`, `TRUSTED_HOST_SOURCE=host`, `TENANT_APEX`, `PLATFORM_SIGNUP_HOST`, the fake mail flag, a loopback public
+  origin, files-only translations, Cloudflare's documented always-pass site key and secret (accepted only beside the
+  loopback origin), the run's digest secret. **No** fake price-book flag, no e2e rate-limit flag, no `CLIENT_NETWORK_SOURCE`
+  (all three deleted from the runner's environment, so nothing inherited can set them).
+- **Turnstile is faked at both ends, and no existing suite does it** (the plan's premise was wrong: `tests/e2e` never
+  drives a Turnstile form). Browser: `context.route` answers Cloudflare's script with a double built through the DOM's
+  API (no `style` attribute, which the policy would refuse); the page runs under its policy as served. Server:
+  `outbound-stub.mjs` is loaded into `next start` alone (`NODE_OPTIONS=--import`, not into the build) and answers
+  siteverify and the breached-password range, passes loopback, the two database hosts and Neon's regional API host
+  (`api.<region>.neon.tech`, where the driver's HTTP queries go), and refuses every other host by name. Without that
+  allowance every database read failed (measured: availability and verify answered `503`).
+- **Database.** Needs `TEST_DATABASE_URL` (owner), `DATABASE_URL` or `E2E_SERVER_DATABASE_URL` (application role) and
+  `PROVISIONING_DATABASE_URL`, and refuses to start without any, naming the variable only. Each must pass
+  `assertSafeTestDatabaseUrl` before anything is written. That guard refuses a test database whose name `DATABASE_URL` also
+  names, which is the case here by design (the server must run as the application role, on the test database), so the
+  config moves `DATABASE_URL` to `E2E_SERVER_DATABASE_URL` and removes it from the runner's environment first; the server
+  is then handed it explicitly. `loadEnvLocal` is not called.
+- **Rows.** Every slug is `e2esu-<6 hex>-<name>`. The setup removes leftovers of earlier runs (prefix `e2esu-`, id of 3 or
+  more), counts organizations 1 and 2 table by table, and refuses to run if a table names `organizations` that the
+  suite's cleanup list lacks. The teardown (also after a failure) counts, removes in one transaction by this run's marker,
+  re-counts, compares organizations 1 and 2, and fails on any leftover, any change or any budget passed. Platform
+  rate-limit counters carry no slug: their keys are digests under the run's secret, so they stay (7 rows a run, reported)
+  until the nightly prune.
+- **Budget** (counted from the browser's own requests, by file, per run): 4 of 5 submits, 15 of 20 verify posts, 14 of 50
+  availability posts. Confirmation specs run in the mobile project only; the desktop project confirms once, to have a shop
+  to ask the host questions of.
+- **Specs.** Form (mobile): load, fit and 44 px targets under the policy as served; availability free, reserved, invalid
+  and taken (a planted sign-up) by the form and by the route; empty, malformed and unchosen values refused with no post; a
+  real submit to the inbox state with the held row read as the owner, then the same name told `409 taken`; the server's
+  own refusals (reserved `400`, no challenge `403`). Confirmation (mobile): the organization, its host, administrator
+  and price book once, the login address `https` with no port (not followed); the same link again; expired; made-up and
+  malformed tokens; refusals beside fields; two browsers and two passwords (one organization, one hash, argon2id checked
+  against both); the link reopened in the same tab; back and forward; no token in any request URL or `Referer`. Host
+  surface (desktop, from Node with a chosen `Host`, nothing forged): the two pages' headers, the empty `404` for every
+  other path including a shop's, the `/ru` `307`s with the query, a shop made by the run refusing the sign-up paths, and
+  an unmapped host under the apex answering `404`.
+- **Captures** (390 x 844, written outside the tree, `E2E_SIGNUP_CAPTURES` or the system's temporary directory): the form
+  empty, with refusals, with each address state, the inbox state; the confirmation ready, expired, without consent and with
+  a short password.
+- **Not covered.** The real Cloudflare widget and siteverify (a double stands in); the real breach range; the mail itself
+  (web tests); signing in at the new login address (W6); `ru`; the desktop captures; the 429 ceilings (their figures
+  would spend the day's budget); a database outage (see the report of this slice: a candidate host answered `200` while
+  every database read failed, which this suite does not assert).
+
 **Shard budget.** `pnpm gate:e2e-shard-budget` lists the **default config only** (`scripts/gates/e2e-shard-budget.mjs`,
 `listShardOfProject`), and no file under `WT/e2e/` changes, so its per-shard counts should equal HEAD's [inf]. It is run
 before and after W5-S6, and both outputs are quoted. **Conflict:** if it reports a shard over budget, the fix it names

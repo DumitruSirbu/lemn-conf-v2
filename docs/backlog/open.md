@@ -26,6 +26,14 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 424. A mail's link opened again in the same tab does nothing on the four account token pages — RECORDED 2026-12-26 (M23 W5-S5 QA)
+
+The browser then changes only the fragment, `useFragmentToken` (`apps/web/src/account/fragment-token.ts`) reads once at
+mount, so nothing is read and the token stays in the address bar until the page is loaded again. Reproduced on the
+sign-up confirmation page, which now uses the opt-in `useReopenableFragmentToken`; reset password, verify e-mail, confirm
+e-mail and revert e-mail share the reading hook and were not tried in a browser (inference from the source). The fix is
+to move them to the opt-in, each with its own rule for a request that is still out.
+
 ## 423. The live registration form judges the password against the typed address, and the server against the validated one — RECORDED 2026-12-23 (M23 W2b close)
 
 **What.** [source-verified] `apps/web/src/account/judge-registration.ts:75-78` passes `fields.email`, which its own header says is "not trimmed or changed" (`:16`). The server passes `validation.registration.email` (`apps/web/src/lib/server/account/register-account.ts:137-140,173`). `judgePassword` compares the password with the address after NFKC and lower-casing, with no trim (`password-policy.ts:76-80`). [source-verified] The two can differ: `validateRegistration` takes the address through `judgeEmailAddress`, whose `readTypedText` cleans what was typed (`contact-fields.ts:223-224`). [inference, not run on this form; QA ran it on the sign-up form, which had the same call] So with a stray space around the address the form accepts a password equal to it, the server refuses it as `PASSWORD_IS_EMAIL`, and the visitor learns it only after sending.

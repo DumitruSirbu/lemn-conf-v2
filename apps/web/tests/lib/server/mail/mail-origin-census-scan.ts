@@ -85,6 +85,7 @@ const OUTSIDE_OF_SRC = [
   "vitest.launch.config.ts",
   "vitest.preview.config.ts",
   "playwright.config.ts",
+  "playwright.signup.config.ts",
   "playwright.translations-overrides.config.ts",
 ] as const;
 const SCRIPT_FILE = /\.(?:ts|mts|cts|js|mjs|cjs)$/;
