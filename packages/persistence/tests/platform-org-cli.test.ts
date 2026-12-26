@@ -74,6 +74,9 @@ describe("platform-org, checking the environment before it connects", () => {
       expect(result.stderr).toContain(
         "[platform-org] MigrationTargetMismatchError",
       );
+      expect(result.stderr).toContain(
+        "do not run it, and run platform:org again instead",
+      );
       expect(result.stderr).not.toContain("Could not");
       expectNothingLeaked(result.stdout, result.stderr);
     },

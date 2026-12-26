@@ -23,7 +23,8 @@ const credentials = makeCertificate();
 const front = https.createServer(credentials, (request, response) => {
   const upstream = http.request(
     {
-      host: "127.0.0.1",
+      // The name the server is bound to: bound to an address instead, Next takes its own rewrites for another site's.
+      host: "localhost",
       port: nextPort,
       path: request.url,
       method: request.method,

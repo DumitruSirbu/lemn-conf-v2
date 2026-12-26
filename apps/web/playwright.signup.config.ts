@@ -112,7 +112,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `${buildStep()}NODE_OPTIONS="$NODE_OPTIONS --import=${OUTBOUND_STUB}" exec pnpm exec next start --port ${String(NEXT_PORT)}`,
+      command: `${buildStep()}NODE_OPTIONS="$NODE_OPTIONS --import=${OUTBOUND_STUB}" exec pnpm exec next start --hostname localhost --port ${String(NEXT_PORT)}`,
       url: READINESS_URL,
       reuseExistingServer: false,
       timeout: BUILD_AND_SERVER_TIMEOUT_MS,

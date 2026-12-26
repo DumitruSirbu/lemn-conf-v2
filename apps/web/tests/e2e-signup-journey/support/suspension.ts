@@ -68,6 +68,8 @@ export function runPlatformCommand(
 export interface Answer {
   readonly status: number;
   readonly answeredAt: number;
+  readonly robotsTag: string | undefined;
+  readonly bodyBytes: number;
 }
 
 /** One GET to the front with the shop's `Host`, answering its status and the moment the answer was complete. */
@@ -84,11 +86,16 @@ export function statusOfShop(host: string, path: string): Promise<Answer> {
         rejectUnauthorized: false,
       },
       (answer) => {
-        answer.resume();
+        let bodyBytes = 0;
+        answer.on("data", (chunk: Buffer) => {
+          bodyBytes += chunk.length;
+        });
         answer.on("end", () => {
           resolveAnswer({
             status: answer.statusCode ?? 0,
             answeredAt: Date.now(),
+            robotsTag: answer.headers["x-robots-tag"]?.toString(),
+            bodyBytes,
           });
         });
       },

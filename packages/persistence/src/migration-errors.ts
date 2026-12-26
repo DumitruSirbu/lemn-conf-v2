@@ -68,6 +68,12 @@ export function reducedCauseOf(error: unknown): ErrorOptions {
   return { cause };
 }
 
+/** The code `reducedCauseOf` would keep, as a sentence to print, or nothing: a safe shape by the same rule. */
+export function describeErrorCode(error: unknown): string {
+  const code = safeCodeOf(error);
+  return code === undefined ? "" : ` The failure's code is ${code}.`;
+}
+
 /** The type name of a thrown value, clamped: `typeof` for anything that is not an `Error`, and `UnknownError` when the
  *  name is not a short identifier. Safe to print. */
 export function describeErrorType(error: unknown): string {

@@ -45,10 +45,11 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       }
     }, failures);
     await attempt(baseTeardown, failures);
-    forgetRunFiles();
     if (failures.length > 0) {
+      // The files stay: they name the rows a failed removal left.
       throw new AggregateError(failures, "signup journey: the teardown failed");
     }
+    forgetRunFiles();
   };
 }
 

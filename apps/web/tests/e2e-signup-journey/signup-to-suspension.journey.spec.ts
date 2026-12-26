@@ -282,6 +282,10 @@ test("one organization, from the sign-up form to a suspension", async ({
         "Lemnaria published nothing during the run",
       ).toBe(lemnariaVersionsBefore);
       const lemnaria = await readableBookOfOrganization(LEMNARIA_ID);
+      expect(
+        shownOnLemnariaAfter.kind,
+        "a price is shown exactly when Lemnaria's book can be read",
+      ).toBe(lemnaria === undefined ? "no-price" : "price");
       if (
         lemnaria !== undefined &&
         kitchenOfLemnaria !== undefined &&
@@ -331,6 +335,10 @@ test("one organization, from the sign-up form to a suspension", async ({
       const stopped = await pollUntilShopAnswers(host, ENTRY_PATH, STOPPED);
       expect(stopped, "the shop answers 503 within the deadline").toBeDefined();
       if (stopped === undefined) throw new Error("the shop never stopped");
+      expect(
+        stopped.first,
+        "it is the proxy's refusal, not a page that failed",
+      ).toMatchObject({ robotsTag: "noindex", bodyBytes: 0 });
       expect(
         readThatFollowedTheChange(suspending, stopped),
         "a snapshot read began after the command and ended before the first 503",

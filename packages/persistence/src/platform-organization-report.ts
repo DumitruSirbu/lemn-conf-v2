@@ -1,4 +1,8 @@
-import { describeErrorType, isPrintableFailure } from "./migration-errors.js";
+import {
+  MigrationTargetMismatchError,
+  describeErrorType,
+  isPrintableFailure,
+} from "./migration-errors.js";
 import type {
   ListedOrganization,
   PlatformRefusal,
@@ -145,12 +149,19 @@ function describeCounts({ live, expired, consumed }: SignUpCounts): string {
   return `live ${String(live)}, expired ${String(expired)}, consumed ${String(consumed)}`;
 }
 
+/** The refusal of `migration-target.ts` ends with an example that runs `migrate`, which nobody here asked for. */
+const NOT_A_MIGRATION =
+  " An example above that names the migration command is not for this run: do not run it, and run platform:org again instead.";
+
 /** The one line a failed run prints. Never the error object or its `cause`: a driver error's properties are where a
  *  connection string hides. */
 export function describePlatformFailure(error: unknown): string {
-  return isPrintableFailure(error)
-    ? `${LINE_PREFIX} ${error.name}: ${error.message}`
-    : `${LINE_PREFIX} the command failed with an unexpected ${describeErrorType(error)}.`;
+  if (!isPrintableFailure(error)) {
+    return `${LINE_PREFIX} the command failed with an unexpected ${describeErrorType(error)}.`;
+  }
+  const correction =
+    error instanceof MigrationTargetMismatchError ? NOT_A_MIGRATION : "";
+  return `${LINE_PREFIX} ${error.name}: ${error.message}${correction}`;
 }
 
 /** Whether the run ends the process with exit 1: a refusal. A done or already-done action and a list end with 0. */

@@ -33,6 +33,7 @@ import {
   SIGNUP_HOST,
   TENANT_APEX,
 } from "./tests/e2e-signup-journey/servers";
+import { requireCommandOnTheRunsDatabase } from "./tests/e2e-signup-journey/support/command-target";
 import { snapshotStampsFile } from "./tests/e2e-signup-journey/support/run-files";
 import { FIXED_TURNSTILE_SITE_KEY } from "./tests/e2e-signup/servers";
 
@@ -56,6 +57,7 @@ withholdMailVariables(process.env, console.log);
 requireNoMailVariable(process.env);
 
 const databases = settleDatabaseEnvironment();
+requireCommandOnTheRunsDatabase();
 markerOfThisRun();
 const runSecret = secretOfThisRun();
 
@@ -76,6 +78,17 @@ const WHOLE_JOURNEY_TIMEOUT_MS = 900_000;
 const OUTBOUND_STUB = "./tests/e2e-signup/support/outbound-stub.mjs";
 const JOURNEY_PRELOAD =
   "./tests/e2e-signup-journey/support/journey-preload.mjs";
+/** Playwright hands every server the runner's own environment, which holds the owner's connections: none needs them. */
+const WITHOUT_OWNER_CONNECTIONS = {
+  TEST_DATABASE_URL: "",
+  MIGRATION_DATABASE_URL: "",
+};
+const WITHOUT_ANY_CONNECTION = {
+  ...WITHOUT_OWNER_CONNECTIONS,
+  DATABASE_URL: "",
+  E2E_SERVER_DATABASE_URL: "",
+  PROVISIONING_DATABASE_URL: "",
+};
 const MAIL_DOUBLE_ENVIRONMENT = {
   E2E_JOURNEY_MAIL_PORT: String(MAIL_PORT),
   E2E_JOURNEY_MAIL_CONTROL_PORT: String(MAIL_CONTROL_PORT),
@@ -113,18 +126,16 @@ export default defineConfig({
       port: MAIL_CONTROL_PORT,
       reuseExistingServer: false,
       timeout: BUILD_AND_SERVER_TIMEOUT_MS,
-      env: MAIL_DOUBLE_ENVIRONMENT,
+      env: { ...WITHOUT_ANY_CONNECTION, ...MAIL_DOUBLE_ENVIRONMENT },
     },
     {
-      command: `${buildStep()}NODE_OPTIONS="$NODE_OPTIONS --import=${OUTBOUND_STUB} --import=${JOURNEY_PRELOAD}" exec pnpm exec next start --port ${String(NEXT_PORT)}`,
+      command: `${buildStep()}NODE_OPTIONS="$NODE_OPTIONS --import=${OUTBOUND_STUB} --import=${JOURNEY_PRELOAD}" exec pnpm exec next start --hostname localhost --port ${String(NEXT_PORT)}`,
       url: READINESS_URL,
       reuseExistingServer: false,
       timeout: BUILD_AND_SERVER_TIMEOUT_MS,
       env: {
         DATABASE_URL: databases.serverUrl,
-        // The server runs as the application role: the owner's connections, which the runner holds, are blanked for it.
-        TEST_DATABASE_URL: "",
-        MIGRATION_DATABASE_URL: "",
+        ...WITHOUT_OWNER_CONNECTIONS,
         DIGEST_SECRET: runSecret,
         NEXT_TELEMETRY_DISABLED: "1",
         TRUSTED_HOST_SOURCE: "host",
@@ -147,6 +158,7 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: BUILD_AND_SERVER_TIMEOUT_MS,
       env: {
+        ...WITHOUT_ANY_CONNECTION,
         E2E_SIGNUP_FRONT_PORT: String(FRONT_PORT),
         E2E_SIGNUP_NEXT_PORT: String(NEXT_PORT),
       },

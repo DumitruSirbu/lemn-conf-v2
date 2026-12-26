@@ -10,6 +10,7 @@
 import {
   MigrationError,
   MigrationExecutionError,
+  describeErrorCode,
   reducedCauseOf,
 } from "./migration-errors.js";
 import { printReachedDatabaseName } from "./migration-target.js";
@@ -270,7 +271,7 @@ async function readRows(
     return reply.map((row) => ({ ...row }));
   } catch (failure) {
     throw new MigrationExecutionError(
-      `Could not list the organizations of ${printedDatabaseOf(target)}. Nothing was changed: this action only reads.`,
+      `Could not list the organizations of ${printedDatabaseOf(target)}. Nothing was changed: this action only reads.${describeErrorCode(failure)}`,
       reducedCauseOf(failure),
     );
   }
@@ -490,7 +491,7 @@ function unknownOutcome(
       : "Run list to see what the organization's status is now, before any other change.";
   return new PlatformOutcomeUnknownError(
     `The outcome of ${action} on ${printedDatabaseOf(target)} is not known: the statement was sent once and no reply that ` +
-      `settles it came back, so it may or may not have been applied. It was not sent again. ${next}`,
+      `settles it came back, so it may or may not have been applied. It was not sent again. ${next}${describeErrorCode(failure)}`,
     failure === undefined ? undefined : reducedCauseOf(failure),
   );
 }

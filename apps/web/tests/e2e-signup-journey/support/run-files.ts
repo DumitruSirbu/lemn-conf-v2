@@ -9,6 +9,9 @@ import { markerOfThisRun } from "../../e2e-signup/support/run-environment";
 // snapshot's asks, and a spec records the id of every design it made on Lemnaria's side, the moment it is made, so that
 // the teardown (another process) removes exactly those, also after a failure. Neither holds a secret.
 
+/** The teardown deletes the designs this file names, so no other user of the machine may add one. */
+const READABLE_BY_ITS_OWNER_ONLY = 0o600;
+
 function fileNamed(suffix: string): string {
   return join(tmpdir(), `${markerOfThisRun()}.${suffix}`);
 }
@@ -35,7 +38,9 @@ export function readSnapshotStamps(): SnapshotStamp[] {
 }
 
 export function recordLemnariaDesign(designId: string): void {
-  appendFileSync(lemnariaMadeFile(), `${designId}\n`);
+  appendFileSync(lemnariaMadeFile(), `${designId}\n`, {
+    mode: READABLE_BY_ITS_OWNER_ONLY,
+  });
 }
 
 export function lemnariaDesignsRecorded(): string[] {

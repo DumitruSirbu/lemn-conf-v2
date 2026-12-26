@@ -207,6 +207,17 @@ describe("a status change", () => {
     },
   );
 
+  it("ends with the failure's code when there is one, and never with its message", async () => {
+    const denied = new NeonDbError("permission denied for table organizations");
+    denied.code = "42501";
+    failQueryWith(denied);
+
+    const { message } = (await failureOf(suspend)) as Error;
+
+    expect(message).toMatch(/The failure's code is 42501\.$/);
+    expect(message).not.toContain("permission denied");
+  });
+
   it("keeps a connection string out of every surface of a failure, whatever the driver put in it", async () => {
     const driverError = Object.assign(
       new NeonDbError(`failed for ${URL_FOR_THE_DRIVER}`),

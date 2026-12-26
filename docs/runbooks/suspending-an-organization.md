@@ -30,7 +30,8 @@ organization is a different act that has no command (backlog 348).
      ([mapping-an-organizations-hosts.md](mapping-an-organizations-hosts.md)).
 
    Source-verified, 2026-12-26: `apps/web/src/lib/server/organization/host-source.ts` (`selectHostSource`) and `apps/web/src/proxy.ts`
-   (`proxy`: a `none` source answers the request without a directory read).
+   (`proxy`: under a `none` source the request is answered without the host check, and `organizationOfProxiedRequest` may still
+   ask the resolver, which gives the fallback organization: a fallback suspended by hand can therefore fail pages there).
 
 4. **Read the list first.** The slug you will type is the one `list` prints.
 
@@ -59,8 +60,9 @@ _Before you run it_, step 1, says, and run `platform:org` again.
 
 ## Reading the output
 
-Every line starts `[platform-org] <database>:`, naming the database the run reached, so read that first. Results and refusals
-go to standard output, faults to standard error.
+A result or a refusal starts `[platform-org] <database>:`, naming the database the run reached, so read that first; it goes to
+standard output. A fault starts `[platform-org] <ErrorName>:` and goes to standard error. A refused argument and an environment
+the credential does not reach are faults of this kind. When the server or the driver gave a code, the fault ends with it.
 
 | Line says                                                                                                                                   | Meaning                                                                                                                                         | Exit |
 | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
