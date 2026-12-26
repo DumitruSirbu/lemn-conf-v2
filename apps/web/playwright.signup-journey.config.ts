@@ -33,7 +33,11 @@ import {
   SIGNUP_HOST,
   TENANT_APEX,
 } from "./tests/e2e-signup-journey/servers";
-import { requireCommandOnTheRunsDatabase } from "./tests/e2e-signup-journey/support/command-target";
+import {
+  requireCommandOnTheRunsDatabase,
+  WITHOUT_ANY_CONNECTION,
+  WITHOUT_OWNER_CONNECTIONS,
+} from "./tests/e2e-signup-journey/support/command-target";
 import { snapshotStampsFile } from "./tests/e2e-signup-journey/support/run-files";
 import { FIXED_TURNSTILE_SITE_KEY } from "./tests/e2e-signup/servers";
 
@@ -46,7 +50,7 @@ import { FIXED_TURNSTILE_SITE_KEY } from "./tests/e2e-signup/servers";
 // `MIGRATION_DATABASE_URL` (the last for the platform command), all on `lemn_conf_m23_test`.
 //
 // The server reaches no network but the database and a local double of Gmail's mail server. The fake mail sender is not
-// used: the real adapter is given invented credentials, its DNS answer for `smtp.gmail.com` and its TLS connection are
+// used: the real adapter is given invented credentials, its DNS answer for Gmail's host and its TLS connection are
 // redirected to `tests/e2e-signup-journey/support/mail-double.mjs` by an `--import` preload, siteverify is answered by
 // the same preload, and every other host is refused (`tests/e2e-signup/support/outbound-stub.mjs`, loaded first).
 //
@@ -78,17 +82,6 @@ const WHOLE_JOURNEY_TIMEOUT_MS = 900_000;
 const OUTBOUND_STUB = "./tests/e2e-signup/support/outbound-stub.mjs";
 const JOURNEY_PRELOAD =
   "./tests/e2e-signup-journey/support/journey-preload.mjs";
-/** Playwright hands every server the runner's own environment, which holds the owner's connections: none needs them. */
-const WITHOUT_OWNER_CONNECTIONS = {
-  TEST_DATABASE_URL: "",
-  MIGRATION_DATABASE_URL: "",
-};
-const WITHOUT_ANY_CONNECTION = {
-  ...WITHOUT_OWNER_CONNECTIONS,
-  DATABASE_URL: "",
-  E2E_SERVER_DATABASE_URL: "",
-  PROVISIONING_DATABASE_URL: "",
-};
 const MAIL_DOUBLE_ENVIRONMENT = {
   E2E_JOURNEY_MAIL_PORT: String(MAIL_PORT),
   E2E_JOURNEY_MAIL_CONTROL_PORT: String(MAIL_CONTROL_PORT),

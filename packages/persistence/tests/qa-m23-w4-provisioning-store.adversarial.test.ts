@@ -804,11 +804,10 @@ describe("the id drawn for the organization", () => {
     );
   });
 
-  // Advisory (does not change an answer today): the sequence is behind the organizations that already exist, which
-  // the primary key then catches. Organizations 1 and 2 are Lemnaria and the second migration-made one (ADR 0151: every
-  // later one is 3 or more), so a drawn 1 or 2 is not an id to open a transaction under. The store now refuses it, so this is a plain test.
+  // The sequence is behind the organizations that already exist. Organizations 1 and 2 are made by a migration (ADR 0151:
+  // every later one is 3 or more), so a drawn 1 or 2 is not an id to open a transaction under.
   it.each(["1", "2"])(
-    "advisory: refuses the draw %s, which names an organization that already exists, and sends no batch under it",
+    "refuses the draw %s, which names an organization that already exists, and sends no batch under it",
     async (text) => {
       const { sent } = await provisionWithDraw(text);
 
@@ -1206,9 +1205,14 @@ describe("what an operator can learn from a refusal to settle", () => {
   );
 
   it("an injected empty string is refused, and is not mistaken for 'absent' and read from the environment", () => {
+    // Both variables name one database, so a fall-through to the environment would open without a word.
     vi.stubEnv("PROVISIONING_DATABASE_URL", WELL_FORMED_UNREACHABLE_VALUE);
+    vi.stubEnv("DATABASE_URL", WELL_FORMED_UNREACHABLE_VALUE);
 
-    expect(() => openProvisioningDatabase("")).toThrow();
+    expect(() => openProvisioningDatabase()).not.toThrow();
+    expect(() => openProvisioningDatabase("")).toThrow(
+      InvalidConnectionUrlError,
+    );
   });
 
   it("a store whose connection is refused a read for lack of a grant says so as a failure, never as a state", async () => {

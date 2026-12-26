@@ -44,11 +44,6 @@ const SIGN_UP_CLASSES_NAMED_BY_THE_WIRING_MODULE_ALONE = [
   "NeonPublicSignUpStore",
   "NeonLiveNameDirectory",
 ] as const;
-const SIGN_UP_CLASSES_THE_WIRING_MODULE_NAMES_TODAY: readonly string[] = [
-  "NeonProvisioningStore",
-  "NeonPublicSignUpStore",
-  "NeonLiveNameDirectory",
-];
 
 /** The `src` of every package and of every app, found on disk: an app added later is scanned without a change here. */
 const SOURCE_ROOTS = sourceRootsUnder(REPOSITORY_ROOT);
@@ -170,11 +165,7 @@ describe("the census of who names the sign-up's Neon classes in an app", () => {
       expect(
         filesNaming(sites),
         `${className} is named outside the web app's one wiring module, or the module no longer names it. Only that module may, and it is added to this census by name.`,
-      ).toEqual(
-        SIGN_UP_CLASSES_THE_WIRING_MODULE_NAMES_TODAY.includes(className)
-          ? [THE_WIRING_MODULE]
-          : [],
-      );
+      ).toEqual([THE_WIRING_MODULE]);
     },
   );
 

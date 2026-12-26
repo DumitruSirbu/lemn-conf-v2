@@ -32,7 +32,16 @@ describe("FakePlatformRateLimitStore", () => {
       await store.recordHits([{ key: newKey(), window: FIRST_HOUR }]);
 
       expect(Reflect.ownKeys(store)).not.toContain("organizationId");
-      expect(JSON.stringify(Object.values(store))).not.toMatch(/organization/i);
+      const [windowsByIdentity] = Object.values(store) as [
+        ReadonlyMap<string, unknown>,
+      ];
+      expect([...windowsByIdentity.values()]).toEqual([
+        {
+          startsAtMs: FIRST_HOUR.startsAt.getTime(),
+          endsAtMs: FIRST_HOUR.endsAt.getTime(),
+          hits: 1,
+        },
+      ]);
     });
 
     it("counts one bucket for every caller of the one store, since there is no organization to keep them apart", async () => {

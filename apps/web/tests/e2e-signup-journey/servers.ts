@@ -8,7 +8,7 @@ import { SIGNUP_HOST, TENANT_APEX } from "../e2e-signup/servers";
 
 export const NEXT_PORT = 4354;
 export const FRONT_PORT = 4355;
-/** The double's TLS port, where the server's mail adapter is sent in place of `smtp.gmail.com:465`. */
+/** The double's TLS port, where the server's mail adapter is sent in place of Gmail's. */
 export const MAIL_PORT = 4356;
 /** The double's plain loopback door, where a spec reads the messages the double was sent. */
 export const MAIL_CONTROL_PORT = 4357;

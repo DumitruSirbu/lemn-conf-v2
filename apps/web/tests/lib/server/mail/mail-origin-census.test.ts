@@ -103,6 +103,11 @@ const READERS: Readonly<Record<string, Reader>> = {
     reason:
       "sets the deployment's variable for every test, to a value that says it is inherited from the shell; it reads nothing",
   },
+  "../playwright.signup-journey.config.ts": {
+    symbols: ["LEAD_NOTIFICATION_ADDRESS", "PUBLIC_ORIGIN_VARIABLE"],
+    reason:
+      "sets both to invented values for the sign-up journey's own server, whose mail goes to a local double; it reads neither",
+  },
   "lib/server/account/turnstile-verification.ts": {
     symbols: [
       "LEMNARIA_PUBLIC_ORIGIN",
