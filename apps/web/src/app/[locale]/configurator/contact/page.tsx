@@ -5,10 +5,7 @@ import {
   isContactSendable,
   isContactSendableFor,
 } from "@/lib/server/contact/contact-availability";
-import {
-  requireOrganizationOrOutage,
-  resolveRequestOrganizationOrOutage,
-} from "@/lib/server/organization/require-organization-or-outage";
+import { resolveRequestOrganizationOrOutage } from "@/lib/server/organization/require-organization-or-outage";
 
 /**
  * The callback form, with no design (frame 2F's way on; Q12 (i)). It asks nothing of the customer's browser and loads
@@ -21,7 +18,6 @@ import {
  */
 export default async function CallbackContactPage() {
   await connection();
-  await requireOrganizationOrOutage();
   const organization = await resolveRequestOrganizationOrOutage();
   const isSendable =
     organization === undefined

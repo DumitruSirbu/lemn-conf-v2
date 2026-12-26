@@ -650,6 +650,9 @@ describe("the sign-up host, swept over paths, methods and queries", () => {
     "/ro/api/signup/submit",
   ];
 
+  const LISTED_PAGES = ["/ro/signup", "/ro/signup/verify"];
+  const RUSSIAN_TWINS = ["/ru/signup", "/ru/signup/verify"];
+
   /** Never starts with two slashes: `//x` is no path to the platform's URL parser, it is a network-path reference. */
   const generatedPaths = fc
     .tuple(
@@ -668,7 +671,12 @@ describe("the sign-up host, swept over paths, methods and queries", () => {
 
   const pathsNearTheHandlers = fc.oneof(
     generatedPaths,
-    fc.constantFrom(...FOUR_HANDLERS, ...NEAR_THE_HANDLERS),
+    fc.constantFrom(
+      ...FOUR_HANDLERS,
+      ...NEAR_THE_HANDLERS,
+      ...LISTED_PAGES,
+      ...RUSSIAN_TWINS,
+    ),
   );
 
   const METHODS = ["GET", "POST", "HEAD", "OPTIONS", "PUT", "DELETE", "PATCH"];
@@ -679,16 +687,18 @@ describe("the sign-up host, swept over paths, methods and queries", () => {
 
   const isCronPath = (pathname: string) => /^\/api\/cron\/[^/]/.test(pathname);
 
-  /** The listed form page is passed on and its Russian twin goes to it (W5-S4b); nothing else is, but the handlers and cron. */
+  /** The two listed pages are passed on and their Russian twins go to them (SU-9); nothing else is, but the handlers and cron. */
   function sweptOutcomeOf(pathname: string): Outcome {
     if (FOUR_HANDLERS.includes(pathname) || isCronPath(pathname)) {
       return "passed on";
     }
-    if (pathname === "/ro/signup") return "passed on";
-    return pathname === "/ru/signup" ? "307 to the Romanian page" : "empty 404";
+    if (LISTED_PAGES.includes(pathname)) return "passed on";
+    return RUSSIAN_TWINS.includes(pathname)
+      ? "307 to the Romanian page"
+      : "empty 404";
   }
 
-  it("passes on exactly the four handlers, the form page and a cron path (which skips every host check), for every method", async () => {
+  it("passes on exactly the four handlers, the two listed pages and a cron path (which skips every host check), for every method", async () => {
     useCombination(ALL_SET);
     await fc.assert(
       fc.asyncProperty(

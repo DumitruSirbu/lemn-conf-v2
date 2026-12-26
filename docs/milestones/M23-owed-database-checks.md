@@ -187,14 +187,18 @@ SMTP double behind the real Gmail adapter (the fake sender cannot be read from a
 - **Mail:** six messages, each to its own recipient under its own name. The 400th of the day went out; the next one was
   `quota-spent` for both organizations.
 - **Suspended:** `503` after 25.1 s; serving again after 29.4 to 30.8 s (the bound is the 30 s snapshot, so a poll can see
-  slightly more). Failing open, the login document and the RSC answer hold no page content.
-- **D7:** first ask 159 ms on a warm database. With an ask slowed to 6 s a page answered after 10.3 s, not 5: backlog 425.
+  slightly more). Failing open, the login document (`500`) and the RSC answer (`200`,
+  an error payload) hold no page content.
+- **D7:** first ask 159 ms on a warm database. With a slowed ask a page answered after 10.3 s, not 5; fixed the
+  same day (5.3 s) and the separation checks repeated. A page that fails still takes 10.4 s: backlog 425.
 - **Not covered:** the digest job, a cold database, a real mail.
 
 ## Not database checks, owed as well
 
 - W2's visual pass ran on Lemnaria's settings only (2026-12-26, 390, 360 and 1280 px, `ro` and `ru`: no defect of M23); not
-  seen: one language, no phone, the staff panel and signed-in account pages, a comparison with the mockups. `pnpm check` and `pnpm ci:local`. The mutation sweeps have run (W2b `13a410f3`, W2 and W3 `cbb730c7`);
+  seen: the staff panel and signed-in account pages, a comparison with the mockups. Two test organizations, one without a
+  phone and one with `ru` alone, were seen at 390 and 1280 px the same day: right name, no phone or call link where there
+  is none, only the offered language, no "Lemnaria". `pnpm check` and `pnpm ci:local`. The mutation sweeps have run (W2b `13a410f3`, W2 and W3 `cbb730c7`);
   two census-planting mutants that need a live edit are still owed, and the early W4 sweep has run (`911d152e`).
 - Everything M23 waits for, in one place: [`M23-blocked-and-owner-questions.md`](M23-blocked-and-owner-questions.md).
 - **Two protections of this branch come off before M23 merges, in two places.** `3f06f390` (S0) is reverted, **and**

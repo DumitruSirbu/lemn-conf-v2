@@ -158,3 +158,15 @@ describe.each(PAGES)("%s", (_name, page) => {
     },
   );
 });
+
+it("the contact page asks an unreachable directory once, so an outage costs one wait and not two", async () => {
+  const directory = countingDirectory(
+    directoryFailingWith(new OrganizationDirectoryError("unavailable")),
+  );
+  useOrganizationDirectory(directory);
+  serveRequestsFrom(ACME_HOST);
+
+  await (CallbackContactPage as unknown as Page)(PAGE_PROPS);
+
+  expect(directory.askedHosts).toEqual([ACME_HOST]);
+});

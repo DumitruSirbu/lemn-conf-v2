@@ -17,7 +17,10 @@ const APP_ROOT = join(import.meta.dirname, "..", "..", "src", "app");
 const RULES: CensusRules = { readers: ENTRY_READERS, allowlist: ALLOWLIST };
 
 const HELPER_MODULE = "lib/server/organization/require-organization-or-outage";
-const HELPER_CALL = "await requireOrganizationOrOutage();";
+const HELPER = "requireOrganizationOrOutage";
+/** The contact page needs the organization it asks for, so it calls the reader that hands it on. */
+const CONTACT_PAGE = "[locale]/configurator/contact/page.tsx";
+const CONTACT_PAGE_HELPER = "resolveRequestOrganizationOrOutage";
 
 const TEXT_PAGES = [
   "[locale]/account/confirm-email/page.tsx",
@@ -27,8 +30,16 @@ const TEXT_PAGES = [
   "[locale]/account/reset-password/page.tsx",
   "[locale]/account/revert-email/page.tsx",
   "[locale]/account/verify-email/page.tsx",
-  "[locale]/configurator/contact/page.tsx",
+  CONTACT_PAGE,
 ];
+
+function helperOf(path: string): string {
+  return path === CONTACT_PAGE ? CONTACT_PAGE_HELPER : HELPER;
+}
+
+function guardOf(path: string): string {
+  return `await ${helperOf(path)}();`;
+}
 
 function entrySourcesOnDisk(): EntrySource[] {
   return readdirSync(APP_ROOT, { recursive: true, encoding: "utf8" })
@@ -72,7 +83,7 @@ describe("the eight pages that ask the helper, each with its guard taken out in 
   it.each(TEXT_PAGES)("%s asks the helper once, in its body", (path) => {
     const source = files.find((file) => file.path === path)?.source ?? "";
 
-    expect(source.split(HELPER_CALL)).toHaveLength(2);
+    expect(source.split(guardOf(path))).toHaveLength(2);
   });
 
   it.each(TEXT_PAGES)(
@@ -80,7 +91,10 @@ describe("the eight pages that ask the helper, each with its guard taken out in 
     (path) => {
       const source = files.find((file) => file.path === path)?.source ?? "";
 
-      const problems = problemsNaming(path, source.replace(HELPER_CALL, ""));
+      const problems = problemsNaming(
+        path,
+        source.replace(guardOf(path), "undefined;"),
+      );
 
       expect(problems).toHaveLength(1);
       expect(problems[0]).toMatch(/forgets the organization/);
@@ -94,7 +108,7 @@ describe("the eight pages that ask the helper, each with its guard taken out in 
 
       const problems = problemsNaming(
         path,
-        source.replace(HELPER_CALL, "requireOrganizationOrOutage;"),
+        source.replace(guardOf(path), `${helperOf(path)};`),
       );
 
       expect(problems).toHaveLength(1);

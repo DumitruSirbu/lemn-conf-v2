@@ -208,7 +208,10 @@ import {
   loadViewStatement,
   recordViewStatement,
 } from "../src/sent-kitchen-view-statements.js";
-import { parseOrganizationId } from "../src/organization-directory.js";
+import {
+  parseOrganizationId,
+  UNMAPPED_HOST,
+} from "../src/organization-directory.js";
 import {
   staffChangedCountStatement,
   staffKitchenListStatement,
@@ -2029,6 +2032,29 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         expect(["host", "none"]).toContain(canonical.kind);
         if (canonical.kind === "host") expect(hosts).toContain(canonical.host);
       }
+    },
+  );
+
+  // M23 W5. The read of one host the snapshot does not hold, by its own statement, which joins what the whole read joins.
+  guardedTest(
+    "reads one host's entry as the application role: a mapped host gives its organization, and one nobody took is unmapped",
+    async (context) => {
+      for (const { table } of ORGANIZATION_TABLES) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const directory = new NeonOrganizationDirectory(readDatabaseUrl());
+      const mapped = (await directory.readHostDirectory()).filter(
+        ({ hosts }) => hosts.length > 0,
+      );
+
+      for (const entry of mapped) {
+        await expect(
+          directory.readHostEntry(entry.hosts[0] ?? ""),
+        ).resolves.toMatchObject({ organization: entry.organization });
+      }
+      await expect(
+        directory.readHostEntry("nobody-took-this.lemnaria-privileges.test"),
+      ).resolves.toBe(UNMAPPED_HOST);
     },
   );
 

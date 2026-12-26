@@ -15,7 +15,10 @@ import {
   OrganizationSuspendedError,
   resolveRequestOrganization,
 } from "@/lib/server/organization/request-organization";
-import { requireOrganizationOrOutage } from "@/lib/server/organization/require-organization-or-outage";
+import {
+  requireOrganizationOrOutage,
+  resolveRequestOrganizationOrOutage,
+} from "@/lib/server/organization/require-organization-or-outage";
 import { readStaffPage } from "@/lib/server/staff/staff-page";
 import { resumeVisitorRoute } from "@/lib/server/visitor-resume";
 import { withActivePriceBook } from "@/lib/server/with-active-price-book";
@@ -82,6 +85,8 @@ const unavailable = () => new NextResponse(null, { status: 503 });
 const PAGE_READERS: Readonly<Record<string, () => Promise<unknown>>> = {
   resolveRequestOrganization: () => resolveRequestOrganization(),
   requireOrganizationOrOutage: () => requireOrganizationOrOutage(),
+  resolveRequestOrganizationOrOutage: () =>
+    resolveRequestOrganizationOrOutage(),
   readSignedInPage: () =>
     readSignedInPage({ locale: LOCALE, capability: "account.manage.own" }),
   readProfilePage: () => readProfilePage(LOCALE),

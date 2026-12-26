@@ -1,46 +1,28 @@
-import { createRequire } from "node:module";
-
-import { assertSafeTestDatabaseUrl } from "@lemnaria/persistence";
-
+import {
+  openOwnerQueries,
+  type OwnerQueries,
+} from "../../../../../packages/persistence/tests/support/owner-queries";
 import { OWNER_URL_VARIABLE } from "./run-environment";
 
 // The owner's connection to the test database, the only way the suite reads or writes rows. `apps/web` holds no Postgres
-// driver (the persistence package is the one place one appears), so the driver is loaded from the persistence package's
-// own dependencies, and only here.
+// driver (the persistence package is the one place one appears), so the connection is opened by that package's own test
+// support, which refuses a string that names no allowlisted test database.
 
 export type Row = Record<string, unknown>;
-
-interface OwnerQueries {
-  query(statement: string, values: unknown[]): Promise<unknown>;
-  transaction(
-    queries: (transaction: OwnerQueries) => Promise<unknown>[],
-  ): Promise<unknown>;
-}
-
-interface DriverModule {
-  neon(connectionUrl: string): OwnerQueries;
-}
-
-const persistenceRequire = createRequire(
-  new URL("../../../../../packages/persistence/package.json", import.meta.url),
-);
 
 /** The organizations the platform itself and the consumer shop hold: no statement of this suite may name them. */
 export const FIRST_ORGANIZATION_OF_A_RUN = 3;
 
-/** The owner's connection string, after proving it names an allowlisted test database. */
 function ownerUrl(): string {
   const url = process.env[OWNER_URL_VARIABLE]?.trim();
   if (url === undefined || url === "") {
     throw new Error(`${OWNER_URL_VARIABLE} is not set`);
   }
-  assertSafeTestDatabaseUrl(url);
   return url;
 }
 
 function openOwner(): OwnerQueries {
-  const driver = persistenceRequire("@neondatabase/serverless") as DriverModule;
-  return driver.neon(ownerUrl());
+  return openOwnerQueries(ownerUrl());
 }
 
 export async function ownerQuery(

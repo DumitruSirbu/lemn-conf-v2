@@ -206,7 +206,7 @@ export const ENTRY_READERS: readonly EntryReader[] = [
   ...readersOf(
     "lib/server/organization/require-organization-or-outage",
     "driven",
-    ["requireOrganizationOrOutage"],
+    ["requireOrganizationOrOutage", "resolveRequestOrganizationOrOutage"],
   ),
   ...readersOf("lib/server/with-active-price-book", "driven", [
     "withActivePriceBook",

@@ -296,6 +296,16 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     ),
   ),
   binding(
+    "organization/request-organization.ts",
+    "resolveRequestOrganization",
+    "call",
+    "cache",
+    noTenantData(
+      "The binding holds React's `cache` wrapper and no answer: an answer is kept in the store React makes for one server render and drops with it, " +
+        "and outside a render nothing is kept, so two requests never share one (request-organization-once.test.ts, 'asks again in another render').",
+    ),
+  ),
+  binding(
     "organization/snapshot-organization-directory.ts",
     "globalThis",
     "globalThis",

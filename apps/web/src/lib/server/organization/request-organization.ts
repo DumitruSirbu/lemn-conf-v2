@@ -3,6 +3,7 @@ import "server-only";
 import type { Organization } from "@lemnaria/persistence";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
 import { resolveOrganizationOfRequest } from "@/lib/server/organization/organization-of-request";
@@ -33,10 +34,14 @@ export class OrganizationSuspendedError extends Error {
  * proxy alone (ADR 0197 decision 6). An unmapped host with no fallback, a missing host, the platform's sign-up host and
  * an organization whose status is neither `active` nor `suspended` are `notFound()`; a suspended one throws `OrganizationSuspendedError`; a
  * misconfigured source throws `HostSourceMisconfiguredError`.
+ *
+ * Asked once per render, a failure kept as an answer is: the request config, the layout and the page each ask, and in an
+ * outage each new ask would wait out the directory's whole deadline again (M23 W1, D7). Outside a render `cache` keeps
+ * nothing, and a route handler asks each time.
  */
-export async function resolveRequestOrganization(): Promise<Organization> {
-  return organizationOfHeaders(await headers());
-}
+export const resolveRequestOrganization = cache(
+  async (): Promise<Organization> => organizationOfHeaders(await headers()),
+);
 
 /** The same answer for headers already in hand: the one place the outcome becomes an organization, a `404` or a throw. */
 export async function organizationOfHeaders(
