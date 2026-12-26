@@ -166,7 +166,7 @@ const ROUTES: Readonly<
   },
   reset: {
     path: "/api/account/password-reset/request",
-    action: "password-reset-request",
+    action: "reset",
     call: requestResetRoute,
   },
 };

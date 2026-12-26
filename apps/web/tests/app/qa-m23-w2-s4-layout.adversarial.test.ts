@@ -34,6 +34,7 @@ import {
   probeSettingsStore,
   SETTINGS_SLOT,
 } from "../support/organization-settings-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 import {
   ENFORCEABLE_OFFERS,
   offerName,
@@ -545,11 +546,23 @@ describe("the layout with no host source is what it was, and the provider is all
     expect(Object.keys(intl.props)).toEqual(["children"]);
   });
 
-  it("gives Lemnaria's own row both languages, Romanian first, and the phone, and unreadable settings no phone", async () => {
+  it("gives Lemnaria's own row both languages, Romanian first, and the phone", async () => {
     expect(providedPresentation(await layoutFor("ro"))).toEqual({
       offeredLocales: ["ro", "ru"],
       defaultLocale: "ro",
       isShopPhoneShown: true,
+    });
+  });
+
+  it("gives Lemnaria both languages and no phone while its settings cannot be read", async () => {
+    probeSettingsStore(LEMNARIA_ORGANIZATION_ID, () =>
+      Promise.reject(new Error("the settings are down")),
+    );
+
+    expect(providedPresentation(await layoutFor("ro"))).toEqual({
+      offeredLocales: ["ro", "ru"],
+      defaultLocale: "ro",
+      isShopPhoneShown: false,
     });
   });
 });

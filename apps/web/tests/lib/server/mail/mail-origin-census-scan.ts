@@ -24,6 +24,8 @@ export const SYMBOLS = {
   isLoopbackPublicOrigin: /\bisLoopbackPublicOrigin\b/,
   publicOriginOfCanonicalHost: /\bpublicOriginOfCanonicalHost\b/,
   notificationAddress: /\bnotificationAddress\b/,
+  /** The visitor's host that a Turnstile answer must name, when it is the deployment's own. */
+  publicOriginHost: /\bkind["']?\s*\]?\s*:\s*["'`]public-origin["'`]/,
   deploymentIdentity:
     /\bDEPLOYMENT_(?:MAIL_IDENTITY|MAIL_RECIPIENT|SHOP_ADDRESSING)\b|\bkind["']?\s*\]?\s*:\s*["'`]deployment["'`]/,
 } as const;

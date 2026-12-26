@@ -62,9 +62,10 @@ const READERS: Readonly<Record<string, Reader>> = {
       "publicOriginOfCanonicalHost",
       "deploymentIdentity",
       "notificationAddress",
+      "publicOriginHost",
     ],
     reason:
-      "the one module that resolves an organization's origin, recipient and identity, and the only one that passes the deployment's",
+      "the one module that resolves an organization's origin, visitor host, recipient and identity, and the only one that passes the deployment's",
   },
   "lib/server/mail/fake-mail-sender.ts": {
     symbols: ["deploymentIdentity"],
@@ -108,11 +109,16 @@ const READERS: Readonly<Record<string, Reader>> = {
     reason:
       "sets both to invented values for the sign-up journey's own server, whose mail goes to a local double; it reads neither",
   },
+  "lib/server/account/account-log.ts": {
+    symbols: ["publicOriginHost"],
+    reason: "declares the type of a visitor's host; it makes none",
+  },
   "lib/server/account/turnstile-verification.ts": {
     symbols: [
       "LEMNARIA_PUBLIC_ORIGIN",
       "readPublicOrigin",
       "isLoopbackPublicOrigin",
+      "publicOriginHost",
     ],
     reason:
       "the deployment's host, which siteverify must report for Lemnaria and for any organization whose settings cannot be read, and the test-secret rule; a caller that names a host of its own (an organization, the sign-up host) does not use it",
@@ -259,6 +265,10 @@ describe("the census fails for a reader planted in a copy of the tree", () => {
     [
       "the deployment recipient as a computed key",
       'createSender({ recipient: { ["kind"]: "deployment" } });',
+    ],
+    [
+      "a Turnstile check that expects the deployment's host",
+      'verifyTurnstile({ scope, expectedHost: { kind: "public-origin" }, token, expectedAction });',
     ],
     [
       "a reader after a mime wildcard in a string",

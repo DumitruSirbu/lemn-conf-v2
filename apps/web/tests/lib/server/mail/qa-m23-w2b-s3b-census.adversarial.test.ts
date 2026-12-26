@@ -16,6 +16,8 @@ const FACTORIES = [
 const DEPLOYMENT_CONSTANT =
   /\bDEPLOYMENT_(?:SHOP_ADDRESSING|MAIL_IDENTITY|MAIL_RECIPIENT)\b/;
 
+const FACTORY_CALL = /\bcreate(?:Customer)?MailSender\s*\(/;
+
 const withoutComments = (text: string): string =>
   text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
 
@@ -203,15 +205,17 @@ describe("the three callers of the factories (the interim S4, S5 and S7b closed)
   });
 
   it("are the only files that call a factory, and each calls it once", () => {
-    const callers = sourceFilesMatching(/\bcreate(?:Customer)?MailSender\s*\(/)
-      .filter((path) => !FACTORIES.includes(path))
-      .sort();
+    const callsByCaller = Object.fromEntries(
+      sourceFilesMatching(FACTORY_CALL)
+        .filter((path) => !FACTORIES.includes(path))
+        .map((path) => [path, sourceOf(path).split(FACTORY_CALL).length - 1]),
+    );
 
-    expect(callers).toEqual([
-      "app/api/cron/staff-change-digest/route.ts",
-      "lib/server/account/queue-account-mail.ts",
-      "lib/server/contact/contact-mail-ports.ts",
-      "lib/server/signup/signup-verification-delivery.ts",
-    ]);
+    expect(callsByCaller).toEqual({
+      "app/api/cron/staff-change-digest/route.ts": 1,
+      "lib/server/account/queue-account-mail.ts": 1,
+      "lib/server/contact/contact-mail-ports.ts": 1,
+      "lib/server/signup/signup-verification-delivery.ts": 1,
+    });
   });
 });

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createI18nRequestConfig } from "@/i18n/request";
 import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { readProfilePage } from "@/lib/server/account/profile-page";
+import { SESSION_COOKIE_NAME } from "@/lib/server/account/session-cookie";
 import { readSignedInPage } from "@/lib/server/account/signed-in-page";
 import {
   readDesignRouteOrganization,
@@ -52,13 +53,18 @@ import { ENTRY_READERS } from "./organization-census-allowlist";
  */
 
 vi.mock("next/root-params", () => ({ locale: vi.fn(() => "ro") }));
+const requestCookies = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
   headers: () => Promise.resolve(new Headers()),
   cookies: () =>
     Promise.resolve({
-      get: () => undefined,
-      getAll: () => [],
-      has: () => false,
+      get: (name: string) => {
+        const value = requestCookies.get(name);
+        return value === undefined ? undefined : { name, value };
+      },
+      getAll: () =>
+        [...requestCookies].map(([name, value]) => ({ name, value })),
+      has: (name: string) => requestCookies.has(name),
     }),
 }));
 vi.mock("@/lib/server/account/account-store-instance", () =>
@@ -121,6 +127,7 @@ let consoleLines: unknown[][];
 let directory: ReturnType<typeof countingDirectory>;
 
 beforeEach(() => {
+  requestCookies.clear();
   consoleLines = [];
   for (const method of ["debug", "error", "info", "log", "warn"] as const) {
     vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
@@ -183,12 +190,14 @@ describe("a page reader on a suspended host", () => {
   );
 
   it("is not turned into an unavailable screen by a stale session cookie either: the error holds no host, slug or id", async () => {
+    requestCookies.set(SESSION_COOKIE_NAME, "a-session-nobody-holds");
+
     const thrown: unknown = await readSignedInPage({
       locale: LOCALE,
       capability: "account.manage.own",
     }).catch((failure: unknown) => failure);
 
-    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).toBeInstanceOf(OrganizationSuspendedError);
     const text = JSON.stringify({
       name: (thrown as Error).name,
       message: (thrown as Error).message,

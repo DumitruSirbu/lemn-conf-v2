@@ -138,7 +138,7 @@ describe("the host the request names decides nothing but whether this is the sig
   });
 
   it("handles the sign-up host's request whatever X-Forwarded-Host and Forwarded say, and still expects the configured host", async () => {
-    stubSiteverify({
+    const asked = stubSiteverify({
       success: true,
       action: "signup",
       hostname: "evil.example.test",
@@ -151,13 +151,13 @@ describe("the host the request names decides nothing but whether this is the sig
           headers: {
             "x-forwarded-host": "evil.example.test",
             forwarded: "host=evil.example.test",
-            origin: "https://evil.example.test",
           },
         },
       ),
     );
 
     expect(response.status).toBe(403);
+    expect(asked.calls).toHaveLength(1);
     nothingBeyondTheChallengeRan();
   });
 
