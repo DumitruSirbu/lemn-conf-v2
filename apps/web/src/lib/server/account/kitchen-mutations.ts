@@ -30,6 +30,7 @@ import {
   judgeAccountSubject,
 } from "@/lib/server/rate-limit/judge-account-request";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
+import { unplacedKindFailure } from "@/lib/server/organization/unplaced-kind-failure";
 import { getEditableDesignRepository } from "@/lib/server/repository";
 
 // E2 to E5 of the Lot 2 plan: what a signed-in client does to a kitchen it owns. From step 5 of the common order on;
@@ -125,14 +126,10 @@ function copyForKind(
     case "manufacturer":
       return copyKitchen(change, scope, name);
     default:
-      return Promise.reject(unplacedKindFailure(change.organizationKind));
+      return Promise.reject(
+        unplacedKindFailure("A copy", change.organizationKind),
+      );
   }
-}
-
-function unplacedKindFailure(organizationKind: never): Error {
-  return new Error(
-    `A copy cannot be made in an organization of kind ${JSON.stringify(organizationKind)}.`,
-  );
 }
 
 async function copyAgainstAllowance(

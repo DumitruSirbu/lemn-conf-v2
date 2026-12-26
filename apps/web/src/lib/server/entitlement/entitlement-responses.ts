@@ -10,6 +10,11 @@ export const VERIFIED_CLIENT_ACCOUNT_REQUIRED_CODE =
   "VERIFIED_CLIENT_ACCOUNT_REQUIRED";
 export const VERIFIED_CLIENT_ACCOUNT_REQUIRED_STATUS = 403;
 
+export const PREMIUM_CABINET_LOCKED_CODE = "PREMIUM_CABINET_LOCKED";
+export const PREMIUM_CABINET_LOCKED_STATUS = 422;
+
+const PREMIUM_CABINET_LOCKED_SENTENCE =
+  "This design adds a cabinet type that is not available to this account.";
 const SIGN_IN_REQUIRED_SENTENCE = "Sign in to make a new design.";
 const VERIFIED_CLIENT_ACCOUNT_REQUIRED_SENTENCE =
   "A confirmed client account is needed to make a new design.";
@@ -31,6 +36,20 @@ export function verifiedClientAccountRequiredResponse(): NextResponse {
     },
     {
       status: VERIFIED_CLIENT_ACCOUNT_REQUIRED_STATUS,
+      headers: limitedAnswerHeaders(),
+    },
+  );
+}
+
+/** `422`: a save adds a cabinet type the saver may not use. It names no type, so it says nothing of the catalogue. */
+export function premiumCabinetLockedResponse(): NextResponse {
+  return NextResponse.json(
+    {
+      error: PREMIUM_CABINET_LOCKED_SENTENCE,
+      code: PREMIUM_CABINET_LOCKED_CODE,
+    },
+    {
+      status: PREMIUM_CABINET_LOCKED_STATUS,
       headers: limitedAnswerHeaders(),
     },
   );

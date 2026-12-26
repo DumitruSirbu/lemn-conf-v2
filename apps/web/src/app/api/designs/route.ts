@@ -16,6 +16,7 @@ import {
 } from "@/lib/server/design-failure-log";
 import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
 import { judgeConsumerMint } from "@/lib/server/entitlement/consumer-mint";
+import { unplacedKindFailure } from "@/lib/server/organization/unplaced-kind-failure";
 import { organizationOfFailedRequest } from "@/lib/server/organization/organization-of-failed-request";
 import { judgeMintRequest } from "@/lib/server/rate-limit/judge-mint-request";
 import { limitExemptionOf } from "@/lib/server/rate-limit/limit-exemption";
@@ -144,14 +145,8 @@ function mintForKind(
         accountIdToOwnNewDesign(organization, request.cookies),
       );
     default:
-      return Promise.reject(unplacedKindFailure(organizationKind));
+      return Promise.reject(unplacedKindFailure("The mint", organizationKind));
   }
-}
-
-function unplacedKindFailure(organizationKind: never): Error {
-  return new Error(
-    `The mint cannot place an organization of kind ${JSON.stringify(organizationKind)}.`,
-  );
 }
 
 /** A consumer organization's mint: judged, and spent for, before anything is resolved or written. */
