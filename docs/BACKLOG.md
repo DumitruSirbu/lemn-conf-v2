@@ -456,6 +456,7 @@ status corrections, in one of these two files:
 | 423 | The live registration form judges the password against the typed address, the server against the validated one | open.md — recorded 2026-12-23 (M23 W2b close); low |
 | 424 | A mail's link opened again in the same tab does nothing on the four account token pages | open.md — recorded 2026-12-26 (M23 W5-S5 QA) |
 | 425 | A page that fails in an organization-directory outage does so after about 10 s, where M23 W1's D7 says 5 s | open.md — recorded 2026-12-26 (M23 two-organization run) |
+| 427 | The M23 test audit read 50 of 148 persistence and 35 of 454 web test files; three findings that block nothing are open | open.md — recorded 2026-12-26 (M23 W6) |
 | 426 | Five command-line scripts exit 0 having done nothing when started through a symlink; a mismatch refusal always advises `migrate` | open.md — recorded 2026-12-26 (M23 W6); low |
 
 *Notes of 2026-12-23 (M23 W1, built, database checks pending) on existing entries:* 384, 388, 391 and 401 carry dated notes in `open.md`; none is closed.

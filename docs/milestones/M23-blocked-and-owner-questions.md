@@ -113,8 +113,8 @@ database (probe P7) and is on no other database.
 ## D. Before M23 merges
 
 0. **What keeps M23 open after W6** (2026-12-26). In order: your yes to merge pull request 39; this branch then takes `main`
-   (points 1 to 3) and its checks run again; the test audit is finished ([persistence](../test-audits/2026-12-26-m23-close-persistence.md):
-   50 of 148 files read; [web](../test-audits/2026-12-26-m23-close-web.md): 35 of 454); the owner's items of part A. Running `platform:org` on preview or
+   (points 1 to 3) and its checks run again; the owner's items of part A. The test audit's "cannot fail" findings are all fixed
+   ([persistence](../test-audits/2026-12-26-m23-close-persistence.md), [web](../test-audits/2026-12-26-m23-close-web.md)); the files it did not read are backlog 427 and block nothing. Running `platform:org` on preview or
    production is yours alone ([runbook](../runbooks/suspending-an-organization.md)); it has run on `lemn_conf_m23_test` only.
 
 1. **Revert `3f06f390`** (the S0 commit).

@@ -83,12 +83,19 @@ const LEMNARIA_PUBLIC_HOST = new URL(PUBLIC_ORIGIN).hostname;
 const KNOWN_ADDRESS = "known.visitor@example.test";
 const UNKNOWN_ADDRESS = "nobody.at.all@example.test";
 const PASSWORD = "a registration passphrase 55";
+/** Not the known account's: the right one, on an address not yet confirmed, also sends its confirmation again. */
+const WRONG_PASSWORD = "another passphrase altogether 66";
 const NETWORK = { "x-forwarded-for": "192.0.2.10" };
 
 type Home = "acme" | "lemnaria";
-const HOMES: readonly (readonly [Home, string | undefined, string])[] = [
-  ["acme", ACME_HOST, ACME_HOST],
-  ["lemnaria", undefined, LEMNARIA_PUBLIC_HOST],
+const HOMES: readonly (readonly [
+  Home,
+  string | undefined,
+  string,
+  OrganizationId,
+])[] = [
+  ["acme", ACME_HOST, ACME_HOST, ACME.id],
+  ["lemnaria", undefined, LEMNARIA_PUBLIC_HOST, LEMNARIA_ORGANIZATION_ID],
 ];
 
 let organizationWorld: OrganizationAwareAccountWorld;
@@ -173,7 +180,9 @@ const ROUTES: Readonly<
 
 function bodyFor(route: Route, email: string) {
   const challenge = { turnstileToken: "a-token" };
-  if (route === "login") return { email, password: PASSWORD, ...challenge };
+  if (route === "login") {
+    return { email, password: WRONG_PASSWORD, ...challenge };
+  }
   if (route === "register") {
     return {
       email,
@@ -234,14 +243,30 @@ async function measured(call: () => Promise<Response>): Promise<Measured> {
   };
 }
 
+/** Asked of the store itself, so the count of what the routes asked is left alone. */
+async function kindOfAccountAt(
+  organization: OrganizationId,
+  address: string,
+): Promise<string> {
+  const { accounts } = organizationWorld.storesOf(organization);
+  return (await accounts.findByNormalForm(address)).kind;
+}
+
 describe.each(HOMES)(
   "on the %s host, what the challenge does does not depend on whether an address is known",
-  (_home, host, ownHostname) => {
+  (_home, host, ownHostname, organization) => {
     it.each(["login", "register", "reset"] as const)(
       "%s: a known and an unknown address are answered alike, with the same reads and the same siteverify calls",
       async (route) => {
-        await measured(() => post(host, route, KNOWN_ADDRESS, ownHostname));
-        // The known address now exists (an unconfirmed account) for login and reset, and is taken for register.
+        await measured(() =>
+          post(host, "register", KNOWN_ADDRESS, ownHostname),
+        );
+        expect(await kindOfAccountAt(organization, KNOWN_ADDRESS)).toBe(
+          "found",
+        );
+        expect(await kindOfAccountAt(organization, UNKNOWN_ADDRESS)).not.toBe(
+          "found",
+        );
         const known = await measured(() =>
           post(host, route, KNOWN_ADDRESS, ownHostname),
         );

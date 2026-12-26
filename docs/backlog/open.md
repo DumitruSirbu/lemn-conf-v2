@@ -4102,6 +4102,14 @@ remains** for the account. **Owner:** the account-erasure wave (not scheduled).
 
 **Wanted.** Give each active branch its own test database, or serialise the gates. **Owner:** owner.
 
+## 427. The M23 test audit was partial, and three of its findings are open — RECORDED 2026-12-26 (M23 W6)
+
+**What.** Read: 50 of 148 persistence files and 35 of 454 web files; the rest are named in the two reports
+(`docs/test-audits/2026-12-26-m23-close-persistence.md`, `-web.md`), and all 361 web unit files ran under some mutation. Open: a mail factory passed by
+reference escapes the sender censuses (P5x); a sweep with no floor on its accepted rows (U3); deadline tests that hang instead of failing (T1).
+The journey's step 5 proves nothing about Lemnaria's prices until it runs on a database whose Lemnaria price book can be read. **Consequence:** the
+next audit must not take M23's tip as a full baseline. **Owner:** unassigned.
+
 ## 426. Five command-line scripts do nothing, with exit 0, when started through a symlink; and a mismatch refusal always advises `migrate` — RECORDED 2026-12-26 (M23 W6 QA and security review)
 
 **What.** (1) `isDirectCliInvocation` in `migrate.ts`, `migrate-status.ts`, `migration-safety.ts`, `attended-pending-check.ts` and

@@ -62,7 +62,7 @@ high severity, no blocker) and `61a7c9e1`, `3f1fee75` (audit). All runs were on 
 | --- | --- |
 | W6-1 | Met. Unit tests, and 50 live tests with real row-lock waits. Not run live: reactivating a suspended fallback, since organization 2 is never touched |
 | W6-2 | Met. Step 5 compares two new organizations. **Lemnaria's price is not proved by the journey:** every one of organization 2's 114 books on that database is unreadable, so its visitor is shown no price, before and after. No app code and no spec of `tests/e2e` changed in this wave |
-| W6-3 | **Open**: the audit is not over every file; see below |
+| W6-3 | Met by ADR 0152 Amendment A: every "cannot fail" finding is fixed. Not every file was read (backlog 427) |
 | M-3, M-4 | Green, and each goes red on a planted reader; the Turnstile host was missing from the census until `3f1fee75`. Not seen: a mail factory passed by reference |
 
 **Changed from the plan.** D10: Lemnaria's side alone could not carry step 5, so a second organization signs up. A server was seen to
@@ -70,7 +70,7 @@ follow a suspension after 4 to 28 s and a reactivation after about 30 s.
 
 **The audit.** Persistence: 50 of 148 files read; two tests that could not fail are fixed and proved under their mutations; one
 near-duplicate kept, since the inputs differ. Web: 35 of 454 files read (12 in full), all 361 unit files run
-under mutation; five tests that could not fail are fixed in `3f1fee75`, each proved under its mutation. Reports:
+under mutation; five tests that could not fail are fixed in `3f1fee75`, and a sixth found after it is fixed too, each proved under its mutation. Reports:
 [persistence](../test-audits/2026-12-26-m23-close-persistence.md), [web](../test-audits/2026-12-26-m23-close-web.md).
 
 **Learned.** `next start --hostname 127.0.0.1` makes Next take its own rewrites for another site's behind the https front (a `500` for an
