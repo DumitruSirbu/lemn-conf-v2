@@ -2,6 +2,7 @@
 // every tenant table, and removed by their marker. Ordinals 10 to 12 are theirs alone (`planted-organization-pair.ts`
 // lists who keeps rows under which ordinal), ids are 3 or more and never organization 2 (ADR 0151).
 import { openDatabase } from "../../src/open-database.js";
+import { entitlementPlantStatements } from "./entitlement-table-plants.js";
 import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 import {
   TABLES_CLONED_FROM_ORGANIZATION_TWO,
@@ -29,9 +30,9 @@ export type PropertyPool = readonly PlantedOrganization[];
 
 /**
  * Removes what an interrupted run of the same marker left, makes three organizations (the pair `createTestOrganizations`
- * makes, and a third of the same marker), plants each with the rehearsal's rows and the five singleton tables copied
- * from organization 2's seeded row in one owner transaction, and reads every table back: each organization must hold a
- * row in each of the 27, or every "sees none of B's rows" proof would be vacuous.
+ * makes, and a third of the same marker), plants each with the rehearsal's rows, one row in each entitlement table and
+ * the five singleton tables copied from organization 2's seeded row in one owner transaction, and reads every table
+ * back: each organization must hold a row in each tenant table, or every "sees none of B's rows" proof would be vacuous.
  */
 export async function plantPropertyPool(
   ownerUrl: string,
@@ -55,6 +56,7 @@ export async function plantPropertyPool(
   };
   const statements = pool.flatMap((organization) => [
     ...plantStatementsFor(organization, all),
+    ...entitlementPlantStatements(organization.id),
     ...TABLES_CLONED_FROM_ORGANIZATION_TWO.map((table) =>
       clonedFromOrganizationTwo(table, organization.id),
     ),

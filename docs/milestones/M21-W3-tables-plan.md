@@ -1096,7 +1096,9 @@ secret, a Vercel variable, preview or production.
    - then `migrate:attended-pending-check test`: exit 0.
 
    An empty database took `0001`–`0060` in one run on `lemn_conf_m23_test` [doc: `M23-owed-database-checks.md:3`].
-3. **Read back `0061` and `0062`,** as the new runbook section's step 6 lists them (D7).
+3. **Read back `0061` and `0062`:** the catalogue reads of the new runbook section's step 6 (tables, ledger, row
+   security, policy, indexes, columns, keys, row counts). Its privilege probes wait for step 6 below: nothing is granted
+   yet.
 4. **The earlier grants to `app_m18`, as the owner.** Every `GRANT` the owner is told to issue to `app_designs`, in
    document order, with `app_m18` in its place. This is M23's step 3 [doc: `M23-owed-database-checks.md:52-54,99-100`]. M23 issued 78 statements at version 58,
    which included the two of the `0057` and `0058` section, and then the three of `0059`'s (`:33`). So expect about 81
@@ -1110,6 +1112,9 @@ secret, a Vercel variable, preview or production.
        2026-12-26].
    - **Read each section, not only the grep.** Take each statement the section tells the owner to issue, and skip text
      a section marks superseded.
+   - **Include `:870`**, `UPDATE (email, email_normal_form)` on `accounts` (runbook step 4b), here only. It is withheld on
+     preview and production (ADR 0197), where the privilege file's e-mail-change case is therefore red. That case plans
+     the statement, so on this test database the grant is needed for a green file. With it the count is 82.
    - **Skip the `app_provisioning` section** (`:3267-3397`, its `GRANT`s at `:3294-3307`). Its role needs nothing here.
    - **How.**
      - Write the statements to a scratchpad SQL file, never to the repository. Check the list for `REVOKE`, `ALL`,
@@ -1122,7 +1127,8 @@ secret, a Vercel variable, preview or production.
 5. **The privilege file, in the application shape:** `pnpm exec vitest run tests/application-role-privileges.test.ts`.
    Expect only the three M21 cases red: nothing held, and the plan refused 42501. This is W3-7's step 4. Any other red
    is a missed earlier grant: fix it by step 4's sources, never by widening.
-6. **The M21 grants:** D7's three statements, with `app_m18`, as the owner. Read back as in D7 step 6.
+6. **The M21 grants:** D7's three statements, with `app_m18`, as the owner. Then the privilege probes of the runbook
+   section's step 6, with `app_m18` where they say `app_designs`.
 7. **The privilege file again:** green, with the M21 arms run and not skipped. Quote the *reached* line.
 8. **Owner files, in the owner shape, in this order:**
    1. `tests/migration-0061-0062.live.test.ts`
@@ -1158,7 +1164,7 @@ on the owner's word (resources are add-only).
   guard. A merge before the apply costs consumers their new kitchens once W4 is in.
 - **R4 — A lost reply spends a day's allowance at figure 1** (D4). W4 decides on an idempotency key.
 - **R5 — Day-format drift** between W2's `allowanceDayOf` and `requireAllowanceDay`. A W4 test pins them.
-- **R6 — Pass rows outlive the account.** There is no prune and no `DELETE` grant. Owed to backlog 335 and M22.
+- **R6 — Pass rows outlive the account.** There is no prune and no `DELETE` grant. Recorded in backlog 335; M22 decides.
 - **R7 — No nightly backup covers either table** (D12). Passes are purchases from M22 on, so M22 owes their backup.
 - **R8 — CI on M21's pull requests is red by design** until the close revert. STATUS must say so.
 - **R9 — The failure rule's third copy** (D8). It is contained in one helper; the older two copies wait for backlog 440.

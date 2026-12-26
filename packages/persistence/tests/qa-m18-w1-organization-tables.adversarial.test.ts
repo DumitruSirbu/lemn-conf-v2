@@ -68,6 +68,12 @@ const INDEXES_OF_0056: readonly string[] = [
   "organization_domains_one_canonical",
 ];
 const INDEXES_OF_0057: readonly string[] = ["organization_settings_pkey"];
+/** The usage key and its prune index (0061), and the pass key (0062): each key leads with `organization_id`. */
+const INDEXES_OF_0061: readonly string[] = [
+  "daily_allowance_usage_organization_day",
+  "daily_allowance_usage_pkey",
+];
+const INDEXES_OF_0062: readonly string[] = ["account_premium_passes_pkey"];
 
 /** The expand indexes of 0043 to 0047, written out and not read from the files, so that a renamed or dropped one fails here. */
 const INDEXES_OF_THE_0043_TO_0047_EXPANDS: readonly string[] = [
@@ -226,7 +232,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(stray).toEqual([]);
     });
 
-    it("has no index touching organization_id other than the two of 0042, the sixteen expand indexes of 0043 to 0047, the canonical host index of 0056 and the settings key of 0057 (rate_limit_counters in particular has none)", async () => {
+    it("has no index touching organization_id other than the two of 0042, the sixteen expand indexes of 0043 to 0047, the canonical host index of 0056, the settings key of 0057 and the indexes of 0061 and 0062 (rate_limit_counters in particular has none)", async () => {
       const indexes = (await sql.query(
         `select i.indexrelid::regclass::text as name
          from pg_index i
@@ -243,6 +249,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           ...INDEXES_OF_THE_0043_TO_0047_EXPANDS,
           ...INDEXES_OF_0056,
           ...INDEXES_OF_0057,
+          ...INDEXES_OF_0061,
+          ...INDEXES_OF_0062,
         ].sort(),
       );
     });

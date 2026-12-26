@@ -8,6 +8,8 @@ import type {
   OrganizationId,
 } from "@lemnaria/persistence";
 import fc from "fast-check";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -407,5 +409,24 @@ describe("GET /api/cron/prune-daily-allowance: what it writes", () => {
     ]);
     expect(everything).not.toContain(CRON_SECRET);
     expect(everything).not.toContain(ACCOUNT);
+  });
+});
+
+describe("the schedule in vercel.json", () => {
+  const configuration = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "../../../../../vercel.json"),
+      "utf8",
+    ),
+  ) as { crons: { path: string; schedule: string }[] };
+
+  it("is scheduled once, at 50 3 * * *", () => {
+    expect(
+      configuration.crons.filter(
+        ({ path }) => path === "/api/cron/prune-daily-allowance",
+      ),
+    ).toEqual([
+      { path: "/api/cron/prune-daily-allowance", schedule: "50 3 * * *" },
+    ]);
   });
 });

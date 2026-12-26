@@ -559,7 +559,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 30 listed tables (the 28 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
+      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 32 listed tables (the 30 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
   },
   "migration-0051-0052-foreign-keys.live.test.ts": {
     gate: "live test database",
@@ -595,7 +595,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 28 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 28 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
+      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 30 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 30 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
   },
   "no-default.application-role.test.ts": {
     gate: "DATABASE_URL",
@@ -836,6 +836,42 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "plants one organization's share link under another organization's design id, with designs it mints under two organizations it creates (ids from 3, never organization 2), deletes them by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4a QA)",
   },
+  "migration-0061-0062.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M21 W3 (W3-1b, W3-2): applies 0036, 0061 and 0062 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of the scratch schema, shows each named check refusing its row by constraint name and a second run changing nothing, calls no runner and writes nothing in public",
+  },
+  "neon-daily-allowance-store.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M21 W3 (W3-3 Neon arm, W3-4): runs the allowance contract over the scoped executor for two organizations it creates under the marker m21-allowance-store-live- (ids from 3, never organizations 1 or 2), spends and prunes only their rows, reads Lemnaria's and the platform's rows before and after and finds them equal, removes its rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "neon-premium-pass-store.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M21 W3 (W3-3 Neon arm): runs the pass contract over the scoped executor for two organizations it creates under the marker m21-pass-store-live- (ids from 3, never organizations 1 or 2), plants passes for them as the owner, reads Lemnaria's and the platform's rows before and after and finds them equal, removes its rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "daily-allowance-concurrency.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M21 W3 (W3-5): races concurrent spends of one account's day over separate executors for two organizations it creates under the marker m21-allowance-race-live- (ids from 3, never organizations 1 or 2), compares the answers with the stored use the owner reads, runs an unguarded upsert as the control, removes its rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "daily-allowance-prune.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M21 W3 (W3-8, W3-11): runs the allowance prune over the job executor for two organizations it creates under the marker m21-allowance-prune-live- (ids from 3, never organizations 1 or 2), plants rows on days around a cutoff, compares what each prune removed with the owner's count of that organization's rows only (counts that name an organization, never the whole table), removes its rows and the organizations when it finishes",
+  },
+  "daily-allowance-store.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M21 W3 (W3-5 role upsert, W3-7 row security): as the application role, spends, reads and prunes the allowance and reads the pass under row security for two organizations it creates under the marker m21-allowance-role- (ids from 3, never organizations 1 or 2), shows each isolation claim against the owner's reading of the same rows, commits only those organizations' rows and removes them when it finishes",
+  },
 };
 
 /**
@@ -857,6 +893,8 @@ const READS_A_URL_WITHOUT_THE_GUARD: Readonly<Record<string, string>> = {
     "reads DATABASE_URL only to compare its database name with the test URL's; its connections use liveTestDatabaseUrl",
   "no-default.application-role.test.ts":
     "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections, which refuses unless the server's current_database() is allowlisted, before anything is written",
+  "daily-allowance-store.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
   "qa-m18-w8b-on-conflict-do-nothing.application-role.test.ts":
     "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
   "rls-isolation-property.application-role.test.ts":

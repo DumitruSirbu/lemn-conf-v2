@@ -42,13 +42,19 @@ describe("the frozen M18 lists", () => {
 });
 
 describe("the live lists", () => {
-  it("are M18's 27 tenant tables and then organization_settings, last", () => {
+  it("are M18's 27 tenant tables, then organization_settings, then daily_allowance_usage and account_premium_passes, last", () => {
     expect(TENANT_TABLES).toEqual([
       ...M18_TENANT_TABLES,
       "organization_settings",
+      "daily_allowance_usage",
+      "account_premium_passes",
     ]);
-    expect(TENANT_TABLES).toHaveLength(28);
-    expect(TENANT_TABLES_ADDED_AFTER_M18).toEqual(["organization_settings"]);
+    expect(TENANT_TABLES).toHaveLength(30);
+    expect(TENANT_TABLES_ADDED_AFTER_M18).toEqual([
+      "organization_settings",
+      "daily_allowance_usage",
+      "account_premium_passes",
+    ]);
   });
 
   it("hold the platform tables M18 left, then platform_rate_limit_counters and organization_signups, and nothing a tenant list names", () => {
@@ -70,6 +76,14 @@ describe("the statement rule covers the live list", () => {
         "select locales from organization_settings where default_locale = ?",
       ),
     ).toEqual(["organization_settings"]);
+  });
+
+  it("finds a read of daily_allowance_usage that names no organization", () => {
+    expect(
+      referencesWithoutAnOrganizationPredicate(
+        "select used from daily_allowance_usage where account_id = ?::text and day = ?::date",
+      ),
+    ).toEqual(["daily_allowance_usage"]);
   });
 
   it("finds an insert into organization_settings that does not list the organization first", () => {

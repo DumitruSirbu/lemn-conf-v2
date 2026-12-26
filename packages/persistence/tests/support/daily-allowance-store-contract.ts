@@ -22,6 +22,8 @@ export interface DailyAllowanceStoreContractSubject {
   readonly newAccountId: () => string;
   /** How many runs the two-organization property takes: a database run is a round trip per spend. */
   readonly propertyRuns: number;
+  /** The property's own time budget, for a database run that makes a round trip per spend; absent, vitest's default. */
+  readonly propertyTimeoutMs?: number;
 }
 
 function spentCountsOf(answers: readonly AllowanceSpend[]): number[] {
@@ -287,6 +289,7 @@ function describeTwoOrganizations({
   createRivalStore,
   newAccountId,
   propertyRuns,
+  propertyTimeoutMs,
 }: DailyAllowanceStoreContractSubject): void {
   describe("two organizations", () => {
     it("leaves the other organization's count at 0 for the same account and day", async () => {
@@ -328,35 +331,39 @@ function describeTwoOrganizations({
       expect(await rival.usedOn(request)).toBe(1);
     });
 
-    it("admits min(attempts, figure) spends in each organization for any interleaving of the two", async () => {
-      const spends = fc.record({
-        figure: fc.constantFrom(...FIGURES),
-        order: fc.array(fc.boolean(), { minLength: 1, maxLength: 8 }),
-      });
+    it(
+      "admits min(attempts, figure) spends in each organization for any interleaving of the two",
+      async () => {
+        const spends = fc.record({
+          figure: fc.constantFrom(...FIGURES),
+          order: fc.array(fc.boolean(), { minLength: 1, maxLength: 8 }),
+        });
 
-      await fc.assert(
-        fc.asyncProperty(spends, async ({ figure, order }) => {
-          const stores = { own: createStore(), rival: createRivalStore() };
-          const request = { accountId: newAccountId(), day: DAY, figure };
-          const admitted = { own: 0, rival: 0 };
+        await fc.assert(
+          fc.asyncProperty(spends, async ({ figure, order }) => {
+            const stores = { own: createStore(), rival: createRivalStore() };
+            const request = { accountId: newAccountId(), day: DAY, figure };
+            const admitted = { own: 0, rival: 0 };
 
-          for (const isRival of order) {
-            const side = isRival ? "rival" : "own";
-            const answer = await stores[side].spendOne(request);
-            if (answer.kind === "spent") admitted[side] += 1;
-          }
+            for (const isRival of order) {
+              const side = isRival ? "rival" : "own";
+              const answer = await stores[side].spendOne(request);
+              if (answer.kind === "spent") admitted[side] += 1;
+            }
 
-          const attempts = {
-            own: order.filter((isRival) => !isRival).length,
-            rival: order.filter(Boolean).length,
-          };
-          expect(admitted).toEqual({
-            own: Math.min(attempts.own, figure),
-            rival: Math.min(attempts.rival, figure),
-          });
-        }),
-        { seed: SEED, numRuns: propertyRuns },
-      );
-    });
+            const attempts = {
+              own: order.filter((isRival) => !isRival).length,
+              rival: order.filter(Boolean).length,
+            };
+            expect(admitted).toEqual({
+              own: Math.min(attempts.own, figure),
+              rival: Math.min(attempts.rival, figure),
+            });
+          }),
+          { seed: SEED, numRuns: propertyRuns },
+        );
+      },
+      propertyTimeoutMs,
+    );
   });
 }

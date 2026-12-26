@@ -6,6 +6,8 @@ import {
   usedOnStatement,
 } from "../src/daily-allowance-statements.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
+import { referencesWithoutAnOrganizationPredicate } from "./support/organization-predicate-census.js";
+import { scopeProblemsIn } from "./support/qa-m18-w6a-scope-census.js";
 import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 
@@ -92,4 +94,50 @@ describe("pruneDaysBeforeStatement", () => {
     );
     expect(statement.values).toEqual([ORGANIZATION, FIRST_KEPT_DAY]);
   });
+});
+
+describe("the statement censuses over the three statements", () => {
+  const BUILT = [
+    ["spendOneStatement", spend],
+    ["usedOnStatement", usedOn],
+    ["pruneDaysBeforeStatement", prune],
+  ] as const;
+
+  it.each(BUILT)(
+    "%s: every reference to daily_allowance_usage names the organization (text census and scope census)",
+    async (_name, build) => {
+      const statement = await build();
+
+      expect(referencesWithoutAnOrganizationPredicate(statement.text)).toEqual(
+        [],
+      );
+      expect(scopeProblemsIn(statement, ORGANIZATION)).toEqual([]);
+    },
+  );
+
+  it("the text census finds the spend again once the insert stops listing the organization first", async () => {
+    const statement = await spend();
+
+    expect(
+      referencesWithoutAnOrganizationPredicate(
+        statement.text.replace("(organization_id, account_id", "(account_id"),
+      ),
+    ).toEqual(["insert into daily_allowance_usage"]);
+  });
+
+  it.each([
+    ["usedOnStatement", usedOn],
+    ["pruneDaysBeforeStatement", prune],
+  ] as const)(
+    "the text census finds %s again once its organization predicate is gone",
+    async (_name, build) => {
+      const statement = await build();
+
+      expect(
+        referencesWithoutAnOrganizationPredicate(
+          statement.text.replace("organization_id = ?::bigint and ", ""),
+        ),
+      ).toEqual(["daily_allowance_usage"]);
+    },
+  );
 });

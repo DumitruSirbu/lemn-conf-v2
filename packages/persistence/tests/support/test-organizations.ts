@@ -4,6 +4,7 @@ import { neon } from "@neondatabase/serverless";
 
 import { parseOrganizationId } from "../../src/organization-directory.js";
 import type { OrganizationId } from "../../src/organization-directory.js";
+import { FIRST_TEST_ORGANIZATION_ID } from "./plantable-organization.js";
 import {
   assertSafeSlugMarker,
   assertSafeTableIdentifier,
@@ -17,8 +18,8 @@ export interface TestOrganizationPair {
 
 const SLUG_RANDOM_BYTES = 5;
 const TEST_ORGANIZATION_DISPLAY_NAME = "M18 live test";
-/** A statement that removes test organizations cannot reach an id below this one, so organization 2 is never touched. */
-export const FIRST_TEST_ORGANIZATION_ID = 3;
+/** A statement that removes test organizations cannot reach an id below `FIRST_TEST_ORGANIZATION_ID`, so organization 2 is never touched. */
+export { FIRST_TEST_ORGANIZATION_ID };
 
 /**
  * Makes the pair after removing what an earlier, interrupted run of the same `slugMarker` left: a marker names one
@@ -32,14 +33,10 @@ export async function createTestOrganizations(
   assertSafeSlugMarker(slugMarker);
   await removeMarkedOrganizations(connectionUrl, slugMarker);
   const slugBase = `${slugMarker}${randomSlugSuffix()}`;
-  const [a, b] = await Promise.all(
-    ["a", "b"].map((suffix) =>
-      insertOrganization(connectionUrl, `${slugBase}-${suffix}`),
-    ),
-  );
-  if (a === undefined || b === undefined) {
-    throw new Error("the test organizations were not created");
-  }
+  // One after the other, so `a` always holds the lower id: the files that read two rows `order by organization_id`
+  // expect organization a first, and two concurrent inserts promise no order.
+  const a = await insertOrganization(connectionUrl, `${slugBase}-a`);
+  const b = await insertOrganization(connectionUrl, `${slugBase}-b`);
   return { a, b };
 }
 
@@ -125,6 +122,8 @@ export const ORGANIZATION_CLEANUP_TABLES: readonly string[] = [
   "rate_limit_counters",
   "csp_reports",
   "csp_report_cursor",
+  "daily_allowance_usage",
+  "account_premium_passes",
   "organization_settings",
   "organization_signups",
   "organization_domains",

@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -625,6 +626,115 @@ describe("the Break-glass record (D9, Q5)", () => {
   it("sits after procedure (b), so a session is recorded last", () => {
     expect(runbook.indexOf("## Procedure (b)")).toBeLessThan(
       runbook.indexOf("## Break-glass record"),
+    );
+  });
+});
+
+const LATER_TABLES_BY_FILE = [
+  ["0057", "organization_settings"],
+  ["0061", "daily_allowance_usage"],
+  ["0062", "account_premium_passes"],
+] as const;
+const LATER_FILES_DIRECTORY = "packages/persistence/src/migrations";
+const REPOSITORY_ROOT = new URL("../../../", import.meta.url);
+
+/** Every table a migration after `0054` forces, read from the files themselves and not from a list a test wrote. */
+function tablesForcedAfter0054(): string[] {
+  return readdirSync(new URL(LATER_FILES_DIRECTORY, REPOSITORY_ROOT))
+    .filter((name) => /^00(5[5-9]|[6-9]\d)_.*\.sql$/.test(name))
+    .flatMap((name) =>
+      [
+        ...readRepositoryFile(`${LATER_FILES_DIRECTORY}/${name}`).matchAll(
+          /^alter table (\w+) force row level security;$/gm,
+        ),
+      ].map((match) => match[1] ?? ""),
+    );
+}
+
+/** The names in the generator's `expected_later` list. */
+function expectedLaterOf(generator: string): string[] {
+  const list =
+    /expected_later\(table_name\) as \(\s*values([\s\S]*?)\)\s*,\s*actual/.exec(
+      generator,
+    )?.[1];
+  if (list === undefined) throw new Error("no expected_later list");
+  return [...list.matchAll(/\(\s*'([^']+)'\s*\)/g)].map((m) => m[1] ?? "");
+}
+
+describe("the later tables: what the generator expects, and the one transaction that restores each (M21 W3)", () => {
+  const section = textBetween(
+    runbook,
+    "#### The later tables, when the ledger holds their files",
+    CURRENT_RE_ENABLE_HEADING,
+  );
+
+  it("lists in expected_later, in both forms, exactly the tables the migrations after 0054 force", () => {
+    expect(sorted(tablesForcedAfter0054())).toEqual(
+      sorted(LATER_TABLES_BY_FILE.map(([, table]) => table)),
+    );
+    for (const generator of [BEFORE_0055, AFTER_0055]) {
+      expect(sorted(expectedLaterOf(generator))).toEqual(
+        sorted(tablesForcedAfter0054()),
+      );
+    }
+  });
+
+  it("gives each later file its own begin ... commit block and its own one-row post-check, in the order of the files", () => {
+    const blocks = fencedBlocksOf(section).map((block) => nonBlankLines(block));
+
+    expect(blocks).toHaveLength(LATER_TABLES_BY_FILE.length * 2);
+    LATER_TABLES_BY_FILE.forEach(([file, table], index) => {
+      expect(blocks[index * 2]).toEqual([
+        "begin;",
+        "set local application_name = 'break-glass:<ticket>';",
+        `-- ${file}'s file text, unedited`,
+        "commit;",
+      ]);
+      expect(blocks[index * 2 + 1]?.join(" ")).toContain(
+        `c.relname = '${table}'`,
+      );
+    });
+    expect(section.indexOf("`0057`")).toBeLessThan(section.indexOf("`0061`"));
+    expect(section.indexOf("`0061`")).toBeLessThan(section.indexOf("`0062`"));
+  });
+
+  it("names each later file by path, and never runs one the ledger does not hold", () => {
+    for (const [file] of LATER_TABLES_BY_FILE) {
+      expect(section).toMatch(
+        new RegExp(`${LATER_FILES_DIRECTORY}/${file}_[a-z_]+\\.sql`),
+      );
+    }
+    expect(collapseWhitespace(section)).toContain(
+      "**Never run a file the ledger does not hold.**",
+    );
+  });
+
+  it("says a file that raises leaves its own table open and no other, and that the others are still run", () => {
+    expect(collapseWhitespace(section)).toContain(
+      "row security is then still off on its table only",
+    );
+    expect(collapseWhitespace(section)).toContain(
+      "Run the remaining files anyway",
+    );
+  });
+
+  it("says how the generator behaves at ledger 60 and at ledger 62", () => {
+    const generatorSection = collapseWhitespace(
+      textBetween(
+        runbook,
+        "**At each ledger level**",
+        "**Stop** if the generator emits",
+      ),
+    );
+
+    expect(generatorSection).toContain(
+      "| 57 to 60 (M23 without M21), after-`0055` form | `organization_settings` | 28 | 83 |",
+    );
+    expect(generatorSection).toContain(
+      "| 62 (M21 applied), after-`0055` form | all three | 30 | 87 |",
+    );
+    expect(generatorSection).toContain(
+      "| 54, before-`0055` form | none | 27 | 54 |",
     );
   });
 });

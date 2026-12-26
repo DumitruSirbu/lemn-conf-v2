@@ -3490,3 +3490,461 @@ A trigger that is found disabled (`tgenabled` not `O`) is the owner's to report:
 into any organization its credential names. Look before the file is ever run again by hand: a
 second run enables the trigger again without saying so. If sign-ups fail for no visible reason, look also at the role's own
 defaults (`select rolconfig from pg_roles where rolname = 'app_provisioning'`, expected null) and at whether its password still works: the role can change both itself, and only the owner can put them back.
+
+## For `0061_create_daily_allowance_usage.sql` and `0062_create_account_premium_passes.sql` (M21 wave W3, added 2026-12-26)
+
+**Not run on any database yet.** The statements below have not been executed. The first run is on the test database
+`lemn_conf_m21_test`, by the coordinator, in section 7 of `docs/milestones/M21-W3-tables-plan.md`. Preview and
+production come at the close of M21, after waves W4 to W6.
+
+You run these statements yourself, in one session for each environment, **preview first, then production**. Steps 0 to 7
+are run on each. **The merge is not one of those steps.** It is made once, after steps 0 to 7 are quoted on both
+environments (*The merge*, below).
+
+Name the environment `preview` or `production` in each command. Never use a URL. Set `MIGRATION_DATABASE_URL` in your
+shell for that environment, and never print it, paste it or write it into the session record.
+
+**The order is apply, then grant, then merge.** This is the order of the `0057` section above. It is **not** the order of
+the `0056` to `0060` section. That section merges first, because no code on `main` reads M23's tables. M21's merge
+carries two readers: the nightly prune route, whose schedule is in `apps/web/vercel.json`, and from wave W4 the mint of
+organization 1. So the tables must exist, and the grants must be held, before the merge.
+
+**No branch may carry the `vercel.json` entry, or any reader of either table, onto `main` before the apply.** That
+includes an early pull request that holds only the schema.
+
+**What the files are.** Both are **attended**. Each creates one table, turns row security on and forced, and creates the
+policy `organization_isolation`. The unattended screen refuses those statements, so both files are in
+`ATTENDED_MIGRATIONS`. Neither file holds a `GRANT`. The three grants below are separate steps by you.
+
+- `0061` creates `daily_allowance_usage`: one row for each account and UTC day. It counts the new kitchens the account
+  started that day.
+- `0062` creates `account_premium_passes`: one row for each account that holds a premium pass. No code writes it yet.
+
+**Nothing blocks a deploy that lacks them.** Read this before anything else.
+
+- `migrate:attended-pending-check` runs only in `.github/workflows/deploy.yml`, which is `workflow_dispatch` only.
+- A merge to `main` is deployed by Vercel's Git integration. It runs no migration check.
+- So no check anywhere refuses a merge that comes before the apply. The order below is the only protection.
+- Without the tables or the grants, the nightly prune answers `503` with `DAILY_ALLOWANCE_PRUNE_FAILED` every night. Once
+  wave W4 is in the merge, every spend is a store error, and the mint of organization 1 refuses. Consumers then get no
+  new kitchen. Lemnaria is unaffected.
+
+### The named commit
+
+Every command below is run from **one checkout of one named commit**: the merge candidate, which the coordinator names.
+Write its name in the session record. Check it out **before step 0**. Stay on it until step 7 is quoted. Use the same
+commit on preview and on production. It is the `<applied commit>` of *The merge*, below.
+
+The commit decides which files `migrate` applies and what `migrate:status` expects. A command run from another checkout
+answers about another schema.
+
+### What each statement locks
+
+Read this before step 0. It is why step 1 looks at open transactions. The levels are read from PostgreSQL's
+documentation, not measured on a database. The `0057` section quotes the manual.
+
+| File | Statement | Table | Lock | Blocks while held |
+| --- | --- | --- | --- | --- |
+| `0061` | `create table`, `references organizations` | `organizations` | SHARE ROW EXCLUSIVE (1) | writes, not reads |
+| `0061` | `create index` | the new table | none another session can see | nothing |
+| `0061` | `enable`, `force`, `drop policy`, `create policy` | the new table | ACCESS EXCLUSIVE (2) | nothing at the first apply |
+| `0062` | `create table`, `references organizations` | `organizations` | SHARE ROW EXCLUSIVE (1) | writes, not reads |
+| `0062` | `enable`, `force`, `drop policy`, `create policy` | the new table | ACCESS EXCLUSIVE (2) | nothing at the first apply |
+
+1. [inf] The manual states this level for ADD FOREIGN KEY and none for a `REFERENCES` inside `CREATE TABLE`. Treat it as
+   the same. Nothing writes `organizations` in normal running, so the wait is short.
+2. [inf] The manual states ACCESS EXCLUSIVE for ALTER TABLE unless noted, and no level for the two policy statements.
+   Treat them as the same. At the first apply the table is created in the same transaction, so no other session can see
+   it. On a re-run (break-glass) the table exists, and these statements block its readers until the transaction ends.
+
+The runner sets no `lock_timeout` and no `statement_timeout`. A blocked apply waits as long as the blocker lives. So
+end every open transaction first, and choose a quiet moment.
+
+### The order, per environment
+
+The commands are shown for preview. On production write `production` in their place.
+
+**0. Preconditions. Stop unless every line holds.**
+
+- **The bytes were tested.** Section 7 of the plan is green on `lemn_conf_m21_test`, and its results are quoted. This
+  command prints nothing:
+
+  ```bash
+  git diff <tested commit> <named commit> -- :/packages/persistence/src/migrations
+  ```
+
+  The coordinator gives you `<tested commit>`. Stop on any output. The `:/` matters: it reads the path from the top of
+  the repository. Without it, the command prints nothing from any other folder, whatever changed.
+
+- **The checkout is the named commit, with nothing edited.** `migrate` applies the files on disk, not the commit. The
+  first command must print the named commit, and the second must print nothing:
+
+  ```bash
+  git rev-parse HEAD
+  ```
+
+  ```bash
+  git status --porcelain
+  ```
+
+- **The milestone's local gates** (`pnpm check` and `pnpm ci:local`) are quoted on the named commit.
+- **The ledger is at 60.** Migrations `0056` to `0060` must already be applied, by the section *`0056` to `0060`, merged
+  ahead of M23*, above. The status command must read `behind` by exactly two files:
+
+  ```bash
+  pnpm --filter @lemnaria/persistence run migrate:status preview
+  ```
+
+  Expect: *"This database is behind by 2 migration(s): 0061_create_daily_allowance_usage.sql,
+  0062_create_account_premium_passes.sql."* and **exit 1**. If it reads 55 instead, **stop** and run that section first.
+  The runner has no "up to" flag. One run would apply all seven files under the wrong section's preflight.
+
+  ```bash
+  pnpm --filter @lemnaria/persistence run migrate:attended-pending-check preview
+  ```
+
+  Expect **exit 1**, naming `0061` and `0062`.
+
+**1. Preflight, as the owner role,** in the SQL editor session you use for owner steps. First the identity row:
+
+```sql
+select current_user, r.rolbypassrls from pg_roles r where r.rolname = current_user;
+```
+
+**Stop** unless `rolbypassrls` is true. Both new tables force row security. A role that bypasses nothing reads 0 rows
+from them, so every count below would prove nothing.
+
+```sql
+-- Expect highest = 60 and applied = 60.
+select max(version) as highest, count(*) as applied from public.schema_migrations;
+-- What the application role holds on designs. Write down these five answers. Step 7 expects the same five.
+select 'designs select' as probe, has_table_privilege('app_designs', 'public.designs', 'SELECT') as held
+union all select 'designs insert', has_table_privilege('app_designs', 'public.designs', 'INSERT')
+union all select 'designs update', has_table_privilege('app_designs', 'public.designs', 'UPDATE')
+union all select 'designs delete', has_table_privilege('app_designs', 'public.designs', 'DELETE')
+union all select 'designs truncate', has_table_privilege('app_designs', 'public.designs', 'TRUNCATE');
+-- Expect both columns null: neither table exists yet.
+select to_regclass('public.daily_allowance_usage') as usage_table, to_regclass('public.account_premium_passes') as pass_table;
+```
+
+The **open-transactions query**:
+
+```sql
+-- Open transactions on this database, the oldest first. Expect no row with xact_start older than a minute, and none
+-- whose state is 'idle in transaction'. A row with an empty state is one this role may not inspect: see below.
+-- The query text is left out on purpose: it may hold a person's data.
+select pid, usename, application_name, state, xact_start, now() - xact_start as open_for
+from pg_stat_activity
+where datname = current_database() and pid <> pg_backend_pid()
+  and (xact_start is not null or state is null)
+order by xact_start;
+```
+
+**Stop** if any of these holds:
+
+- the ledger query's highest version is not 60;
+- either table already exists (`create table if not exists` passes over a table of the same name, so a stray one would be
+  accepted silently);
+- the open-transactions query shows a transaction open for more than a minute, or any session `idle in transaction`;
+- a row has an empty `state` and a `usename` of `app_designs` or any role of ours. Postgres hides the state of a session
+  this role may not inspect, so an open transaction there cannot be ruled out. Ask again as a role that may read it. A
+  row of the provider's own roles, or with no `usename`, is normal. Write it down.
+
+End your own SQL editor session's transaction (`rollback;`) before step 2. A `begin;` left standing after a read holds a
+lock on the table it read.
+
+**2. Apply, from the named commit.** The runner applies `0061` and `0062` in that order. Each is in its own transaction
+with its ledger row, so each is applied and recorded, or neither.
+
+```bash
+pnpm --filter @lemnaria/persistence run migrate preview
+```
+
+Expect exit 0, with `0061` and `0062` named as applied.
+
+```bash
+pnpm --filter @lemnaria/persistence run migrate:status preview
+```
+
+Expect the ledger **level**, at version 62, and exit 0.
+
+```bash
+pnpm --filter @lemnaria/persistence run migrate:attended-pending-check preview
+```
+
+Expect exit 0. Quote all three outputs.
+
+If the apply seems stuck, run the open-transactions query again from another session. Ending the runner (Ctrl-C) rolls
+back its open transaction and records nothing. Then find and end the blocker, and run `migrate` again.
+
+**3. Read `pg_default_acl`** before any grant. A default privilege grants without anyone issuing it.
+
+```sql
+select defaclrole::regrole as creator, defaclnamespace::regnamespace as schema, defaclobjtype, defaclacl
+from pg_default_acl;
+```
+
+No row is the expected answer. A row whose `defaclacl` names `app_designs` or `PUBLIC` for tables (`defaclobjtype = 'r'`)
+would reach both new tables without a grant: **stop** and report it. On Neon, the rows of `cloud_admin` to
+`neon_superuser`, for tables and sequences, are known and reach neither.
+
+**4. Run the privilege test before the grants.** From `packages/persistence`, after `pnpm run build:deps`, with
+`DATABASE_URL` set to the environment's **application-role** URL for that one invocation:
+
+```bash
+pnpm exec vitest run tests/application-role-privileges.test.ts
+```
+
+Quote the line `reached database "…" as role "…"`. Never paste a URL. Write down which cases skipped: step 7 compares.
+Expect **exactly three red cases** from these two files:
+
+- *effectively holds exactly delete and select, insert of four columns and update of used on public.daily_allowance_usage,
+  and no truncate, references, column privilege to PUBLIC or grant option, once it exists*: red with nothing held.
+- *effectively holds exactly select on public.account_premium_passes, and no insert, update, delete, truncate,
+  references, column privilege to PUBLIC or grant option, once it exists*: red with nothing held.
+- *can have the daily allowance's spend, read and prune and the premium pass's read planned, once both tables exist*:
+  red, refused with SQLSTATE `42501`.
+
+The case *gives the provisioning role no privilege, table or column, on public.daily_allowance_usage or
+public.account_premium_passes, where the role exists* is not one of the three. It is green, or it **skips** because the
+role `app_provisioning` does not exist on this database. On 2026-12-25 the role did not exist on preview or on production (the `0056` to `0060` section above says so), so the
+skip is expected there. If M23 has created the role since, the case runs, and it must be green.
+
+**One older case is red for a known reason:** *can have every statement of the e-mail change store planned, once 0044 is
+applied*, refused `42501` on `accounts`. The grant it needs, `UPDATE (email, email_normal_form)`, is withheld on purpose
+(step 4b of the `0016` to `0019` section). ADR 0197 records this red on preview and on production. It is not a stop, here
+or in step 7, and this section does not issue that grant. If the grant has been issued since, the case is green.
+
+**Stop** if any other case is red, or if either exact-grant case shows anything held. Anything held before the grant came
+through `PUBLIC`, a default privilege or a role membership. Report it to the coordinator.
+
+**5. The three grants, as the owner role, exactly these statements.** A `GRANT` of a privilege already held changes
+nothing and raises nothing.
+
+```sql
+GRANT SELECT, DELETE ON TABLE public.daily_allowance_usage TO app_designs;
+GRANT INSERT (organization_id, account_id, day, used), UPDATE (used) ON TABLE public.daily_allowance_usage TO app_designs;
+GRANT SELECT ON TABLE public.account_premium_passes TO app_designs;
+```
+
+- `SELECT` is on the whole usage table, because a conflict target that names `organization_id` needs `SELECT` on that
+  column, and the spend's `returning` and the prune's `where` read the table too.
+- `UPDATE (used)` only, so no key column can move.
+- `DELETE` is for the nightly prune alone.
+- The pass table is read only until M22 wave W5.
+
+**Never:** `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL`, `WITH GRANT OPTION`, anything to `PUBLIC`, anything on `ALL TABLES
+IN SCHEMA`, and **nothing to `app_provisioning`**. A new organization needs neither a pass nor a usage row. Add-only:
+nothing is revoked.
+
+**6. Read back, as the owner. Quote every answer.** A different answer means **stop**. Delete nothing and tell the coordinator.
+Run the identity row of step 1 first, and read on only if `rolbypassrls` is true.
+
+```sql
+-- Both tables exist, and the ledger is at 62: expect one row, with both columns true, then 62 and 62.
+select to_regclass('public.daily_allowance_usage') is not null as usage_table, to_regclass('public.account_premium_passes') is not null as pass_table;
+select max(version) as highest, count(*) as applied from public.schema_migrations;
+
+-- Row security: expect t / t for both tables.
+select relname, relrowsecurity, relforcerowsecurity from pg_class
+where oid in ('public.daily_allowance_usage'::regclass, 'public.account_premium_passes'::regclass) order by relname;
+
+-- Policy: expect exactly two rows, one for each table, both named organization_isolation.
+select tablename, policyname, cmd, roles from pg_policies
+where schemaname = 'public' and tablename in ('daily_allowance_usage', 'account_premium_passes') order by tablename;
+
+-- Indexes: expect exactly these three names: account_premium_passes_pkey, daily_allowance_usage_organization_day,
+-- daily_allowance_usage_pkey.
+select tablename, indexname from pg_indexes
+where schemaname = 'public' and tablename in ('daily_allowance_usage', 'account_premium_passes') order by indexname;
+
+-- Columns: expect exactly these eight rows, in this order, with not_null true on every one and a default on
+-- updated_at alone.
+--   account_premium_passes: organization_id bigint | account_id text | expires_at timestamp with time zone |
+--                           updated_at timestamp with time zone, default now()
+--   daily_allowance_usage:  organization_id bigint | account_id text | day date | used integer
+select c.relname as table_name, a.attname as column_name, format_type(a.atttypid, a.atttypmod) as column_type,
+  a.attnotnull as not_null, pg_get_expr(d.adbin, d.adrelid) as column_default
+from pg_attribute a
+join pg_class c on c.oid = a.attrelid
+left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+where a.attrelid in ('public.daily_allowance_usage'::regclass, 'public.account_premium_passes'::regclass)
+  and a.attnum > 0 and not a.attisdropped
+order by c.relname, a.attnum;
+
+-- Check, primary and foreign keys: expect exactly these eight rows, and no key to accounts.
+--   account_premium_passes_account_id_shape       c  CHECK on account_id against '^[A-Za-z0-9_-]{21}$'
+--   account_premium_passes_expires_at_in_range    c  CHECK of expires_at >= 2000-01-01 00:00:00+00 and < 10000-01-01 00:00:00+00
+--   account_premium_passes_organization_id_fkey   f  FOREIGN KEY (organization_id) REFERENCES organizations(id)
+--   account_premium_passes_pkey                   p  PRIMARY KEY (organization_id, account_id)
+--   daily_allowance_usage_account_id_shape        c  CHECK on account_id against '^[A-Za-z0-9_-]{21}$'
+--   daily_allowance_usage_organization_id_fkey    f  FOREIGN KEY (organization_id) REFERENCES organizations(id)
+--   daily_allowance_usage_pkey                    p  PRIMARY KEY (organization_id, account_id, day)
+--   daily_allowance_usage_used_is_positive        c  CHECK ((used >= 1))
+-- The range check prints its two bounds in the session's time zone, so `set timezone = 'UTC';` first. Read the
+-- definition against the migration file, which this answer must agree with.
+select conrelid::regclass as table_name, conname, contype, pg_get_constraintdef(oid) as definition
+from pg_constraint
+where conrelid in ('public.daily_allowance_usage'::regclass, 'public.account_premium_passes'::regclass)
+  and contype in ('c', 'f', 'p')
+order by conrelid::regclass::text, conname;
+
+-- No rows yet: expect 0 and 0.
+select (select count(*) from public.daily_allowance_usage) as usage_rows, (select count(*) from public.account_premium_passes) as pass_rows;
+```
+
+The privilege probes. A column grant does not make `has_table_privilege(…, 'INSERT')` or `'UPDATE'` true. So on the usage
+table the two table-level rows read **false**, and the two any-column rows read **true**. Expect `held = true` on exactly
+**five** rows (usage select, usage delete, usage insert any column, usage update any column, pass select), and false on
+the other ten:
+
+```sql
+select 'usage select' as probe, has_table_privilege('app_designs', 'public.daily_allowance_usage', 'SELECT') as held
+union all select 'usage delete', has_table_privilege('app_designs', 'public.daily_allowance_usage', 'DELETE')
+union all select 'usage insert (table)', has_table_privilege('app_designs', 'public.daily_allowance_usage', 'INSERT')
+union all select 'usage update (table)', has_table_privilege('app_designs', 'public.daily_allowance_usage', 'UPDATE')
+union all select 'usage truncate', has_table_privilege('app_designs', 'public.daily_allowance_usage', 'TRUNCATE')
+union all select 'usage references', has_table_privilege('app_designs', 'public.daily_allowance_usage', 'REFERENCES')
+union all select 'usage insert (any column)', has_any_column_privilege('app_designs', 'public.daily_allowance_usage', 'INSERT')
+union all select 'usage update (any column)', has_any_column_privilege('app_designs', 'public.daily_allowance_usage', 'UPDATE')
+union all select 'usage references (any column)', has_any_column_privilege('app_designs', 'public.daily_allowance_usage', 'REFERENCES')
+union all select 'pass select', has_table_privilege('app_designs', 'public.account_premium_passes', 'SELECT')
+union all select 'pass insert (any column)', has_any_column_privilege('app_designs', 'public.account_premium_passes', 'INSERT')
+union all select 'pass update (any column)', has_any_column_privilege('app_designs', 'public.account_premium_passes', 'UPDATE')
+union all select 'pass delete', has_table_privilege('app_designs', 'public.account_premium_passes', 'DELETE')
+union all select 'pass truncate', has_table_privilege('app_designs', 'public.account_premium_passes', 'TRUNCATE')
+union all select 'pass references', has_table_privilege('app_designs', 'public.account_premium_passes', 'REFERENCES');
+```
+
+The columns, one by one. Expect exactly **five rows**: usage `INSERT` on `account_id`, `day`, `organization_id` and `used`,
+and usage `UPDATE` on `used`. Expect no row for the pass table:
+
+```sql
+select c.relname, a.attname, p.privilege
+from pg_attribute a
+join pg_class c on c.oid = a.attrelid
+cross join (values ('INSERT'), ('UPDATE')) as p (privilege)
+where a.attrelid in ('public.daily_allowance_usage'::regclass, 'public.account_premium_passes'::regclass)
+  and a.attnum > 0 and not a.attisdropped
+  and has_column_privilege('app_designs', a.attrelid, a.attnum, p.privilege)
+order by c.relname, p.privilege, a.attname;
+```
+
+`0031`'s column-level `PUBLIC` check, with both tables. Expect **no rows**. A row is a column granted to `PUBLIC` or with
+the right to grant it on: stop and report.
+
+```sql
+select a.attrelid::regclass as table_name, a.attname as column_name, entry.grantee, entry.privilege_type, entry.is_grantable
+from pg_attribute a
+cross join lateral aclexplode(a.attacl) as entry
+where a.attrelid in ('public.daily_allowance_usage'::regclass, 'public.account_premium_passes'::regclass)
+  and a.attnum > 0 and not a.attisdropped and (entry.grantee = 0 or entry.is_grantable);
+```
+
+The same for the tables' own access lists. Expect **no rows**:
+
+```sql
+select c.relname, a.privilege_type, a.is_grantable
+from pg_class c, lateral aclexplode(c.relacl) a
+where c.oid in ('public.daily_allowance_usage'::regclass, 'public.account_premium_passes'::regclass)
+  and (a.grantee = 0 or a.is_grantable);
+```
+
+`app_provisioning` holds nothing on either table. Expect **no row** where the role does not exist (preview and
+production on 2026-12-25), and two rows with `holds_something` false where it does. The query reads `pg_roles`, so a missing role gives
+no row and no error:
+
+```sql
+select r.rolname, t.relation,
+  has_table_privilege(r.rolname, t.relation, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+  or has_any_column_privilege(r.rolname, t.relation, 'SELECT, INSERT, UPDATE, REFERENCES') as holds_something
+from pg_roles r
+cross join (values ('public.daily_allowance_usage'), ('public.account_premium_passes')) as t (relation)
+where r.rolname = 'app_provisioning';
+```
+
+**7. Run the privilege test again**, exactly as in step 4, with the application-role URL. Quote its line
+`reached database "…" as role "…"`. Now the three cases of step 4 must have **run and passed, not skipped**. A skip of one
+of them means the table is not on the database reached. The case about the provisioning role is green or skipped, as in
+step 4. **Stop** on any red but the known e-mail-change case of step 4, or on a skip of one of the three cases. An older case that also skipped in step 4 is not a
+stop: write it down.
+
+Then **confirm `designs` is unchanged.** Run the five `designs` probes of step 1 again. Expect the same five answers. Do
+not try a delete. Then load a Lemnaria page: it is unchanged.
+
+### The merge: once, after steps 0 to 7 are quoted on preview and on production
+
+**This is not a step of the per-environment order.** A merge to `main` deploys production, whatever was done on preview
+alone. Do these in order:
+
+1. The coordinator makes the revert commit of the test-database guard. It touches no migration.
+2. The pull request's checks run. With the allowlist restored, CI migrates the shared test database to 62. Every other
+   branch's live suite then refuses until it is rebased. On a shared database still at 60, the coordinator runs one
+   migrating file alone first. A live file that runs no migration would commit a test organization's rows and then fail
+   on the missing table.
+3. Before the merge, run this. **It must print nothing.**
+
+   ```bash
+   git diff <applied commit> <merge commit> -- :/packages/persistence/src/migrations
+   ```
+
+   `<applied commit>` is the named commit that step 2 applied from, written in both session records. `<merge commit>` is
+   the one you are about to merge. The revert in item 1 makes the two commits differ, but not in this folder. A changed
+   byte in an applied file, a comment included, changes its checksum, and `migrate:status` then reads `diverged` on both
+   databases. A new migration in the range is also not empty: it is applied nowhere. **Stop** on any output.
+
+4. **Merge the same day,** through the Git integration, as `m18-deploy-order.md` step 2 does. Read back production's
+   deployed commit and compare it with the merge commit. After the deploy, load a Lemnaria page.
+
+### What an older checkout says between the apply and the merge
+
+From the code, not observed against a database. `main` carries migrations up to `0060`. The planner sees ledger versions
+61 and 62 with no file, and refuses with `MigrationSequenceError`:
+
+> This checkout is older than the database. It carries migrations up to 60, and the database has already applied
+> migration 61 ("0061_create_daily_allowance_usage.sql"), migration 62 ("0062_create_account_premium_passes.sql").
+> Nothing has been deleted and nothing is wrong with the database — this revision simply does not know about the newer
+> migration. Migrate from the revision that matches the database, or roll the database forward deliberately.
+
+- `migrate:status` from `main` prints `diverged` and exits 1. That is expected, not damage.
+- `migrate:attended-pending-check` prints the same sentence and exits 1. So a `workflow_dispatch` deploy of `main`
+  refuses before `Migrate`.
+- `migrate` from `main` applies nothing, prints `MigrationSequenceError`, and exits 1.
+- A live test file of an older checkout fails the same way against a database that holds the files. Say so before you
+  apply to the shared test database, and do it when no other branch is running live tests.
+- Vercel's Git deploys are unaffected, and `main`'s code names neither table.
+
+So keep the window short. Merge the same day as the apply.
+
+### If a step fails
+
+Nothing is rolled back and nothing is dropped: **add-only**. Write down what you saw and stop. Tell the coordinator.
+
+- **The apply fails** (`migrate` exits 1 with `Migration "…" failed and was rolled back`): the failed file is not recorded
+  and the database is unchanged by it. Read the message, fix nothing by hand, and report. Running `migrate` again is safe.
+- **`0061` applied and `0062` did not:** `migrate:status` reads `behind` and lists `0062`. Run `migrate` again from the same
+  commit.
+- **A grant was missed or mistyped:** issue exactly the statement above again. It is idempotent. Never widen it to make a
+  test pass.
+- **A privilege was granted that is not in step 5:** revoke nothing on the spot. Write it down and tell the coordinator.
+  Taking it back is your own separate decision.
+- **A read-back disagrees:** do not merge. Write down the answer and tell the coordinator.
+- **The merge was made first by mistake:** the nightly prune answers `503` every night until the apply. With wave W4 in
+  the merge, every spend is a store error and consumers get no new kitchen. Lemnaria is unaffected. The remedy is to run
+  steps 0 to 7 at once. Nothing is dropped.
+
+### Not in the nightly export
+
+Neither table is in the nightly export. This is on purpose.
+
+- **Usage:** the allowance reads only today's row. Neon's point-in-time restore covers the rest
+  (`docs/runbooks/design-db-restore.md`, Path 1).
+- **Passes:** they hold nothing a user paid for until M22 wave W5. M22 owes their backup.
+
+### The live files
+
+These run on `lemn_conf_m21_test`, by the coordinator, in section 7 of the plan. **None has been run yet.** They are in
+`packages/persistence/tests`: `migration-0061-0062.live.test.ts`, `neon-daily-allowance-store.live.test.ts`,
+`neon-premium-pass-store.live.test.ts`, `daily-allowance-concurrency.live.test.ts`,
+`daily-allowance-prune.live.test.ts` and `daily-allowance-store.application-role.test.ts`. The four guarded cases of
+step 4 are in `application-role-privileges.test.ts`.

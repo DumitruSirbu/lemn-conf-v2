@@ -1,4 +1,4 @@
-// Live, as the database owner, after migration 0054 (M18 W8b adversarial QA): 0054's drift guard against the four policy drifts the shipped file proves nothing about (restrictive, role-scoped, `using` only, `for select`), the break-glass generator and the deploy-order catalogue query run as written against a planted extra table, a listed table that lost its row security and a table that is enabled but not forced, and the whole disable followed by the re-enable of 0054's text and, where 0057 is applied, of 0057's. The generator is also run with organization_settings absent (dropped inside the rolled-back transaction), which is a database at 0054 to 0056. The owner holds BYPASSRLS, so nothing here shows the policy working on rows: it shows what the catalogue says and what the runbooks' SQL does with it. Every write is in a transaction that is always rolled back, and the last test shows the catalogue as it was found.
+// Live, as the database owner, after migration 0054 (M18 W8b adversarial QA): 0054's drift guard against the four policy drifts the shipped file proves nothing about (restrictive, role-scoped, `using` only, `for select`), the break-glass generator and the deploy-order catalogue query run as written against a planted extra table, a listed table that lost its row security and a table that is enabled but not forced, and the whole disable followed by the re-enable of 0054's text and, for each later table the database holds (0057's, 0061's and 0062's), of that file's text. The generator is also run with each later table absent and with the two M21 tables absent together (dropped inside the rolled-back transaction), which is a database at 0054 to 0056 and one at 0057 to 0060. The owner holds BYPASSRLS, so nothing here shows the policy working on rows: it shows what the catalogue says and what the runbooks' SQL does with it. Every write is in a transaction that is always rolled back, and the last test shows the catalogue as it was found.
 import type { Client } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -27,7 +27,6 @@ import type {
   RowSecurityCatalogue,
 } from "./support/row-security-catalogue.js";
 import { rowsOf } from "./support/rows-of.js";
-import type { Row } from "./support/rows-of.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -43,14 +42,49 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 const APPLY_TIMEOUT_MS = 120_000;
 const LOCK_WAIT = "20s";
 const DRIFTED_TABLE = "designs";
-const LATER_TENANT_TABLE = "organization_settings";
-const MIGRATION_0057_PATH =
-  "packages/persistence/src/migrations/0057_create_organization_settings.sql";
-const LATER_TABLE_FILE_SECTION_HEADING =
-  "#### The settings table, when the ledger holds `0057`: a second transaction, after the form that matches the ledger";
 const NEXT_RE_ENABLE_HEADING =
   "#### Ledger holds `0055` (the current form): `0054`'s text, then `0055`'s, in one transaction";
 const SPARED_TABLE = "csp_report_cursor";
+
+/** A table a migration after `0054` forces: its file, and the runbook heading of its own re-enable section. */
+interface LaterTable {
+  readonly table: string;
+  readonly migrationPath: string;
+  readonly heading: string;
+}
+
+const LATER_TABLES: readonly LaterTable[] = [
+  {
+    table: "organization_settings",
+    migrationPath:
+      "packages/persistence/src/migrations/0057_create_organization_settings.sql",
+    heading: "##### `0057`: `organization_settings`",
+  },
+  {
+    table: "daily_allowance_usage",
+    migrationPath:
+      "packages/persistence/src/migrations/0061_create_daily_allowance_usage.sql",
+    heading: "##### `0061`: `daily_allowance_usage`",
+  },
+  {
+    table: "account_premium_passes",
+    migrationPath:
+      "packages/persistence/src/migrations/0062_create_account_premium_passes.sql",
+    heading: "##### `0062`: `account_premium_passes`",
+  },
+];
+const LATER_TABLE_NAMES: readonly string[] = LATER_TABLES.map(
+  ({ table }) => table,
+);
+
+/** The later tables a database can lack, by ledger level: 54 to 56 holds none, 57 to 60 only the settings table. */
+const ABSENT_SETS: readonly (readonly string[])[] = [
+  ["organization_settings"],
+  ["daily_allowance_usage"],
+  ["account_premium_passes"],
+  ["daily_allowance_usage", "account_premium_passes"],
+  LATER_TABLE_NAMES,
+];
 const POLICY_EXPRESSION =
   "(organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint))";
 
@@ -75,13 +109,19 @@ const CATALOGUE_QUERY = fencedBlocksOf(
     "<!-- end catalogue-check -->",
   ),
 ).join("\n");
-const SETTINGS_POST_CHECK = fencedBlocksOf(
-  textBetween(
-    BREAK_GLASS,
-    LATER_TABLE_FILE_SECTION_HEADING,
-    NEXT_RE_ENABLE_HEADING,
-  ),
-)[1];
+const LATER_TABLE_POST_CHECKS = new Map(
+  LATER_TABLES.map(({ table, heading }, index) => {
+    const nextHeading =
+      LATER_TABLES[index + 1]?.heading ?? NEXT_RE_ENABLE_HEADING;
+    const [, postCheck] = fencedBlocksOf(
+      textBetween(BREAK_GLASS, heading, nextHeading),
+    );
+    if (postCheck === undefined) {
+      throw new Error(`the runbook's section of ${table} holds no post-check`);
+    }
+    return [table, postCheck] as const;
+  }),
+);
 const POST_CHECK_QUERY = `
   select c.relname, c.relrowsecurity, c.relforcerowsecurity
   from pg_class c
@@ -150,7 +190,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   let found: RowSecurityCatalogue;
   let foundPolicies: PolicyIdentity[];
   let ownerName: string;
-  let hasSettings = false;
+  let presentLaterTables: readonly LaterTable[] = [];
   let expectedTables: readonly string[] = [];
 
   beforeAll(async () => {
@@ -170,16 +210,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       (statement) => rowsOf(catalogue, statement),
       "qa-m18-w8b-guard",
     );
-    const [presence] = await rowsOf(
-      catalogue,
-      `select to_regclass('public.${LATER_TENANT_TABLE}') is not null as present`,
-    );
-    hasSettings = presence?.["present"] === true;
+    presentLaterTables = await laterTablesPresentOn(catalogue);
     expectedTables = TENANT_TABLES.filter(
-      (table) => table !== LATER_TENANT_TABLE || hasSettings,
+      (table) =>
+        !LATER_TABLE_NAMES.includes(table) ||
+        presentLaterTables.some((later) => later.table === table),
     );
     console.info(
-      `[qa-m18-w8b-guard] ${LATER_TENANT_TABLE} is ${hasSettings ? "present" : "absent"}: ${String(expectedTables.length)} tenant tables expected`,
+      `[qa-m18-w8b-guard] later tables present: ${presentLaterTables.map(({ table }) => table).join(", ") || "none"}: ${String(expectedTables.length)} tenant tables expected`,
     );
     found = await readRowSecurityCatalogue(catalogue);
     foundPolicies = await readPolicyIdentities(catalogue);
@@ -276,7 +314,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         expect(outcome.after.oid).toBe(outcome.before.oid);
         expect(
-          rowSecurityDisagreements(outcome.catalogue, TENANT_TABLES),
+          rowSecurityDisagreements(outcome.catalogue, expectedTables),
         ).toEqual([]);
       },
       APPLY_TIMEOUT_MS,
@@ -288,7 +326,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       ["before 0055", GENERATORS.before0055, false],
       ["after 0055", GENERATORS.after0055, true],
     ] as const)(
-      "%s: on the catalogue as found it emits no STOP and two or three statements for each tenant table that exists, the settings table getting no default",
+      "%s: on the catalogue as found it emits no STOP and two or three statements for each tenant table that exists, the later tables getting no default",
       async (_form, generator, isAfter0055) => {
         const lines = await inRolledBackTransaction((client) =>
           linesOf(client, generator),
@@ -306,66 +344,84 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             `alter table public.${table} disable row level security;`,
           );
         }
-        expect(
-          lines.filter((line) => line.includes(LATER_TENANT_TABLE)),
-          "the settings table is disabled and given no default",
-        ).toEqual(
-          hasSettings
-            ? [
-                `alter table public.${LATER_TENANT_TABLE} no force row level security;`,
-                `alter table public.${LATER_TENANT_TABLE} disable row level security;`,
-              ]
-            : [],
-        );
+        for (const table of LATER_TABLE_NAMES) {
+          expect(
+            lines.filter((line) => line.includes(table)),
+            `${table} is disabled and given no default, or is not mentioned where it does not exist`,
+          ).toEqual(
+            expectedTables.includes(table)
+              ? [
+                  `alter table public.${table} no force row level security;`,
+                  `alter table public.${table} disable row level security;`,
+                ]
+              : [],
+          );
+        }
       },
       APPLY_TIMEOUT_MS,
     );
 
-    it.each([
-      ["before 0055", GENERATORS.before0055, false],
-      ["after 0055", GENERATORS.after0055, true],
-    ] as const)(
-      "%s: with organization_settings absent, as on a database at 0054 to 0056, it emits no STOP and the statements of the 27 tables alone",
-      async (_form, generator, isAfter0055) => {
-        const lines = await inRolledBackTransaction(async (client) => {
-          await client.query(
-            `drop table if exists public.${LATER_TENANT_TABLE}`,
-          );
-          return linesOf(client, generator);
-        });
+    describe.each(
+      ABSENT_SETS.map((absent) => [absent.join(" and "), absent] as const),
+    )(
+      "with %s absent, as on a database at an earlier ledger level",
+      (_label, absent) => {
+        it.each([
+          ["before 0055", GENERATORS.before0055, false],
+          ["after 0055", GENERATORS.after0055, true],
+        ] as const)(
+          "%s: it emits no STOP, the statements of the tables that remain, and no word of the absent ones",
+          async (_form, generator, isAfter0055) => {
+            const lines = await inRolledBackTransaction(async (client) => {
+              for (const table of absent) {
+                await client.query(`drop table if exists public.${table}`);
+              }
+              return linesOf(client, generator);
+            });
 
-        const withoutTheLaterTable = TENANT_TABLES.filter(
-          (table) => table !== LATER_TENANT_TABLE,
+            const remaining = expectedTables.filter(
+              (table) => !absent.includes(table),
+            );
+            expect(lines.filter((line) => line.startsWith("STOP:"))).toEqual(
+              [],
+            );
+            expect(lines).toHaveLength(
+              linesExpectedFor(remaining, isAfter0055),
+            );
+            for (const table of absent) {
+              expect(lines.join("\n")).not.toContain(table);
+            }
+          },
+          APPLY_TIMEOUT_MS,
         );
-        expect(lines.filter((line) => line.startsWith("STOP:"))).toEqual([]);
-        expect(lines).toHaveLength(
-          linesExpectedFor(withoutTheLaterTable, isAfter0055),
-        );
-        expect(lines.join("\n")).not.toContain(LATER_TENANT_TABLE);
       },
-      APPLY_TIMEOUT_MS,
     );
 
-    it(
-      "after 0055: a settings table that exists and lost its row security makes it emit STOP naming that table and no statement",
-      async (context) => {
-        context.skip(!hasSettings, `${LATER_TENANT_TABLE} is not applied here`);
-        const lines = await inRolledBackTransaction(async (client) => {
-          await client.query(
-            `alter table public.${LATER_TENANT_TABLE} no force row level security`,
+    for (const table of LATER_TABLE_NAMES) {
+      it(
+        `after 0055: ${table}, which exists and lost its row security, makes it emit STOP naming that table and no statement`,
+        async (context) => {
+          context.skip(
+            !expectedTables.includes(table),
+            `${table} is not applied here`,
           );
-          await client.query(
-            `alter table public.${LATER_TENANT_TABLE} disable row level security`,
-          );
-          return linesOf(client, GENERATORS.after0055);
-        });
+          const lines = await inRolledBackTransaction(async (client) => {
+            await client.query(
+              `alter table public.${table} no force row level security`,
+            );
+            await client.query(
+              `alter table public.${table} disable row level security`,
+            );
+            return linesOf(client, GENERATORS.after0055);
+          });
 
-        expect(lines).toEqual([
-          `STOP: ${LATER_TENANT_TABLE} exists, is in the later list and has no row security`,
-        ]);
-      },
-      APPLY_TIMEOUT_MS,
-    );
+          expect(lines).toEqual([
+            `STOP: ${table} exists, is in the later list and has no row security`,
+          ]);
+        },
+        APPLY_TIMEOUT_MS,
+      );
+    }
 
     it.each([
       ["before 0055", GENERATORS.before0055],
@@ -454,7 +510,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       ["before 0055", GENERATORS.before0055, false],
       ["after 0055", GENERATORS.after0055, true],
     ] as const)(
-      "%s: the emitted statements, run unedited, leave no table enabled or forced; the catalogue query then reports no row as expected; 0054's text restores the 27, and 0057's text the settings table",
+      "%s: the emitted statements, run unedited, leave no table enabled or forced; the catalogue query then reports no row as expected; 0054's text restores the 27, and each later file, run alone, restores its own table and no other",
       async (_form, generator, isAfter0055) => {
         const outcome = await inRolledBackTransaction(async (client) => {
           const emitted = await linesOf(client, generator);
@@ -466,24 +522,28 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           const queryAfterDisable = await rowsOf(client, CATALOGUE_QUERY);
           await client.query(migration0054Sql());
           const queryAfter0054 = await rowsOf(client, CATALOGUE_QUERY);
-          const settingsAfter0054 = await settingsCheckRows(client);
-          if (hasSettings) await client.query(migration0057Sql());
+          const laterAfter0054 = await laterTableStates(client);
+          const laterAfterEachFile: LaterTableStates[] = [];
+          for (const later of presentLaterTables) {
+            await client.query(readRepositoryFile(later.migrationPath));
+            laterAfterEachFile.push(await laterTableStates(client));
+          }
           return {
             leftAfterDisable,
             queryAfterDisable,
             queryAfter0054,
-            settingsAfter0054,
+            laterAfter0054,
+            laterAfterEachFile,
             queryAfterReenable: await rowsOf(client, CATALOGUE_QUERY),
-            settingsAfterReenable: await settingsCheckRows(client),
             catalogue: await readRowSecurityCatalogue(client),
           };
         });
 
         const listedRows = 27;
-        const rowsOfTheSettingsTable = hasSettings ? 1 : 0;
+        const presentNames = presentLaterTables.map(({ table }) => table);
         expect(outcome.leftAfterDisable).toEqual([]);
         expect(outcome.queryAfterDisable).toHaveLength(
-          listedRows + rowsOfTheSettingsTable,
+          listedRows + presentNames.length,
         );
         expect(
           outcome.queryAfterDisable.every(
@@ -492,30 +552,39 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         ).toBe(true);
         expect(
           outcome.queryAfter0054.filter(
-            (row) => row["table_name"] !== LATER_TENANT_TABLE,
+            (row) => !LATER_TABLE_NAMES.includes(String(row["table_name"])),
           ),
-          "0054's text alone restores the 27 and leaves the settings table as the disable left it",
+          "0054's text alone restores the 27 and leaves each later table as the disable left it",
         ).toHaveLength(listedRows);
-        expect(
-          outcome.settingsAfter0054.map((row) => row["relrowsecurity"]),
-        ).toEqual(hasSettings ? [false] : []);
+        for (const table of presentNames) {
+          expect(
+            outcome.laterAfter0054[table],
+            `${table} after 0054's text`,
+          ).toEqual({ enabled: false, forced: false, policies: 1 });
+        }
+        presentLaterTables.forEach((restored, step) => {
+          for (const { table } of presentLaterTables) {
+            const isRestoredByNow = presentNames.indexOf(table) <= step;
+            expect(
+              outcome.laterAfterEachFile[step]?.[table],
+              `${table} after the file of ${restored.table}: the runbook's own post-check reads one row, enabled, forced, one policy, only once its own file has run`,
+            ).toEqual(
+              isRestoredByNow
+                ? { enabled: true, forced: true, policies: 1 }
+                : { enabled: false, forced: false, policies: 1 },
+            );
+          }
+        });
         expect(outcome.queryAfterReenable).toHaveLength(
-          listedRows + rowsOfTheSettingsTable,
+          listedRows + presentNames.length,
         );
         expect(
           outcome.queryAfterReenable
             .filter((row) => row["is_as_expected"] !== true)
-            .map((row) => row["table_name"]),
-          "after both texts only the settings table, which the query does not list, is not as expected",
-        ).toEqual(hasSettings ? [LATER_TENANT_TABLE] : []);
-        expect(
-          outcome.settingsAfterReenable.map((row) => [
-            row["relrowsecurity"],
-            row["relforcerowsecurity"],
-            Number(row["policy_count"]),
-          ]),
-          "the runbook's own settings post-check reads one row: enabled, forced, one policy",
-        ).toEqual(hasSettings ? [[true, true, 1]] : []);
+            .map((row) => String(row["table_name"]))
+            .sort(),
+          "after every text only the later tables, which the query does not list, are not as expected",
+        ).toEqual([...presentNames].sort());
         expect(
           rowSecurityDisagreements(outcome.catalogue, expectedTables),
         ).toEqual([]);
@@ -524,7 +593,62 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
 
     it(
-      "the catalogue query reports exactly the one listed table that lost its row security, and keeps the other 26 as expected (the settings table, which it does not list, aside): it cannot drop a listed table from its rows",
+      "a later file that raises is rolled back alone: its table stays open, the other later tables are restored, and the generator then stops naming exactly that table",
+      async (context) => {
+        const failing = "daily_allowance_usage";
+        context.skip(
+          !expectedTables.includes(failing),
+          `${failing} is not applied here`,
+        );
+        const outcome = await inRolledBackTransaction(async (client) => {
+          for (const statement of await linesOf(
+            client,
+            GENERATORS.before0055,
+          )) {
+            await client.query(statement);
+          }
+          await client.query(migration0054Sql());
+          await client.query(
+            `create policy qa_w8b_stray on public.${failing} using (true)`,
+          );
+          const refusals: string[] = [];
+          for (const later of presentLaterTables) {
+            await client.query("savepoint one_later_file");
+            try {
+              await client.query(readRepositoryFile(later.migrationPath));
+            } catch (error) {
+              refusals.push(`${later.table}: ${errorMessageOf(error)}`);
+              await client.query("rollback to savepoint one_later_file");
+            }
+          }
+          return {
+            refusals,
+            states: await laterTableStates(client),
+            lines: await linesOf(client, GENERATORS.after0055),
+          };
+        });
+
+        expect(outcome.refusals).toEqual([
+          expect.stringContaining(
+            `${failing}: 0061: ${failing} holds a policy other than organization_isolation`,
+          ),
+        ]);
+        for (const { table } of presentLaterTables) {
+          expect(outcome.states[table], table).toEqual(
+            table === failing
+              ? { enabled: false, forced: false, policies: 2 }
+              : { enabled: true, forced: true, policies: 1 },
+          );
+        }
+        expect(outcome.lines).toEqual([
+          `STOP: ${failing} exists, is in the later list and has no row security`,
+        ]);
+      },
+      APPLY_TIMEOUT_MS,
+    );
+
+    it(
+      "the catalogue query reports exactly the one listed table that lost its row security, and keeps the other 26 as expected (the later tables, which it does not list, aside): it cannot drop a listed table from its rows",
       async () => {
         const rows = await inRolledBackTransaction(async (client) => {
           await client.query(
@@ -536,18 +660,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           return rowsOf(client, CATALOGUE_QUERY);
         });
 
-        expect(rows).toHaveLength(hasSettings ? 28 : 27);
+        const presentNames = presentLaterTables.map(({ table }) => table);
+        expect(rows).toHaveLength(27 + presentNames.length);
         expect(
           rows
             .filter((row) => row["is_as_expected"] !== true)
             .map((row) => row["table_name"])
             .sort(),
-        ).toEqual(
-          (hasSettings
-            ? [SPARED_TABLE, LATER_TENANT_TABLE]
-            : [SPARED_TABLE]
-          ).sort(),
-        );
+        ).toEqual([SPARED_TABLE, ...presentNames].sort());
       },
       APPLY_TIMEOUT_MS,
     );
@@ -568,19 +688,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           return rowsOf(client, CATALOGUE_QUERY);
         });
 
-        expect(rows).toHaveLength(hasSettings ? 29 : 28);
+        const presentNames = presentLaterTables.map(({ table }) => table);
+        expect(rows).toHaveLength(28 + presentNames.length);
         expect(
           rows
             .filter((row) => row["is_as_expected"] !== true)
             .map((row) => row["table_name"])
             .sort(),
-        ).toEqual(
-          [
-            SPARED_TABLE,
-            "qa_w8b_extra",
-            ...(hasSettings ? [LATER_TENANT_TABLE] : []),
-          ].sort(),
-        );
+        ).toEqual([SPARED_TABLE, "qa_w8b_extra", ...presentNames].sort());
       },
       APPLY_TIMEOUT_MS,
     );
@@ -595,25 +710,60 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 });
 
-/** Two statements per table, and a third for each that had a default: the settings table never had one. */
+/** Two statements per table, and a third for each that had a default: no later table ever had one. */
 function linesExpectedFor(
   tables: readonly string[],
   isAfter0055: boolean,
 ): number {
-  const withDefault = tables.filter((table) => table !== LATER_TENANT_TABLE);
+  const withDefault = tables.filter(
+    (table) => !LATER_TABLE_NAMES.includes(table),
+  );
   return tables.length * 2 + (isAfter0055 ? withDefault.length : 0);
 }
 
-function migration0057Sql(): string {
-  return readRepositoryFile(MIGRATION_0057_PATH);
+/** The later tables of `LATER_TABLES` the database holds, in the runbook's order. */
+async function laterTablesPresentOn(client: Client): Promise<LaterTable[]> {
+  const present: LaterTable[] = [];
+  for (const later of LATER_TABLES) {
+    const [row] = await rowsOf(
+      client,
+      `select to_regclass('public.${later.table}') is not null as present`,
+    );
+    if (row?.["present"] === true) present.push(later);
+  }
+  return present;
 }
 
-/** The runbook's own read-only post-check for the settings table, as written between its markers. */
-async function settingsCheckRows(client: Client): Promise<Row[]> {
-  if (SETTINGS_POST_CHECK === undefined) {
-    throw new Error("the runbook's settings section holds no post-check block");
+interface LaterTableState {
+  readonly enabled: boolean;
+  readonly forced: boolean;
+  readonly policies: number;
+}
+type LaterTableStates = Record<string, LaterTableState>;
+
+/** Each present later table as the runbook's own post-check, as written between its markers, reads it: one row. */
+async function laterTableStates(client: Client): Promise<LaterTableStates> {
+  const states: LaterTableStates = {};
+  for (const { table } of LATER_TABLES) {
+    const postCheck = LATER_TABLE_POST_CHECKS.get(table);
+    if (postCheck === undefined) throw new Error(`no post-check for ${table}`);
+    const rows = await rowsOf(client, postCheck);
+    const [row] = rows;
+    if (rows.length > 1)
+      throw new Error(`${table}'s post-check read ${String(rows.length)} rows`);
+    if (row !== undefined) {
+      states[table] = {
+        enabled: row["relrowsecurity"] === true,
+        forced: row["relforcerowsecurity"] === true,
+        policies: Number(row["policy_count"]),
+      };
+    }
   }
-  return rowsOf(client, SETTINGS_POST_CHECK);
+  return states;
+}
+
+function errorMessageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 async function linesOf(client: Client, generator: string): Promise<string[]> {
