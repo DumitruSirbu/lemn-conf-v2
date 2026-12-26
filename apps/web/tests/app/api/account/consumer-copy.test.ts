@@ -320,6 +320,24 @@ describe("when the copy cannot be judged", () => {
     },
   );
 
+  it("reports a misconfigured figure as an unavailable kitchen-duplicate once, without a thrown error", async () => {
+    vi.stubEnv(FIGURE_VARIABLE, "one");
+    const errorLines = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const id = ownKitchen(client);
+
+    const answer = await copy(id);
+
+    expect(answer.status).toBe(503);
+    expect(errorLines).toHaveBeenCalledTimes(1);
+    expect(errorLines).toHaveBeenCalledWith("[account]", {
+      organizationId: CONSUMER.id,
+      event: "kitchen-duplicate",
+      outcome: "unavailable",
+    });
+  });
+
   it("answers 503, spending and copying nothing, when the source cannot be read", async () => {
     consumerCopyTrace.existenceFailure = new Error(
       "the stored row is unreadable",

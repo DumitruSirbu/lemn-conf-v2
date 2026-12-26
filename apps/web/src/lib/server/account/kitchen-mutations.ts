@@ -18,13 +18,11 @@ import {
   kitchenRenamedResponse,
   kitchenSentResponse,
   rateLimitedResponse,
+  unavailableResponse,
 } from "@/lib/server/account/account-responses";
 import type { SignedInSession } from "@/lib/server/account/current-session";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
-import {
-  spendConsumerNewKitchen,
-  type SpendOwner,
-} from "@/lib/server/entitlement/request-entitlements";
+import { spendConsumerNewKitchen } from "@/lib/server/entitlement/request-entitlements";
 import {
   judgeAccountBlock,
   judgeAccountSubject,
@@ -137,7 +135,7 @@ async function copyAgainstAllowance(
   scope: KitchenEventScope,
   name: string,
 ): Promise<NextResponse> {
-  const spend = await spendConsumerNewKitchen<NextResponse>({
+  const spend = await spendConsumerNewKitchen({
     organization: change.organization,
     nowMs: Date.now(),
     ownerOfSpend: () => ownerOfExistingSource(change, scope),
@@ -146,11 +144,11 @@ async function copyAgainstAllowance(
     case "spent":
       return copyKitchen(change, scope, name);
     case "stopped":
-      return spend.stop;
+      return spend.response;
     case "refused":
       return allowanceReached(scope, spend.retryAfterSeconds);
     case "misconfigured":
-      throw new Error("The free allowance figure is misconfigured.");
+      return figureMisconfigured(scope);
   }
 }
 
@@ -158,14 +156,25 @@ async function copyAgainstAllowance(
 async function ownerOfExistingSource(
   { organization, session, designId }: KitchenCopy,
   scope: KitchenEventScope,
-): Promise<SpendOwner<NextResponse>> {
+): Promise<string | NextResponse> {
   const found = await getEditableDesignRepository(organization).loadEditable({
     id: designId,
     credential: { kind: "account", accountId: session.accountId },
   });
-  return found.kind === "found"
-    ? { kind: "account", accountId: session.accountId }
-    : { kind: "stopped", stop: notFound(scope, designId) };
+  return found.kind === "found" ? session.accountId : notFound(scope, designId);
+}
+
+/** The figure cannot be read, so the copy cannot be judged: told apart from a driver failure, answered the same way. */
+function figureMisconfigured({
+  organization,
+  event,
+}: KitchenEventScope): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "unavailable",
+  });
+  return unavailableResponse();
 }
 
 function allowanceReached(

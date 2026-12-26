@@ -266,7 +266,7 @@ async function saveDesign(
 }
 
 /**
- * What a consumer organization's save may not add (M21 W4). Asked after the body is valid and before `saveAuthorized`,
+ * What a consumer organization's save may not add. Asked after the body is valid and before `saveAuthorized`,
  * which stays the only authority to write. A manufacturer is never asked: it reads no row, no session and no pass. A
  * kind outside the union throws, and the save's own handler answers it.
  */

@@ -12,6 +12,7 @@ import {
   type DesignRefusal,
 } from "@/lib/server/design-failure-log";
 import {
+  ALLOWANCE_FIGURE_MISCONFIGURED,
   SIGN_IN_REQUIRED_CODE,
   SIGN_IN_REQUIRED_STATUS,
   VERIFIED_CLIENT_ACCOUNT_REQUIRED_CODE,
@@ -19,14 +20,10 @@ import {
   signInRequiredResponse,
   verifiedClientAccountRequiredResponse,
 } from "@/lib/server/entitlement/entitlement-responses";
-import {
-  spendConsumerNewKitchen,
-  type SpendOwner,
-} from "@/lib/server/entitlement/request-entitlements";
+import { spendConsumerNewKitchen } from "@/lib/server/entitlement/request-entitlements";
 import {
   DAILY_ALLOWANCE_REACHED_CODE,
   LIMIT_REACHED_STATUS,
-  MINT_UNAVAILABLE_STATUS,
   dailyAllowanceReachedResponse,
   mintUnavailableResponse,
 } from "@/lib/server/rate-limit/rate-limited-response";
@@ -43,15 +40,10 @@ const DAILY_ALLOWANCE_REACHED: DesignRefusal = {
   code: DAILY_ALLOWANCE_REACHED_CODE,
   status: LIMIT_REACHED_STATUS,
 };
-/** Log-only: the allowance figure is configured wrongly, so no consumer mint can be judged. */
-const ALLOWANCE_FIGURE_MISCONFIGURED: DesignRefusal = {
-  code: "ALLOWANCE_FIGURE_MISCONFIGURED",
-  status: MINT_UNAVAILABLE_STATUS,
-};
 
 /** What a consumer organization's mint knows of its caller once the allowance is judged: an answer to give, or the one
  *  account the allowance was spent for and the design is stored under. */
-export type ConsumerMintJudgement =
+type ConsumerMintJudgement =
   | { readonly kind: "refused"; readonly response: NextResponse }
   | { readonly kind: "client"; readonly accountId: string };
 
@@ -81,7 +73,7 @@ async function judgementOf(
   organization: OrganizationId,
   cookies: SessionCookieReader,
 ): Promise<ConsumerMintJudgement> {
-  const spend = await spendConsumerNewKitchen<NextResponse>({
+  const spend = await spendConsumerNewKitchen({
     organization,
     nowMs: Date.now(),
     ownerOfSpend: () => ownerOfMint(organization, cookies),
@@ -90,7 +82,7 @@ async function judgementOf(
     case "spent":
       return { kind: "client", accountId: spend.accountId };
     case "stopped":
-      return { kind: "refused", response: spend.stop };
+      return { kind: "refused", response: spend.response };
     case "refused":
       return refusedWith(
         organization,
@@ -109,7 +101,7 @@ async function judgementOf(
 async function ownerOfMint(
   organization: OrganizationId,
   cookies: SessionCookieReader,
-): Promise<SpendOwner<NextResponse>> {
+): Promise<string | NextResponse> {
   const session = await readCurrentSessionOrThrow(organization, cookies);
   if (session.kind !== "signed-in") {
     return stoppedBy(organization, SIGN_IN_REQUIRED, signInRequiredResponse());
@@ -121,16 +113,16 @@ async function ownerOfMint(
       verifiedClientAccountRequiredResponse(),
     );
   }
-  return { kind: "account", accountId: session.accountId };
+  return session.accountId;
 }
 
 function stoppedBy(
   organization: OrganizationId,
   refusal: DesignRefusal,
   response: NextResponse,
-): SpendOwner<NextResponse> {
+): NextResponse {
   reportRefusal(organization, refusal);
-  return { kind: "stopped", stop: response };
+  return response;
 }
 
 function refusedWith(

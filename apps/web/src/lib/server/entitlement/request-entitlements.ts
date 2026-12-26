@@ -6,6 +6,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import type { Entitlements } from "@lemnaria/configurator-domain";
 import type { AllowanceSpend, OrganizationId } from "@lemnaria/persistence";
+import type { NextResponse } from "next/server";
 
 import { freeNewKitchensPerDayOf } from "@/lib/server/entitlement/free-allowance-figure";
 import { getDailyAllowanceStore } from "@/lib/server/entitlement/daily-allowance-store-instance";
@@ -17,7 +18,7 @@ import {
 
 const MS_PER_SECOND = 1000;
 
-export interface ConsumerEntitlementFacts {
+interface ConsumerEntitlementFacts {
   readonly nowMs: number;
   readonly newKitchensPerDay: number;
   /** Absent: the account has no premium pass. */
@@ -38,7 +39,7 @@ export function consumerEntitlementsOf({
   });
 }
 
-export interface NewKitchenSpendRequest {
+interface NewKitchenSpendRequest {
   readonly organization: OrganizationId;
   /** The signed-in session's account, never one a request names. */
   readonly accountId: string;
@@ -67,7 +68,7 @@ export async function spendNewKitchen({
   });
 }
 
-export interface PassExpiryRequest {
+interface PassExpiryRequest {
   readonly organization: OrganizationId;
   /** The signed-in session's account, never one a request names. */
   readonly accountId: string;
@@ -88,41 +89,39 @@ export function secondsToNextUtcDay(nowMs: number): number {
   return Math.ceil((endsAt.getTime() - nowMs) / MS_PER_SECOND);
 }
 
-/** Who a new kitchen is spent for: the account the caller proved, or the caller's own answer for why there is none. */
-export type SpendOwner<Stop> =
-  | { readonly kind: "account"; readonly accountId: string }
-  | { readonly kind: "stopped"; readonly stop: Stop };
-
-export interface ConsumerSpendRequest<Stop> {
+interface ConsumerSpendRequest {
   readonly organization: OrganizationId;
   readonly nowMs: number;
   /** Asked once the figure is known to be sound and before anything is spent, so a caller's own refusals (a session, a
-   *  source that must exist) cost nothing. */
-  readonly ownerOfSpend: () => Promise<SpendOwner<Stop>>;
+   *  source that must exist) cost nothing. The account the kitchen is spent for, or the caller's own answer for why
+   *  there is none. */
+  readonly ownerOfSpend: () => Promise<string | NextResponse>;
 }
 
-export type ConsumerSpend<Stop> =
+type ConsumerSpend =
   | { readonly kind: "spent"; readonly accountId: string }
   | { readonly kind: "refused"; readonly retryAfterSeconds: number }
   | { readonly kind: "misconfigured" }
-  | { readonly kind: "stopped"; readonly stop: Stop };
+  | { readonly kind: "stopped"; readonly response: NextResponse };
 
 /**
  * The one place a consumer organization's new kitchen is counted, for the mint and the copy alike: the configured
  * figure, then the caller's own judgement of whose kitchen it is, then one spend. A store that fails rejects.
  */
-export async function spendConsumerNewKitchen<Stop>({
+export async function spendConsumerNewKitchen({
   organization,
   nowMs,
   ownerOfSpend,
-}: ConsumerSpendRequest<Stop>): Promise<ConsumerSpend<Stop>> {
+}: ConsumerSpendRequest): Promise<ConsumerSpend> {
   const figure = freeNewKitchensPerDayOf(process.env);
   if (figure.kind === "misconfigured") return { kind: "misconfigured" };
-  const owner = await ownerOfSpend();
-  if (owner.kind === "stopped") return owner;
+  const accountId = await ownerOfSpend();
+  if (typeof accountId !== "string") {
+    return { kind: "stopped", response: accountId };
+  }
   const spend = await spendNewKitchen({
     organization,
-    accountId: owner.accountId,
+    accountId,
     nowMs,
     entitlements: consumerEntitlementsOf({
       nowMs,
@@ -132,5 +131,5 @@ export async function spendConsumerNewKitchen<Stop>({
   if (spend.kind === "refused") {
     return { kind: "refused", retryAfterSeconds: secondsToNextUtcDay(nowMs) };
   }
-  return { kind: "spent", accountId: owner.accountId };
+  return { kind: "spent", accountId };
 }

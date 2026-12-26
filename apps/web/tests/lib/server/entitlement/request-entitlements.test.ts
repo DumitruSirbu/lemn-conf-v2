@@ -5,6 +5,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import { generateAccountId } from "@lemnaria/persistence";
 import { fc } from "@fast-check/vitest";
+import { NextResponse } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,7 +14,6 @@ import {
   secondsToNextUtcDay,
   spendConsumerNewKitchen,
   spendNewKitchen,
-  type SpendOwner,
 } from "@/lib/server/entitlement/request-entitlements";
 
 import { registerConsumerStores } from "../../../support/request-world";
@@ -296,14 +296,12 @@ describe("spendConsumerNewKitchen", () => {
 
   function spendFor(
     accountId: string,
-    ownerOfSpend?: () => Promise<SpendOwner<string>>,
+    ownerOfSpend?: () => Promise<string | NextResponse>,
   ) {
     return spendConsumerNewKitchen({
       organization: CONSUMER.id,
       nowMs: NOON,
-      ownerOfSpend:
-        ownerOfSpend ??
-        (() => Promise.resolve({ kind: "account" as const, accountId })),
+      ownerOfSpend: ownerOfSpend ?? (() => Promise.resolve(accountId)),
     });
   }
 
@@ -341,12 +339,7 @@ describe("spendConsumerNewKitchen", () => {
   it("answers misconfigured without asking the owner or spending, however the figure is wrong", async () => {
     vi.stubEnv(FIGURE_VARIABLE, "one");
     const { dailyAllowanceTables } = registerConsumerStores(CONSUMER.id);
-    const ownerOfSpend = vi.fn(() =>
-      Promise.resolve({
-        kind: "account" as const,
-        accountId: generateAccountId(),
-      }),
-    );
+    const ownerOfSpend = vi.fn(() => Promise.resolve(generateAccountId()));
 
     const answer = await spendFor(generateAccountId(), ownerOfSpend);
 
@@ -358,11 +351,16 @@ describe("spendConsumerNewKitchen", () => {
   it("answers the owner's own stop and spends nothing", async () => {
     const { dailyAllowanceTables } = registerConsumerStores(CONSUMER.id);
 
-    const answer = await spendFor(generateAccountId(), () =>
-      Promise.resolve({ kind: "stopped" as const, stop: "no such source" }),
+    const stop = NextResponse.json(
+      { error: "no such source" },
+      { status: 404 },
     );
 
-    expect(answer).toEqual({ kind: "stopped", stop: "no such source" });
+    const answer = await spendFor(generateAccountId(), () =>
+      Promise.resolve(stop),
+    );
+
+    expect(answer).toEqual({ kind: "stopped", response: stop });
     expect(dailyAllowanceTables.rowsByKey.size).toBe(0);
   });
 

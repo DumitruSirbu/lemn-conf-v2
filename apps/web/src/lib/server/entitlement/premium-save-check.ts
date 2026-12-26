@@ -32,6 +32,7 @@ import {
 } from "@/lib/server/design-failure-log";
 import { cabinetTieringOf } from "@/lib/server/entitlement/cabinet-tiering";
 import {
+  ALLOWANCE_FIGURE_MISCONFIGURED,
   PREMIUM_CABINET_LOCKED_CODE,
   PREMIUM_CABINET_LOCKED_STATUS,
   premiumCabinetLockedResponse,
@@ -47,11 +48,6 @@ import { getEditableDesignRepository } from "@/lib/server/repository";
 const PREMIUM_CABINET_LOCKED: DesignRefusal = {
   code: PREMIUM_CABINET_LOCKED_CODE,
   status: PREMIUM_CABINET_LOCKED_STATUS,
-};
-/** Log-only: the allowance figure is configured wrongly, so no entitlement can be resolved. */
-const ALLOWANCE_FIGURE_MISCONFIGURED: DesignRefusal = {
-  code: "ALLOWANCE_FIGURE_MISCONFIGURED",
-  status: 503,
 };
 
 /** What a consumer organization's save is judged on. `credential` is the one `saveAuthorized` will be given. */
@@ -69,11 +65,12 @@ export interface PremiumSave {
  * `saveAuthorized` go on. Four steps, each read only when the one before leaves a question open:
  *
  * 1. a candidate that holds nothing gated is saved as it always was: no read, no session, no pass;
- * 2. the stored row is read under the save's own credential. A row that credential could not write answers the
- *    save's own 403, and a revision other than the one the caller named answers its 409, so nothing is judged against
- *    a row the caller may not see or has not read, and the 422 below tells no one else anything;
- * 3. the additions are the candidate's gated bodies above that row's;
- * 4. only when premium is added, the saver's pass is read.
+ * 2. the stored row is read under the save's own credential. An id that cannot name a row, or a row that credential
+ *    could not write, answers the save's own 403, and a revision other than the one the caller named answers its 409,
+ *    so nothing is judged against a row the caller may not see or has not read, and the 422 below tells no one else
+ *    anything;
+ * 3. the additions are the candidate's gated bodies above that row's; one that resolves to no cabinet type is refused;
+ * 4. only when premium is added, the saver's pass is read, and the answer follows from what it unlocks.
  *
  * It only ever refuses: the write itself is still authorised by `saveAuthorized`'s own predicate (ADR 0019 decision 1,
  * ADR 0114 Amendment H2).
@@ -83,8 +80,7 @@ export async function refusalOfLockedAdditions(
 ): Promise<NextResponse | undefined> {
   const tiering = cabinetTieringOf(save.candidate);
   if (!holdsAnythingGated(save.candidate, tiering)) return undefined;
-  // A malformed id is no row this read can name: the save's own path refuses it as it always did.
-  if (!isDesignId(save.id)) return undefined;
+  if (!isDesignId(save.id)) return writeForbiddenResponse(save.organization);
   const stored = await storedRowOf(save);
   if (stored.kind === "refused") return stored.response;
   const additions = addedGatedPlacements(
@@ -128,15 +124,17 @@ async function storedRowOf(save: PremiumSave): Promise<StoredRow> {
   return { kind: "found", design: loaded.design };
 }
 
-/** Step 4. Any failure to learn the pass, or the figure, answers as unavailable and writes nothing. */
+/** Step 4. A pass, a session or a figure that cannot be read answers as unavailable and writes nothing. */
 async function refusalOfAdditionsAgainstPass(
   save: PremiumSave,
   additions: GatedAdditions,
 ): Promise<NextResponse | undefined> {
   try {
-    const entitlements = await entitlementsOfSaver(save);
-    if (entitlements === undefined) return unavailableBecauseOfFigure(save);
-    return lockedAdditionsOf(additions, entitlements).length > 0
+    const saver = await entitlementsOfSaver(save);
+    if (saver.kind === "figure-misconfigured") {
+      return unavailableBecauseOfFigure(save);
+    }
+    return lockedAdditionsOf(additions, saver.entitlements).length > 0
       ? lockedResponse(save)
       : undefined;
   } catch (failure) {
@@ -149,21 +147,29 @@ async function refusalOfAdditionsAgainstPass(
   }
 }
 
+type SaverEntitlements =
+  | { readonly kind: "entitled"; readonly entitlements: Entitlements }
+  | { readonly kind: "figure-misconfigured" };
+
 async function entitlementsOfSaver(
   save: PremiumSave,
-): Promise<Entitlements | undefined> {
+): Promise<SaverEntitlements> {
   const figure = freeNewKitchensPerDayOf(process.env);
-  if (figure.kind === "misconfigured") return undefined;
+  if (figure.kind === "misconfigured") return { kind: "figure-misconfigured" };
   const nowMs = Date.now();
   const accountId = await accountIdOfSaver(save);
-  return consumerEntitlementsOf({
-    nowMs,
-    newKitchensPerDay: figure.newKitchensPerDay,
-    passExpiresAtMs:
-      accountId === undefined
-        ? undefined
-        : await passExpiryOf({ organization: save.organization, accountId }),
-  });
+  const passExpiresAtMs =
+    accountId === undefined
+      ? undefined
+      : await passExpiryOf({ organization: save.organization, accountId });
+  return {
+    kind: "entitled",
+    entitlements: consumerEntitlementsOf({
+      nowMs,
+      newKitchensPerDay: figure.newKitchensPerDay,
+      passExpiresAtMs,
+    }),
+  };
 }
 
 /**

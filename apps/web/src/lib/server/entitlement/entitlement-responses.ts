@@ -2,6 +2,7 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
+import type { DesignRefusal } from "@/lib/server/design-failure-log";
 import { limitedAnswerHeaders } from "@/lib/server/rate-limit/page-limit-page";
 
 export const SIGN_IN_REQUIRED_CODE = "SIGN_IN_REQUIRED";
@@ -12,6 +13,14 @@ export const VERIFIED_CLIENT_ACCOUNT_REQUIRED_STATUS = 403;
 
 export const PREMIUM_CABINET_LOCKED_CODE = "PREMIUM_CABINET_LOCKED";
 export const PREMIUM_CABINET_LOCKED_STATUS = 422;
+
+/** Log-only: the allowance figure is configured wrongly, so nothing that needs it can be judged. The answer is the
+ *  route's own `503`; this names why, for the mint and the save alike. */
+export const ALLOWANCE_FIGURE_MISCONFIGURED_STATUS = 503;
+export const ALLOWANCE_FIGURE_MISCONFIGURED: DesignRefusal = {
+  code: "ALLOWANCE_FIGURE_MISCONFIGURED",
+  status: ALLOWANCE_FIGURE_MISCONFIGURED_STATUS,
+};
 
 const PREMIUM_CABINET_LOCKED_SENTENCE =
   "This design adds a cabinet type that is not available to this account.";

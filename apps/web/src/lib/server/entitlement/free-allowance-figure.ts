@@ -8,9 +8,9 @@ export const LARGEST_FREE_NEW_KITCHENS_PER_DAY = 2_147_483_647;
 
 const FIGURE_SHAPE = /^(0|[1-9][0-9]*)$/;
 
-export type FigureEnvironment = Readonly<Record<string, string | undefined>>;
+type FigureEnvironment = Readonly<Record<string, string | undefined>>;
 
-export type FreeAllowanceFigure =
+type FreeAllowanceFigure =
   | { readonly kind: "figure"; readonly newKitchensPerDay: number }
   | {
       readonly kind: "misconfigured";

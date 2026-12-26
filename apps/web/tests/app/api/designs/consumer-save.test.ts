@@ -509,10 +509,22 @@ describe("a save that is refused before it is judged", () => {
     expect([free.status, passHolder.status]).toEqual([422, 200]);
   });
 
-  it("lets a malformed design id go on to today's path: no row is read for it", async () => {
+  it("answers 403 itself for a candidate that holds gated cabinets and an id that cannot name a row: no row is read, nothing is written", async () => {
     const id = "not-a-design-id";
 
     const answer = await put(id, kitchenHoldingPremium(), {
+      cookies: [`lemnaria_write_token_${id}=anything`],
+    });
+
+    expect(answer.status).toBe(403);
+    expect(world.designs.count("loadEditable")).toBe(0);
+    expect(world.designs.count("saveAuthorized")).toBe(0);
+  });
+
+  it("lets a candidate with nothing gated and a malformed id go on to today's path, which refuses it itself", async () => {
+    const id = "not-a-design-id";
+
+    const answer = await put(id, SEEDED_KITCHEN, {
       cookies: [`lemnaria_write_token_${id}=anything`],
     });
 
@@ -712,6 +724,18 @@ describe("an organization that is not a consumer", () => {
       expect(holdsPremium(id)).toHaveLength(1);
     },
   );
+
+  it("lets a gated candidate with a malformed id go on to today's path, which refuses it itself", async () => {
+    serveAsManufacturer();
+    const id = "not-a-design-id";
+
+    const answer = await put(id, kitchenHoldingPremium(), {
+      cookies: [`lemnaria_write_token_${id}=${WRITE_TOKEN}`],
+    });
+
+    expect(answer.status).toBe(403);
+    expect(world.designs.count("saveAuthorized")).toBe(1);
+  });
 
   it("saves with a misconfigured allowance figure as it always did", async () => {
     serveAsManufacturer();
