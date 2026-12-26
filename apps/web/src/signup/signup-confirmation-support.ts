@@ -2,7 +2,11 @@ import { judgePassword } from "@lemnaria/configurator-domain";
 
 import type { AccountFieldIssue } from "@/i18n/content";
 
-import type { Feedback, Resolution } from "./signup-confirmation-feedback";
+import type {
+  AnswerContext,
+  Feedback,
+  Resolution,
+} from "./signup-confirmation-feedback";
 
 // What the confirmation hook asks of plain functions: no state and no React, so each is read and tested alone.
 
@@ -17,24 +21,17 @@ export function isHoldingToken(
   return tokenRef.current !== undefined || heldTokenRef.current !== undefined;
 }
 
-/**
- * Puts the token back into the address and loads the page again, in one call, so that the new page takes it out again
- * on load, as it does the mail's link, and is rendered with the terms in force now. The typed password is not carried
- * over: nothing of it goes into an address.
- */
-export function reloadWithToken(token: string): void {
-  const { pathname, search } = window.location;
-  window.history.replaceState(null, "", `${pathname}${search}#t=${token}`);
-  window.location.reload();
-}
-
+/** What an answer is read against. An attempt counts only for the link it was sent for. */
 export function contextOf(
   tenantApex: string,
-  hasAttemptedRef: { readonly current: boolean },
-) {
+  attemptedTokenRef: { readonly current: string | undefined },
+  tokenRef: { readonly current: string | undefined },
+): AnswerContext {
   return {
     tenantApex,
-    hasAttempted: hasAttemptedRef.current,
+    hasAttempted:
+      tokenRef.current !== undefined &&
+      attemptedTokenRef.current === tokenRef.current,
     nowMs: Date.now(),
   };
 }

@@ -483,26 +483,33 @@ describe("a port that fails before the attempt is 503 unavailable, and nothing w
     expect(unsettledLines()).toEqual([]);
   });
 
-  it("passes the framework's own signal on from the hash and from the call to provisioning, writing no line for either", async () => {
+  it("passes the framework's own signal on from the hash, writing no line for it", async () => {
     steps.hashFails = true;
     steps.hashFailure = () => redirectFailure();
     scriptedProvisioning({ readLink: () => Promise.resolve(READY) });
+
     await expect(
       confirmRoute.POST(verifyPost(CONFIRM_URL, confirmBody())),
     ).rejects.toSatisfy(isRedirect);
 
-    steps.hashFails = false;
+    expect(unsettledLines()).toEqual([]);
+  });
+
+  it("does not pass a framework signal on from the call to provisioning, which may follow a commit: it is unsettled, with its line", async () => {
     scriptedProvisioning({
       readLink: () => Promise.resolve(READY),
       provisionOrganization: () => {
         redirect("/elsewhere");
       },
     });
-    await expect(
-      confirmRoute.POST(verifyPost(CONFIRM_URL, confirmBody())),
-    ).rejects.toSatisfy(isRedirect);
 
-    expect(unsettledLines()).toEqual([]);
+    const answer = await confirmRoute.POST(
+      verifyPost(CONFIRM_URL, confirmBody()),
+    );
+
+    expect(answer.status).toBe(503);
+    expect(await jsonOf(answer)).toEqual({ status: "unsettled" });
+    expect(unsettledLines()).toHaveLength(1);
   });
 });
 

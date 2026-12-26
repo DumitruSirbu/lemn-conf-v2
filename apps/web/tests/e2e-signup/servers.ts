@@ -53,4 +53,7 @@ export const READINESS_URL = `${LOOPBACK_ORIGIN}/ro/account/login`;
 
 export const FIXED_TURNSTILE_SITE_KEY = "1x00000000000000000000AA";
 /** Cloudflare's published always-pass secret: accepted only beside a loopback public origin and the fake sender. */
+/** The one token the page's challenge double hands out; the server's outbound stub accepts no other at siteverify. */
+export const E2E_CHALLENGE_TOKEN = "e2e-challenge-token";
+
 export const DOCUMENTED_TEST_SECRET = "1x0000000000000000000000000000000AA";

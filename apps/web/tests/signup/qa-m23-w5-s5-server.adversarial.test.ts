@@ -554,6 +554,7 @@ describe("a live link and what is judged, in which order", () => {
     expect(oldTermsAndBreached.status).toBe(409);
     expect(await jsonOf(oldTermsAndBreached)).toEqual({
       status: "terms-changed",
+      consentVersion: TERMS,
     });
     expect(breached.status).toBe(400);
     expect((await jsonOf(breached)).issues).toEqual([

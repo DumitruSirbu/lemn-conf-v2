@@ -21,7 +21,7 @@ import {
 /**
  * M23 W5-S5 follow-up: the confirmation page's own answers to what a person does after it was shown. The mail's link
  * opened again in the tab that holds the page starts it over (and is held while a confirmation is out); an unsettled end
- * keeps the token and asks again; terms that changed load the page again with the token; a confirmation never answers
+ * keeps the token and asks again; terms that changed are sent again at the version the server names; a confirmation never answers
  * `ready`; a read that failed does not say anything was typed.
  */
 
@@ -296,43 +296,111 @@ describe("a confirmation nobody can settle", () => {
 });
 
 describe("terms that changed while the page was open", () => {
-  async function reachTermsChanged(): Promise<void> {
+  const NEW_TERMS = "terms-2.0";
+
+  async function reachTermsChanged(body: unknown = termsBody()): Promise<void> {
     await mountReady();
     await submitWithPassword();
-    await answer(confirms()[0], 409, { status: "terms-changed" });
+    await answer(confirms()[0], 409, body);
   }
+  const termsBody = (consentVersion: unknown = NEW_TERMS) => ({
+    status: "terms-changed",
+    consentVersion,
+  });
 
-  it("says its sentence beside the box, which is unticked, and keeps the typed password", async () => {
+  it("says its sentence beside the box, which is unticked, and keeps the typed password and the usual button", async () => {
     await reachTermsChanged();
 
     expect(textOf()).toContain(copy.errors.termsChanged);
     expect(input("consent").checked).toBe(false);
     expect(input("password").value).toBe(PASSWORD);
     expect(requireIn(root(), "button[type=submit]").textContent).toContain(
-      kit.retry,
+      copy.submit,
     );
   });
 
-  it("puts the token back into the address and loads the page again in one call, sending nothing", async () => {
+  it("sends the version the server named with the next confirmation, and never puts the token back into the address", async () => {
     await reachTermsChanged();
     events.length = 0;
 
+    click(input("consent"));
     pressTheButton();
     await settle();
 
-    expect(events).toEqual([`replaceState:${PATH}#t=${TOKEN}`, "reload"]);
-    expect(network.requests).toHaveLength(2);
+    expect(confirms()).toHaveLength(2);
+    expect(confirms()[1]?.body).toEqual({
+      token: TOKEN,
+      password: PASSWORD,
+      hasConsented: true,
+      consentVersion: NEW_TERMS,
+    });
+    expect(events).toEqual([]);
+    expect(address.hash).toBe("");
   });
 
-  it("keeps the sentence and the way to load the page again when the box is ticked", async () => {
+  it("clears its sentence when the box is ticked again", async () => {
     await reachTermsChanged();
 
     click(input("consent"));
 
-    expect(textOf()).toContain(copy.errors.termsChanged);
-    expect(requireIn(root(), "button[type=submit]").textContent).toContain(
-      kit.retry,
-    );
+    expect(textOf()).not.toContain(copy.errors.termsChanged);
+  });
+
+  it.each([
+    ["no version", { status: "terms-changed" }],
+    ["an empty version", termsBody("")],
+    ["a version that is not text", termsBody(2)],
+    ["a version of no sane length", termsBody("x".repeat(33))],
+  ])(
+    "is a failed request, with the form kept, when the answer names %s",
+    async (_name, body) => {
+      await reachTermsChanged(body);
+
+      expect(textOf()).toContain(kit.requestFailedTitle);
+      expect(textOf()).not.toContain(copy.errors.termsChanged);
+      expect(input("password").value).toBe(PASSWORD);
+      pressTheButton();
+      await settle();
+      expect(confirms()[1]?.body).toMatchObject({ consentVersion: TERMS });
+    },
+  );
+});
+
+describe("an attempt belongs to the link it was sent for", () => {
+  async function reachUnsettled(): Promise<void> {
+    await mountReady();
+    await submitWithPassword();
+    await answer(confirms()[0], 503, { status: "unsettled" });
+  }
+
+  it("makes a read's 503 unavailable unsettled, since 'nothing changed' may be false", async () => {
+    await reachUnsettled();
+
+    pressTheButton();
+    await settle();
+    await answer(reads()[1], 503, { status: "unavailable" });
+
+    expect(textOf()).toContain(copy.unsettledTitle);
+    expect(textOf()).not.toContain(kit.unavailableBody);
+  });
+
+  it("is kept when the same link is opened again in the tab", async () => {
+    await reachUnsettled();
+
+    await openTheLinkInThisTab(`#t=${TOKEN}`);
+    await answer(reads()[1], 503, { status: "unavailable" });
+
+    expect(textOf()).toContain(copy.unsettledTitle);
+  });
+
+  it("is not carried to a different link opened in the tab, which starts clean", async () => {
+    await reachUnsettled();
+
+    await openTheLinkInThisTab(`#t=${NEW_TOKEN}`);
+    await answer(reads()[1], 503, { status: "unavailable" });
+
+    expect(textOf()).toContain(kit.unavailableBody);
+    expect(textOf()).not.toContain(copy.unsettledTitle);
   });
 });
 

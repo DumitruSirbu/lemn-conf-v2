@@ -966,7 +966,7 @@ describe("no state the person cannot read, and where focus is", () => {
   it.each([
     [429, { status: "rate-limited" }],
     [503, { status: "unavailable" }],
-    [409, { status: "terms-changed" }],
+    [409, { status: "terms-changed", consentVersion: "terms-2.0" }],
     [200, { outcome: "try-again" }],
     [
       400,

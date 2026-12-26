@@ -15,6 +15,7 @@ import {
 import { publicOriginEnvironmentOf } from "./tests/e2e/support/public-origin-environment";
 import {
   DOCUMENTED_TEST_SECRET,
+  E2E_CHALLENGE_TOKEN,
   FIXED_TURNSTILE_SITE_KEY,
   FRONT_PORT,
   LOOPBACK_ORIGIN,
@@ -40,7 +41,12 @@ import {
 // start, everything works with the policy as served (measured 2026-12-26, plan section 9).
 //
 // The server reaches no network but the database: `tests/e2e-signup/support/outbound-stub.mjs` is loaded into it and
-// answers siteverify and the breached-password range, and refuses any other host.
+// answers siteverify (only for the configured secret and the double's one token) and the breached-password range, and
+// refuses any other host, whether `fetch` or `node:http(s)` asks.
+//
+// A failed run keeps a trace and a screenshot (`retain-on-failure`, `only-on-failure`). A trace holds the page's requests
+// and its typed values, so it holds the test sign-up's token and password: they are throwaway values on a test database,
+// but the files are not to be shared or attached anywhere.
 
 withholdMailVariables(process.env, console.log);
 requireNoMailVariable(process.env);
@@ -119,6 +125,7 @@ export default defineConfig({
         PLATFORM_SIGNUP_HOST: SIGNUP_HOST,
         TURNSTILE_SITE_KEY: FIXED_TURNSTILE_SITE_KEY,
         TURNSTILE_SECRET_KEY: DOCUMENTED_TEST_SECRET,
+        E2E_CHALLENGE_TOKEN,
         [TRANSLATIONS_FILES_ONLY_FLAG]: TRANSLATIONS_FILES_ONLY_ENABLED,
         ...FAKE_MAIL_SERVER_ENVIRONMENT,
         ...publicOriginEnvironmentOf(LOOPBACK_ORIGIN),

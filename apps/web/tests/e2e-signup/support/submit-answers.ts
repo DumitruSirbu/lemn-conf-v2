@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
 
+import { E2E_CHALLENGE_TOKEN } from "../servers";
+
 // The submit route asked from the page itself, with the body the form sends and the challenge token its double hands out:
 // what the server answers to a request the form would have refused, or would have sent. Each call is one of the run's
 // five submits.
@@ -22,7 +24,7 @@ export function postSubmission(
     subdomain,
     email,
     companyName = "Alta SRL",
-    turnstileToken = "e2e-challenge-token",
+    turnstileToken = E2E_CHALLENGE_TOKEN,
   }: SubmitBody,
 ): Promise<SubmitAnswer> {
   return page.evaluate(

@@ -371,10 +371,14 @@ What the slice built differs from, or adds to, what the sections above say:
   with it: the password, the terms and the notice are cleared, a new read goes out, and older answers are ignored. While a
   confirmation is out the token is held and read after its answer, unless that answer sent the person to the login. A
   malformed fragment is removed too, and shows the expired screen only when no good token is held. **Terms that changed
-  (`409`)** keep the token and the typed password, untick the box, keep their sentence beside it, and turn the button into
-  the retry word, which puts the fragment back and reloads the page in one call (the page takes it out again on load and is
-  rendered with the terms in force now; the typed password does not survive the reload). A read that got no answer says
-  the connection broke and "open the link again", not that something typed was kept.
+  (`409 { status: "terms-changed", consentVersion }`)** carry the version in force: the page checks its shape (text, 1 to
+  32 characters, otherwise a failed request), adopts it for the next confirmation, unticks the box, keeps the typed password
+  and the usual button, and keeps the approved sentence beside the box until the box is ticked again. **The token never goes
+  back into the address**, and the page is not reloaded. **An attempt belongs to the link it was sent for**: after a
+  confirmation whose outcome is unknown, a read of the same link that is answered `503 unavailable` is the unsettled
+  ending too (its words say nothing changed), and a different link opened in the tab starts clean. A read that got no
+  answer says the connection broke and "open the link again", not that something typed was kept. The call to provisioning
+  does not pass a framework signal on (it is answered unsettled, with its line): that step may follow a commit.
   `READ_TIMEOUT_MS` (15 s) and `CONFIRM_TIMEOUT_MS` (35 s) are **provisional** and lie above the routes' worst
   cases (read about 8 s, confirm `maxDuration = 30`); the read route names no `maxDuration`. The fetch keeps
   `referrerPolicy: "same-origin"` as every token page does (`send-account-request.ts`: under `no-referrer` a POST's
@@ -391,9 +395,10 @@ What the slice built differs from, or adds to, what the sections above say:
   `307`), four census files gained the three new entries, the 108-combination table of handlers gained the two routes
   (and counts the provisioning store's calls), and a 108-combination table exists for the verify page.
 - **Still without words, for the owner:**
-  - `signUp.confirmation.errors.termsChanged` ("Reîncarcă pagina și citește-i din nou") tells people to reread terms that
-    the page does not show (only the checkbox sentence is there). Told as the approved sentence, beside the box; its button
-    reloads the page with the token.
+  - `signUp.confirmation.errors.termsChanged` ("Reîncarcă pagina și citește-i din nou") tells people to reload, which they
+    must not do (the token is gone from the address, so a reload shows the expired screen), and to reread terms that the
+    page does not show. Told as the approved sentence, beside the box. Proposal: "Termenii s-au schimbat. Citește-i din
+    nou și bifează acordul."
   - **Any reload of the good form** (a person who presses reload, or a browser that restores the tab) finds no token in
     the address and shows the "expired" screen, which may be untrue. Left as it is; suggested sentence: "Deschide din nou
     link-ul din e-mail."
@@ -531,8 +536,10 @@ insecure-origin switch, a report-only policy) are not used.
   drives a Turnstile form). Browser: `context.route` answers Cloudflare's script with a double built through the DOM's
   API (no `style` attribute, which the policy would refuse); the page runs under its policy as served. Server:
   `outbound-stub.mjs` is loaded into `next start` alone (`NODE_OPTIONS=--import`, not into the build) and answers
-  siteverify and the breached-password range, passes loopback, the two database hosts and Neon's regional API host
-  (`api.<region>.neon.tech`, where the driver's HTTP queries go), and refuses every other host by name. Without that
+  siteverify (as a success only for the configured secret and the one token the browser double hands out, `E2E_CHALLENGE_TOKEN`)
+  and the breached-password range, passes loopback, the two database hosts and Neon's regional API host
+  (`api.<region>.neon.tech`, where the driver's HTTP queries go), and refuses every other host by name, whether `fetch` or
+  `node:http(s)` asks. Without that
   allowance every database read failed (measured: availability and verify answered `503`).
 - **Database.** Needs `TEST_DATABASE_URL` (owner), `DATABASE_URL` or `E2E_SERVER_DATABASE_URL` (application role) and
   `PROVISIONING_DATABASE_URL`, and refuses to start without any, naming the variable only. Each must pass
@@ -541,9 +548,14 @@ insecure-origin switch, a report-only policy) are not used.
   config moves `DATABASE_URL` to `E2E_SERVER_DATABASE_URL` and removes it from the runner's environment first; the server
   is then handed it explicitly. `loadEnvLocal` is not called.
 - **Rows.** Every slug is `e2esu-<6 hex>-<name>`. The setup removes leftovers of earlier runs (prefix `e2esu-`, id of 3 or
-  more), counts organizations 1 and 2 table by table, and refuses to run if a table names `organizations` that the
-  suite's cleanup list lacks. The teardown (also after a failure) counts, removes in one transaction by this run's marker,
-  re-counts, compares organizations 1 and 2, and fails on any leftover, any change or any budget passed. Platform
+  more, **only rows at least two hours old**, so a run in progress on the same database keeps its own), reads the content
+  of organizations 1 and 2 table by table (a row count and an md5 of the rows, computed in the database), and refuses to
+  run if a table names `organizations` that the suite's cleanup list lacks. The teardown (also after a failure) reads
+  again, removes in one transaction by this run's marker, reads again, compares organizations 1 and 2 by content, and
+  fails on any leftover, any change (naming the table) or any budget passed. **Exceptions, compared by row count only,
+  because serving requests write them:** `rate_limit_counters`, `csp_reports`, `csp_report_cursor` (not yet seen to
+  differ in a run: the list is a prediction, to be corrected by the first run that fails on another table). A failed run
+  keeps a trace and a screenshot, which hold the test sign-up's token and password (throwaway values, on a test database). Platform
   rate-limit counters carry no slug: their keys are digests under the run's secret, so they stay (7 rows a run, reported)
   until the nightly prune.
 - **Budget** (counted from the browser's own requests, by file, per run): 4 of 5 submits, 15 of 20 verify posts, 14 of 50

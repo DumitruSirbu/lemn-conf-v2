@@ -173,6 +173,56 @@ describe("the login address the page may follow", () => {
   });
 });
 
+describe("a read after a confirmation was sent for the same link", () => {
+  const ATTEMPTED: AnswerContext = { ...CONTEXT, hasAttempted: true };
+  const UNAVAILABLE = answer(503, { status: "unavailable" });
+
+  it("is unsettled for a service that was not there, since 'nothing changed' may be false", () => {
+    expect(resolutionOfRead(UNAVAILABLE, ATTEMPTED)).toEqual({
+      kind: "ended",
+      ending: "unsettled",
+    });
+  });
+
+  it("is still the plain notice for a link nobody sent a confirmation for", () => {
+    expect(
+      resolutionOfRead(UNAVAILABLE, { ...ATTEMPTED, hasAttempted: false }),
+    ).toEqual({
+      kind: "feedback",
+      feedback: { kind: "unavailable" },
+    });
+  });
+
+  it("keeps a limit as a limit: it claims nothing", () => {
+    expect(
+      resolutionOfRead(answer(429, { status: "rate-limited" }), ATTEMPTED).kind,
+    ).toBe("feedback");
+  });
+});
+
+describe("the terms a confirmation was refused for", () => {
+  it("carry the version the server named, and only a version the page can send back", () => {
+    expect(
+      resolutionOfConfirmation(
+        answer(409, { status: "terms-changed", consentVersion: "terms-2.0" }),
+        CONTEXT,
+      ),
+    ).toEqual({
+      kind: "feedback",
+      feedback: { kind: "terms-changed", consentVersion: "terms-2.0" },
+    });
+    for (const consentVersion of [undefined, "", 7, null, "x".repeat(33)]) {
+      expect(
+        resolutionOfConfirmation(
+          answer(409, { status: "terms-changed", consentVersion }),
+          CONTEXT,
+        ),
+        String(consentVersion),
+      ).toEqual({ kind: "feedback", feedback: { kind: "request-failed" } });
+    }
+  });
+});
+
 describe("an answer to a confirmation that only a read can give", () => {
   const READY_BODY = {
     outcome: "ready",
@@ -204,7 +254,7 @@ describe("where focus goes and when the button offers a retry", () => {
       false,
     ],
     [{ kind: "consent-not-given" }, "consent", false],
-    [{ kind: "terms-changed" }, "consent", true],
+    [{ kind: "terms-changed", consentVersion: "terms-2.0" }, "consent", false],
     [{ kind: "unavailable" }, "notice", true],
     [{ kind: "unanswered" }, "notice", true],
     [{ kind: "try-again" }, "notice", true],

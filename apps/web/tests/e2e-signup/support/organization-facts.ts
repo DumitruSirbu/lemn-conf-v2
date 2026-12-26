@@ -31,10 +31,13 @@ export async function expectOneOrganizationOf(
     role: "administrator",
   });
   expect(
-    administrator?.email_verified_at,
-    "the address was confirmed",
+    administrator?.email_verified_at ?? null,
+    "the address was confirmed (a missing column is no confirmation either)",
   ).not.toBeNull();
-  expect(String(administrator?.privacy_notice_version)).not.toBe("");
+  expect(
+    administrator?.privacy_notice_version,
+    "the version of the terms the administrator accepted",
+  ).toMatch(/^[a-z0-9.-]{1,32}$/);
   expect(facts.priceBookVersions, "the first price book version").toBe(1);
   expect(facts.priceBookDrafts, "the price book's draft").toBe(1);
   return facts;

@@ -66,10 +66,11 @@ test("confirming a live link makes the organization once and sends the browser t
   await pressConfirm(page);
   await page.waitForURL(login);
 
-  expect(page.url()).toBe(login);
-  expect(new URL(login).protocol).toBe("https:");
-  expect(new URL(login).port, "the login address has no port").toBe("");
-  expect(watched.loginHits).toEqual([login]);
+  // What the browser asked for, which only the server's answer names: the page builds no address of its own. The answer's
+  // body cannot be read here, because the browser drops it as it leaves the page.
+  expect(watched.loginHits).toEqual([
+    `https://${confirmed.slug}.${TENANT_APEX}/ro/account/login`,
+  ]);
   expect(watched.verifyPosts).toEqual(["read", "confirm"]);
   const facts = await expectOneOrganizationOf(confirmed);
   await expectSignUpConsumedInto(confirmed, facts.organizationId);

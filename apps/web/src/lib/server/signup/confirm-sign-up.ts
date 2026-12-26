@@ -232,8 +232,9 @@ async function confirmReadyLink(
     return invalidInputResponse(judgement.issues.map(wireIssueOf));
   }
   const consentVersion = textMemberOf(body, CONSENT_VERSION_MEMBER);
-  if (consentVersion !== currentPrivacyNoticeVersion()) {
-    return statusResponse(409, STATUS_WORDS.termsChanged);
+  const currentVersion = currentPrivacyNoticeVersion();
+  if (consentVersion !== currentVersion) {
+    return termsChangedResponse(currentVersion);
   }
   const { password } = judgement.confirmation;
   if ((await isBreachedPassword(THE_PLATFORM, password)) === "breached") {
@@ -261,10 +262,10 @@ interface ProvisioningCall extends ReadyConfirmation {
 /**
  * The one call that can change the world. A rejection, or an outcome that cannot be turned into an answer, may follow a
  * commit (the store settles by reading the row, and rejects only when that read fails too), so it is told as
- * `unsettled` and never as a failure that changed nothing. A framework control-flow throw is passed on, as everywhere
- * else: the store calls no framework function, so one cannot come from it, and the page reads a response that is not
- * ours as a request that failed, which tells it to open the link again, and that read finds the organization if there is
- * one.
+ * `unsettled` and never as a failure that changed nothing. That holds for a framework control-flow signal too, which is
+ * not passed on here: the store calls no framework function, so a signal could only be foreign, and the framework would
+ * turn it into a redirect or a `404`, a response that reads as a request that was never sent, when an organization may
+ * exist.
  */
 async function provisioned({
   tokenHash,
@@ -281,10 +282,17 @@ async function provisioned({
       });
     return responseOfSettled(settledOutcomeOf(outcome, hosts));
   } catch (failure) {
-    rethrowFrameworkSignal(failure);
     reportProvisioningUnsettled("provision", failure);
     return statusResponse(503, STATUS_WORDS.unsettled);
   }
+}
+
+/** `409`: the version moved. It names the current one, so the page can send that one next, with the person's new consent. */
+function termsChangedResponse(currentVersion: string): NextResponse {
+  return NextResponse.json(
+    { status: STATUS_WORDS.termsChanged, consentVersion: currentVersion },
+    { status: 409, headers: ACCOUNT_RESPONSE_HEADERS },
+  );
 }
 
 /** `judgeConfirmation` takes each member as the body has it, so a member that is not what it should be is refused as its

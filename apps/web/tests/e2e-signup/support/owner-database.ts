@@ -116,23 +116,63 @@ export async function assertEveryOrganizationTableIsListed(): Promise<void> {
   }
 }
 
-/** Rows of every table that belong to one organization id, by table, `organizations` itself included. */
-export async function rowCountsOfOrganization(
+/**
+ * The tables that serving requests write, and so legitimately change under a run that serves requests (a limit's counter
+ * is bumped in place, a report is appended): compared by their row count alone. Every other table of organizations 1 and
+ * 2 is compared by content, and a difference there fails the run and names the table.
+ */
+export const TABLES_WRITTEN_BY_SERVING_REQUESTS: readonly string[] = [
+  "rate_limit_counters",
+  "csp_reports",
+  "csp_report_cursor",
+];
+
+/**
+ * What one organization holds, table by table: its row count and, computed in the database, a digest of its rows (the md5
+ * of every row's own md5, in order), so that a row that changed in place shows where a count would not. A table in
+ * `TABLES_WRITTEN_BY_SERVING_REQUESTS` is told by its count alone.
+ */
+export async function contentOfOrganization(
   organizationId: number,
-): Promise<Record<string, number>> {
-  const counts: Record<string, number> = {
-    organizations: await countOf(
-      "select count(*)::int as count from organizations where id = $1::bigint",
-      [organizationId],
-    ),
+): Promise<Record<string, string>> {
+  const content: Record<string, string> = {
+    organizations: await contentOfTable("organizations", "id", organizationId),
   };
   for (const table of TABLES_OF_AN_ORGANIZATION) {
-    counts[table] = await countOf(
-      `select count(*)::int as count from ${table} where organization_id = $1::bigint`,
-      [organizationId],
+    content[table] = await contentOfTable(
+      table,
+      "organization_id",
+      organizationId,
     );
   }
-  return counts;
+  return content;
+}
+
+async function contentOfTable(
+  table: string,
+  keyColumn: string,
+  organizationId: number,
+): Promise<string> {
+  const [row] = await ownerQuery(
+    `select count(*)::int as rows,
+            md5(coalesce(string_agg(md5(t::text), '' order by md5(t::text)), '')) as digest
+     from ${table} t where ${keyColumn} = $1::bigint`,
+    [organizationId],
+  );
+  const rows = `${String(row?.rows)} rows`;
+  return TABLES_WRITTEN_BY_SERVING_REQUESTS.includes(table)
+    ? `${rows} (counted only)`
+    : `${rows}, digest ${String(row?.digest)}`;
+}
+
+/** The tables whose content differs between two readings of the same organization. */
+export function tablesThatDiffer(
+  before: Record<string, string>,
+  after: Record<string, string>,
+): string[] {
+  return Object.keys({ ...before, ...after }).filter(
+    (table) => before[table] !== after[table],
+  );
 }
 
 export interface MarkedRows {
@@ -140,50 +180,68 @@ export interface MarkedRows {
   readonly signUps: number;
 }
 
-/** What carries the marker, which only this suite writes: its organizations (id 3 or more) and its sign-up rows. */
-export async function markedRowsOf(marker: string): Promise<MarkedRows> {
+/** Rows made by a run that was interrupted are removed at the next start, but only once this old: a run in progress, by
+ *  another process on the same database, has the same prefix and must not lose its rows. */
+export const STALE_AFTER_HOURS = 2;
+
+const AGE_AT_LEAST = "created_at <= now() - make_interval(hours => $2::int)";
+
+/**
+ * What carries the marker, which only this suite writes: its organizations (id 3 or more) and its sign-up rows, at least
+ * `minimumAgeHours` old (0 for every one).
+ */
+export async function markedRowsOf(
+  marker: string,
+  minimumAgeHours = 0,
+): Promise<MarkedRows> {
   const pattern = `${marker}%`;
   return {
     organizations: await countOf(
-      "select count(*)::int as count from organizations where slug like $1 and id >= $2::bigint",
-      [pattern, FIRST_ORGANIZATION_OF_A_RUN],
+      `select count(*)::int as count from organizations where slug like $1 and ${AGE_AT_LEAST} and id >= ${String(FIRST_ORGANIZATION_OF_A_RUN)}`,
+      [pattern, minimumAgeHours],
     ),
     signUps: await countOf(
-      "select count(*)::int as count from organization_signups where slug like $1 and (organization_id is null or organization_id >= $2::bigint)",
-      [pattern, FIRST_ORGANIZATION_OF_A_RUN],
+      `select count(*)::int as count from organization_signups where slug like $1 and ${AGE_AT_LEAST} and (organization_id is null or organization_id >= ${String(FIRST_ORGANIZATION_OF_A_RUN)})`,
+      [pattern, minimumAgeHours],
     ),
   };
 }
 
 /**
- * Removes what carries the marker: the sign-up rows (an unconsumed one names no organization), every tenant row of the
- * marked organizations, and the organizations, in one transaction. The marker is this suite's own prefix, at least
- * the length of `e2esu-`, with no `like` wildcard; every statement names ids of 3 and more, so organizations 1 and 2 cannot
- * be reached.
+ * Removes what carries the marker and is at least `minimumAgeHours` old: the sign-up rows (an unconsumed one names no
+ * organization), every tenant row of the marked organizations, and the organizations, in one transaction. The marker is
+ * this suite's own prefix, at least the length of `e2esu-`, with no `like` wildcard; every statement names ids of 3 and
+ * more, so organizations 1 and 2 cannot be reached. A tenant row is removed only through an organization that passed the
+ * same test, so a fresh organization keeps all of its rows.
  */
-export async function removeMarkedRows(marker: string): Promise<void> {
+export async function removeMarkedRows(
+  marker: string,
+  minimumAgeHours = 0,
+): Promise<void> {
   if (!/^e2esu-[a-f0-9]*$/.test(marker)) {
     throw new Error(`refusing a cleanup marker that is not this suite's`);
   }
   const pattern = `${marker}%`;
-  const marked = `select id from organizations where slug like $1 and id >= ${String(FIRST_ORGANIZATION_OF_A_RUN)}`;
+  const firstId = String(FIRST_ORGANIZATION_OF_A_RUN);
+  const marked = `select id from organizations where slug like $1 and ${AGE_AT_LEAST} and id >= ${firstId}`;
   const tables = TABLES_OF_AN_ORGANIZATION.filter(
     (table) => table !== "organization_signups",
   );
+  const arguments_ = [pattern, minimumAgeHours];
   await openOwner().transaction((transaction) => [
     transaction.query(
-      `delete from organization_signups where slug like $1 and (organization_id is null or organization_id >= ${String(FIRST_ORGANIZATION_OF_A_RUN)})`,
-      [pattern],
+      `delete from organization_signups where slug like $1 and ${AGE_AT_LEAST} and (organization_id is null or organization_id >= ${firstId})`,
+      arguments_,
     ),
     ...tables.map((table) =>
       transaction.query(
         `delete from ${table} where organization_id in (${marked})`,
-        [pattern],
+        arguments_,
       ),
     ),
     transaction.query(
-      `delete from organizations where slug like $1 and id >= ${String(FIRST_ORGANIZATION_OF_A_RUN)}`,
-      [pattern],
+      `delete from organizations where slug like $1 and ${AGE_AT_LEAST} and id >= ${firstId}`,
+      arguments_,
     ),
   ]);
 }

@@ -1,6 +1,7 @@
 # M23 — Organization sign-up and onboarding (launch step L2)
 
-> **STATUS: PLANNED — 2026-12-12, refined 2026-12-23.** Entry gates in §4: M18 merged and its §5.4 applied. The pure
+> **STATUS: BUILT TO W5, NOT CLOSED — 2026-12-26** (planned 2026-12-12). The current state is the M23 row of
+> [`../STATUS.md`](../STATUS.md); what follows is the state of 2026-12-23, kept for its commits. Entry gates in §4: M18 merged and its §5.4 applied. The pure
 > subdomain rules of W5 item 1 are in code (`4cb7473e` to `2f3d585e`). **W1 is built, database checks pending (not
 > closed, not done; commits `a8ff24b5` to `3c602423`, local branch only, nothing pushed, P0 `e2951853` on top)**; its
 > record is [`M23-W1-host-gate-plan.md`](M23-W1-host-gate-plan.md) *As built*. **W2 (commits `b91709aa` to `d8b9b34d`) and

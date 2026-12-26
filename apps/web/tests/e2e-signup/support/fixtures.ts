@@ -10,7 +10,7 @@ import {
   type Request,
 } from "@playwright/test";
 
-import { loginUrlOfShop, TENANT_APEX } from "../servers";
+import { E2E_CHALLENGE_TOKEN, loginUrlOfShop, TENANT_APEX } from "../servers";
 import { countRequest } from "./budget";
 import { markerOfThisRun } from "./run-environment";
 
@@ -33,12 +33,12 @@ window.turnstile = {
     mark.style.height = "65px";
     container.appendChild(mark);
     this._callbacks.set(id, options.callback);
-    setTimeout(() => options.callback("e2e-challenge-token"), 50);
+    setTimeout(() => options.callback(${JSON.stringify(E2E_CHALLENGE_TOKEN)}), 50);
     return id;
   },
   reset(id) {
     const callback = this._callbacks.get(id);
-    if (callback) setTimeout(() => callback("e2e-challenge-token"), 50);
+    if (callback) setTimeout(() => callback(${JSON.stringify(E2E_CHALLENGE_TOKEN)}), 50);
   },
   remove(id) {
     this._callbacks.delete(id);
@@ -55,7 +55,8 @@ const COUNTED_PATHS: readonly (readonly [
 ];
 
 export interface RequestWatch {
-  /** Every request URL the context made, with its fragment as the browser sent it (none is sent). */
+  /** Every request URL the context made. A browser strips the fragment from a request's URL, so an assertion on these
+   *  covers the path, the query and the `Referer`, and nothing of a fragment. */
   readonly urls: string[];
   readonly referers: string[];
   /** URLs to a host that is neither under the apex nor Cloudflare's script, which the double answers. */

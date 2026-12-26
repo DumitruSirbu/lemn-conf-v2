@@ -1,4 +1,3 @@
-import { rateLimitNoticeOf, waitFrom } from "@/account/account-answer";
 import type { AccountFieldIssue, AccountRateLimitNotice } from "@/i18n/content";
 
 import {
@@ -6,6 +5,7 @@ import {
   STATUS_WORDS,
   type LinkSummary,
 } from "./signup-confirmation-answer";
+import { resolutionOfRefusal } from "./signup-confirmation-refusals";
 import { followableLoginUrl } from "./signup-login-address";
 import { GAVE_UP_STATUS, memberOf, wordOf, type Answer } from "./signup-wire";
 
@@ -15,9 +15,6 @@ import { GAVE_UP_STATUS, memberOf, wordOf, type Answer } from "./signup-wire";
 export { followableLoginUrl };
 
 const OK_STATUS = 200;
-const INVALID_INPUT_STATUS = 400;
-const CONFLICT_STATUS = 409;
-const RATE_LIMITED_STATUS = 429;
 const UNAVAILABLE_STATUS = 503;
 const FIRST_SERVER_ERROR_STATUS = 500;
 
@@ -34,7 +31,7 @@ export type Feedback =
   | { readonly kind: "none" }
   | { readonly kind: "password-refused"; readonly issue: AccountFieldIssue }
   | { readonly kind: "consent-not-given" }
-  | { readonly kind: "terms-changed" }
+  | { readonly kind: "terms-changed"; readonly consentVersion: string }
   | { readonly kind: "rate-limited"; readonly notice: AccountRateLimitNotice }
   | { readonly kind: "unavailable" }
   | { readonly kind: "unanswered" }
@@ -57,7 +54,8 @@ export type Resolution =
 export interface AnswerContext {
   /** The apex every login address is under: an address anywhere else is never followed. */
   readonly tenantApex: string;
-  /** A confirmation was sent and answered `try-again`: the first batch may still commit, so "nothing changed" is false. */
+  /** A confirmation was sent for this link and left its outcome unknown or `try-again`: the first batch may still commit,
+   *  so "nothing changed" is false. A different link starts clean. */
   readonly hasAttempted: boolean;
   readonly nowMs: number;
 }
@@ -86,7 +84,26 @@ export function resolutionOfRead(
   if (answer.status === OK_STATUS) {
     return resolutionOfOutcome(answer.body, context) ?? REQUEST_FAILED;
   }
-  return resolutionOfRefusal(answer, context) ?? REQUEST_FAILED;
+  return (
+    unsettledIfItClaimsNothingChanged(
+      resolutionOfRefusal(answer, context),
+      context,
+    ) ?? REQUEST_FAILED
+  );
+}
+
+/**
+ * After a confirmation was sent for this link, whatever the page is then told, "nothing changed" is not true: the first
+ * batch may have committed. The one notice that says it is the service that was not there.
+ */
+function unsettledIfItClaimsNothingChanged(
+  resolution: Resolution | undefined,
+  context: AnswerContext,
+): Resolution | undefined {
+  const claimsNothingChanged =
+    resolution?.kind === "feedback" &&
+    resolution.feedback.kind === "unavailable";
+  return claimsNothingChanged && context.hasAttempted ? UNSETTLED : resolution;
 }
 
 /**
@@ -176,76 +193,6 @@ function loginOf(body: unknown, context: AnswerContext): Resolution {
     : { kind: "go-to-login", loginUrl: followable };
 }
 
-/** The refusals either route can make. Statuses and words this page has no place for are `undefined`. */
-function resolutionOfRefusal(
-  answer: Answer,
-  context: AnswerContext,
-): Resolution | undefined {
-  const word = wordOf(answer.body);
-  if (
-    answer.status === RATE_LIMITED_STATUS &&
-    word === STATUS_WORDS.rateLimited
-  ) {
-    return {
-      kind: "feedback",
-      feedback: {
-        kind: "rate-limited",
-        notice: rateLimitNoticeOf(waitFrom(answer.retryAfter), context.nowMs),
-      },
-    };
-  }
-  if (
-    answer.status === UNAVAILABLE_STATUS &&
-    word === STATUS_WORDS.unavailable
-  ) {
-    return { kind: "feedback", feedback: { kind: "unavailable" } };
-  }
-  if (answer.status === CONFLICT_STATUS && word === STATUS_WORDS.termsChanged) {
-    return { kind: "feedback", feedback: { kind: "terms-changed" } };
-  }
-  if (
-    answer.status === INVALID_INPUT_STATUS &&
-    word === STATUS_WORDS.invalidInput
-  ) {
-    return refusedFieldOf(answer.body);
-  }
-  return undefined;
-}
-
-const PASSWORD_CODES: readonly AccountFieldIssue["code"][] = [
-  "PASSWORD_REQUIRED",
-  "PASSWORD_TOO_SHORT",
-  "PASSWORD_TOO_LONG",
-  "PASSWORD_IS_EMAIL",
-  "PASSWORD_BREACHED",
-  "PASSWORD_NOT_TEXT",
-];
-const CONSENT_NOT_GIVEN_CODE = "NOT_GIVEN";
-
-/** The first issue the page can put beside a field; a body with none it can place is not understood. */
-function refusedFieldOf(body: unknown): Resolution | undefined {
-  const issues = memberOf(body, "issues");
-  if (!Array.isArray(issues)) return undefined;
-  for (const raw of issues as readonly unknown[]) {
-    const feedback = feedbackOfIssue(
-      memberOf(raw, "field"),
-      memberOf(raw, "code"),
-    );
-    if (feedback !== undefined) return { kind: "feedback", feedback };
-  }
-  return undefined;
-}
-
-function feedbackOfIssue(field: unknown, code: unknown): Feedback | undefined {
-  if (field === "consent" && code === CONSENT_NOT_GIVEN_CODE) {
-    return { kind: "consent-not-given" };
-  }
-  const known = PASSWORD_CODES.find((candidate) => candidate === code);
-  return field === "password" && known !== undefined
-    ? { kind: "password-refused", issue: { field: "password", code: known } }
-    : undefined;
-}
-
 /** Where focus goes after an answer: the field to mend, or the notice that now heads the form. */
 export type FocusName = "password" | "consent" | "notice";
 
@@ -263,12 +210,25 @@ export function focusTargetOf(feedback: Feedback): FocusName | "nowhere" {
   }
 }
 
-/** A feedback the same button mends by pressing it again; for the terms, pressing it loads the page again. */
+/** A feedback the same button mends by pressing it again. */
 export function isRetryOffered(feedback: Feedback): boolean {
   return (
-    feedback.kind === "terms-changed" ||
     feedback.kind === "unavailable" ||
     feedback.kind === "unanswered" ||
     feedback.kind === "try-again"
   );
+}
+
+/** What the page is showing, apart from the form's own feedback. */
+export type Phase =
+  | { readonly kind: "reading" }
+  | { readonly kind: "unread" }
+  | { readonly kind: "ready"; readonly summary: LinkSummary }
+  | { readonly kind: "ended"; readonly ending: Ending };
+
+export const READING: Phase = { kind: "reading" };
+
+/** A new object for every answer, so the page moves focus once per answer and never while the person types. */
+export interface FocusRequest {
+  readonly target: FocusName | "nowhere";
 }

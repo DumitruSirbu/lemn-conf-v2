@@ -361,7 +361,10 @@ describe("what the confirmation refuses before it hashes, and consumes nothing b
       const { answer } = await refusedWith({ consentVersion });
 
       expect(answer.status).toBe(409);
-      expect(await jsonOf(answer)).toEqual({ status: "terms-changed" });
+      expect(await jsonOf(answer)).toEqual({
+        status: "terms-changed",
+        consentVersion: TERMS,
+      });
       expect(hashing.calls).toBe(0);
       expect(breach.calls).toBe(0);
       expect(currentSignUpWorld().database.batchesSent()).toBe(0);

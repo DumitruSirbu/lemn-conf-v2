@@ -11,10 +11,10 @@ import {
 import {
   VERIFY_CONFIRM_PATH,
   VERIFY_READ_PATH,
-  type LinkSummary,
 } from "./signup-confirmation-answer";
 import {
   CONFIRM_TIMEOUT_MS,
+  READING,
   focusTargetOf,
   NO_FEEDBACK,
   READ_TIMEOUT_MS,
@@ -22,7 +22,8 @@ import {
   resolutionOfRead,
   type Ending,
   type Feedback,
-  type FocusName,
+  type FocusRequest,
+  type Phase,
   type Resolution,
 } from "./signup-confirmation-feedback";
 import {
@@ -31,31 +32,13 @@ import {
   isHoldingToken,
   isPasswordSpentBy,
   localRefusalOf,
-  reloadWithToken,
 } from "./signup-confirmation-support";
 import { postJson } from "./signup-wire";
 
-// What the confirmation page remembers, and the two things it does with it: asks what the link says, once, when the
-// token is in hand, and sends the password and the terms when the person decides. The token lives in the fragment
-// hook's ref and goes into the body of those two requests and nowhere else; the password lives in memory here. An answer
-// is applied only if no newer request has been started since it was sent, and the fields hold still while a confirmation
-// is out, so that an answer about what was sent is never shown beside something else. The mail's link opened again in
-// the tab that holds the page starts the page over with the new token: at once, or, while a confirmation is out, after
-// its answer, unless that answer sent the person to the login.
-
-/** What the page is showing, apart from the form's own feedback. */
-export type Phase =
-  | { readonly kind: "reading" }
-  | { readonly kind: "unread" }
-  | { readonly kind: "ready"; readonly summary: LinkSummary }
-  | { readonly kind: "ended"; readonly ending: Ending };
-
-const READING: Phase = { kind: "reading" };
-
-/** A new object for every answer, so the page moves focus once per answer and never while the person types. */
-export interface FocusRequest {
-  readonly target: FocusName | "nowhere";
-}
+// What the confirmation page remembers, and what it does with it: asks what the link says when the token is in hand, and
+// sends the password and the terms when the person decides. The token lives in the fragment hook's ref and goes into
+// those two bodies and nowhere else. An answer is applied only if no newer request has started, and the fields hold still
+// while a confirmation is out. The mail's link opened again in this tab starts the page over, after the answer if one is out.
 
 export interface SignUpConfirmation {
   /** Whether the address held a token: `reading` until the page has looked, which is what the server renders. */
@@ -102,25 +85,37 @@ export function useSignUpConfirmation({
   const [focusRequest, setFocusRequest] = useState<FocusRequest>();
   const latestRequestRef = useRef(0);
   const isSendingRef = useRef(false);
-  const hasAttemptedRef = useRef(false);
+  const attemptedTokenRef = useRef<string | undefined>(undefined);
+  const termsVersionRef = useRef(termsVersion);
   const hasStartedReadingRef = useRef(false);
   const heldTokenRef = useRef<string | undefined>(undefined);
   const hasLeftRef = useRef(false);
 
-  const showFeedback = useCallback((shown: Feedback) => {
-    hasAttemptedRef.current ||= shown.kind === "try-again";
-    if (shown.kind === "terms-changed") setHasConsented(false);
-    setFeedback(shown);
-    setFocusRequest({ target: focusTargetOf(shown) });
-  }, []);
+  /** An attempt belongs to the link it was sent for: a different link opened in the tab starts clean. */
+  const rememberAttempt = useCallback(() => {
+    attemptedTokenRef.current = tokenRef.current;
+  }, [tokenRef]);
+
+  const showFeedback = useCallback(
+    (shown: Feedback) => {
+      if (shown.kind === "try-again") rememberAttempt();
+      if (shown.kind === "terms-changed") {
+        termsVersionRef.current = shown.consentVersion;
+        setHasConsented(false);
+      }
+      setFeedback(shown);
+      setFocusRequest({ target: focusTargetOf(shown) });
+    },
+    [rememberAttempt],
+  );
 
   /** An unsettled end keeps the token, so the person can ask again, and remembers that an attempt may have committed. */
   const endedBy = useCallback(
     (ending: Ending) => {
-      if (ending === "unsettled") hasAttemptedRef.current = true;
+      if (ending === "unsettled") rememberAttempt();
       else discard();
     },
-    [discard],
+    [discard, rememberAttempt],
   );
 
   const apply = useCallback(
@@ -160,7 +155,7 @@ export function useSignUpConfirmation({
         if (thisRequest !== latestRequestRef.current) return;
         const resolution = resolutionOfRead(
           answer,
-          contextOf(tenantApex, hasAttemptedRef),
+          contextOf(tenantApex, attemptedTokenRef, tokenRef),
         );
         if (resolution.kind === "feedback") setPhase({ kind: "unread" });
         apply(resolution);
@@ -212,7 +207,9 @@ export function useSignUpConfirmation({
     if (isSendingRef.current) return;
     setHasConsented((was) => !was);
     setFeedback((current) =>
-      current.kind === "consent-not-given" ? NO_FEEDBACK : current,
+      current.kind === "consent-not-given" || current.kind === "terms-changed"
+        ? NO_FEEDBACK
+        : current,
     );
   }, []);
 
@@ -233,10 +230,6 @@ export function useSignUpConfirmation({
     if (token === undefined || isSendingRef.current || phase.kind !== "ready") {
       return;
     }
-    if (feedback.kind === "terms-changed") {
-      reloadWithToken(token);
-      return;
-    }
     const refusal = localRefusalOf(password, hasConsented);
     if (refusal !== undefined) {
       apply({ kind: "feedback", feedback: refusal });
@@ -249,14 +242,19 @@ export function useSignUpConfirmation({
     setFeedback(NO_FEEDBACK);
     void postJson(
       VERIFY_CONFIRM_PATH,
-      { token, password, hasConsented, consentVersion: termsVersion },
+      {
+        token,
+        password,
+        hasConsented,
+        consentVersion: termsVersionRef.current,
+      },
       CONFIRM_TIMEOUT_MS,
     ).then((answer) => {
       isSendingRef.current = false;
       if (thisRequest !== latestRequestRef.current) return;
       const resolution = resolutionOfConfirmation(
         answer,
-        contextOf(tenantApex, hasAttemptedRef),
+        contextOf(tenantApex, attemptedTokenRef, tokenRef),
       );
       if (resolution.kind !== "go-to-login") setIsBusy(false);
       if (isPasswordSpentBy(resolution)) setPassword("");
@@ -265,13 +263,11 @@ export function useSignUpConfirmation({
     });
   }, [
     apply,
-    feedback.kind,
     hasConsented,
     password,
     phase.kind,
     startOverWithHeldToken,
     tenantApex,
-    termsVersion,
     tokenRef,
   ]);
 
