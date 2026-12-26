@@ -910,6 +910,15 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     ),
   ),
   binding(
+    "signup/signup-log.ts",
+    "announcedUnsettledFailures",
+    "new",
+    "Set",
+    noTenantData(
+      "The steps and type names of the confirmation routes' failures that have been written down in this process, so each is written once. It holds a closed step word and a clamped type name, never a message, a token, an address or a slug, and no organization.",
+    ),
+  ),
+  binding(
     "signup/signup-services.ts",
     "announcedVariables",
     "new",

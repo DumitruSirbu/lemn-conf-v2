@@ -54,9 +54,26 @@ describe("the form's stylesheet", () => {
     expect(declarationsOf(".frame")).toMatch(/--footer-clearance:\s*calc\(/);
   });
 
+  it("draws no ring on a heading that takes focus when an ending replaces the page, and clears the foot by a notice's retry button", () => {
+    expect(declarationsOf('.frame h1[tabindex="-1"]:focus-visible')).toMatch(
+      /outline:\s*none/,
+    );
+    expect(declarationsOf(".frame")).toMatch(/calc\(168px\s*\+/);
+  });
+
   it("makes each language choice at least a touch target tall", () => {
     expect(declarationsOf(".languageOption")).toMatch(
       /min-height:\s*var\(--touch-target\)/,
+    );
+  });
+
+  it("makes the terms' box a touch target tall, and sets the link's summary at a size a phone does not zoom for", () => {
+    expect(declarationsOf(".consent")).toMatch(
+      /min-height:\s*var\(--touch-target\)/,
+    );
+    expect(declarationsOf(".summaryValue")).toMatch(/font:\s*400 16px\//);
+    expect(declarationsOf(".summaryValue")).toMatch(
+      /overflow-wrap:\s*anywhere/,
     );
   });
 

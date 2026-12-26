@@ -19,6 +19,10 @@ export interface ListedSignUpPage {
 
 const LISTED_PAGES: readonly ListedSignUpPage[] = Object.freeze([
   Object.freeze({ segments: Object.freeze(["signup"]), kind: "form" as const }),
+  Object.freeze({
+    segments: Object.freeze(["signup", "verify"]),
+    kind: "verify" as const,
+  }),
 ]);
 
 /**

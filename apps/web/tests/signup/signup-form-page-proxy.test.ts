@@ -98,9 +98,10 @@ afterEach(() => {
 });
 
 describe("the list", () => {
-  it("holds the form page, and not yet the confirmation page", () => {
+  it("holds the form page and the confirmation page", () => {
     expect(listedSignUpPages()).toEqual([
       { segments: ["signup"], kind: "form" },
+      { segments: ["signup", "verify"], kind: "verify" },
     ]);
   });
 });
@@ -173,7 +174,7 @@ describe("the form page through the proxy, no network source named", () => {
 
   it.each([
     "/ro/signup/x",
-    "/ro/signup/verify",
+    "/ro/signup/verify/x",
     "/ru/signup/x",
     "/RO/signup",
     "/ro/signup/",

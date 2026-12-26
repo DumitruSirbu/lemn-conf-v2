@@ -140,7 +140,7 @@ describe("the sign-up host, every sign-up variable configured and the form page 
 
   it.each([
     "/ro/signup/x",
-    "/ro/signup/verify",
+    "/ro/signup/verify/x",
     "/ru/signup/x",
     "/RO/signup",
     "/ro/%73ignup",

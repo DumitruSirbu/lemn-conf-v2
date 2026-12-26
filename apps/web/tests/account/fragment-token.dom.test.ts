@@ -10,6 +10,8 @@ import {
   takeTokenFromFragment,
   tellRouterTheFragmentIsGone,
   useFragmentToken,
+  useReopenableFragmentToken,
+  type FragmentRead,
   type FragmentSource,
 } from "@/account/fragment-token";
 import type { SignedInRequest } from "@/account/send-account-request";
@@ -189,6 +191,80 @@ describe("useFragmentToken", () => {
     expect(hook.result.current.status).toBe("present");
     expect(hook.result.current.tokenRef.current).toBe(TOKEN);
     hook.unmount();
+  });
+});
+
+describe("a fragment that changes after the page was opened", () => {
+  const NEW_TOKEN = "ZyXwVuTsRqPoNmLkJiHgFeDcBa9876543210-_ZYXWV";
+
+  function changeFragmentTo(hash: string): void {
+    addressInTest.hash = hash;
+    act(() => {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+  }
+
+  it("is not listened to by useFragmentToken, which the account pages use: the token stays where it was left", () => {
+    setAddress(`#t=${TOKEN}`);
+    const hook = renderHook(() => useFragmentToken());
+    events.length = 0;
+
+    changeFragmentTo(`#t=${NEW_TOKEN}`);
+
+    expect(events).toEqual([]);
+    expect(addressInTest.hash).toBe(`#t=${NEW_TOKEN}`);
+    expect(hook.result.current.tokenRef.current).toBe(TOKEN);
+    hook.unmount();
+  });
+
+  it("is taken out of the address and handed over by useReopenableFragmentToken, which adopts it on request", () => {
+    setAddress("");
+    const reopened: FragmentRead[] = [];
+    const hook = renderHook(() =>
+      useReopenableFragmentToken((read) => reopened.push(read)),
+    );
+    expect(hook.result.current.status).toBe("absent");
+
+    changeFragmentTo(`#t=${NEW_TOKEN}`);
+
+    expect(events).toEqual([`replaceState:${PATH}`]);
+    expect(addressInTest.hash).toBe("");
+    expect(reopened).toEqual([{ kind: "token", token: NEW_TOKEN }]);
+    act(() => {
+      hook.result.current.adopt(NEW_TOKEN);
+    });
+    expect(hook.result.current.status).toBe("present");
+    expect(hook.result.current.tokenRef.current).toBe(NEW_TOKEN);
+    hook.unmount();
+  });
+
+  it("removes a malformed fragment too, and an emptied one is left alone", () => {
+    setAddress(`#t=${TOKEN}`);
+    const reopened: FragmentRead[] = [];
+    const hook = renderHook(() =>
+      useReopenableFragmentToken((read) => reopened.push(read)),
+    );
+    events.length = 0;
+
+    changeFragmentTo("#t=short");
+    changeFragmentTo("");
+
+    expect(events).toEqual([`replaceState:${PATH}`]);
+    expect(reopened).toEqual([{ kind: "none" }]);
+    hook.unmount();
+  });
+
+  it("stops listening once unmounted", () => {
+    setAddress("");
+    const reopened: FragmentRead[] = [];
+    const hook = renderHook(() =>
+      useReopenableFragmentToken((read) => reopened.push(read)),
+    );
+    hook.unmount();
+
+    changeFragmentTo(`#t=${NEW_TOKEN}`);
+
+    expect(reopened).toEqual([]);
   });
 });
 

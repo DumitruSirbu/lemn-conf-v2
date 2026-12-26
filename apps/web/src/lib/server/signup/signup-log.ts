@@ -27,10 +27,16 @@ export interface ProvisioningAttemptFailedLine {
   readonly sqlState: string | undefined;
 }
 
-/** Which call of the store rejected: the read of a link, or the provisioning itself. */
-export type ProvisioningOperation = "read-link" | "provision";
+/** Which step of a confirmation failed: the read of a link, the hash of the password, the provisioning itself, or any
+ *  failure no step named: the guards, the network's ceiling, the breach check, or an answer that could not be made. */
+export type ProvisioningOperation =
+  | "read-link"
+  | "hash"
+  | "provision"
+  | "other";
 
-/** `readLink` or `provisionOrganization` rejected, so the visitor could not be told what happened. */
+/** A step of a confirmation failed (`readLink` or `provisionOrganization` rejected, or the password could not be
+ *  hashed), so the visitor could not be told what happened. */
 export interface ProvisioningUnsettledLine {
   readonly event: "provisioning-unsettled";
   readonly operation: ProvisioningOperation;
@@ -149,6 +155,7 @@ const PLATFORM_SCOPE = "the platform";
 const announcedCeilingFailures = new Set<string>();
 const announcedAvailabilityFailures = new Set<string>();
 const announcedSubmissionFailures = new Set<string>();
+const announcedUnsettledFailures = new Set<string>();
 
 /**
  * Writes that a sign-up ceiling could not be judged, once for the process and for each ceiling and cause, so that
@@ -240,6 +247,28 @@ export function reportSubmissionFailure(
         stage,
         errorType,
         sqlState,
+      });
+    }
+  });
+}
+
+/**
+ * Writes which step of a confirmation failed, once for the process and for each step and type name, so that traffic
+ * cannot flood the log with what an outage already said. Only the failure's type name is kept, from the store's reduced
+ * cause when it has one; a message, a code or a value is never read into the line. Never throws.
+ */
+export function reportProvisioningUnsettled(
+  operation: ProvisioningOperation,
+  failure: unknown,
+): void {
+  quietly(() => {
+    const { errorType } = reducedFactsOf(failure);
+    const key = `${operation}/${errorType}`;
+    if (claimFirstLine(announcedUnsettledFailures, PLATFORM_SCOPE, key)) {
+      writeSignUpLine({
+        event: "provisioning-unsettled",
+        operation,
+        errorType,
       });
     }
   });

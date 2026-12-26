@@ -79,6 +79,15 @@ export interface FragmentToken {
  * effects have run, and the router's history patch is one of them.
  */
 export function useFragmentToken(): FragmentToken {
+  const { status, tokenRef, discard } = useFragmentTokenState();
+  return { status, tokenRef, discard };
+}
+
+interface FragmentTokenState extends FragmentToken {
+  readonly setStatus: (status: FragmentTokenStatus) => void;
+}
+
+function useFragmentTokenState(): FragmentTokenState {
   const tokenRef = useRef<string | undefined>(undefined);
   const hasReadRef = useRef(false);
   const hadFragmentRef = useRef(false);
@@ -103,5 +112,52 @@ export function useFragmentToken(): FragmentToken {
     tokenRef.current = undefined;
   }, []);
 
-  return { status, tokenRef, discard };
+  return { status, setStatus, tokenRef, discard };
+}
+
+export interface ReopenableFragmentToken extends FragmentToken {
+  /** Makes a token taken from a reopened address the one the page holds, and the status `present`. */
+  readonly adopt: (token: string) => void;
+}
+
+/**
+ * `useFragmentToken` for a page that the mail's link may be opened in again, in the tab that already holds it: the
+ * browser then changes only the fragment and fires `hashchange`, loading nothing. An opt-in; the account pages do not
+ * listen. A non-empty fragment is taken out of the address at once, a malformed one too, and handed to `onReopen`;
+ * what to do with it (read it now, hold it until a request is answered, ignore a malformed one) is the page's.
+ *
+ * The router is already mounted by then and `history.replaceState` is its own patched copy, so the removal here is the
+ * call that ends the router's copy of the address (`canonicalUrl`, the route learned for the path), as
+ * `tellRouterTheFragmentIsGone` does after the first read.
+ */
+export function useReopenableFragmentToken(
+  onReopen: (read: FragmentRead) => void,
+): ReopenableFragmentToken {
+  const { setStatus, ...token } = useFragmentTokenState();
+  const onReopenRef = useRef(onReopen);
+
+  useLayoutEffect(() => {
+    onReopenRef.current = onReopen;
+  }, [onReopen]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      if (window.location.hash === "") return;
+      onReopenRef.current(takeTokenFromFragment(window));
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+    };
+  }, []);
+
+  const adopt = useCallback(
+    (reopened: string) => {
+      token.tokenRef.current = reopened;
+      setStatus("present");
+    },
+    [setStatus, token.tokenRef],
+  );
+
+  return { ...token, adopt };
 }

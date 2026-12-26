@@ -256,7 +256,7 @@ describe("the route tree", () => {
   const APP_DIRECTORY = join(import.meta.dirname, "../src/app");
   const ROUTE_FILES = /(^|\/)(page\.tsx|route\.ts)$/;
 
-  it("holds the form page and two route handlers under a `signup` segment: the availability and the submit routes, which answer as the catch-all off the sign-up host, and the page, which the proxy rewrites away from every other host", () => {
+  it("holds the two pages and four route handlers under a `signup` segment: the availability, submit and two verify routes, which answer as the catch-all off the sign-up host, and the form and confirmation pages, which the proxy rewrites away from every other host", () => {
     const entries = readdirSync(APP_DIRECTORY, { recursive: true }).map(String);
 
     const signUpRoutes = entries.filter(
@@ -267,8 +267,11 @@ describe("the route tree", () => {
 
     expect(signUpRoutes.sort()).toEqual([
       "(platform)/[locale]/signup/page.tsx",
+      "(platform)/[locale]/signup/verify/page.tsx",
       "api/signup/availability/route.ts",
       "api/signup/submit/route.ts",
+      "api/signup/verify/confirm/route.ts",
+      "api/signup/verify/read/route.ts",
     ]);
   });
 

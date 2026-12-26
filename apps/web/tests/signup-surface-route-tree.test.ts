@@ -105,9 +105,10 @@ describe("the listed sign-up pages", () => {
     },
   );
 
-  it("are the form page alone: a page joins the list in the commit that adds its page.tsx", () => {
+  it("are the form page and the confirmation page: a page joins the list in the commit that adds its page.tsx", () => {
     expect(listedSignUpPages()).toEqual([
       { segments: ["signup"], kind: "form" },
+      { segments: ["signup", "verify"], kind: "verify" },
     ]);
   });
 });

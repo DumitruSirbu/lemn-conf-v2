@@ -13,8 +13,12 @@ vi.mock("@/lib/server/signup/signup-services", async (importOriginal) => ({
   getSignUpServices: (): SignUpServices => ({
     signUps: currentSignUpWorld().store,
     liveNames: currentSignUpWorld().liveNames,
-    get provisioning(): never {
-      throw new Error("This test has no provisioning store.");
+    get provisioning() {
+      const { provisioning } = currentSignUpWorld();
+      if (provisioning === undefined) {
+        throw new Error("This test has no provisioning store.");
+      }
+      return provisioning;
     },
   }),
 }));

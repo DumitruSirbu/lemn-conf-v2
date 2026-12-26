@@ -528,6 +528,14 @@ const SIGN_UP_HANDLER_REASONS: ReadonlyMap<string, string> = new Map([
     "api/signup/submit",
     "the submit handler answers the catch-all's 404 on any host that is not the sign-up host, before it asks anything",
   ],
+  [
+    "api/signup/verify/read",
+    "the read handler answers the catch-all's 404 on any host that is not the sign-up host, before it asks anything",
+  ],
+  [
+    "api/signup/verify/confirm",
+    "the confirm handler answers the catch-all's 404 on any host that is not the sign-up host, before it asks anything",
+  ],
 ]);
 const UNMATCHED_CATCH_ALLS: ReadonlySet<string> = new Set([
   "api/[...unmatched]",

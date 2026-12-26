@@ -775,6 +775,18 @@ describe("QA part B: an allowlist entry whose reason can stop holding is pinned 
       "@/lib/server/signup/signup-surface",
       "@/lib/server/signup/submit-sign-up",
     ],
+    "api/signup/verify/read/route.ts": [
+      "next/server",
+      "@/app/api/[...unmatched]/route",
+      "@/lib/server/signup/confirm-sign-up",
+      "@/lib/server/signup/served-sign-up-hosts",
+    ],
+    "api/signup/verify/confirm/route.ts": [
+      "next/server",
+      "@/app/api/[...unmatched]/route",
+      "@/lib/server/signup/confirm-sign-up",
+      "@/lib/server/signup/served-sign-up-hosts",
+    ],
     "(platform)/[locale]/signup/layout.tsx": [
       "../../../globals.css",
       "@/i18n/routing",
@@ -787,14 +799,18 @@ describe("QA part B: an allowlist entry whose reason can stop holding is pinned 
     "(platform)/[locale]/signup/page.tsx": [
       "@/i18n/content",
       "@/lib/server/account/challenge-page-props",
-      "@/lib/server/signup/signup-services",
-      "@/lib/server/signup/signup-surface",
+      "@/lib/server/signup/require-sign-up-surface",
       "@/signup/signup-form",
       "next",
       "next-intl/server",
-      "next/headers",
-      "next/navigation",
-      "next/server",
+    ],
+    "(platform)/[locale]/signup/verify/page.tsx": [
+      "@/account/privacy-notice-version",
+      "@/i18n/content",
+      "@/lib/server/signup/require-sign-up-surface",
+      "@/signup/signup-confirmation",
+      "next",
+      "next-intl/server",
     ],
     "(platform)/[locale]/signup/not-found.tsx": [
       "@/account/account-form-parts",

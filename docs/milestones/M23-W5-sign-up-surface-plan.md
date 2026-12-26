@@ -328,6 +328,86 @@ What the slice built differs from, or adds to, what the sections above say:
   decisions in `signup-wire.ts`, `signup-refusals.ts`, `signup-feedback.ts`, `signup-values.ts` and
   `signup-availability-state.ts`. The copy hooks are in `i18n/use-content.ts`; `TurnstileAction` includes the sign-up action.
 
+### As built, W5-S5 (the confirmation)
+
+What the slice built differs from, or adds to, what the sections above say:
+
+- **The wire.** Every settled state is a `200` with `{ "outcome": <word> }`: `ready` (with `displayName`, `email`, `host`;
+  the read only), `go-to-login` (with `loginUrl`, D9), `address-taken`, `link-expired`, `try-again` (the confirmation
+  only). Every refusal is a `{ "status": <word> }`: `400 invalid-input` with `issues` of `{ field, code }` (the password's
+  codes, `PASSWORD_BREACHED` included, and `consent` `NOT_GIVEN`), `409 terms-changed`, `429 rate-limited`, `503
+  unavailable` (nothing was tried) and `503 unsettled` (the call to provisioning rejected, or its answer could not be made
+  into a login address). The words are one module, `signup-confirmation-answer.ts`, which both ends import.
+- **A made-up token is answered as an expired link** (`200 link-expired`), after the ceiling has counted it, with no read,
+  no password rule, no breach call and no hash. A body that is no JSON object is counted and answered `400`.
+- **Two nets.** Anything before `provisionOrganization` that fails (the store cannot be made, `readLink` rejects, the hash
+  cannot be made) is `503 unavailable`. The call itself has a net of its own: its rejection, or a login address that is not
+  one label of the apex with a served language, is `503 unsettled`, never `unavailable`. The route does not read the row
+  again after a rejection: the store has already settled by reading it, and rejects only when that read failed too.
+- **`provisioning-unsettled` (§4.2) gained two step words, `hash` and `other`**, and **is written once for the process
+  and for each step and type name** (`reportProvisioningUnsettled`, one new module-level `Set`, in the module-state
+  census; §4.2's row does not say "once", unlike its neighbours). `read-link` covers the store that could not be made;
+  `other` is for any failure that no step named (the guards, the network's ceiling, the breach check, an answer that could
+  not be made), so that no `503` of the routes is silent. A framework control-flow signal is passed on before any line is
+  written, from every step including the call to provisioning (the store calls no framework function, so none can come
+  from it; a response that is not ours reads on the page as a failed request, and the read that follows finds the
+  organization if there is one).
+- **The terms.** The page carries `currentPrivacyNoticeVersion()` (the first entry of the domain's list, a placeholder
+  until G2) and sends it back as `consentVersion`; the server compares it with its own after the password and the terms
+  have been judged and before the breach call.
+- **The client.** `fragment-token` as the reset page uses it. The read goes out once on load (a ref guards Strict Mode, which
+  would otherwise spend two of the 20 hourly hits). A late read answer never replaces a newer one (an attempt counter); a
+  confirmation whose outcome is unknown (no answer, a request given up at 35 s, any other `5xx`, a `200` it cannot read, a
+  login address that is not `https`, exactly one label under the apex, with the account login's path and nothing else,
+  and a `200 ready`, which only a read can answer) ends in the `unsettled` screen, and so does a `503 unavailable` after a
+  `try-again`, since the first batch may still commit. That screen **keeps the token** and offers the account forms' retry
+  word, which reads the link again (the login if the organization was made, the form if the link is still live); the page
+  remembers that an attempt may have committed, so no later `503 unavailable` says that nothing changed. Its mark shows a
+  question mark (`aria-hidden`). A read given up on at 15 s is a failed request with a retry, not "the connection dropped" (it is not
+  known to be down). The fields hold still while a confirmation is out, so an answer about the password that was sent is
+  never shown beside another one; the password takes focus when the form first appears and after a retry.
+  **The mail's link opened again in the tab that holds the page** (`hashchange`, an opt-in, `useReopenableFragmentToken`,
+  so the reset and confirm-email pages are unchanged) takes the token out of the address at once and starts the page over
+  with it: the password, the terms and the notice are cleared, a new read goes out, and older answers are ignored. While a
+  confirmation is out the token is held and read after its answer, unless that answer sent the person to the login. A
+  malformed fragment is removed too, and shows the expired screen only when no good token is held. **Terms that changed
+  (`409`)** keep the token and the typed password, untick the box, keep their sentence beside it, and turn the button into
+  the retry word, which puts the fragment back and reloads the page in one call (the page takes it out again on load and is
+  rendered with the terms in force now; the typed password does not survive the reload). A read that got no answer says
+  the connection broke and "open the link again", not that something typed was kept.
+  `READ_TIMEOUT_MS` (15 s) and `CONFIRM_TIMEOUT_MS` (35 s) are **provisional** and lie above the routes' worst
+  cases (read about 8 s, confirm `maxDuration = 30`); the read route names no `maxDuration`. The fetch keeps
+  `referrerPolicy: "same-origin"` as every token page does (`send-account-request.ts`: under `no-referrer` a POST's
+  `Origin` may read `null` and the cross-site guard refuses it); the page's own header is `no-referrer`, and the token is
+  never in an address when the request goes.
+- **Excess files, declared** (§7 named five): `framework-signal.ts` (`rethrowFrameworkSignal`, moved out of
+  `submit-sign-up.ts` so that both routes use one), `require-sign-up-surface.ts` (the form page's surface check, moved out
+  of its `page.tsx` for the same reason), `served-sign-up-hosts.ts` (the two routes' surface and host check), `signup-log.ts`,
+  `signup-form.module.css`, and in `src/signup/`: `signup-confirmation-answer.ts`, `signup-confirmation-feedback.ts`,
+  `signup-confirmation-parts.tsx`, `signup-confirmation-support.ts`, `signup-login-address.ts`, `use-sign-up-confirmation.ts`; and
+  `account/fragment-token.ts` (the opt-in hook). The two earlier routes keep their own copy of the surface
+  check; they were not touched.
+- **Pins that moved:** the list is now two pages (`/ro/signup/verify` is no longer an empty `404` and its Russian twin is a
+  `307`), four census files gained the three new entries, the 108-combination table of handlers gained the two routes
+  (and counts the provisioning store's calls), and a 108-combination table exists for the verify page.
+- **Still without words, for the owner:**
+  - `signUp.confirmation.errors.termsChanged` ("Reîncarcă pagina și citește-i din nou") tells people to reread terms that
+    the page does not show (only the checkbox sentence is there). Told as the approved sentence, beside the box; its button
+    reloads the page with the token.
+  - **Any reload of the good form** (a person who presses reload, or a browser that restores the tab) finds no token in
+    the address and shows the "expired" screen, which may be untrue. Left as it is; suggested sentence: "Deschide din nou
+    link-ul din e-mail."
+  - The `unsettled` screen's button uses the account forms' retry word ("Încearcă din nou"); no approved sentence says
+    what it does.
+  - The screen for a read that failed (a limit, an outage, no connection) has no heading of its own and uses the page's
+    title above the notice.
+- **Follow-up, not this slice's:** the reset and confirm-email pages still read the fragment once, so the mail's link
+  opened again in the tab that holds them changes nothing there; they can adopt `useReopenableFragmentToken` (a separate
+  change, with its own answers to a request that is out).
+- **Not checked here:** the scroll clearance of the 503 notice's retry button at 1280 x 800 (the clearance went from 160 to
+  168 px; no browser was run) and the missing focus ring on an ending's heading, a real browser, the 390 x 844 captures and the real hash's cost (W5-S6 and QA); the store's own
+  deadlines (persistence tests); that the deployment allows `maxDuration = 30`.
+
 ## 7. Slices
 
 Order and lanes are in §8. Production-file counts exclude paired tests (WORKFLOW, *Scope discipline*).

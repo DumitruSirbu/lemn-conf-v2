@@ -101,7 +101,7 @@ describe("which paths of the sign-up host are served", () => {
     "/ro/signup.",
     "/ro/signup.json",
     "/ro/signup.rsc",
-    "/ro/signup/verify",
+    "/ro/signup/verify/x",
     "/ro/signup/x",
     "/ro/signup/__nextjs",
     "/ro/_unmatched",
@@ -112,7 +112,7 @@ describe("which paths of the sign-up host are served", () => {
     "/ro/signup\\x",
     "/ru/signup/",
     "/RU/signup",
-    "/ru/signup/verify",
+    "/ru/signup/verify/x",
     "/xx/signup",
     "/signup",
     "/ro",
@@ -406,7 +406,7 @@ describe("the Russian twin and its redirect", () => {
   it("never sends a path that is not the listed Russian page: a twin of an unlisted page, a trailing slash, another case", async () => {
     for (const target of [
       "/ru/signup/",
-      "/ru/signup/verify",
+      "/ru/signup/verify/x",
       "/RU/signup",
       "/ru//signup",
       "/ru/signup%2F",

@@ -138,7 +138,7 @@ describe("counted only where a network source is named", () => {
     recorded.mockClear();
 
     await read("/ru/signup");
-    await read("/ro/signup/verify");
+    await read("/ro/signup/verify/x");
     await read("/ro/signup/");
     await read("/api/signup/availability", { method: "POST" });
     await read("/ro/signup", { host: "acme.tenants.example" });

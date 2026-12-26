@@ -438,9 +438,10 @@ describe("judgeSignUpRequest, over the same 108 combinations", () => {
     },
   );
 
-  it("lists the form page and no other, so nothing but the four handlers and that page can ever pass on the host", () => {
+  it("lists the form page and the confirmation page and no other, so nothing but the four handlers and those two pages can ever pass on the host", () => {
     expect(listedSignUpPages()).toEqual([
       { segments: ["signup"], kind: "form" },
+      { segments: ["signup", "verify"], kind: "verify" },
     ]);
   });
 });

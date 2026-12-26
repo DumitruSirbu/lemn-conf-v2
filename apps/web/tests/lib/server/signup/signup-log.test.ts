@@ -6,6 +6,7 @@ import {
   SIGNUP_LOG_LABEL,
   writePlatformHostLinkReachedProvisioning,
   writeProvisioningAttemptFailure,
+  reportProvisioningUnsettled,
   writeSignUpLine,
 } from "@/lib/server/signup/signup-log";
 import type { SignUpLine } from "@/lib/server/signup/signup-log";
@@ -577,5 +578,95 @@ describe("the submit route's two lines", () => {
       ],
     ]);
     expect(JSON.stringify(calls)).not.toMatch(/marker/i);
+  });
+});
+
+describe("the confirmation routes' line, once for each step and type name", () => {
+  function written(report: () => void): unknown[][] {
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    report();
+    return error.mock.calls;
+  }
+
+  it("writes the step and the type name of what failed and never its message", () => {
+    const failure = Object.assign(new Error("ERROR-TEXT-MARKER a@b.example"), {
+      name: "StepOneBoom",
+    });
+
+    const calls = written(() => {
+      reportProvisioningUnsettled("hash", failure);
+    });
+
+    expect(calls).toEqual([
+      [
+        "[signup]",
+        {
+          event: "provisioning-unsettled",
+          operation: "hash",
+          errorType: "StepOneBoom",
+        },
+      ],
+    ]);
+    expect(JSON.stringify(calls)).not.toMatch(/marker/i);
+  });
+
+  it("writes a step and type name once, and each other pair of its own", () => {
+    const boom = (name: string) => Object.assign(new Error("m"), { name });
+
+    const calls = written(() => {
+      reportProvisioningUnsettled("provision", boom("RepeatedBoom"));
+      reportProvisioningUnsettled("provision", boom("RepeatedBoom"));
+      reportProvisioningUnsettled("read-link", boom("RepeatedBoom"));
+      reportProvisioningUnsettled("provision", boom("OtherBoom"));
+    });
+
+    expect(calls.map(([, fields]) => fields)).toEqual([
+      {
+        event: "provisioning-unsettled",
+        operation: "provision",
+        errorType: "RepeatedBoom",
+      },
+      {
+        event: "provisioning-unsettled",
+        operation: "read-link",
+        errorType: "RepeatedBoom",
+      },
+      {
+        event: "provisioning-unsettled",
+        operation: "provision",
+        errorType: "OtherBoom",
+      },
+    ]);
+  });
+
+  it("names a type that is no identifier as unknown, and never throws for a hostile value", () => {
+    const hostile = new Proxy(
+      {},
+      {
+        get: () => {
+          throw new Error("trap");
+        },
+      },
+    );
+
+    const calls = written(() => {
+      reportProvisioningUnsettled(
+        "read-link",
+        Object.assign(new Error("m"), {
+          name: "not an identifier; echo secret",
+        }),
+      );
+      expect(() => {
+        reportProvisioningUnsettled("hash", hostile);
+      }).not.toThrow();
+    });
+
+    expect(calls[0]?.[1]).toEqual({
+      event: "provisioning-unsettled",
+      operation: "read-link",
+      errorType: "UnknownError",
+    });
   });
 });

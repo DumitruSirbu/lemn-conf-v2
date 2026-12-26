@@ -2,7 +2,11 @@ import {
   FakeProvisioningDatabase,
   FakeProvisioningSignUpStore,
 } from "@lemnaria/persistence";
-import type { DirectoryNames, LiveNameDirectory } from "@lemnaria/persistence";
+import type {
+  DirectoryNames,
+  LiveNameDirectory,
+  ProvisioningStore,
+} from "@lemnaria/persistence";
 
 /** The live directory of a test world: the slugs and hosts the test says are held, and nothing else. */
 export class FakeLiveNames implements LiveNameDirectory {
@@ -23,6 +27,8 @@ function newWorld() {
     database,
     store: new FakeProvisioningSignUpStore(database),
     liveNames: new FakeLiveNames(),
+    /** The provisioning store of the test, which no test has until it brings one (`provisionWith`). */
+    provisioning: undefined as ProvisioningStore | undefined,
   };
 }
 
@@ -34,4 +40,9 @@ export function currentSignUpWorld() {
 
 export function freshSignUpWorld(): void {
   current = newWorld();
+}
+
+/** Gives the running test a provisioning store: the one `getSignUpServices().provisioning` then answers with. */
+export function provisionWith(provisioning: ProvisioningStore): void {
+  current.provisioning = provisioning;
 }

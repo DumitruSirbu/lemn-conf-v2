@@ -15,7 +15,7 @@
  * form and the challenge are scrolled clear of the sticky foot (the button and its line, which cover the bottom of the
  * screen), whatever answer moved focus there. */
 .frame {
-  --footer-clearance: calc(160px + env(safe-area-inset-bottom, 0px));
+  --footer-clearance: calc(168px + env(safe-area-inset-bottom, 0px));
 }
 
 .frame input,
@@ -27,6 +27,12 @@
 .frame select,
 .frame [tabindex="-1"] {
   scroll-margin-bottom: var(--footer-clearance);
+}
+
+/* A heading takes focus when an ending replaces the page, so that a screen reader starts at its first word; it is not
+ * a control, so it draws no ring. The notice that heads the form keeps its own. */
+.frame h1[tabindex="-1"]:focus-visible {
+  outline: none;
 }
 
 .challenge:focus-visible {
@@ -112,7 +118,8 @@
   border-radius: 12px;
 }
 
-.languageOption:has(input:checked) {
+.languageOption:has(input:checked),
+.consent:has(input:checked) {
   background: var(--selected-surface, #ece7dd);
   border-color: var(--accent);
 }
@@ -127,5 +134,65 @@
   width: 20px;
   height: 20px;
   margin: 0;
+  accent-color: var(--accent);
+}
+
+/* The confirmation page's summary of the link: the company, the address the mail went to and the address the
+ * configurator will have. A value is the person's own text, so it breaks wherever it must rather than widen the page. */
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  margin: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.summaryRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.summaryTerm {
+  font: 700 12.5px/1.2 var(--font-ui);
+  color: var(--ink-muted);
+}
+
+.summaryValue {
+  margin: 0;
+  font: 400 16px/1.35 var(--font-ui);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* The terms' box: as tall as any touch target, the sentence beside it. */
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: var(--touch-target);
+  padding: 10px 14px;
+  font: 400 14px/1.4 var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.consent:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.consentInput {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
   accent-color: var(--accent);
 }

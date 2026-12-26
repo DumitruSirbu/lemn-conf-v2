@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as unmatched from "@/app/api/[...unmatched]/route";
 import * as route from "@/app/api/signup/availability/route";
 import * as submitRoute from "@/app/api/signup/submit/route";
+import * as confirmRoute from "@/app/api/signup/verify/confirm/route";
+import * as readRoute from "@/app/api/signup/verify/read/route";
 
 import {
   ANOTHER_DATABASE,
@@ -14,13 +16,19 @@ import {
   TENANT_APEX,
 } from "../support/signup-surface-world";
 import { submitPost } from "../support/signup-submit-world";
+import {
+  CONFIRM_URL,
+  READ_URL,
+  scriptedProvisioning,
+  verifyPost,
+} from "../support/signup-verify-world";
 
 /**
  * M23 W5-S3, SU-2 at the handlers (plan section 4.4, "how it is tested", 3): over the 108 combinations of
  * `TRUSTED_HOST_SOURCE` x `PLATFORM_SIGNUP_HOST` x `TENANT_APEX` x the provisioning connection, the surface is on in
  * exactly one, and in the other 107 the handler of the sign-up host answers what `api/[...unmatched]` answers and calls
  * no store, directory or counter. W5-S4a adds the submit handler to the same table (the second block below), W5-S5 adds
- * its two; the page half comes with the pages.
+ * its two (the third block), and the page half is `signup-verify-page.test.ts`.
  */
 
 interface Setting {
@@ -122,6 +130,8 @@ interface Handler {
   /** What the handler answers in the one combination that turns the surface on, with the settings this table gives. */
   readonly statusWhenOn: number;
   readonly bodyWhenOn: unknown;
+  /** Whether the handler, with the surface on, asks the provisioning store for the link it was given. */
+  readonly asksTheLink: boolean;
 }
 
 const HANDLERS: readonly Handler[] = [
@@ -134,6 +144,7 @@ const HANDLERS: readonly Handler[] = [
     unmatched: () => unmatched.POST(),
     statusWhenOn: 200,
     bodyWhenOn: { status: "available" },
+    asksTheLink: false,
   },
   {
     // The table sets no Turnstile secret, so the first thing the surface-on submit refuses is the challenge, after the
@@ -146,6 +157,39 @@ const HANDLERS: readonly Handler[] = [
     unmatched: () => unmatched.POST(),
     statusWhenOn: 503,
     bodyWhenOn: { status: "unavailable" },
+    asksTheLink: false,
+  },
+  // The table gives the surface no provisioning store, so the first thing a surface-on read or confirmation asks of the
+  // link, after the network's ceiling has been counted, is refused as a store that cannot be made.
+  {
+    name: "verify read",
+    post: (host) =>
+      readRoute.POST(
+        verifyPost(
+          READ_URL,
+          { token: "C".repeat(43) },
+          host === undefined ? {} : { host },
+        ),
+      ),
+    unmatched: () => unmatched.POST(),
+    statusWhenOn: 503,
+    bodyWhenOn: { status: "unavailable" },
+    asksTheLink: true,
+  },
+  {
+    name: "verify confirm",
+    post: (host) =>
+      confirmRoute.POST(
+        verifyPost(
+          CONFIRM_URL,
+          { token: "C".repeat(43), password: "x", hasConsented: true },
+          host === undefined ? {} : { host },
+        ),
+      ),
+    unmatched: () => unmatched.POST(),
+    statusWhenOn: 503,
+    bodyWhenOn: { status: "unavailable" },
+    asksTheLink: true,
   },
 ];
 
@@ -164,9 +208,15 @@ describe.each(HANDLERS.map((handler) => [handler.name, handler] as const))(
     )("%s", async (_title, combination) => {
       stubCombination(combination);
       const spies = spyOnEveryStore();
+      const provisioning = scriptedProvisioning({
+        readLink: () => Promise.reject(new Error("the link is not readable")),
+      });
       const expected = handler.unmatched();
 
       const answer = await handler.post();
+      const linkReads = combination.isOn && handler.asksTheLink ? 1 : 0;
+      expect(provisioning.readLink).toHaveBeenCalledTimes(linkReads);
+      expect(provisioning.provisionOrganization).not.toHaveBeenCalled();
 
       if (combination.isOn) {
         expect(answer.status).toBe(handler.statusWhenOn);
