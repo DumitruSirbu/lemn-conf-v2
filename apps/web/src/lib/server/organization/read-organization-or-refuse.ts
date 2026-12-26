@@ -1,14 +1,19 @@
 import "server-only";
 
-import type { OrganizationId } from "@lemnaria/persistence";
+import type { OrganizationId, OrganizationKind } from "@lemnaria/persistence";
 import { unstable_rethrow } from "next/navigation";
 import type { NextResponse } from "next/server";
 
 import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 
-/** The organization of the request a route serves, or the answer for a request whose organization cannot be told. */
+/** The organization of the request a route serves, with the kind the directory holds for it, or the answer for a
+ *  request whose organization cannot be told. */
 export type OrganizationOrRefusal =
-  | { readonly kind: "organization"; readonly organization: OrganizationId }
+  | {
+      readonly kind: "organization";
+      readonly organization: OrganizationId;
+      readonly organizationKind: OrganizationKind;
+    }
   | { readonly kind: "refused"; readonly response: NextResponse };
 
 /** What a route says of a request whose organization cannot be told: how it writes the failure down, and what it
@@ -29,8 +34,8 @@ export async function readOrganizationOrRefuse({
   unavailable,
 }: OrganizationRefusal): Promise<OrganizationOrRefusal> {
   try {
-    const { id } = await resolveRequestOrganization();
-    return { kind: "organization", organization: id };
+    const { id, kind } = await resolveRequestOrganization();
+    return { kind: "organization", organization: id, organizationKind: kind };
   } catch (failure) {
     unstable_rethrow(failure);
     report(failure);

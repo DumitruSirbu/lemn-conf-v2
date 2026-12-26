@@ -116,6 +116,18 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     STORE_GETTER_TEST,
   ),
   storeMapOf(
+    "entitlement/daily-allowance-store-instance.ts",
+    "storesByOrganization",
+    "lib/server/entitlement/daily-allowance-store-instance.test.ts",
+    STORE_GETTER_TEST,
+  ),
+  storeMapOf(
+    "entitlement/premium-pass-store-instance.ts",
+    "storesByOrganization",
+    "lib/server/entitlement/premium-pass-store-instance.test.ts",
+    STORE_GETTER_TEST,
+  ),
+  storeMapOf(
     "rate-limit/rate-limit-store-instance.ts",
     "storesByOrganization",
     "lib/server/rate-limit/rate-limit-store-instance.test.ts",

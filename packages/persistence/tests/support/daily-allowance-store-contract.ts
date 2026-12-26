@@ -1,3 +1,7 @@
+import {
+  canUse,
+  freeConsumerEntitlements,
+} from "@lemnaria/configurator-domain";
 import { fc } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
@@ -12,6 +16,21 @@ const NEXT_DAY = "2001-03-11";
 const LAST_DAY_BEFORE_CUTOFF = "2001-03-09";
 const SEED = 20261225;
 const FIGURES = [0, 1, 2, 3, 4, 5] as const;
+const LARGEST_FIGURE_UNDER_PARITY = 3;
+
+/** Every day's count from 0 to one past the figure, at each figure from 0 to the largest the parity holds for. */
+const PARITY_CASES = Array.from(
+  { length: LARGEST_FIGURE_UNDER_PARITY + 1 },
+  (_unused, figure) => figure,
+).flatMap((figure) =>
+  Array.from(
+    { length: figure + 2 },
+    (_unused, usedToday): [figure: number, usedToday: number] => [
+      figure,
+      usedToday,
+    ],
+  ),
+);
 
 export interface DailyAllowanceStoreContractSubject {
   /** A store bound to one organization, over the database the rival's store shares. */
@@ -22,7 +41,8 @@ export interface DailyAllowanceStoreContractSubject {
   readonly newAccountId: () => string;
   /** How many runs the two-organization property takes: a database run is a round trip per spend. */
   readonly propertyRuns: number;
-  /** The property's own time budget, for a database run that makes a round trip per spend; absent, vitest's default. */
+  /** The time budget of a case that makes several spends, for a database run that makes a round trip per spend; absent,
+   *  vitest's default. */
   readonly propertyTimeoutMs?: number;
 }
 
@@ -52,7 +72,7 @@ function oneToN(n: number): number[] {
 export function describeDailyAllowanceStoreContract(
   subject: DailyAllowanceStoreContractSubject,
 ): void {
-  const { createStore, newAccountId } = subject;
+  const { createStore, newAccountId, propertyTimeoutMs } = subject;
 
   describe("spendOne", () => {
     it.each(FIGURES)(
@@ -152,6 +172,31 @@ export function describeDailyAllowanceStoreContract(
 
       expect(answer).toEqual({ kind: "spent", usedToday: 1 });
     });
+
+    it.each(PARITY_CASES)(
+      "spends at figure %i on a day already spent %i times exactly when the domain's canUse says the day has room",
+      async (figure, usedToday) => {
+        const store = createStore();
+        const accountId = newAccountId();
+        // A count above the figure is reached under a larger one, as when the configured figure is lowered mid-day.
+        const setup = await spendTimes(store, usedToday, {
+          accountId,
+          day: DAY,
+          figure: figure + 1,
+        });
+        expect(spentCountsOf(setup)).toEqual(oneToN(usedToday));
+
+        const answer = await store.spendOne({ accountId, day: DAY, figure });
+
+        expect(answer.kind === "spent").toBe(
+          canUse(freeConsumerEntitlements(figure), {
+            kind: "new-kitchen",
+            usedToday,
+          }),
+        );
+      },
+      propertyTimeoutMs,
+    );
 
     it("answers with the kind and the count alone, and the count as a number", async () => {
       const store = createStore();

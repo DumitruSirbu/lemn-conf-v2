@@ -70,6 +70,18 @@ vi.mock("@/lib/server/rate-limit/rate-limit-store-instance", () => ({
     requestWorldApi().rateLimitStoreOf(organization),
 }));
 
+// A consumer organization's two stores answer only for an organization the test registered (`registerConsumerStores`);
+// for any other they throw, so a manufacturer's request that reaches either one fails its test.
+vi.mock("@/lib/server/entitlement/daily-allowance-store-instance", () => ({
+  getDailyAllowanceStore: (organization: OrganizationId) =>
+    requestWorldApi().dailyAllowanceStoreOf(organization),
+}));
+
+vi.mock("@/lib/server/entitlement/premium-pass-store-instance", () => ({
+  getPremiumPassStore: (organization: OrganizationId) =>
+    requestWorldApi().premiumPassStoreOf(organization),
+}));
+
 vi.mock("@/lib/server/csp/csp-report-store-instance", () => ({
   getCspReportStore: (organization: OrganizationId) =>
     requestWorldApi().cspReportStoreOf(organization),
