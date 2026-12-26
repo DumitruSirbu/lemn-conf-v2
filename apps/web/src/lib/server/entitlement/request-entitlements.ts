@@ -7,6 +7,7 @@ import {
 import type { Entitlements } from "@lemnaria/configurator-domain";
 import type { AllowanceSpend, OrganizationId } from "@lemnaria/persistence";
 
+import { freeNewKitchensPerDayOf } from "@/lib/server/entitlement/free-allowance-figure";
 import { getDailyAllowanceStore } from "@/lib/server/entitlement/daily-allowance-store-instance";
 import { getPremiumPassStore } from "@/lib/server/entitlement/premium-pass-store-instance";
 import {
@@ -85,4 +86,51 @@ export async function passExpiryOf({
 export function secondsToNextUtcDay(nowMs: number): number {
   const { endsAt } = utcWindowOf(new Date(nowMs), MINUTES_PER_DAY);
   return Math.ceil((endsAt.getTime() - nowMs) / MS_PER_SECOND);
+}
+
+/** Who a new kitchen is spent for: the account the caller proved, or the caller's own answer for why there is none. */
+export type SpendOwner<Stop> =
+  | { readonly kind: "account"; readonly accountId: string }
+  | { readonly kind: "stopped"; readonly stop: Stop };
+
+export interface ConsumerSpendRequest<Stop> {
+  readonly organization: OrganizationId;
+  readonly nowMs: number;
+  /** Asked once the figure is known to be sound and before anything is spent, so a caller's own refusals (a session, a
+   *  source that must exist) cost nothing. */
+  readonly ownerOfSpend: () => Promise<SpendOwner<Stop>>;
+}
+
+export type ConsumerSpend<Stop> =
+  | { readonly kind: "spent"; readonly accountId: string }
+  | { readonly kind: "refused"; readonly retryAfterSeconds: number }
+  | { readonly kind: "misconfigured" }
+  | { readonly kind: "stopped"; readonly stop: Stop };
+
+/**
+ * The one place a consumer organization's new kitchen is counted, for the mint and the copy alike: the configured
+ * figure, then the caller's own judgement of whose kitchen it is, then one spend. A store that fails rejects.
+ */
+export async function spendConsumerNewKitchen<Stop>({
+  organization,
+  nowMs,
+  ownerOfSpend,
+}: ConsumerSpendRequest<Stop>): Promise<ConsumerSpend<Stop>> {
+  const figure = freeNewKitchensPerDayOf(process.env);
+  if (figure.kind === "misconfigured") return { kind: "misconfigured" };
+  const owner = await ownerOfSpend();
+  if (owner.kind === "stopped") return owner;
+  const spend = await spendNewKitchen({
+    organization,
+    accountId: owner.accountId,
+    nowMs,
+    entitlements: consumerEntitlementsOf({
+      nowMs,
+      newKitchensPerDay: figure.newKitchensPerDay,
+    }),
+  });
+  if (spend.kind === "refused") {
+    return { kind: "refused", retryAfterSeconds: secondsToNextUtcDay(nowMs) };
+  }
+  return { kind: "spent", accountId: owner.accountId };
 }

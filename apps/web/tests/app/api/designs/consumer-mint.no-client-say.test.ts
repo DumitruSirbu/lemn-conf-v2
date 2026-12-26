@@ -1,6 +1,13 @@
 import { fc } from "@fast-check/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  DICTIONARY_NAMES,
+  additions,
+  cookieHeaderOf,
+  queryStringOf,
+  type Additions,
+} from "../../../support/hostile-request-additions";
 import { CONSUMER } from "../../../lib/server/organization/directory-for-tests";
 import {
   consumerMintTrace,
@@ -48,35 +55,6 @@ const FAR_FUTURE = new Date("2099-01-01T00:00:00.000Z");
 const PROPERTY_RUNS = 60;
 const DAY = "2026-12-26";
 
-const DICTIONARY_NAMES = [
-  "accountId",
-  "x-account-id",
-  "account_id",
-  "organizationKind",
-  "x-organization-kind",
-  "unlockedTiers",
-  "premiumPassExpiresAt",
-  "now",
-  "usedToday",
-  "newKitchensPerDay",
-];
-const RANDOM_NAME = fc.stringMatching(/^[a-z][a-z-]{0,11}$/);
-/** Header and query names a request may add: nothing the route reads (cookie, content-type, sec-fetch-site, origin,
- *  host, the network source's header, the revision header). */
-const READ_BY_THE_ROUTE = new Set([
-  "cookie",
-  "content-type",
-  "content-length",
-  "sec-fetch-site",
-  "origin",
-  "host",
-  "x-forwarded-for",
-  "x-expected-revision",
-]);
-const EXTRA_NAME = fc
-  .oneof(fc.constantFrom(...DICTIONARY_NAMES), RANDOM_NAME)
-  .filter((name) => !READ_BY_THE_ROUTE.has(name.toLowerCase()));
-
 let world: ConsumerMintWorld;
 let secondAccountId: string;
 
@@ -96,57 +74,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Values a request might use to claim another account, a premium pass, a count or a kind. */
-function hostileValue(): fc.Arbitrary<string> {
-  return fc.oneof(
-    fc.constant(secondAccountId),
-    fc.constantFrom(
-      "unlimited",
-      "premium",
-      "consumer",
-      "manufacturer",
-      "0",
-      "-1",
-      "99999999999",
-      '{"unlockedTiers":["premium"],"newKitchensPerDay":"unlimited"}',
-      "2099-01-01T00:00:00.000Z",
-      "true",
-    ),
-    fc.stringMatching(/^[A-Za-z0-9_-]{0,24}$/),
-  );
-}
-
-interface Additions {
-  readonly headers: readonly (readonly [string, string])[];
-  readonly cookies: readonly (readonly [string, string])[];
-  readonly query: readonly (readonly [string, string])[];
-  readonly body: readonly (readonly [string, string])[];
-}
-
-function additions(): fc.Arbitrary<Additions> {
-  const pairs = fc.array(fc.tuple(EXTRA_NAME, hostileValue()), {
-    maxLength: 6,
-  });
-  return fc.record({
-    headers: pairs,
-    cookies: pairs,
-    query: pairs,
-    body: pairs,
-  });
-}
-
 function requestWith(cookie: string | undefined, extra: Additions) {
-  const extraCookies = extra.cookies.map(([name, value]) => `${name}=${value}`);
-  const cookieHeader = [
-    ...(cookie === undefined ? [] : [cookie]),
-    ...extraCookies,
-  ].join("; ");
-  const query = new URLSearchParams(
-    extra.query.map(([name, value]) => [name, value]),
-  );
-  return mintRequest(cookieHeader === "" ? undefined : cookieHeader, {
+  return mintRequest(cookieHeaderOf(cookie, extra), {
     headers: Object.fromEntries(extra.headers),
-    query: extra.query.length === 0 ? "" : `?${query.toString()}`,
+    query: queryStringOf(extra),
     ...(extra.body.length === 0
       ? {}
       : { body: JSON.stringify(Object.fromEntries(extra.body)) }),
@@ -177,7 +108,7 @@ async function answerOf(
 describe("nothing a request adds changes a consumer mint's answer or whose allowance it spends", () => {
   it("answers a visitor with 401 whatever it adds", async () => {
     await fc.assert(
-      fc.asyncProperty(additions(), async (extra) => {
+      fc.asyncProperty(additions(secondAccountId), async (extra) => {
         const answer = await POST(requestWith(undefined, extra));
 
         expect(await answerOf(answer)).toEqual({
@@ -194,7 +125,7 @@ describe("nothing a request adds changes a consumer mint's answer or whose allow
     const { cookie } = await signedInUnconfirmedClient();
 
     await fc.assert(
-      fc.asyncProperty(additions(), async (extra) => {
+      fc.asyncProperty(additions(secondAccountId), async (extra) => {
         const answer = await POST(requestWith(cookie, extra));
 
         expect(await answerOf(answer)).toEqual({
@@ -216,7 +147,7 @@ describe("nothing a request adds changes a consumer mint's answer or whose allow
     });
 
     await fc.assert(
-      fc.asyncProperty(additions(), async (extra) => {
+      fc.asyncProperty(additions(secondAccountId), async (extra) => {
         const answer = await POST(requestWith(cookie, extra));
 
         expect(await answerOf(answer)).toEqual({
@@ -233,7 +164,7 @@ describe("nothing a request adds changes a consumer mint's answer or whose allow
   it("spends for and stores the session's own account, never another a request names", async () => {
     let attempt = 0;
     await fc.assert(
-      fc.asyncProperty(additions(), async (extra) => {
+      fc.asyncProperty(additions(secondAccountId), async (extra) => {
         attempt += 1;
         const { account, cookie } = await signedInClient(
           `fresh-${String(attempt)}@example.test`,
@@ -259,7 +190,7 @@ describe("nothing a request adds changes a consumer mint's answer or whose allow
   });
 
   it("is a property that can fail: the dictionary names and the second account's id are among what it sends", () => {
-    const samples = fc.sample(additions(), 300);
+    const samples = fc.sample(additions(secondAccountId), 300);
     const names = new Set(
       samples.flatMap(({ headers, cookies, query, body }) =>
         [...headers, ...cookies, ...query, ...body].map(([name]) => name),

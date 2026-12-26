@@ -5,13 +5,15 @@ import {
 } from "@lemnaria/configurator-domain";
 import { generateAccountId } from "@lemnaria/persistence";
 import { fc } from "@fast-check/vitest";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   consumerEntitlementsOf,
   passExpiryOf,
   secondsToNextUtcDay,
+  spendConsumerNewKitchen,
   spendNewKitchen,
+  type SpendOwner,
 } from "@/lib/server/entitlement/request-entitlements";
 
 import { registerConsumerStores } from "../../../support/request-world";
@@ -283,4 +285,93 @@ describe("secondsToNextUtcDay", () => {
       expect(() => secondsToNextUtcDay(nowMs)).toThrow(RangeError);
     },
   );
+});
+
+describe("spendConsumerNewKitchen", () => {
+  const FIGURE_VARIABLE = "CONSUMER_FREE_NEW_KITCHENS_PER_DAY";
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function spendFor(
+    accountId: string,
+    ownerOfSpend?: () => Promise<SpendOwner<string>>,
+  ) {
+    return spendConsumerNewKitchen({
+      organization: CONSUMER.id,
+      nowMs: NOON,
+      ownerOfSpend:
+        ownerOfSpend ??
+        (() => Promise.resolve({ kind: "account" as const, accountId })),
+    });
+  }
+
+  it("spends one unit for the account the owner names, at the figure of 1 when the variable is not set", async () => {
+    vi.stubEnv(FIGURE_VARIABLE, undefined);
+    const { dailyAllowanceTables } = registerConsumerStores(CONSUMER.id);
+    const accountId = generateAccountId();
+
+    const first = await spendFor(accountId);
+    const second = await spendFor(accountId);
+
+    expect(first).toEqual({ kind: "spent", accountId });
+    expect(second).toEqual({ kind: "refused", retryAfterSeconds: 43_200 });
+    expect(dailyAllowanceTables.rowsByKey.size).toBe(1);
+  });
+
+  it("reads the figure from the environment on every call", async () => {
+    vi.stubEnv(FIGURE_VARIABLE, "2");
+    registerConsumerStores(CONSUMER.id);
+    const accountId = generateAccountId();
+
+    const answers = [
+      await spendFor(accountId),
+      await spendFor(accountId),
+      await spendFor(accountId),
+    ];
+
+    expect(answers.map((answer) => answer.kind)).toEqual([
+      "spent",
+      "spent",
+      "refused",
+    ]);
+  });
+
+  it("answers misconfigured without asking the owner or spending, however the figure is wrong", async () => {
+    vi.stubEnv(FIGURE_VARIABLE, "one");
+    const { dailyAllowanceTables } = registerConsumerStores(CONSUMER.id);
+    const ownerOfSpend = vi.fn(() =>
+      Promise.resolve({
+        kind: "account" as const,
+        accountId: generateAccountId(),
+      }),
+    );
+
+    const answer = await spendFor(generateAccountId(), ownerOfSpend);
+
+    expect(answer).toEqual({ kind: "misconfigured" });
+    expect(ownerOfSpend).not.toHaveBeenCalled();
+    expect(dailyAllowanceTables.rowsByKey.size).toBe(0);
+  });
+
+  it("answers the owner's own stop and spends nothing", async () => {
+    const { dailyAllowanceTables } = registerConsumerStores(CONSUMER.id);
+
+    const answer = await spendFor(generateAccountId(), () =>
+      Promise.resolve({ kind: "stopped" as const, stop: "no such source" }),
+    );
+
+    expect(answer).toEqual({ kind: "stopped", stop: "no such source" });
+    expect(dailyAllowanceTables.rowsByKey.size).toBe(0);
+  });
+
+  it("rejects, spending nothing, when the owner's judgement fails", async () => {
+    const { dailyAllowanceTables } = registerConsumerStores(CONSUMER.id);
+
+    await expect(
+      spendFor(generateAccountId(), () => Promise.reject(new Error("down"))),
+    ).rejects.toThrow("down");
+    expect(dailyAllowanceTables.rowsByKey.size).toBe(0);
+  });
 });

@@ -6,9 +6,7 @@ import {
 import type { OrganizationId, OrganizationKind } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { readCurrentSessionOrThrow } from "@/lib/server/account/current-session";
 import { accountIdToOwnNewDesign } from "@/lib/server/account/design-owner";
-import { isCapabilityHeld } from "@/lib/server/account/require-capability";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import {
   reportDesignFailure,
@@ -17,29 +15,12 @@ import {
   type DesignRefusal,
 } from "@/lib/server/design-failure-log";
 import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
-import {
-  SIGN_IN_REQUIRED_CODE,
-  SIGN_IN_REQUIRED_STATUS,
-  VERIFIED_CLIENT_ACCOUNT_REQUIRED_CODE,
-  VERIFIED_CLIENT_ACCOUNT_REQUIRED_STATUS,
-  signInRequiredResponse,
-  verifiedClientAccountRequiredResponse,
-} from "@/lib/server/entitlement/entitlement-responses";
-import { freeNewKitchensPerDayOf } from "@/lib/server/entitlement/free-allowance-figure";
-import {
-  consumerEntitlementsOf,
-  secondsToNextUtcDay,
-  spendNewKitchen,
-} from "@/lib/server/entitlement/request-entitlements";
+import { judgeConsumerMint } from "@/lib/server/entitlement/consumer-mint";
 import { organizationOfFailedRequest } from "@/lib/server/organization/organization-of-failed-request";
 import { judgeMintRequest } from "@/lib/server/rate-limit/judge-mint-request";
 import { limitExemptionOf } from "@/lib/server/rate-limit/limit-exemption";
 import { refusalOfWriteLimit } from "@/lib/server/rate-limit/refusal-of-write-limit";
 import {
-  DAILY_ALLOWANCE_REACHED_CODE,
-  LIMIT_REACHED_STATUS,
-  MINT_UNAVAILABLE_STATUS,
-  dailyAllowanceReachedResponse,
   mintLimitReachedResponse,
   mintUnavailableResponse,
 } from "@/lib/server/rate-limit/rate-limited-response";
@@ -54,24 +35,6 @@ import { mintWriteToken, setWriteTokenCookie } from "@/lib/server/write-token";
 const CROSS_SITE_MINT_REFUSED: DesignRefusal = {
   code: "CROSS_SITE_MINT_REFUSED",
   status: 403,
-};
-
-const SIGN_IN_REQUIRED: DesignRefusal = {
-  code: SIGN_IN_REQUIRED_CODE,
-  status: SIGN_IN_REQUIRED_STATUS,
-};
-const VERIFIED_CLIENT_ACCOUNT_REQUIRED: DesignRefusal = {
-  code: VERIFIED_CLIENT_ACCOUNT_REQUIRED_CODE,
-  status: VERIFIED_CLIENT_ACCOUNT_REQUIRED_STATUS,
-};
-const DAILY_ALLOWANCE_REACHED: DesignRefusal = {
-  code: DAILY_ALLOWANCE_REACHED_CODE,
-  status: LIMIT_REACHED_STATUS,
-};
-/** Log-only: the allowance figure is configured wrongly, so no consumer mint can be judged. */
-const ALLOWANCE_FIGURE_MISCONFIGURED: DesignRefusal = {
-  code: "ALLOWANCE_FIGURE_MISCONFIGURED",
-  status: MINT_UNAVAILABLE_STATUS,
 };
 
 /**
@@ -191,110 +154,17 @@ function unplacedKindFailure(organizationKind: never): Error {
   );
 }
 
-/** What a consumer organization's mint knows of its caller before it spends anything: an answer to give, or the one
- *  account the allowance is spent for and the design is stored under. */
-type ConsumerAccount =
-  | { readonly kind: "refused"; readonly response: NextResponse }
-  | { readonly kind: "client"; readonly accountId: string };
-
-/**
- * A consumer organization's mint (ADR 0197 decision 3): a signed-in client with a confirmed address, one unit of the
- * day's allowance spent per new kitchen, and only then the visitor, the defaults and the row. A refusal or a failure
- * before the spend resolves no visitor, reads no defaults, writes no row and sets no cookie. The account is read from
- * the session once, and that one read is the account the allowance is spent for and the design is stored under.
- */
+/** A consumer organization's mint: judged, and spent for, before anything is resolved or written. */
 async function mintForConsumer(
   organization: OrganizationId,
   request: NextRequest,
 ): Promise<NextResponse> {
-  const refusedOrAccount = await refusalOrAccountOfConsumerMint(
-    organization,
-    request,
-  );
-  if (refusedOrAccount.kind === "refused") return refusedOrAccount.response;
-  const { accountId } = refusedOrAccount;
+  const judgement = await judgeConsumerMint(organization, request.cookies);
+  if (judgement.kind === "refused") return judgement.response;
+  const { accountId } = judgement;
   return await mintDesignRow(organization, request, () =>
     Promise.resolve(accountId),
   );
-}
-
-async function refusalOrAccountOfConsumerMint(
-  organization: OrganizationId,
-  request: NextRequest,
-): Promise<ConsumerAccount> {
-  try {
-    return await judgeConsumerMint(organization, request);
-  } catch (failure) {
-    reportDesignFailure({
-      organizationId: organization,
-      operation: "mint",
-      error: failure,
-    });
-    return { kind: "refused", response: mintUnavailableResponse() };
-  }
-}
-
-async function judgeConsumerMint(
-  organization: OrganizationId,
-  request: NextRequest,
-): Promise<ConsumerAccount> {
-  const nowMs = Date.now();
-  const figure = freeNewKitchensPerDayOf(process.env);
-  if (figure.kind === "misconfigured") {
-    return refusedWith(
-      organization,
-      ALLOWANCE_FIGURE_MISCONFIGURED,
-      mintUnavailableResponse(),
-    );
-  }
-  const session = await readCurrentSessionOrThrow(
-    organization,
-    request.cookies,
-  );
-  if (session.kind !== "signed-in") {
-    return refusedWith(
-      organization,
-      SIGN_IN_REQUIRED,
-      signInRequiredResponse(),
-    );
-  }
-  if (!isCapabilityHeld(session, "design.edit.own")) {
-    return refusedWith(
-      organization,
-      VERIFIED_CLIENT_ACCOUNT_REQUIRED,
-      verifiedClientAccountRequiredResponse(),
-    );
-  }
-  const spend = await spendNewKitchen({
-    organization,
-    accountId: session.accountId,
-    nowMs,
-    entitlements: consumerEntitlementsOf({
-      nowMs,
-      newKitchensPerDay: figure.newKitchensPerDay,
-    }),
-  });
-  if (spend.kind === "refused") {
-    return refusedWith(
-      organization,
-      DAILY_ALLOWANCE_REACHED,
-      dailyAllowanceReachedResponse(secondsToNextUtcDay(nowMs)),
-    );
-  }
-  return { kind: "client", accountId: session.accountId };
-}
-
-function refusedWith(
-  organization: OrganizationId,
-  refusal: DesignRefusal,
-  response: NextResponse,
-): ConsumerAccount {
-  reportDesignRefusal({
-    organizationId: organization,
-    operation: "mint",
-    refusal,
-  });
-  return { kind: "refused", response };
 }
 
 /** Mints the first design row and the credential that authorises writing to it (ADR 0019 decision 1): the creating
