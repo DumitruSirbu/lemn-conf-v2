@@ -46,6 +46,21 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
       "Sign-up host only; resolves no organization (parent 5.1). Off, or on any other host, every method answers what `api/[...unmatched]` answers; on the sign-up host it asks the platform's own tables, counter and mail sender, for a sign-up that has no organization yet.",
   },
   {
+    path: "(platform)/[locale]/signup/layout.tsx",
+    reason:
+      "Sign-up host only; resolves no organization (parent 5.1). The sign-up group's root layout hands its provider every value itself, so next-intl never calls the request configuration, which would resolve one; it carries the deploy's sign-up words and no shop's.",
+  },
+  {
+    path: "(platform)/[locale]/signup/page.tsx",
+    reason:
+      "Sign-up host only; resolves no organization (parent 5.1). It asks the surface and the request's own host first, answers the framework's 404 otherwise, and reads no directory, overlay or provider.",
+  },
+  {
+    path: "(platform)/[locale]/signup/not-found.tsx",
+    reason:
+      "Sign-up host only; resolves no organization (parent 5.1). Draws the sign-up group's 404 from the words its layout handed the browser, and reads nothing of an organization.",
+  },
+  {
     path: "[locale]/[...unmatched]/page.tsx",
     reason: ALWAYS_NOT_FOUND_REASON,
   },

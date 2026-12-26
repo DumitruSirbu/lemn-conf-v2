@@ -131,6 +131,7 @@ and the D6 deadlines' defaults (constants in persistence).
 | The platform's share of sign-up mails for the day is spent (A10) | the submit route, once per process | `[signup] signup-platform-ceiling-reached`, the event alone. A platform ceiling that cannot be judged is the existing `signup-ceiling-unavailable` with purpose `signup-submit-by-platform` |
 | A submission failed past its guards and was answered `503` (a hold the database refused, a store that could not be made, anything else) | the submit route, once per process and per stage, type name and SQLSTATE | `[signup] submission-failed` stage (`hold` or `other`), errorType (a clamped type name), sqlState (accepted by its shape, else `null`); never a message, a constraint name or a value; a framework control-flow throw is rethrown and written nowhere. Added 2026-12-25 after the review of the availability route rejected a silent `503` |
 | The sign-up prune failed | the prune step | `[signup] signup-prune-failed` removedAtLeast; and the route's `503` `SIGNUP_PRUNE_FAILED` |
+| The sign-up page's read could not be counted (W5-S4b, A7): the counter's module did not load, or the ceiling's judgement failed or did not answer within the 300 ms read deadline, and the page was served | `proxy.ts`, once per process whatever the failure | `[signup] page-count-unavailable` errorType (a type name; never a message). Written by the proxy and not by `signup-log.ts`, and a read the ceiling could not judge also writes the existing `signup-ceiling-unavailable` (purpose `signup-page-by-block`), so a counter that hangs can write two lines: this one at 300 ms and the ceiling's own at 3 s |
 
 **An operator is alerted** by the cron's `503` (the prune) and by nothing else that the repository has. Provisioning
 failures are visible only by searching the log for `[signup]`. A log alert on `provisioning-attempt-failed`,
@@ -291,6 +292,41 @@ any platform default. A failure of ours past the guards is `503` and one
 `submission-failed` line; a failure value that breaks `unstable_rethrow` itself (a cause getter that throws, a cause that
 loops, a trapping proxy) ends in that `503` as well, and only a throw that is the failure or one of its causes is
 rethrown as the framework's signal.
+
+### As built, W5-S4b (the form page)
+
+What the slice built differs from, or adds to, what the sections above say:
+
+- **`report-uri` is absent from the whole sign-up host, not only from its pages.** The policy built for any request on the
+  sign-up host (pages, the four handlers and the `307`) carries no `report-uri`, since the report route answers an empty
+  `404` on that host. A8 names only the pages; the wider reading was the simpler one to hold.
+- **A page read is counted only where `CLIENT_NETWORK_SOURCE` names a network source.** Without one nothing is counted and
+  `proxy()` stays synchronous. A read past the ceiling (`signup-page-by-block`, 300 an hour per network block) is answered
+  `429` with the account forms' own rate-limit sentence.
+- **The count includes every request the proxy passes on to the page**, a prefetch and a `HEAD` among them, since it
+  counts what is served and not what a person opened. The counter's module is imported inside the 300 ms read deadline,
+  so a slow import serves the page like a slow judgement.
+- **A counter that hangs may write two lines**: `page-count-unavailable` at the 300 ms read deadline (§4.2) and the
+  ceiling's own `signup-ceiling-unavailable` at its 3 s.
+- **Only Romanian is preselected** as the chosen language and the default. Russian is offered as a checkbox, though
+  `/ru/signup` answers a `307` to the Romanian page.
+- **Titles reuse approved headings**: the form page is titled `signUp.title` and the not-found page its own heading
+  (`accountNotFound.title`), with no platform name appended.
+- **Words that do not exist, so are not on the page**: no lead sentence under the form heading, no meta description, no
+  link onward from the not-found page and no "wrong address" action in the inbox state. The form links nowhere.
+- **`accountForm.requestFailedBody` asks for a reload ("Reîncarcă pagina și încearcă din nou.") although the form keeps
+  what was typed.** A reload loses it; no approved sentence says "try again" without it. Left as approved; an owner
+  question.
+- **The form's submit gives up after 35 s** (`SUBMIT_TIMEOUT_MS`, provisional, above the route's 32 s worst case of §6) and
+  says the request failed, as it does after a status it does not know. An availability answer is asked once for each
+  name for the life of the page (at most 16 names), and none is listened to once a submit has started.
+- **Still without words, for the owner**: after an answer that leaves the outcome unknown (a `500`, `502` or `504`, or the
+  35 s timeout) the form says "Cererea nu a putut fi trimisă" and asks for a reload, which may be untrue: the sign-up may
+  have been received. No approved sentence says "we do not know whether it was sent".
+- **Structure**: the form is `signup-form.tsx` (composition only) with the state in `use-sign-up.ts`, the address's
+  question in `use-availability.ts`, one file for each group of fields, the inbox state and the notices, and the pure
+  decisions in `signup-wire.ts`, `signup-refusals.ts`, `signup-feedback.ts`, `signup-values.ts` and
+  `signup-availability-state.ts`. The copy hooks are in `i18n/use-content.ts`; `TurnstileAction` includes the sign-up action.
 
 ## 7. Slices
 

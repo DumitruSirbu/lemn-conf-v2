@@ -78,6 +78,7 @@ describe("the two folders the rewrite never enters", () => {
     const others = topLevelFolders().filter(
       (name) =>
         !name.startsWith("[") &&
+        !name.startsWith("(") &&
         !FOLDERS_WITH_THEIR_OWN_CATCH_ALL.includes(name),
     );
 
@@ -104,13 +105,15 @@ describe("the listed sign-up pages", () => {
     },
   );
 
-  it("are none yet: a page joins the list in the commit that adds its page.tsx", () => {
-    expect(listedSignUpPages()).toEqual([]);
+  it("are the form page alone: a page joins the list in the commit that adds its page.tsx", () => {
+    expect(listedSignUpPages()).toEqual([
+      { segments: ["signup"], kind: "form" },
+    ]);
   });
 });
 
 describe("proxy.ts", () => {
-  it("makes its dynamic imports of the same five modules as before the sign-up surface, and adds none", async () => {
+  it("makes its dynamic imports of the same five modules as before the sign-up surface, and the one of the sign-up page count (plan A7)", async () => {
     const { readFileSync } = await import("node:fs");
     const source = readFileSync(PROXY_SOURCE, "utf8");
 
@@ -124,6 +127,7 @@ describe("proxy.ts", () => {
       "@/lib/server/organization/organization-settings-reader",
       "@/lib/server/rate-limit/limits-unless-exempt",
       "@/lib/server/rate-limit/page-limit-response",
+      "@/lib/server/rate-limit/signup-page-count",
     ]);
   });
 

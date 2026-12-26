@@ -64,7 +64,7 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       test: "proxy-log-organization.test.ts",
       title: "names the organization it was written for",
       runLevelLines:
-        "the host resolver's line is written because no organization is held yet, so it names none",
+        "the host resolver's line and the sign-up page count's line are written where no organization is held, so they name none",
     },
     "app/api/cron/staff-change-digest/route.ts": {
       kind: "carries",

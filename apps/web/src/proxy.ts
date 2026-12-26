@@ -121,6 +121,11 @@ const HOST_LABEL_AND_EVENT = {
   label: "[organization]",
   event: "host-resolution-unavailable",
 } as const;
+/** The sign-up host's own line, which names no organization: the host has none. */
+const SIGN_UP_PAGE_COUNT_SOURCE: LineSource = {
+  label: "[signup]",
+  event: "page-count-unavailable",
+};
 
 /** No part of the application reads an organization from a request header (ADR 0197 decision 6), so every header with
  *  this prefix is removed, whatever its suffix. */
@@ -410,6 +415,8 @@ function answerRequest(
     frameSources: showsChallenge(request.nextUrl.pathname, signUp)
       ? TURNSTILE_FRAME_SOURCES
       : [],
+    // The sign-up host has no organization to keep a report for, so no browser is told to post one (plan A8).
+    ...(signUp === undefined ? {} : { reportPaths: [] }),
   });
   const requestHeaders = withNonce(
     withoutUntrustedHeaders(request.headers),
@@ -426,11 +433,17 @@ function answerRequest(
     signUp,
   });
 
+  const signUpPage = signUp?.kind === "page" ? signUp.page : undefined;
   applyPageHeaders(response, {
     pathname: request.nextUrl.pathname,
     policy,
-    signUpPage: signUp?.kind === "page" ? signUp.page : undefined,
+    signUpPage,
   });
+  if (signUpPage !== undefined) {
+    return isCountedSignUpPageRead(response)
+      ? answerCountedSignUpRead({ request, response, policy, signUpPage })
+      : response;
+  }
   if (!isCountedPageRead(request, response)) return response;
   return answerCountedRead({ request, response, policy });
 }
@@ -587,6 +600,89 @@ function isCountedPageRead(
   const isCountedPath =
     segments.length === 0 || isDesignPath(segments) || isSharePath(pathname);
   return isCountedPath && selectNetworkSource(process.env).kind !== "none";
+}
+
+/**
+ * A listed sign-up page that is served, where the owner has named a network source: the one read the sign-up host counts.
+ * It is counted in the platform's table and under no organization, and the resolver is never asked. Under no source
+ * nothing is asked and nothing of the limiter is loaded, so the answer stays the response itself.
+ */
+function isCountedSignUpPageRead(response: NextResponse): boolean {
+  return (
+    response.status === PASSED_ON_STATUS &&
+    selectNetworkSource(process.env).kind !== "none"
+  );
+}
+
+interface CountedSignUpRead {
+  readonly request: NextRequest;
+  readonly response: NextResponse;
+  readonly policy: string;
+  readonly signUpPage: SignUpPageKind;
+}
+
+/** The page's own response unless the platform's ceiling refuses the read. The refusal carries the page's own headers
+ *  and policy, so it is no more cacheable or indexable than the page. */
+async function answerCountedSignUpRead({
+  request,
+  response,
+  policy,
+  signUpPage,
+}: CountedSignUpRead): Promise<NextResponse> {
+  const refusal = await refusalOfSignUpPageReadOrNothing(request);
+  if (refusal === undefined) return response;
+  applyPageHeaders(refusal, {
+    pathname: request.nextUrl.pathname,
+    policy,
+    signUpPage,
+  });
+  return refusal;
+}
+
+/**
+ * The counter's module is imported once, and the import and the judgement together are bounded by the read deadline: a
+ * chain that cannot load or run, or does not finish in time, is one line for the process, and the page is served, as a
+ * tenant's page is.
+ */
+async function refusalOfSignUpPageReadOrNothing(
+  request: NextRequest,
+): Promise<NextResponse | undefined> {
+  const deadline = startReadDeadline();
+  try {
+    return await deadline.within(judgedSignUpPageRead(request));
+  } catch (failure) {
+    announceSignUpPageCountUnavailable(failure);
+    return undefined;
+  } finally {
+    deadline.cancel();
+  }
+}
+
+async function judgedSignUpPageRead(
+  request: NextRequest,
+): Promise<NextResponse | undefined> {
+  const { refusalOfSignUpPageRead } = await importedSignUpPageCountModule();
+  return refusalOfSignUpPageRead(request.headers, request.nextUrl.pathname);
+}
+
+/** The sign-up page count's one module, imported only for a counted sign-up page, and forgotten when the import fails so
+ *  that the next request tries again. */
+let signUpPageCountModule:
+  | ReturnType<typeof importSignUpPageCountModule>
+  | undefined;
+
+function importSignUpPageCountModule() {
+  return import("@/lib/server/rate-limit/signup-page-count");
+}
+
+function importedSignUpPageCountModule() {
+  signUpPageCountModule ??= importSignUpPageCountModule().catch(
+    (failure: unknown) => {
+      signUpPageCountModule = undefined;
+      throw failure;
+    },
+  );
+  return signUpPageCountModule;
 }
 
 interface CountedRead {
@@ -794,8 +890,8 @@ async function isExemptFromThePageLimit(
 }
 
 /**
- * The host resolver failed, so no organization is held and the line names none: it is the one line of this file the log
- * census lists as a line of no organization.
+ * The host resolver failed, so no organization is held and the line names none: it is one of the two lines of this file
+ * the log census lists as a line of no organization (the other is the sign-up page count's).
  */
 function announceHostUnavailable(failure: unknown): void {
   const { label, event } = HOST_LABEL_AND_EVENT;
@@ -810,6 +906,16 @@ function announceHostUnavailable(failure: unknown): void {
     return;
   }
   console.warn(label, { event, errorName });
+}
+
+/** The sign-up page count failed and the page was served: one line for the process, whatever the failure, naming no
+ *  organization, since the sign-up host has none. */
+function announceSignUpPageCountUnavailable(failure: unknown): void {
+  const { label, event } = SIGN_UP_PAGE_COUNT_SOURCE;
+  if (!claimFirstLine(announcedFailures, NO_ORGANIZATION_SCOPE, event)) {
+    return;
+  }
+  console.warn(label, { event, errorType: errorNameOf(failure) });
 }
 
 /** A failure of a step that runs for an organization already held, written with that organization's id. */

@@ -254,11 +254,19 @@ describe("what the real sign-up folder reaches, read as strictly", () => {
     expect(reach.unreadable).toEqual([]);
   });
 
-  it("imports from no package beyond the domain's, next-intl's routing and next-intl's types (`i18n/content.ts` imports only types from it), so no driver, no `server-only` and no Node module", () => {
-    expect([...reach.externals].sort()).toEqual([
+  it("imports from no package beyond the domain's, next-intl and React (the form of W5-S4b runs in the browser), so no driver, no `server-only` and no Node module", () => {
+    // The reader is regex-based, so a sentence of a comment that says "from" and then quotes is read as a specifier too;
+    // prose has whitespace and no specifier does, so only that is dropped: `node:fs` or `./x` would still be listed.
+    const packages = [...reach.externals]
+      .filter((specifier) => !/\s/.test(specifier))
+      .sort();
+
+    expect(packages).toEqual([
       "@lemnaria/configurator-domain",
       "next-intl",
       "next-intl/routing",
+      "react",
+      "react-dom",
     ]);
   });
 });

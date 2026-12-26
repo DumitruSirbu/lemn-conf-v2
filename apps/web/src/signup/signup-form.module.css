@@ -1,0 +1,131 @@
+/* What the sign-up form adds to the account forms' parts (`account.module.css`): the header, the address field's
+ * suffix and its one note slot, and the language choices. Every interactive box is at least `--touch-target` tall. */
+
+/* The platform's header on a phone: about as tall as the sign-up mockup's (45px), its wordmark in line with the form's
+ * own edge (the pane's 18px). It has no back link or menu to give it a height, so it states one. */
+.header {
+  display: flex;
+  align-items: center;
+  min-height: 45px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+/* Text fields are at least 16px, below which iOS zooms the page on focus. A focused field, the notice that heads the
+ * form and the challenge are scrolled clear of the sticky foot (the button and its line, which cover the bottom of the
+ * screen), whatever answer moved focus there. */
+.frame {
+  --footer-clearance: calc(160px + env(safe-area-inset-bottom, 0px));
+}
+
+.frame input,
+.frame select {
+  font-size: 16px;
+}
+
+.frame input,
+.frame select,
+.frame [tabindex="-1"] {
+  scroll-margin-bottom: var(--footer-clearance);
+}
+
+.challenge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The address's own suffix sits inside the field's edge, after what is typed. */
+.suffix {
+  flex: 0 0 auto;
+  max-width: 55%;
+  overflow: hidden;
+  font: 400 14px/1.2 var(--font-ui);
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The address field's one slot under the input: the hint, the answer to "is this name free?" and a refusal share it, one
+ * on top of another, so the slot is as tall as the tallest of them whichever shows and nothing below it moves. The hint
+ * is hidden, not removed, when another takes its place: the field's description keeps it. */
+.addressNote {
+  display: grid;
+}
+
+.addressNote > * {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.addressNote > [data-replaced="true"] {
+  visibility: hidden;
+}
+
+.availability {
+  font: 400 12px/1.4 var(--font-ui);
+  color: var(--ink-muted);
+  text-wrap: pretty;
+}
+
+.availability[data-tone="available"] {
+  color: var(--success-ink, #2d5016);
+}
+
+.availability[data-tone="refused"] {
+  color: var(--refusal-ink, #8f2020);
+}
+
+.languages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.languagesLegend {
+  padding: 0;
+  margin-bottom: 8px;
+  font: 700 12.5px/1.2 var(--font-ui);
+  color: var(--ink);
+}
+
+.languageOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.languageOption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--touch-target);
+  padding: 0 14px;
+  font: 400 14px/1.2 var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.languageOption:has(input:checked) {
+  background: var(--selected-surface, #ece7dd);
+  border-color: var(--accent);
+}
+
+.languageOption:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.languageInput {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}

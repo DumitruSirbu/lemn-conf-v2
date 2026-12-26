@@ -17,12 +17,16 @@ export interface ListedSignUpPage {
   readonly kind: SignUpPageKind;
 }
 
+const LISTED_PAGES: readonly ListedSignUpPage[] = Object.freeze([
+  Object.freeze({ segments: Object.freeze(["signup"]), kind: "form" as const }),
+]);
+
 /**
  * The pages the sign-up host serves. A page joins this list in the commit that adds its `page.tsx` and not before, so the
  * host answers `404` for every path it has no page for (plan §3a, A2); a test holds each entry to a file.
  */
 export function listedSignUpPages(): readonly ListedSignUpPage[] {
-  return [];
+  return LISTED_PAGES;
 }
 
 /** The four handlers, exact: until one is built `api/[...unmatched]` answers an empty `404` and resolves nothing. */
@@ -33,8 +37,9 @@ export const SIGNUP_HANDLER_PATHS: readonly string[] = [
   "/api/signup/verify/confirm",
 ];
 
-/** The one language the sign-up pages are served in until the owner approves Russian (plan D15). */
-const SERVED_LOCALE = "ro";
+/** The one language the sign-up pages are served in until the owner approves Russian (plan D15). A page asks it too, as
+ *  the proxy's `307` is not its only check. */
+export const SIGN_UP_SERVED_LOCALE = "ro";
 const REDIRECTED_LOCALE = "ru";
 
 export interface SignUpRequestFacts {
@@ -73,19 +78,35 @@ export function judgeSignUpRequest(
   return judgedPath(facts.pathname, facts.listedPages);
 }
 
+/** Whether the deployment's environment can recognise a sign-up host at all: a header names the host, and
+ *  `PLATFORM_SIGNUP_HOST` is well-formed. It reads no request, so a caller asks it before it reads a header. */
+export function isSignUpHostRecognisable(
+  environment: PlatformHostEnvironment,
+): boolean {
+  return recognisedSignUpHost(environment) !== undefined;
+}
+
 /** Whether the request's host is the sign-up host, complete surface or not. The resolver asks it too: a path the proxy's
  *  matcher skips still belongs to no organization on this host. */
 export function isSignUpHost({
   environment,
   headers,
 }: Pick<SignUpRequestFacts, "environment" | "headers">): boolean {
+  const recognised = recognisedSignUpHost(environment);
+  if (recognised === undefined) return false;
+  const requested = headers.get(recognised.header);
+  return requested !== null && hostNormalForm(requested) === recognised.host;
+}
+
+function recognisedSignUpHost(
+  environment: PlatformHostEnvironment,
+): { readonly header: string; readonly host: string } | undefined {
   const source = selectHostSource(environment);
   const signUpHost = readPlatformSignupHost(environment);
   if (source.kind !== "header" || signUpHost.kind !== "configured") {
-    return false;
+    return undefined;
   }
-  const requested = headers.get(source.header);
-  return requested !== null && hostNormalForm(requested) === signUpHost.host;
+  return { header: source.header, host: signUpHost.host };
 }
 
 function judgedPath(
@@ -97,11 +118,12 @@ function judgedPath(
   if (leading !== "" || locale === undefined) return REFUSED;
   const page = listedPages.find((listed) => isSameSegments(listed, rest));
   if (page === undefined) return REFUSED;
-  if (locale === SERVED_LOCALE) return { kind: "page", page: page.kind };
+  if (locale === SIGN_UP_SERVED_LOCALE)
+    return { kind: "page", page: page.kind };
   return locale === REDIRECTED_LOCALE
     ? {
         kind: "redirect-to-romanian",
-        pathname: `/${[SERVED_LOCALE, ...rest].join("/")}`,
+        pathname: `/${[SIGN_UP_SERVED_LOCALE, ...rest].join("/")}`,
       }
     : REFUSED;
 }

@@ -225,12 +225,14 @@ type Outcome =
   | "empty 404"
   | "empty 503"
   | "passed on"
+  | "307 to the Romanian page"
   | `rewritten to ${string}`;
 
 async function outcomeOf(answer: Response): Promise<Outcome> {
   const routing = routingOf(answer);
   if (routing.kind === "rewrite") return `rewritten to ${routing.pathname}`;
   if (routing.kind === "pass-on") return "passed on";
+  if (answer.status === 307) return "307 to the Romanian page";
   expect(await answer.text()).toBe("");
   if (answer.status === 404) return "empty 404";
   if (answer.status === 503) return "empty 503";
@@ -321,9 +323,15 @@ describe("at the proxy, over the 108 combinations", () => {
       return "empty 404";
     }
     if (host === "sign-up host" && column === "the four handlers only") {
-      return isHandler ? "passed on" : "empty 404";
+      return outcomeOnTheSignUpHost(path, isHandler);
     }
     return AS_AT_HEAD[path] ?? "passed on";
+  }
+
+  /** The form page is listed (W5-S4b): it is passed on, its Russian twin goes to it, and every other path is refused. */
+  function outcomeOnTheSignUpHost(path: string, isHandler: boolean): Outcome {
+    if (isHandler || path === "/ro/signup") return "passed on";
+    return path === "/ru/signup" ? "307 to the Romanian page" : "empty 404";
   }
 
   it.each(COMBINATIONS)(
@@ -430,8 +438,10 @@ describe("judgeSignUpRequest, over the same 108 combinations", () => {
     },
   );
 
-  it("lists no page yet, so nothing but the four handlers can ever pass on the host", () => {
-    expect(listedSignUpPages()).toEqual([]);
+  it("lists the form page and no other, so nothing but the four handlers and that page can ever pass on the host", () => {
+    expect(listedSignUpPages()).toEqual([
+      { segments: ["signup"], kind: "form" },
+    ]);
   });
 });
 
@@ -668,7 +678,16 @@ describe("the sign-up host, swept over paths, methods and queries", () => {
 
   const isCronPath = (pathname: string) => /^\/api\/cron\/[^/]/.test(pathname);
 
-  it("passes on exactly the four handlers (and a cron path, which skips every host check), for every method", async () => {
+  /** The listed form page is passed on and its Russian twin goes to it (W5-S4b); nothing else is, but the handlers and cron. */
+  function sweptOutcomeOf(pathname: string): Outcome {
+    if (FOUR_HANDLERS.includes(pathname) || isCronPath(pathname)) {
+      return "passed on";
+    }
+    if (pathname === "/ro/signup") return "passed on";
+    return pathname === "/ru/signup" ? "307 to the Romanian page" : "empty 404";
+  }
+
+  it("passes on exactly the four handlers, the form page and a cron path (which skips every host check), for every method", async () => {
     useCombination(ALL_SET);
     await fc.assert(
       fc.asyncProperty(
@@ -677,11 +696,9 @@ describe("the sign-up host, swept over paths, methods and queries", () => {
         async (path, method) => {
           const pathname = pathnameOf(path);
           const answer = await answerOf(path, SIGNUP_HOST, { method });
-          const isPassedOn =
-            FOUR_HANDLERS.includes(pathname) || isCronPath(pathname);
 
           expect(await outcomeOf(answer), `${method} ${path}`).toBe(
-            isPassedOn ? "passed on" : "empty 404",
+            sweptOutcomeOf(pathname),
           );
         },
       ),
@@ -745,25 +762,36 @@ describe("request headers a client chooses, on the sign-up host", () => {
     "next-action": "00deadbeef",
   };
 
-  it.each([
-    "/ro/account/login",
-    "/ro/signup",
-    "/ro/signup/x",
-    "/",
-    "/ro/d/abc",
-  ])("answers %s with an empty 404 whatever headers are sent", async (path) => {
+  it("passes the listed form page on whatever headers are sent, and asks no directory", async () => {
     useCombination(ALL_SET);
 
     for (const method of ["GET", "POST", "HEAD", "OPTIONS"]) {
-      const answer = await answerOf(path, SIGNUP_HOST, {
+      const answer = await answerOf("/ro/signup", SIGNUP_HOST, {
         method,
         headers: HOSTILE_HEADERS,
       });
 
-      expect(await outcomeOf(answer), `${method} ${path}`).toBe("empty 404");
+      expect(await outcomeOf(answer), `${method} /ro/signup`).toBe("passed on");
     }
     expect(directory.askedHosts).toEqual([]);
   });
+
+  it.each(["/ro/account/login", "/ro/signup/x", "/", "/ro/d/abc"])(
+    "answers %s with an empty 404 whatever headers are sent",
+    async (path) => {
+      useCombination(ALL_SET);
+
+      for (const method of ["GET", "POST", "HEAD", "OPTIONS"]) {
+        const answer = await answerOf(path, SIGNUP_HOST, {
+          method,
+          headers: HOSTILE_HEADERS,
+        });
+
+        expect(await outcomeOf(answer), `${method} ${path}`).toBe("empty 404");
+      }
+      expect(directory.askedHosts).toEqual([]);
+    },
+  );
 
   it("hands a handler on without the headers an organization could be read from, and with its own nonce", async () => {
     useCombination(ALL_SET);

@@ -128,6 +128,6 @@ describe("nothing reads the proposals", () => {
       "utf8",
     );
 
-    expect(loader).not.toContain("signup");
+    expect(loader).not.toContain("signup-message-proposals");
   });
 });

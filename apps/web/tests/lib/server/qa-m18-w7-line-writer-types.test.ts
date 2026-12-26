@@ -71,6 +71,14 @@ const LOOSE_WRITERS: readonly LooseWriter[] = [
     runLevelReason:
       "Both call sites are the resolver-unavailable line, which the census states names none.",
   },
+  {
+    key: "proxy.ts#announceSignUpPageCountUnavailable",
+    reason:
+      "The sign-up page count's own failure, written on the sign-up host, which resolves no organization (parent 5.1).",
+    runLevelSites: 1,
+    runLevelReason:
+      "The one call site is the page-count-unavailable line, which names no organization because the sign-up host has none.",
+  },
 ];
 
 const BACKUP_WRITERS = [

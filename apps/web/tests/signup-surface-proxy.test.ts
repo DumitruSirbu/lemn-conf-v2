@@ -29,8 +29,9 @@ import type { RecordedRouting } from "./support/signup-surface-baseline";
 
 /**
  * M23 W5-S2: the proxy's sign-up host branch and its path rule (plan section 3a, A2 to A6; D2, D3; section 4.4; SU-2's
- * proxy half). No page is listed yet, so on the sign-up host only the four handlers pass; the pages' own headers, the
- * `307` and the listed list are in `signup-surface-listed-pages.test.ts`. Fakes only: no database, no network.
+ * proxy half). Since W5-S4b the form page is listed, so on the sign-up host the four handlers and `/ro/signup` pass; the
+ * pages' own headers, the `307` and the listed list are in `signup-surface-listed-pages.test.ts` and
+ * `signup/signup-form-page-proxy.test.ts`. Fakes only: no database, no network.
  */
 
 const SIGNUP_HOST = SIGNUP_HOST_VALUE;
@@ -105,12 +106,14 @@ type Outcome =
   | "empty 404"
   | "empty 503"
   | "passed on"
+  | "307 to the Romanian page"
   | `rewritten to ${string}`;
 
 async function outcomeOf(answer: Response): Promise<Outcome> {
   const routing: RecordedRouting = routingOf(answer);
   if (routing.kind === "rewrite") return `rewritten to ${routing.pathname}`;
   if (routing.kind === "pass-on") return "passed on";
+  if (answer.status === 307) return "307 to the Romanian page";
   expect(await answer.text()).toBe("");
   expect(answer.headers.get("x-middleware-next")).toBeNull();
   if (answer.status === 404) return "empty 404";
@@ -130,16 +133,14 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("the sign-up host, every sign-up variable configured and no page listed", () => {
+describe("the sign-up host, every sign-up variable configured and the form page listed", () => {
   beforeEach(() => {
     useEnvironment(ALL_SET);
   });
 
   it.each([
-    "/ro/signup",
     "/ro/signup/x",
     "/ro/signup/verify",
-    "/ru/signup",
     "/ru/signup/x",
     "/RO/signup",
     "/ro/%73ignup",
@@ -164,6 +165,16 @@ describe("the sign-up host, every sign-up variable configured and no page listed
   ])("answers an empty 404 for %s and asks no directory", async (path) => {
     expect(await outcomeOf(await answerOf(path, SIGNUP_HOST))).toBe(
       "empty 404",
+    );
+    expect(directory.askedHosts).toEqual([]);
+  });
+
+  it("passes the form page on and sends its Russian twin to it, with no directory read", async () => {
+    expect(await outcomeOf(await answerOf("/ro/signup", SIGNUP_HOST))).toBe(
+      "passed on",
+    );
+    expect(await outcomeOf(await answerOf("/ru/signup", SIGNUP_HOST))).toBe(
+      "307 to the Romanian page",
     );
     expect(directory.askedHosts).toEqual([]);
   });
@@ -432,7 +443,10 @@ describe("the sign-up host's answers over the 108 combinations of section 4.4, a
       environment.source === "host" && environment.signUpHost === SIGNUP_HOST;
     if (!isSignUpHost || !isRecognised) return unrecognised;
     if (environment.apex !== TENANT_APEX_VALUE) return "empty 404";
-    return request.path === "/api/signup/submit" ? "passed on" : "empty 404";
+    return request.path === "/api/signup/submit" ||
+      request.path === "/ro/signup"
+      ? "passed on"
+      : "empty 404";
   }
 
   const COMBINATIONS: Environment[] = SOURCES.flatMap((source) =>

@@ -825,6 +825,15 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
   },
   {
     path: "proxy.ts",
+    binding: "signUpPageCountModule",
+    form: "let",
+    via: NO_VIA,
+    classification: noTenantData(
+      "The promise of the sign-up page count's module import, made once per process and forgotten on failure; it holds code, not an answer.",
+    ),
+  },
+  {
+    path: "proxy.ts",
     binding: "resolverModules",
     form: "let",
     via: NO_VIA,

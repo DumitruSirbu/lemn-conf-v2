@@ -1,11 +1,17 @@
 import type { Organization } from "@lemnaria/persistence";
 import { hasLocale } from "next-intl";
 import { getRequestConfig, type RequestConfig } from "next-intl/server";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { locale as getRootLocale } from "next/root-params";
 
 import type { AppLocale } from "@/i18n/routing";
 import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
+import {
+  isSignUpHost,
+  isSignUpHostRecognisable,
+} from "@/lib/server/signup/signup-surface";
+import { deployedCatalogueOf } from "@/lib/server/translations/translation-deployed";
 import {
   isDirectoryOutage,
   loadDeployedMessagesAfterDirectoryFailure,
@@ -28,8 +34,7 @@ export async function createI18nRequestConfig(
   const locale = explicitLocale ?? (await getRootLocale());
   if (!hasLocale(routing.locales, locale)) notFound();
 
-  // This function serves shop hosts only: the sign-up words never reach a page of an organization.
-  const messages = withoutSignUpNamespace(await messagesOfRequest(locale));
+  const messages = await messagesOfHost(locale);
   return {
     locale,
     // The length-stress catalogue is a transform over a real locale rather than a locale of its own,
@@ -45,6 +50,24 @@ export async function createI18nRequestConfig(
 export default getRequestConfig(({ locale }) =>
   createI18nRequestConfig(locale),
 );
+
+/**
+ * The sign-up host's request gets the deploy's files whole and never asks which organization it belongs to (it has none;
+ * M23 W5 plan, D3 and A4). The environment is asked first and a header only when it can name the sign-up host, so a
+ * deployment that sets no host source reads no header here. Every other request is a shop's: the sign-up words never
+ * reach a page of an organization.
+ */
+async function messagesOfHost(
+  locale: AppLocale,
+): Promise<DeployedMessages | Omit<DeployedMessages, "signUp">> {
+  if (await isRequestOnSignUpHost()) return deployedCatalogueOf(locale);
+  return withoutSignUpNamespace(await messagesOfRequest(locale));
+}
+
+async function isRequestOnSignUpHost(): Promise<boolean> {
+  if (!isSignUpHostRecognisable(process.env)) return false;
+  return isSignUpHost({ environment: process.env, headers: await headers() });
+}
 
 /**
  * The published texts over the deploy's files, or the files alone when the directory cannot say which organization the

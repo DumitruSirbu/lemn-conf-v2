@@ -16,12 +16,12 @@ import {
 import type { HostScenario } from "./support/signup-surface-baseline";
 
 /**
- * M23 W5-S2: what the sign-up host does with a page once the page is listed. No page is listed in production yet
- * (`listedSignUpPages()` answers an empty list until the commit that adds a `page.tsx`), so this file stands the list in place of the
- * module's own, for these tests only: the proxy reads the list as data, and judges with whatever list it is handed, so
- * there is no switch in production code. The two pages' headers, the `307` of the Russian twin and the exact-path rule
- * are what is recorded. Page counting is not written yet (it needs a platform-ceiling judge module reached by dynamic
- * import, which W5-S2 may not add) and is therefore not tested here.
+ * M23 W5-S2: what the sign-up host does with a page once the page is listed. Since W5-S4b the form page is listed in
+ * production (`listedSignUpPages()`), and this file still stands its own list in place of the module's, for these tests
+ * only, so that the verify page the plan adds later is covered too: the proxy reads the list as data, and judges with
+ * whatever list it is handed, so there is no switch in production code. The two pages' headers, the `307` of the
+ * Russian twin and the exact-path rule are what is recorded. Page counting is written (W5-S4b) and is tested in
+ * `signup/signup-form-page-proxy.test.ts`; no network source is named here, so nothing is counted.
  */
 
 vi.mock("@/lib/server/signup/signup-surface", async (importOriginal) => ({
