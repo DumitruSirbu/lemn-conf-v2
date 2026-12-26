@@ -3493,9 +3493,10 @@ defaults (`select rolconfig from pg_roles where rolname = 'app_provisioning'`, e
 
 ## For `0061_create_daily_allowance_usage.sql` and `0062_create_account_premium_passes.sql` (M21 wave W3, added 2026-12-26)
 
-**Not run on any database yet.** The statements below have not been executed. The first run is on the test database
-`lemn_conf_m21_test`, by the coordinator, in section 7 of `docs/milestones/M21-W3-tables-plan.md`. Preview and
-production come at the close of M21, after waves W4 to W6.
+**Run on the test database only.** On 2026-12-26 the coordinator ran the apply, the grants and the read-backs on
+`lemn_conf_m21_test`, with the role `app_m18`, and every answer matched (section 7 of
+`docs/milestones/M21-W3-tables-plan.md`). **Not run on preview or production.** They come at the close of M21, after
+waves W4 to W6.
 
 You run these statements yourself, in one session for each environment, **preview first, then production**. Steps 0 to 7
 are run on each. **The merge is not one of those steps.** It is made once, after steps 0 to 7 are quoted on both
@@ -3943,7 +3944,7 @@ Neither table is in the nightly export. This is on purpose.
 
 ### The live files
 
-These run on `lemn_conf_m21_test`, by the coordinator, in section 7 of the plan. **None has been run yet.** They are in
+These run on `lemn_conf_m21_test`, by the coordinator, in section 7 of the plan. **All ran and passed on 2026-12-26.** They are in
 `packages/persistence/tests`: `migration-0061-0062.live.test.ts`, `neon-daily-allowance-store.live.test.ts`,
 `neon-premium-pass-store.live.test.ts`, `daily-allowance-concurrency.live.test.ts`,
 `daily-allowance-prune.live.test.ts` and `daily-allowance-store.application-role.test.ts`. The four guarded cases of

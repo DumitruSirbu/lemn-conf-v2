@@ -1,14 +1,15 @@
 # M21 — Consumer organization 1: free limits and premium cabinet types (roadmap §0, L4)
 
-> **STATUS: IN PROGRESS, NOT MERGED — 2026-12-25.** Branch `claude/m21-free-limits-aef6a8` (base `7ff63691`, nothing
+> **STATUS: IN PROGRESS, NOT MERGED — 2026-12-26.** Branch `claude/m21-free-limits-aef6a8` (base `7ff63691`, nothing
 > pushed). **W1:** `b5f2d9fc`, in M18. **W2 done on the branch:** `5dae195a`, QA and the logic and clean-code reviews
-> closed; coordinator's run 21 files, 628 passed, 1 skipped, persistence parity 2 passed. **W3 offline part done:**
-> `6ef37d5b` (slices S1a, S1b, S3 without the cron schedule), QA and the logic, clean-code and security reviews
-> closed, no blockers; coordinator's run persistence 14 files / 251 passed, web 14 files / 459 passed, both `tsc
-> --noEmit` exit 0. Plan and slice states: [`M21-W3-tables-plan.md`](M21-W3-tables-plan.md). **Not run:** any SQL on a
-> real Postgres, any live test, the whole persistence suite, `pnpm check`, `pnpm ci:local`, e2e, CI. **Open:** W3 S0,
-> S2a, S2b, the cron entry and the live tests wait for M23's `0056` to `0060` on main; then W4, W5, W6. W2 built the
-> plan's `addedPremiumPlacements` as `addedGatedPlacements` (it also counts unresolved bodies).
+> closed; coordinator's run 21 files, 628 passed, 1 skipped, persistence parity 2 passed. **W3 done on the branch:**
+> `6ef37d5b`, `8278e1a6` and `828084b6`; QA and the logic, clean-code and security reviews closed, no blockers. `0061`
+> and `0062` are applied on `lemn_conf_m21_test` only; live run 112 files, 3,214 passed, 0 failed after one rerun.
+> Plan and results: [`M21-W3-tables-plan.md`](M21-W3-tables-plan.md). **Not run:** `pnpm check`, `pnpm ci:local`, e2e,
+> CI. **Next: W4**, then W5, W6. **Owed at the close:** the owner applies `0061` and `0062` and issues their grants on
+> preview and production **before** the merge, and the last commit before the merge reverts `8278e1a6` (until then CI
+> on this branch is red on purpose). W2 built the plan's `addedPremiumPlacements` as `addedGatedPlacements` (it also
+> counts unresolved bodies).
 
 > **W2 plan check (2026-12-25), at `7ff63691` (M18 merged, W1 in the tree): see §12.** It corrects §6.2–§6.5, the
 > W2 row of §7 and W2-1…W2-6 in place, each correction marked *Corrected 2026-12-25 (§12)*, and carries W2's

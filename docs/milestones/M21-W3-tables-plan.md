@@ -1,21 +1,20 @@
 # M21 W3 — The two tables: dispatch plan
 
-> **STATUS: S0 BEING BUILT; THE REST READY TO DISPATCH — 2026-12-26.** Wave W3 of
+> **STATUS: W3 DONE ON THE BRANCH, NOT MERGED — 2026-12-26.** Wave W3 of
 > [`M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](M21-consumer-organization-free-limits-and-premium-cabinet-types.md)
-> (the parent plan). Branch `claude/m21-free-limits-aef6a8`. This plan was rewritten against `9ab7f1a0`, the merge of
-> `main` that brought M23's migrations `0056` to `0060` (PR #39). M23's code is not on `main`. Every slice follows
-> [`../WORKFLOW.md`](../WORKFLOW.md); QA gates review.
+> (the parent plan). Branch `claude/m21-free-limits-aef6a8`, nothing pushed. This plan was written against `9ab7f1a0`,
+> the merge of `main` that brought M23's migrations `0056` to `0060` (PR #39).
 >
-> **Slice states.**
-> - **Done** (commit `6ef37d5b`): S1a, S1b and S3 without the cron schedule. QA and the logic, clean-code and security
->   reviews closed with no blockers. The coordinator's run, relayed: persistence 14 files / 251 passed, web 14 files /
->   459 passed, both `tsc --noEmit` exit 0.
-> - **Being built by another developer:** S0.
-> - **Dispatchable once S0 is committed:** S2a, S2b, S2c, S2d (which holds the cron entry) and S4a (§3).
-> - **Not run yet:** any SQL on a real Postgres, any live test, the whole persistence suite, `pnpm check`,
->   `pnpm ci:local`, e2e and CI.
+> **Slices, all closed with no blockers:** S1a, S1b, S3 `6ef37d5b`; S0 `8278e1a6`; S2a, S2b, S2c, S2d, S4a `828084b6`
+> (QA, then the logic, clean-code and security reviews).
 >
-> `lemn_conf_m21_test` has existed since 2026-12-25 and is empty (§7).
+> **`0061` and `0062` are applied on `lemn_conf_m21_test` (2026-12-26), so their bytes are frozen from `828084b6` on.**
+> That commit is the runbook's `<tested commit>`. They are applied nowhere else. Results: §7, *Results*.
+>
+> **Not run:** `migration-0057.live` (one of its tests creates a role; it needs the owner's yes each time),
+> `migration-0060.provisioning-role.live` (no provisioning URL here), `pnpm check`, `pnpm ci:local`, e2e, CI.
+> **Owed at M21's close:** the owner's apply and grants on preview and production before the merge (D7), and the S0
+> revert as the last commit before it (D3).
 
 **Evidence tiers.**
 - **[src]** read in this tree at `9ab7f1a0`, with file:line. The citations in D1, D2, D7 and D9 to D12 were re-read on
@@ -1154,6 +1153,36 @@ secret, a Vercel variable, preview or production.
 
 **If a step fails:** add-only. Drop nothing and edit no ledger row. A database left unusable is replaced by a new one
 on the owner's word (resources are add-only).
+
+### Results of 2026-12-26, at `828084b6` (coordinator)
+
+[run] Preflight as step 1 expects; `pg_default_acl` holds only the provider's two rows (`cloud_admin` to
+`neon_superuser`). `migrate test` applied `0001` to `0062` in one run, exit 0; `migrate:status test` level at 62;
+`migrate:attended-pending-check test` exit 0. The catalogue read-back of `0061` and `0062` matched the runbook's step 6
+row for row, the eight constraints included.
+
+[run] The 82 earlier grants to `app_m18`. The privilege file then had **exactly the three M21 cases red, 106 passed**;
+after D7's three grants, **109 passed**. The 15 probes, the five columns and `app_provisioning`'s two false rows are as
+the runbook says.
+
+[run] **112 files, 3,214 passed, 1 skipped, 0 failed after one rerun:**
+
+| Files | Passed |
+| --- | --- |
+| `migration-0061-0062.live` | 31 |
+| the two stores, concurrency and prune (4 files) | 74 |
+| step 8.3's five files | 112 |
+| cleanup and the break-glass drill (2 files) | 60 |
+| the eight application-role files | 289 |
+| 90 other files in the owner shape | 2,589, and 6 on the rerun |
+| `neon-configuration-repository` / `write-token-schema` (application shape) | 50, 1 skipped / 3 |
+
+The rerun is `neon-catalogue-availability-store.live`: 6 of 33 red on the first run, 33 passed unchanged on the next, as
+step 8.5 foretold for a new database. The skip compares the test database with the application's own and needs
+`DATABASE_URL`, which the owner shape leaves empty.
+
+[run] Afterwards: organizations 1 and 2 only; 0 usage rows, passes, sign-ups, accounts and designs; no other host; 30
+tables with forced row security; ledger level.
 
 ## 8. Risks
 
