@@ -120,12 +120,13 @@ At merge time, confirm that the file texts of those keys are still the ones the 
    `pnpm exec vitest run tests/migration-0060.provisioning-role.live.test.ts tests/qa-m23-w4-0060.provisioning-role.live.test.ts tests/qa-m23-w4-provisioning-store.provisioning-role.live.test.ts`, then on its own
    `pnpm exec vitest run tests/neon-provisioning-store.provisioning-role.live.test.ts` (probes P6 to P8; its contract
    prunes every expired sign-up in the table).
-7. **Settings restore drill**, by hand from a real export file, as `docs/runbooks/design-db-restore.md` says. Then its
-   "never run" mark goes.
+7. **Settings restore drill**, by hand from a real export file on a copy, as `docs/runbooks/design-db-restore.md` says. The
+   step itself passes on `lemn_conf_m23_test` (`organization-settings-backup.live.test.ts`, 9 passed, 2026-12-26). **Owner:**
+   the drill needs an export from production's Blob store and a new throwaway database.
 8. **The whole e2e run** on M23's own database, no host source, the e2e flag as the suite sets it, from `apps/web`:
    `pnpm run test:e2e`. The edited
    `qa-8m-whatsapp.adversarial.e2e.spec.ts` ran in it and passed.
-9. **A production build** with `TRUSTED_HOST_SOURCE=host` in that shell and the fake sender: an organization that offers
+9. **Done 2026-12-26** at `83bd19f4` (an agent's run, [its result below](#the-two-organization-run-2026-12-26)). **A production build** with `TRUSTED_HOST_SOURCE=host` in that shell and the fake sender: an organization that offers
    only `ru` redirects `/ro/...`; two further organizations with their own settings and canonical host each get only their
    own mail, and Lemnaria's inbox only its own; the 401st mail of a UTC day answers `quota-spent` for both.
    W1's part, on the same build (W1 plan, section 12 step 3): a mapped host serves; set to `suspended` it answers `503`
@@ -173,12 +174,34 @@ Written from reading, not seen on Postgres: that each store call is its own auto
 deadlock tests rely on it); that the counter's upsert raises `23514` with the constraint's name; that the restore block runs
 as one multi-statement query; that an empty `locales` is refused by `organization_settings_default_is_offered` first.
 
+## The two-organization run, 2026-12-26
+
+By a QA agent on `lemn_conf_m23_test`, production build of `83bd19f4`, `TRUSTED_HOST_SOURCE=host`, mail caught by a local
+SMTP double behind the real Gmail adapter (the fake sender cannot be read from a production build). Its own rows removed,
+0 left; organization 1 identical before and after.
+
+- **Hosts:** own name, languages and phone rule each; the `ru`-only one redirects `/ro/...`; an untaken one-label host `404`.
+  The bare apex and deeper hosts answer the fallback, as `admissionForHost` says: owner question Q-H-1.
+- **Data:** designs, share links, sessions, requests and verify links of one are refused on the others, by address and by
+  replayed cookie, each with a positive control.
+- **Mail:** six messages, each to its own recipient under its own name. The 400th of the day went out; the next one was
+  `quota-spent` for both organizations.
+- **Suspended:** `503` after 25.1 s; serving again after 29.4 to 30.8 s (the bound is the 30 s snapshot, so a poll can see
+  slightly more). Failing open, the login document (`500`) and the RSC answer (`200`,
+  an error payload) hold no page content.
+- **D7:** first ask 159 ms on a warm database. With a slowed ask a page answered after 10.3 s, not 5; fixed the
+  same day (5.3 s) and the separation checks repeated. A page that fails still takes 10.4 s: backlog 425.
+- **Not covered:** the digest job, a cold database, a real mail.
+
 ## Not database checks, owed as well
 
-- W2's visual pass; `pnpm check` and `pnpm ci:local`. The mutation sweeps have run (W2b `13a410f3`, W2 and W3 `cbb730c7`);
+- W2's visual pass ran on Lemnaria's settings only (2026-12-26, 390, 360 and 1280 px, `ro` and `ru`: no defect of M23); not
+  seen: the staff panel and signed-in account pages, a comparison with the mockups. Two test organizations, one without a
+  phone and one with `ru` alone, were seen at 390 and 1280 px the same day: right name, no phone or call link where there
+  is none, only the offered language, no "Lemnaria". `pnpm check` and `pnpm ci:local`. The mutation sweeps have run (W2b `13a410f3`, W2 and W3 `cbb730c7`);
   two census-planting mutants that need a live edit are still owed, and the early W4 sweep has run (`911d152e`).
 - Everything M23 waits for, in one place: [`M23-blocked-and-owner-questions.md`](M23-blocked-and-owner-questions.md).
-- **Two protections of this branch come off before M23 merges, in two places.** `3f06f390` (S0) is reverted, **and**
+- **Done 2026-12-26, when the branch took `main`; what follows is the instruction as written. Two protections of this branch come off before M23 merges, in two places.** `3f06f390` (S0) is reverted, **and**
   `SHARED_TEST_DATABASE_NAMES` with the `lemn_conf_m18_` refusal in `packages/persistence/src/migration-target.ts` is
   removed by hand: it came with `3c602423`, so the revert leaves it in place, and with it `migrate` refuses the shared
   test databases. M18's `eb4eb104` deletes the list on its side, so the file ends as M18 has it. `ALLOWED_TEST_DATABASE_NAMES` in `test-database-url.ts` is widened back; the revert should do that, so

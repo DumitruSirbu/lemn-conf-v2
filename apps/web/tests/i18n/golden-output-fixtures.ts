@@ -637,6 +637,7 @@ export const FUNCTION_CONTENT_FIXTURES: readonly GoldenFixture[] = [
       translate("submissionResult.whatsappMessageToShop", {
         reference: "reference-token",
         link: "link-token",
+        brand: translate("brand"),
       }),
   ),
   contentFixture(
@@ -704,6 +705,8 @@ const STATIC_RENDER_ARGUMENTS: Readonly<
 > = {
   "configure.step": { step: 2, totalSteps: 4 },
   "configure.stepPill": { step: 2, totalSteps: 4 },
+  // M23 W2b S7a: the footer names the shop through `{brand}`, which for the shop is the files' own `brand`.
+  "leadNotice.noReply": { brand: translate("brand") },
 };
 
 export const STATIC_RENDER_ARGUMENT_PATHS = Object.keys(

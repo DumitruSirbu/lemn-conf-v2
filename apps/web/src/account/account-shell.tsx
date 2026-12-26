@@ -4,8 +4,10 @@ import { useRef, type ReactNode } from "react";
 
 import { useKeepFocusAbove } from "@/components/use-keep-focus-above";
 import { endonymOf } from "@/i18n/locale-endonyms";
-import { routing, type AppLocale } from "@/i18n/routing";
+import { otherLocalesThan } from "@/i18n/locale-offer";
+import type { AppLocale } from "@/i18n/routing";
 import { useAccountShellCopy } from "@/i18n/use-content";
+import { useOrganizationPresentation } from "@/organization/organization-presentation";
 
 import { accountPathOf, startPathOf, type AccountPage } from "./account-paths";
 import styles from "./account.module.css";
@@ -46,6 +48,8 @@ export function AccountShell({
   children,
 }: AccountShellProps) {
   const copy = useAccountShellCopy();
+  const { offeredLocales } = useOrganizationPresentation();
+  const otherLocales = otherLocalesThan(locale, offeredLocales);
   return (
     <div className={styles.screen}>
       <header className={styles.nav}>
@@ -69,9 +73,9 @@ export function AccountShell({
             afterSignOut="leave-for-start"
           />
         ) : null}
-        {page === undefined ? null : (
+        {page === undefined || otherLocales.length === 0 ? null : (
           <nav className={styles.localeNav} aria-label={copy.localeMenu}>
-            {otherLocalesThan(locale).map((other) => (
+            {otherLocales.map((other) => (
               <LocaleLink key={other} locale={other} page={page} />
             ))}
           </nav>
@@ -82,10 +86,6 @@ export function AccountShell({
       </main>
     </div>
   );
-}
-
-function otherLocalesThan(locale: AppLocale): readonly AppLocale[] {
-  return routing.locales.filter((candidate) => candidate !== locale);
 }
 
 /** This page in another language: a full load, so what was typed does not travel (Lot 1 review, P3). */

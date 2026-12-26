@@ -95,6 +95,17 @@ function rowSourceFor(
         updated_by_account_id: null,
       }),
     fetchTranslationVersionPage: () => Promise.resolve([]),
+    fetchOrganizationSettings: () =>
+      Promise.resolve({
+        organization_id: organizationId,
+        locales: ["ro"],
+        default_locale: "ro",
+        display_name: marker,
+        notification_address: `${marker}@example.test`,
+        uses_deployment_notification_address: false,
+        uses_deployment_shop_phone: false,
+        uses_deployment_origin: false,
+      }),
     findUnauditedTranslationVersions: () => Promise.resolve([]),
   };
 }
@@ -280,10 +291,42 @@ describe("backupPriceDashboardOfEveryManufacturer", () => {
         "catalogue_availability_head",
         "kitchen_defaults",
         "translation_draft",
+        "organization_settings",
       ]);
       for (const { row } of records) {
         expect(row).toHaveProperty("organization_id", String(organization));
       }
+    }
+  });
+
+  it("puts exactly one settings row in each file, the organization's own, while the other organization has a row too (M23 W2 S8)", async () => {
+    const blobClient = new SharedBlobStore();
+
+    await backupPriceDashboardOfEveryManufacturer({
+      directory: directoryOf([ACME, BETA]),
+      rowSourceOf: recordingSourceMaker().rowSourceOf,
+      blobClient,
+      now: NOW,
+    });
+
+    for (const organization of [ACME_ORGANIZATION, BETA_ORGANIZATION]) {
+      const [pathname] = blobClient.uploadsUnder(prefixOf(organization));
+      const settings = (blobClient.uploads.get(pathname ?? "") ?? "")
+        .split("\n")
+        .filter((line) => line.length > 0)
+        .map(
+          (line) =>
+            JSON.parse(line) as {
+              table: string;
+              row: { organization_id: string; display_name: string };
+            },
+        )
+        .filter(({ table }) => table === "organization_settings");
+      expect(settings).toHaveLength(1);
+      expect(settings[0]?.row).toMatchObject({
+        organization_id: String(organization),
+        display_name: `rows-of-${String(organization)}`,
+      });
     }
   });
 

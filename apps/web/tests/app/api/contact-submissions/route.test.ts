@@ -9,8 +9,12 @@ import type {
   SubmitContactPorts,
 } from "@/lib/server/contact/submit-contact";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
-import { bodyOf } from "../../../lib/server/contact/submit-contact-harness";
+import {
+  bodyOf,
+  callbackBodyOf,
+} from "../../../lib/server/contact/submit-contact-harness";
 import {
   readSource,
   sourceFilesMatching,
@@ -407,13 +411,16 @@ describe("the production ports, each made inside the request", () => {
   });
 
   it("hands a sender factory that reads the process's environment when it is called, and not before", async () => {
-    await POST(contactRequest("{}"));
+    await POST(contactRequest(callbackBodyOf()));
     expect(spies.createMailSender).not.toHaveBeenCalled();
 
     const created = handedPorts().createSender();
 
     expect(created).toBe(MAIL_ENVIRONMENT_MARKER);
-    expect(spies.createMailSender).toHaveBeenCalledWith(process.env);
+    expect(spies.createMailSender).toHaveBeenCalledWith(
+      process.env,
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
   });
 
   it("hands a digester made from the process's secret", async () => {

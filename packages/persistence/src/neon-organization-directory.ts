@@ -1,4 +1,7 @@
-import type { NeonQueryFunction } from "@neondatabase/serverless";
+import type {
+  NeonQueryFunction,
+  NeonQueryPromise,
+} from "@neondatabase/serverless";
 
 import { reducedCauseOf } from "./migration-errors.js";
 import type { ReducedCause } from "./migration-errors.js";
@@ -8,27 +11,34 @@ import { openApplicationDatabase } from "./open-application-database.js";
 import {
   OrganizationDirectoryError,
   UNMAPPED_HOST,
-  isOrganizationKind,
+  hostDirectoryEntryOf,
   isStoredHostShape,
-  parseOrganizationId,
+  readableOrganizationOf,
 } from "./organization-directory.js";
 import { EVERY } from "./organization-directory.js";
 import type {
+  HostDirectory,
+  HostDirectoryEntry,
+  HostDirectorySource,
   HostResolution,
   Organization,
   OrganizationDirectory,
   OrganizationFilter,
+  UnmappedHost,
 } from "./organization-directory.js";
 import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 
 type ApplicationSql = NeonQueryFunction<false, false>;
 
 /**
- * `OrganizationDirectory` on Neon Postgres, reading `organizations` and `organization_domains` (migration `0036`), the
- * two tables with no organization of their own. One read-only statement, so a transient failure is retried; a failure
- * is the directory error with a built cause and no driver text.
+ * `OrganizationDirectory` and `HostDirectorySource` on Neon Postgres, reading `organizations` and
+ * `organization_domains` (migration `0036`), the two tables with no organization of their own. Every method is one
+ * read-only statement, so a transient failure is retried; a failure is the directory error with a built cause and no
+ * driver text.
  */
-export class NeonOrganizationDirectory implements OrganizationDirectory {
+export class NeonOrganizationDirectory
+  implements OrganizationDirectory, HostDirectorySource
+{
   private readonly sql: ApplicationSql;
 
   /**
@@ -62,12 +72,45 @@ export class NeonOrganizationDirectory implements OrganizationDirectory {
     return rows.map(organizationFrom);
   }
 
+  /**
+   * Every organization, of any status, with its hosts and the fallback flag, from one statement. A row that breaks the
+   * directory's rules is `"unreadable"` with its hosts and flag kept: it fails its own hosts and no other, and is
+   * never thrown and never left out. Only a failure to ask, or a reply that is not rows, throws.
+   */
+  async readHostDirectory(): Promise<HostDirectory> {
+    const rows = await this.rowsOf(() => hostDirectoryStatement(this.sql));
+    return hostDirectoryFrom(rows);
+  }
+
+  /**
+   * The entry of the organization that maps `host`: one statement that finds the host and reads back every host of its
+   * organization, so `hosts` and `canonical` are whole whichever of them was asked. No fallback branch.
+   */
+  async readHostEntry(
+    host: string,
+    signal?: AbortSignal,
+  ): Promise<HostDirectoryEntry | UnmappedHost> {
+    if (!isStoredHostShape(host)) return UNMAPPED_HOST;
+    const rows = await this.rowsOf(
+      () => hostEntryStatement(this.sql, host),
+      signal,
+    );
+    return hostEntryFrom(rows, host);
+  }
+
+  /** With a `signal`, nothing is sent once it has aborted, and a request in flight or a wait to repeat is ended by it. */
   private async rowsOf(
-    send: () => PromiseLike<unknown>,
+    build: () => NeonQueryPromise<false, false>,
+    signal?: AbortSignal,
   ): Promise<readonly Row[]> {
     let reply: unknown;
     try {
-      reply = await retryOnTransientFailure(() => Promise.resolve(send()));
+      signal?.throwIfAborted();
+      reply = await retryOnTransientFailure(() => {
+        const statement = build();
+        if (signal !== undefined) statement.opts = { fetchOptions: { signal } };
+        return Promise.resolve(statement);
+      }, signal);
     } catch (failure) {
       throw failureFrom(failure);
     }
@@ -121,6 +164,29 @@ function listStatement(
   `;
 }
 
+/** One row per host, and one row with no host for an organization that has none, so no organization is left out. */
+function hostDirectoryStatement(sql: ApplicationSql) {
+  return sql`
+    select o.id::text as id, o.slug, o.kind, o.display_name, o.status,
+      o.is_fallback_for_unmapped_hosts, d.host, d.is_canonical
+    from organizations o
+    left join organization_domains d on d.organization_id = o.id
+    order by o.id
+  `;
+}
+
+/** The asked host's organization, joined to all of that organization's host rows: the columns of the whole read. */
+function hostEntryStatement(sql: ApplicationSql, host: string) {
+  return sql`
+    select o.id::text as id, o.slug, o.kind, o.display_name, o.status,
+      o.is_fallback_for_unmapped_hosts, d.host, d.is_canonical
+    from organization_domains asked
+    join organizations o on o.id = asked.organization_id
+    join organization_domains d on d.organization_id = o.id
+    where asked.host = ${host}
+  `;
+}
+
 function openOrRefuse(connectionUrl: string | undefined): ApplicationSql {
   if (connectionUrl !== undefined)
     return openApplicationDatabase(connectionUrl);
@@ -142,22 +208,76 @@ function failureFrom(failure: unknown): OrganizationDirectoryError {
 }
 
 function organizationFrom(row: Row): Organization {
-  const { id, slug, kind, display_name: displayName, status } = row;
-  if (
-    typeof slug !== "string" ||
-    !isOrganizationKind(kind) ||
-    typeof displayName !== "string" ||
-    typeof status !== "string"
-  ) {
+  const organization = readableOrganizationOf(organizationFieldsOf(row));
+  if (organization === "unreadable") {
     throw new OrganizationDirectoryError("unexpected-answer");
   }
-  return { id: idFrom(id), slug, kind, displayName, status };
+  return organization;
 }
 
-function idFrom(value: unknown): Organization["id"] {
-  try {
-    return parseOrganizationId(value);
-  } catch {
+function organizationFieldsOf(row: Row) {
+  const { id, slug, kind, display_name: displayName, status } = row;
+  return { id, slug, kind, displayName, status };
+}
+
+/** What the rows of one organization say, before they are judged: grouped on the id as the database sent it. */
+interface OrganizationRows {
+  readonly firstRow: Row;
+  readonly hosts: unknown[];
+  readonly canonicalHosts: unknown[];
+}
+
+/** Groups by the raw id text, so a bad id keeps its own hosts; the order is that of the statement, by id. */
+function hostDirectoryFrom(rows: readonly Row[]): HostDirectory {
+  const groups = new Map<unknown, OrganizationRows>();
+  for (const row of rows) {
+    const { id, host, is_canonical: isCanonical } = row;
+    const group = groups.get(id) ?? {
+      firstRow: row,
+      hosts: [],
+      canonicalHosts: [],
+    };
+    groups.set(id, group);
+    if (host === null || host === undefined) continue;
+    group.hosts.push(host);
+    if (isCanonical === true) group.canonicalHosts.push(host);
+  }
+  return Array.from(groups.values(), entryOf);
+}
+
+function entryOf({
+  firstRow,
+  hosts,
+  canonicalHosts,
+}: OrganizationRows): HostDirectoryEntry {
+  const { is_fallback_for_unmapped_hosts: isFallbackForUnmappedHosts } =
+    firstRow;
+  return hostDirectoryEntryOf({
+    organization: organizationFieldsOf(firstRow),
+    hosts,
+    canonicalHosts,
+    isFallbackForUnmappedHosts,
+  });
+}
+
+/**
+ * No row is an unmapped host. Anything else must be exactly one readable organization whose own hosts, all text,
+ * include the host asked; the inner joins give a row to no organization without a host.
+ */
+function hostEntryFrom(
+  rows: readonly Row[],
+  host: string,
+): HostDirectoryEntry | UnmappedHost {
+  if (rows.length === 0) return UNMAPPED_HOST;
+  if (rows.some(({ host: hostOfRow }) => typeof hostOfRow !== "string")) {
     throw new OrganizationDirectoryError("unexpected-answer");
   }
+  const [entry, ...others] = hostDirectoryFrom(rows);
+  const isWhole =
+    entry !== undefined &&
+    others.length === 0 &&
+    entry.organization !== "unreadable" &&
+    entry.hosts.includes(host);
+  if (!isWhole) throw new OrganizationDirectoryError("unexpected-answer");
+  return entry;
 }

@@ -9,6 +9,7 @@ import { touchTheMiddleOf } from "./qa-8d-review";
 import { FIRST_FRAME_FREEZE_TIMEOUT_MS } from "./seeded-design";
 
 export interface ContactMessages {
+  readonly brand: string;
   readonly contact: {
     readonly heading: string;
     readonly sending: string;

@@ -269,7 +269,9 @@ describe("golden-output fixture coverage", () => {
     // +2 for the *Poziție* row's jump confirmations, `confirmMovedLeftAcrossCorner` and `…RightAcrossCorner`.
     // +2 for `configure.cameraRowExpand` and `.cameraRowCollapse`, the phone camera row's fold chevron.
     // M19 W1b: +1 for `panel.position.moveWord`, the word between the phone's two move arrows.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(284);
+    // M23 W2 S6: +1 for `submissionResult.alreadySentAdviceWithoutPhone`.
+    // M23, 2026-12-26: +2 for `designLoadError.suspendedTitle` and `.suspendedBody`, the suspended organization's page.
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(287);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -339,7 +341,9 @@ describe("golden-output fixture coverage", () => {
     // ADR 0196: +2 static fixtures for the jump confirmations.
     // +2 static fixtures for `configure.cameraRowExpand` and `.cameraRowCollapse`.
     // M19 W1b: +1 static fixture for `panel.position.moveWord`, the segmented control's centre word.
-    expect(GOLDEN_FIXTURES).toHaveLength(634);
+    // M23 W2 S6: +1 static fixture for `submissionResult.alreadySentAdviceWithoutPhone`.
+    // M23, 2026-12-26: +2 static fixtures for `designLoadError.suspendedTitle` and `.suspendedBody`.
+    expect(GOLDEN_FIXTURES).toHaveLength(637);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

@@ -107,6 +107,16 @@ import {
   recordIfAbsentStatement,
 } from "../src/price-notice-statements.js";
 import { NeonOrganizationDirectory } from "../src/neon-organization-directory.js";
+import {
+  holdNameStatements,
+  isNameHeldStatement,
+  pruneExpiredSignUpsStatement,
+} from "../src/provisioning-sign-up-store-statements.js";
+import {
+  prunePlatformExpiredStatement,
+  totalsOfPlatformWindowStatement,
+  upsertPlatformHitsStatement,
+} from "../src/platform-rate-limit-statements.js";
 import { appendPriceVersionStatement } from "../src/append-price-version-for-tests.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
 import {
@@ -198,7 +208,10 @@ import {
   loadViewStatement,
   recordViewStatement,
 } from "../src/sent-kitchen-view-statements.js";
-import { parseOrganizationId } from "../src/organization-directory.js";
+import {
+  parseOrganizationId,
+  UNMAPPED_HOST,
+} from "../src/organization-directory.js";
 import {
   staffChangedCountStatement,
   staffKitchenListStatement,
@@ -213,6 +226,7 @@ import { builtOnAttempt } from "./support/built-statements.js";
 import { columnsHolding, columnsOf } from "./support/column-privileges.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
+import { recordedStatement } from "./support/recording-scoped-executor.js";
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import {
   PERSONAL_COLUMNS,
@@ -343,6 +357,24 @@ const SIGN_UP_INSERTABLE_COLUMNS = [
 /** Enough for availability, take-over and prune, and not an address, a hash of a token or an id. */
 const SIGN_UP_READABLE_COLUMNS = ["slug", "expires_at", "consumed_at"];
 
+/** The form's four statements, built by the store's own builders for a row that keeps the process's rules. */
+function signUpFormStatements(): RecordedStatement[] {
+  const signUp = {
+    id: "signUpPlanProbe000001",
+    tokenHash: "0123456789abcdef".repeat(4),
+    slug: "plan-probe",
+    displayName: "A probe",
+    email: "probe@example.test",
+    emailNormalForm: "probe@example.test",
+    locales: ["ro"],
+    defaultLocale: "ro",
+  };
+  return [
+    ...holdNameStatements(recordedStatement, signUp),
+    isNameHeldStatement(recordedStatement, signUp.slug),
+    pruneExpiredSignUpsStatement(recordedStatement),
+  ];
+}
 /** The privileges a column can carry. */
 const COLUMN_PRIVILEGES = ["SELECT", "INSERT", "UPDATE", "REFERENCES"];
 /** An id the column's check cannot hold (it has spaces and a colon), so no row can carry it and a probe that were
@@ -947,6 +979,26 @@ function rateLimitStatementsUnderProbe(): Promise<RecordedStatement[]> {
     pruneExpiredStatement(scope, window.endsAt),
     totalsOfWindowStatement(scope, { ...window, figure: 3 }),
   ]);
+}
+
+/** The three statements of the platform counter's store, built by its own builders and numbered for `explain`. */
+function platformCounterStatementsUnderProbe(): RecordedStatement[] {
+  const window = {
+    startsAt: "2001-01-01T00:00:00.000Z",
+    endsAt: "2001-01-01T01:00:00.000Z",
+  };
+  return [
+    upsertPlatformHitsStatement(recordedStatement, {
+      keys: ["a".repeat(64)],
+      starts: [window.startsAt],
+      ends: [window.endsAt],
+    }),
+    prunePlatformExpiredStatement(recordedStatement, window.endsAt),
+    totalsOfPlatformWindowStatement(recordedStatement, {
+      ...window,
+      figure: 3,
+    }),
+  ];
 }
 
 /**
@@ -1788,6 +1840,22 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     },
   );
 
+  // The sign-up form's own statements, built by its builders and planned as the role: `explain` checks the privileges each
+  // needs (the hold's delete and insert, which also reads three columns, the name's check and the prune), which a catalog
+  // read of the grant does not name per statement. Plain `explain`: nothing is written or deleted.
+  guardedTest(
+    "can have the sign-up form's statements planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, ORGANIZATION_SIGN_UPS);
+
+      for (const statement of signUpFormStatements()) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
   // Built as the rate-limit table's test is: the catalog is asked first and a statement is sent only for
   // what the catalog said is refused, and only one that touches and shows nothing if it were allowed: a column read
   // `where false`, a delete and an update of an id that does not exist. The expected sets are named and the columns come
@@ -1921,6 +1989,72 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
       }
+    },
+  );
+
+  // M23 W3. The platform counter's three statements, built by their own builders, with no organization anywhere in them,
+  // planned as the role. `explain` checks the privileges the statement needs (insert, update, select and delete on the
+  // table), which a catalog read of the grant would not name per statement. Plain `explain`: nothing is written or deleted.
+  guardedTest(
+    "can have the platform counter's upsert, prune and totals planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, PLATFORM_RATE_LIMIT_COUNTERS);
+
+      for (const statement of platformCounterStatementsUnderProbe()) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // M23 W2b S1. The host directory's whole-directory read selects `organization_domains.is_canonical`, which `0036` grants
+  // by column. Run as the role, so a column a statement reads and the grant lacks fails here as `unavailable`, which the
+  // grant's catalog read would not show. Read-only. Lemnaria is mapped with no canonical host, so its entry answers `none`;
+  // any canonical host another organization has must be one of that organization's own hosts.
+  guardedTest(
+    "reads the whole host directory with is_canonical, as the application role, and every entry's canonical host is one of its own hosts",
+    async (context) => {
+      for (const { table } of ORGANIZATION_TABLES) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const directory = new NeonOrganizationDirectory(readDatabaseUrl());
+
+      const entries = await directory.readHostDirectory();
+
+      expect(entries.length).toBeGreaterThanOrEqual(2);
+      const lemnaria = entries.find(
+        ({ organization }) =>
+          organization !== "unreadable" && organization.slug === "lemnaria",
+      );
+      expect(lemnaria?.canonical).toBeDefined();
+      for (const { canonical, hosts } of entries) {
+        expect(["host", "none"]).toContain(canonical.kind);
+        if (canonical.kind === "host") expect(hosts).toContain(canonical.host);
+      }
+    },
+  );
+
+  // M23 W5. The read of one host the snapshot does not hold, by its own statement, which joins what the whole read joins.
+  guardedTest(
+    "reads one host's entry as the application role: a mapped host gives its organization, and one nobody took is unmapped",
+    async (context) => {
+      for (const { table } of ORGANIZATION_TABLES) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const directory = new NeonOrganizationDirectory(readDatabaseUrl());
+      const mapped = (await directory.readHostDirectory()).filter(
+        ({ hosts }) => hosts.length > 0,
+      );
+
+      for (const entry of mapped) {
+        await expect(
+          directory.readHostEntry(entry.hosts[0] ?? ""),
+        ).resolves.toMatchObject({ organization: entry.organization });
+      }
+      await expect(
+        directory.readHostEntry("nobody-took-this.lemnaria-privileges.test"),
+      ).resolves.toBe(UNMAPPED_HOST);
     },
   );
 

@@ -28,10 +28,12 @@ export function parseOrganizationId(value: unknown): OrganizationId {
  * `OrganizationId`, so the door every tenant store goes through checks the id itself.
  */
 export function assertOrganizationId(value: unknown): OrganizationId {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
-    throw new InvalidOrganizationIdError();
-  }
-  return value as OrganizationId;
+  if (!isOrganizationId(value)) throw new InvalidOrganizationIdError();
+  return value;
+}
+
+function isOrganizationId(value: unknown): value is OrganizationId {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
 function numberOf(value: unknown): number | undefined {
@@ -62,6 +64,49 @@ export interface Organization {
   readonly status: string;
 }
 
+/** The fields of one `organizations` row as a reader holds them, before any of them is checked. */
+export interface UncheckedOrganizationFields {
+  readonly id: unknown;
+  readonly slug: unknown;
+  readonly kind: unknown;
+  readonly displayName: unknown;
+  readonly status: unknown;
+}
+
+/**
+ * Whether `value` is an organization as a directory answers it: an id that is a whole number of at least 1 (text is not
+ * accepted here), a kind from the closed list, and the other three fields as text. Fields beyond these are not refused.
+ */
+function isOrganization(value: unknown): value is Organization {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    isOrganizationId(value.id) &&
+    "slug" in value &&
+    typeof value.slug === "string" &&
+    "kind" in value &&
+    isOrganizationKind(value.kind) &&
+    "displayName" in value &&
+    typeof value.displayName === "string" &&
+    "status" in value &&
+    typeof value.status === "string"
+  );
+}
+
+/**
+ * The organization the fields describe, or `"unreadable"` when any of them breaks the directory's rules: an id that is
+ * not a whole number of at least 1, a kind the table does not allow, a field that is not text. One rule for the Neon and
+ * the fake directory, so a row one of them cannot read the other cannot read either.
+ */
+export function readableOrganizationOf(
+  fields: UncheckedOrganizationFields,
+): Organization | "unreadable" {
+  const { id, slug, kind, displayName, status } = fields;
+  const organization = { id: numberOf(id), slug, kind, displayName, status };
+  return isOrganization(organization) ? organization : "unreadable";
+}
+
 /** The answer for a host that maps to no organization when none is the fallback: a value, never `null`. */
 export const UNMAPPED_HOST = Object.freeze({ kind: "unmapped-host" } as const);
 
@@ -69,10 +114,11 @@ export type UnmappedHost = typeof UNMAPPED_HOST;
 
 export type HostResolution = Organization | UnmappedHost;
 
+/** Also tells {@link UNMAPPED_HOST} from a host directory entry, which has no `kind` of its own. */
 export function isUnmappedHost(
-  resolution: HostResolution,
+  resolution: HostResolution | HostDirectoryEntry,
 ): resolution is UnmappedHost {
-  return resolution.kind === UNMAPPED_HOST.kind;
+  return "kind" in resolution && resolution.kind === UNMAPPED_HOST.kind;
 }
 
 /**
@@ -110,6 +156,142 @@ export function isAdmittedBy(
     (kinds === EVERY || kinds.includes(kind)) &&
     (statuses === EVERY || statuses.includes(status))
   );
+}
+
+/**
+ * One organization as the whole-directory read answers it. A row that breaks the directory's rules is `"unreadable"`
+ * with its hosts kept, so it fails its own hosts and no other organization's.
+ */
+export interface HostDirectoryEntry {
+  readonly organization: Organization | "unreadable";
+  readonly hosts: readonly string[];
+  readonly isFallbackForUnmappedHosts: boolean;
+  /** The organization's canonical host, the one its mail links to: one of `hosts`, or `none`. */
+  readonly canonical: CanonicalHostOfEntry;
+}
+
+/**
+ * Plain data told apart by `kind`, never by identity: copies of the snapshot share `globalThis` and not objects. `none`
+ * is the answer for no canonical row and for two or more, so a mail concern never makes an organization unreadable.
+ */
+export type CanonicalHostOfEntry =
+  | { readonly kind: "host"; readonly host: string }
+  | { readonly kind: "none" };
+
+export type HostDirectory = readonly HostDirectoryEntry[];
+
+/** What a directory read of one organization found, before any of it is judged. */
+export interface UncheckedHostDirectoryEntry {
+  readonly organization: UncheckedOrganizationFields;
+  readonly hosts: readonly unknown[];
+  /** The hosts whose row says `is_canonical`, as the database sent them: only a host whose row is exactly `true`. */
+  readonly canonicalHosts: readonly unknown[];
+  readonly isFallbackForUnmappedHosts: unknown;
+}
+
+/**
+ * The one rule both directories build an entry by. The organization is `"unreadable"` when its own fields break the
+ * rules, when a host is not text, or when the fallback flag is not a boolean; a flag that is not a boolean is read as
+ * `false`, so a row nobody can read is never the fallback. The hosts that are text are kept, in code-unit order, and the
+ * database's collation orders `-`, `.` and `_` as it pleases, so that order is made here, once.
+ */
+export function hostDirectoryEntryOf(
+  found: UncheckedHostDirectoryEntry,
+): HostDirectoryEntry {
+  const { organization, hosts, canonicalHosts, isFallbackForUnmappedHosts } =
+    found;
+  const textHosts = hosts.filter((host) => typeof host === "string");
+  const isReadable =
+    textHosts.length === hosts.length &&
+    typeof isFallbackForUnmappedHosts === "boolean";
+  return {
+    organization: isReadable
+      ? readableOrganizationOf(organization)
+      : "unreadable",
+    hosts: textHosts.sort(compareByCodeUnit),
+    isFallbackForUnmappedHosts: isFallbackForUnmappedHosts === true,
+    canonical: canonicalHostOf(canonicalHosts, textHosts),
+  };
+}
+
+/** One canonical row, and its host among the organization's, is a host; none, two or more, or a host that is not one of
+ *  the organization's own, is `none`: migration `0056` will refuse the second row, and no database has it yet. */
+function canonicalHostOf(
+  canonicalHosts: readonly unknown[],
+  hosts: readonly string[],
+): CanonicalHostOfEntry {
+  const [only, ...others] = canonicalHosts;
+  const isOne = typeof only === "string" && others.length === 0;
+  return isOne && hosts.includes(only)
+    ? { kind: "host", host: only }
+    : { kind: "none" };
+}
+
+/**
+ * Whether `value` is an entry of a host directory as `hostDirectoryEntryOf` makes it, for a reader that holds one it did
+ * not make. Fields beyond these are not refused.
+ */
+export function isHostDirectoryEntry(
+  value: unknown,
+): value is HostDirectoryEntry {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "organization" in value &&
+    (value.organization === "unreadable" ||
+      isOrganization(value.organization)) &&
+    "hosts" in value &&
+    Array.isArray(value.hosts) &&
+    value.hosts.every((host) => typeof host === "string") &&
+    "isFallbackForUnmappedHosts" in value &&
+    typeof value.isFallbackForUnmappedHosts === "boolean" &&
+    "canonical" in value &&
+    isCanonicalHostAmong(value.canonical, value.hosts)
+  );
+}
+
+function isCanonicalHostAmong(
+  canonical: unknown,
+  hosts: readonly string[],
+): boolean {
+  if (typeof canonical !== "object" || canonical === null) return false;
+  if (!("kind" in canonical)) return false;
+  if (canonical.kind === "none") return true;
+  return (
+    canonical.kind === "host" &&
+    "host" in canonical &&
+    typeof canonical.host === "string" &&
+    hosts.includes(canonical.host)
+  );
+}
+
+function compareByCodeUnit(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
+/** Plain data only. */
+export interface HostDirectorySource {
+  /** Every organization, of any status, with the hosts mapped to it, in one read. */
+  readHostDirectory(): Promise<HostDirectory>;
+
+  /**
+   * The whole entry of the one organization that maps `host`, in one statement, or {@link UNMAPPED_HOST} when none
+   * does. The whole host is matched, never a slug or a first label. It never answers the fallback organization for an
+   * unmapped host (the fallback's own mapped host answers, with its flag `true`), so a caller can tell "this host is
+   * mapped" from "this host would be served by the fallback". A suspended organization is answered with its status, as
+   * an entry of {@link readHostDirectory} is. A host that is not of the stored shape (see {@link isStoredHostShape})
+   * maps nothing and is never sent to the database. A reply that is not one readable organization with the asked host
+   * among its own is refused with `unexpected-answer`, never read as absent: unlike the whole read, an organization
+   * that breaks the directory's rules is not answered as `"unreadable"`, because this read has no neighbours to spare.
+   *
+   * An aborted `signal` ends the read: the request in flight and any wait before a repeat are ended, nothing is sent
+   * once it has aborted, and the call rejects, so a caller that gave up is never answered with an entry.
+   */
+  readHostEntry(
+    host: string,
+    signal?: AbortSignal,
+  ): Promise<HostDirectoryEntry | UnmappedHost>;
 }
 
 const LONGEST_HOST_LENGTH = 253;

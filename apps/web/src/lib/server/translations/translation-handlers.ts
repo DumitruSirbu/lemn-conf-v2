@@ -25,6 +25,7 @@ import {
   type AccountKeyedPurpose,
 } from "@/lib/server/rate-limit/judge-account-request";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
+import { readMailIdentity } from "@/lib/server/organization/organization-mail-identity";
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 import {
   readPublicOrigin,
@@ -54,7 +55,10 @@ import {
   judgedVersionsQuery,
   isVersionIdShape,
 } from "./translation-requests";
-import { previewAccountMail } from "./translation-mail-preview";
+import {
+  previewAccountMail,
+  type MailPreviewRequest,
+} from "./translation-mail-preview";
 import {
   panelLabelsOf,
   readPendingChanges,
@@ -376,13 +380,14 @@ export function previewTranslationMailAsStaff(
     request,
     judge: judgedPreview,
     work: async ({ organization, value }) => {
+      const identity = await previewIdentityOf(organization);
       const previewed = await previewAccountMail(
         getTranslationStore(organization),
         {
           mail: value.mail,
           locale: value.locale,
           fields: value.fields,
-          origin: previewOriginOf(process.env),
+          ...identity,
         },
       );
       if (previewed.kind === "refused") {
@@ -505,14 +510,36 @@ function accountDirectoryOf(organization: OrganizationId): AccountDirectory {
 /** A publish dialog or a versions page names a handful of people; a corrupt draft cannot make it look up thousands. */
 const MOST_ACCOUNTS_LOOKED_UP = 50;
 
-/** The origin a preview's link is built on: the site's own where it is configured, a fixed example one otherwise. */
+/** The origin a preview's link is built on when the organization has none of its own: a fixed example one. */
 const FALLBACK_PREVIEW_ORIGIN = "https://example.com";
 
-function previewOriginOf(
-  environment: Readonly<Record<string, string | undefined>>,
-): PublicOrigin {
-  const own = readPublicOrigin(environment);
-  if (own.status === "configured") return own.origin;
+/** The organization's mail identity could not stand behind a preview: none of its mail would be sent either. */
+class PreviewIdentityUnavailable extends Error {
+  constructor() {
+    super("The organization's mail identity is not usable for a preview.");
+    this.name = "PreviewIdentityUnavailable";
+  }
+}
+
+/**
+ * What a preview shows of the organization: its own origin when its identity has one (the deployment's for an
+ * organization that uses it), the example one when it has none, and its own name, so a preview shows no other
+ * organization's origin or name. An identity that cannot be read, or whose name is refused, is no preview: the
+ * rethrown error is the route's `503` with no detail.
+ */
+async function previewIdentityOf(
+  organization: OrganizationId,
+): Promise<Pick<MailPreviewRequest, "origin" | "displayName">> {
+  const outcome = await readMailIdentity(organization);
+  if (outcome.kind !== "resolved") throw new PreviewIdentityUnavailable();
+  const { origin, displayName } = outcome.identity;
+  return {
+    origin: origin.status === "origin" ? origin.origin : exampleOrigin(),
+    displayName,
+  };
+}
+
+function exampleOrigin(): PublicOrigin {
   const fallback = readPublicOrigin({
     [PUBLIC_ORIGIN_VARIABLE]: FALLBACK_PREVIEW_ORIGIN,
   });

@@ -556,7 +556,7 @@ describe("bucket-subject.ts", () => {
     );
   }
 
-  it("reads source: exports the six constructors and the question of what they made, and no seventh maker", () => {
+  it("reads source: exports the seven constructors and the question of what they made, and no eighth maker", () => {
     const exportedFunctions = [
       ...readSource(SOURCE_FILE).matchAll(/^export function (\w+)\(/gm),
     ].map((match) => match[1]);
@@ -568,6 +568,7 @@ describe("bucket-subject.ts", () => {
       "subjectOfAddress",
       "subjectOfStoredRequest",
       "subjectOfAccountId",
+      "subjectOfWholePlatform",
       "isMadeSubject",
     ]);
   });
@@ -580,13 +581,21 @@ describe("bucket-subject.ts", () => {
     expect(makers).toEqual([SOURCE_FILE]);
   });
 
-  it("reads source: only the block judge hands a block to its constructor, and it hands the parsed network's", () => {
-    expect(callersOf("subjectOfNetworkBlock")).toEqual([
+  it("reads source: only the block judge, the miss path's gate and the sign-up ceiling module hand a block to its constructor, and each hands the parsed network's", () => {
+    expect(callersOf("subjectOfNetworkBlock").sort()).toEqual([
+      "lib/server/organization/host-miss-allowance.ts",
       "lib/server/rate-limit/judge-block-bucket.ts",
+      "lib/server/signup/signup-ceiling.ts",
     ]);
-    expect(readSource("lib/server/rate-limit/judge-block-bucket.ts")).toMatch(
-      /subjectOfNetworkBlock\(\s*network\.block\s*\)/,
-    );
+    for (const caller of [
+      "lib/server/rate-limit/judge-block-bucket.ts",
+      "lib/server/organization/host-miss-allowance.ts",
+      "lib/server/signup/signup-ceiling.ts",
+    ]) {
+      expect(readSource(caller)).toMatch(
+        /subjectOfNetworkBlock\(\s*network\.block\s*\)/,
+      );
+    }
   });
 
   it("reads source: only the save's judge makes a credential's subject, and from the hash the credential holds", () => {

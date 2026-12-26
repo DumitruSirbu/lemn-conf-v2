@@ -39,9 +39,10 @@ import type { LineOrganization } from "@/lib/server/organization/log-organizatio
  * not touched. `backup-presets.ts` says the exports are to be consolidated into one engine when a third is added; this
  * is that third, and the consolidation is owed to a wave that may edit both.
  *
- * One file holds six tables, one tagged record per line (`{"table":…,"row":{…}}`), in this order:
+ * One file holds the organization's tables, one tagged record per line (`{"table":…,"row":{…}}`), in this order:
  * `price_book_versions`, `catalogue_availability_changes`, `catalogue_availability_head`, `kitchen_defaults`,
- * `translation_draft`, `translation_versions` (the translations' draft and every published version; no sixth cron).
+ * `translation_draft`, `translation_versions` (the translations' draft and every published version; no sixth cron),
+ * `organization_settings` (the organization's one settings row; last, and read after every other table).
  * Each row carries `organization_id` as text, read from the database (`price-dashboard-row-statements.ts`) and not
  * stamped here, so a restore can compare the file's rows with the folder they sat in and refuse a file where the two
  * disagree (ADR 0012 amendment).
@@ -121,7 +122,7 @@ export type {
   PriceDashboardRowSource,
 };
 
-/** The six tables of the export, each with no record counted yet; its keys are the tables, in the file's order. */
+/** The tables of the export, each with no record counted yet; its keys are the tables, in the file's order. */
 const NO_RECORDS_BY_TABLE = {
   price_book_versions: 0,
   catalogue_availability_changes: 0,
@@ -129,6 +130,7 @@ const NO_RECORDS_BY_TABLE = {
   kitchen_defaults: 0,
   translation_draft: 0,
   translation_versions: 0,
+  organization_settings: 0,
 };
 
 export type PriceDashboardTable = keyof typeof NO_RECORDS_BY_TABLE;
@@ -187,7 +189,7 @@ interface TaggedRecord {
   readonly row: unknown;
 }
 
-/** The upload resolved while the walk had not read all six tables: a short file named as a whole one would lose
+/** The upload resolved while the walk had not read every table: a short file named as a whole one would lose
  *  history silently on restore. */
 class IncompletePriceDashboardBackupWalkError extends Error {
   constructor(recordsWritten: number) {
@@ -198,9 +200,9 @@ class IncompletePriceDashboardBackupWalkError extends Error {
   }
 }
 
-/** Exports one organization's six tables to a timestamped ndjson file in Blob, then rotates out its old exports.
+/** Exports one organization's tables to a timestamped ndjson file in Blob, then rotates out its old exports.
  *  Rotation runs only after a successful export, so a failed backup never leaves fewer recovery points. Never throws: problems are returned and
- *  logged. `rowCount` is the number of records in the file, across the six tables. The translation cross-check runs
+ *  logged. `rowCount` is the number of records in the file, across the tables. The translation cross-check runs
  *  either way and is reported apart (`translationAuditCode`). */
 export async function backupPriceDashboard(
   deps: BackupPriceDashboardDeps,
@@ -402,7 +404,7 @@ function streamRecordsAsNdjson(
   };
 }
 
-/** Every record of the six tables, one bounded chunk at a time, in the order the module comment fixes. */
+/** Every record of the tables, one bounded chunk at a time, in the order the module comment fixes. */
 async function* walkTables(
   rowSource: PriceDashboardRowSource,
 ): AsyncGenerator<TaggedRecord[], void, undefined> {
@@ -452,6 +454,12 @@ async function* walkTables(
           : { afterSequenceNumber: after, pageSize },
       ),
   );
+  yield [
+    {
+      table: "organization_settings",
+      row: await rowSource.fetchOrganizationSettings(),
+    },
+  ];
 }
 
 /** A keyset walk resuming from the last key of the previous page; a page shorter than `pageSize` is the end. */

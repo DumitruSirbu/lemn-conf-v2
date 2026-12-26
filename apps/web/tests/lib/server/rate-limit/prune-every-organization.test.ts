@@ -17,6 +17,8 @@ import {
   type OrganizationPruneLine,
   type PruneEveryOrganizationRequest,
 } from "@/lib/server/rate-limit/prune-rate-limits";
+import { QUIET_PLATFORM_PRUNE_TARGET } from "../../../support/quiet-platform-prune-target";
+import { QUIET_SIGNUP_PRUNE_TARGET } from "../../../support/quiet-signup-prune-target";
 import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import { chisinauDayOf } from "@/lib/server/rate-limit/chisinau-day";
 import { utcWindowOf } from "@/lib/server/rate-limit/utc-window";
@@ -120,6 +122,8 @@ function runOf(
       },
       instant: NOW,
       report: (line) => lines.push(line),
+      platform: QUIET_PLATFORM_PRUNE_TARGET,
+      signUps: QUIET_SIGNUP_PRUNE_TARGET,
       ...overrides,
     });
   return { run, lines };
@@ -269,6 +273,8 @@ describe("pruneEveryOrganization: a night with nobody to prune (T-4)", () => {
       status: "failed",
       removedAtLeast: 0,
       organizations: [],
+      platform: { status: "pruned", removedAtLeast: 0 },
+      signUps: { status: "pruned", removedAtLeast: 0 },
     });
     expect(lines).toEqual([
       {
@@ -295,6 +301,8 @@ describe("pruneEveryOrganization: a night with nobody to prune (T-4)", () => {
       status: "failed",
       removedAtLeast: 0,
       organizations: [],
+      platform: { status: "pruned", removedAtLeast: 0 },
+      signUps: { status: "pruned", removedAtLeast: 0 },
     });
     expect(lines).toEqual([
       {

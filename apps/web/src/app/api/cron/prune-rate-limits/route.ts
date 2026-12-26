@@ -9,11 +9,18 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isAuthorizedCronRequest } from "@/lib/server/cron-auth";
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
 import {
+  PRUNE_LOG_LABEL,
+  writePlatformPruneLine,
+} from "@/lib/server/rate-limit/platform-prune-log";
+import { getPlatformRateLimitStore } from "@/lib/server/rate-limit/platform-rate-limit-store-instance";
+import {
   pruneEveryOrganization,
   type EveryOrganizationPruneOutcome,
   type OrganizationPruneLine,
   type PruneRequest,
 } from "@/lib/server/rate-limit/prune-rate-limits";
+import { writeSignUpLine } from "@/lib/server/signup/signup-log";
+import { getSignUpServices } from "@/lib/server/signup/signup-services";
 
 // Talks to Postgres through the persistence package's driver; must not run on the Edge runtime.
 export const runtime = "nodejs";
@@ -22,10 +29,8 @@ export const dynamic = "force-dynamic";
 
 /** Stable, so a status-only monitor and a log search find the same failure; never an exception's message. */
 const PRUNE_FAILED_CODE = "RATE_LIMIT_PRUNE_FAILED";
+const SIGNUP_PRUNE_FAILED_CODE = "SIGNUP_PRUNE_FAILED";
 const PRUNE_FAILED_STATUS = 503;
-
-/** Grepped for in a platform log view, so it is one literal and not assembled. */
-const PRUNE_LOG_LABEL = "[rate-limit]";
 
 type PruneStore = PruneRequest["store"];
 
@@ -43,7 +48,13 @@ interface ContextMismatchLine {
  * own result. The instant is the clock read here and never a value the request carries, and the organizations are
  * never resolved from the request's host. A failed step in any organization is `503` with a code and one line, the
  * other organizations are still pruned, and what the steps before it removed stands; a night that lists no
- * organization is `503` too; the number answered is a lower bound.
+ * organization is `503` too; the number answered is a lower bound. After the organizations the platform's own counter
+ * is pruned with the same cutoffs, whatever they did and whatever it does to them: its failure is `503` with the same
+ * code and one line, and its result is answered beside theirs. Last, the sign-up table's expired rows are pruned, whatever
+ * the counters did: its failure is `503` with `SIGNUP_PRUNE_FAILED` and one line, and its result, with that code when it
+ * failed, is answered in `signUps`. When the counters failed too, the top-level code stays the counters' own, as it was
+ * before the sign-up step, so a monitor that matches on it keeps matching, and `signUps.errorCode` still names the
+ * second failure.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!isAuthorizedCronRequest(request.headers)) {
@@ -59,6 +70,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     storeOf: jobStores.storeOf,
     instant: new Date(),
     report: writeLine,
+    platform: {
+      // Asked for inside each step, so a store that cannot be made fails the platform step and nothing else.
+      store: {
+        pruneExpired: (cutoff) =>
+          getPlatformRateLimitStore().pruneExpired(cutoff),
+      },
+      report: writePlatformPruneLine,
+    },
+    signUps: {
+      // Asked for inside the step, so a store that cannot be made fails the sign-up step and nothing else.
+      store: { pruneExpired: () => getSignUpServices().signUps.pruneExpired() },
+      report: writeSignUpLine,
+    },
   });
   const refused = jobStores.organizationsRefused();
   for (const organizationId of refused) {
@@ -124,24 +148,53 @@ function answerOf(
   outcome: EveryOrganizationPruneOutcome,
   refused: readonly OrganizationId[],
 ): NextResponse {
-  const { removedAtLeast } = outcome;
+  const { removedAtLeast, platform } = outcome;
   const organizations = outcome.organizations.map((result) =>
     refused.includes(result.organizationId)
       ? { ...result, failureCause: "context-mismatch" }
       : result,
   );
-  if (outcome.status === "pruned") {
-    return NextResponse.json({ status: "ok", removedAtLeast, organizations });
+  const signUps = signUpsAnswerOf(outcome.signUps);
+  const errorCode = errorCodeOf(outcome);
+  if (errorCode === undefined) {
+    return NextResponse.json({
+      status: "ok",
+      removedAtLeast,
+      organizations,
+      platform,
+      signUps,
+    });
   }
   return NextResponse.json(
     {
       status: "failed",
-      errorCode: PRUNE_FAILED_CODE,
+      errorCode,
       removedAtLeast,
       organizations,
+      platform,
+      signUps,
     },
     { status: PRUNE_FAILED_STATUS },
   );
+}
+
+/** The counters' code when they failed, whether or not the sign-up step did, so the answer a monitor already matches on
+ *  is unchanged; the sign-up code only when it alone failed; none when nothing failed. */
+function errorCodeOf(
+  outcome: EveryOrganizationPruneOutcome,
+): string | undefined {
+  if (outcome.status === "failed") return PRUNE_FAILED_CODE;
+  if (outcome.signUps.status === "failed") return SIGNUP_PRUNE_FAILED_CODE;
+  return undefined;
+}
+
+/** The sign-up result, with its own code when it failed, so both failures are in the body whichever code leads. */
+function signUpsAnswerOf(
+  signUps: EveryOrganizationPruneOutcome["signUps"],
+): EveryOrganizationPruneOutcome["signUps"] & { errorCode?: string } {
+  return signUps.status === "failed"
+    ? { ...signUps, errorCode: SIGNUP_PRUNE_FAILED_CODE }
+    : signUps;
 }
 
 /** A diagnostic that can fail must not replace what it reports, so a transport that throws is silent. */

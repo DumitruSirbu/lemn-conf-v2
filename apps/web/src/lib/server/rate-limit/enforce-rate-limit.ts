@@ -86,7 +86,7 @@ export interface WriteJudgement {
   readonly policy: PolicyChoice;
 }
 
-type Step<Value> =
+export type Step<Value> =
   | { readonly ok: true; readonly value: Value }
   | { readonly ok: false; readonly cause: UnavailableCause };
 
@@ -129,17 +129,29 @@ export async function enforceRateLimit(
 }
 
 function usableOf(request: RateLimitRequest): Step<Usable> {
-  const { organization, subject, digester, policy, deadlineMs } = request;
-  if (!isMadeSubject(subject) || !isOwnPolicy(policy)) {
-    return failed("judgement-failed");
-  }
-  if (!isOrganizationId(organization)) return failed("judgement-failed");
-  if (!isUsableDeadline(deadlineMs)) return failed("judgement-failed");
+  const { organization, subject, digester, policy } = request;
+  if (!isJudgeable(request)) return failed("judgement-failed");
   if (digester.status === "unavailable") return failed("digester-unusable");
   return {
     ok: true,
     value: { organization, subject, digest: digester.digest, policy },
   };
+}
+
+/** Whether nothing the request names is outside what the limiter made: a subject, a policy of the closed set, an
+ *  organization that is an id, and a deadline a timer can keep. Any other is not judged, and nothing is counted. */
+function isJudgeable({
+  organization,
+  subject,
+  policy,
+  deadlineMs,
+}: RateLimitRequest): boolean {
+  return (
+    isMadeSubject(subject) &&
+    isOwnPolicy(policy) &&
+    isOrganizationId(organization) &&
+    isUsableDeadline(deadlineMs)
+  );
 }
 
 /** A caller that passes no organization, or a text, would put every organization's hits in one bucket under the key of
@@ -148,7 +160,7 @@ function isOrganizationId(candidate: unknown): candidate is OrganizationId {
   return Number.isSafeInteger(candidate) && (candidate as number) >= 1;
 }
 
-function isUsableDeadline(deadlineMs: number): boolean {
+export function isUsableDeadline(deadlineMs: number): boolean {
   return (
     Number.isInteger(deadlineMs) &&
     deadlineMs >= 1 &&
@@ -156,7 +168,10 @@ function isUsableDeadline(deadlineMs: number): boolean {
   );
 }
 
-function windowOf(rule: WindowRule, instant: Date): Step<RateLimitWindow> {
+export function windowOf(
+  rule: WindowRule,
+  instant: Date,
+): Step<RateLimitWindow> {
   try {
     return { ok: true, value: windowOfRule(rule, instant) };
   } catch {
@@ -196,7 +211,7 @@ function keyOf({
  * The store's late answer or rejection is handled where it is made, so a deadline that has passed leaves nothing
  * unhandled behind. A synchronous throw from the store is a rejection too.
  */
-async function recordWithinDeadline({
+export async function recordWithinDeadline({
   store,
   buckets,
   deadlineMs,
@@ -237,6 +252,15 @@ interface Judgement {
 /** What the port promises of a count; the store is a boundary, so the shape is still read as if it were not. */
 type RecordedCounts = Awaited<ReturnType<RateLimitStore["recordHits"]>>;
 
+/** What the count of one bucket is judged against: the limit it may reach, in the window it is counted in. */
+export interface CountJudgement {
+  readonly counts: RecordedCounts;
+  /** The most the count may be: a policy's figure or a ceiling's, read by the judge that calls, never here. */
+  readonly limit: number;
+  readonly window: RateLimitWindow;
+  readonly instant: Date;
+}
+
 function judge({
   counts,
   organization,
@@ -244,9 +268,28 @@ function judge({
   window,
   instant,
 }: Judgement): RateLimitDecision {
+  return decisionOfCount({
+    counts,
+    limit: effectiveFigureOf(policy, organization),
+    window,
+    instant,
+  });
+}
+
+/**
+ * The decision both judges share, an organization's and the platform's: the one bucket's count is allowed up to the
+ * figure and refused above it, with the wait to the window's end, and a count the port could not have given is
+ * unavailable. The keys, the guards and where the figure comes from stay each judge's own.
+ */
+export function decisionOfCount({
+  counts,
+  limit,
+  window,
+  instant,
+}: CountJudgement): RateLimitDecision {
   const count: unknown = Array.isArray(counts) ? counts[0] : undefined;
   if (!isCountOfAtLeastOne(count)) return unavailable("store-failed");
-  if (count <= effectiveFigureOf(policy, organization)) return ALLOWED;
+  if (count <= limit) return ALLOWED;
   return {
     kind: "refuse",
     retryAfterSeconds: secondsToWindowEnd(window, instant),
@@ -258,14 +301,14 @@ function isCountOfAtLeastOne(count: unknown): count is number {
   return typeof count === "number" && Number.isInteger(count) && count >= 1;
 }
 
-function failed(cause: UnavailableCause): {
+export function failed(cause: UnavailableCause): {
   ok: false;
   cause: UnavailableCause;
 } {
   return { ok: false, cause };
 }
 
-function unavailable(cause: UnavailableCause): RateLimitDecision {
+export function unavailable(cause: UnavailableCause): RateLimitDecision {
   return { kind: "unavailable", cause };
 }
 

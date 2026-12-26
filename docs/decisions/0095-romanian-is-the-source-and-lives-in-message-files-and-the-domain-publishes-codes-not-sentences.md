@@ -477,3 +477,17 @@ Appended; nothing above is changed. [ADR 0188](0188-translations-are-edited-for-
   translation) binds unchanged.
 - **The brief's "Romanian is read-only"**: superseded; every language, Romanian included, is edited in the panel.
 - Kept by ADR 0188: decision 1, decision 2 layers 2 to 4 (on the files, at build time) and Amendment D.
+
+## Dated note — 2026-12-23: the languages offered are per organization, and two new sentences are unapproved drafts (M23 W2; the scribe; the earlier text is not edited)
+
+**Built on M23's branch, not merged; database checks pending.** The files and the codes keep this record's shape; what
+changes is which of the platform's languages (`routing.locales`, `ro` and `ru`) an organization serves. Each
+organization's list and default language sit in its own settings row, the proxy redirects a page in another language to
+the default, and the switchers list only the organization's languages. No language is added. Reasons:
+**Proposed** [ADR 0202](0202-an-organizations-languages-name-and-phone-come-from-its-own-settings-and-a-settings-row-that-cannot-be-read-enforces-no-language-and-hides-the-phone.md)
+(the owner has not ruled).
+
+Under decision 2 (approved copy is pinned in one place): W2 adds two keys, `submissionResult.alreadySentAdviceWithoutPhone`
+and `sentKitchenNote.bodyWithoutPhone`, and changes three (`whatsappMessageToShop`, `hideBody`, `legal`) to take `{brand}`.
+The Romanian of the new keys is **proposed for the owner's correction**, the Russian **drafted, not approved**; nothing
+marks either approved [plan: [`M23-W2`](../milestones/M23-W2-settings-and-languages-plan.md) §8].

@@ -1,0 +1,202 @@
+[
+  {
+    "key": "signUp.title",
+    "ro": "Creează-ți configuratorul de bucătării",
+    "values": [],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.companyName.label",
+    "ro": "Numele companiei",
+    "values": [],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.companyName.hint",
+    "ro": "Așa va apărea în mesajele trimise clienților tăi.",
+    "values": [],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.subdomain.label",
+    "ro": "Adresa configuratorului",
+    "values": [],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.subdomain.hint",
+    "ro": "Litere mici, cifre și cratime, între {least} și {most} de caractere. Cratima poate sta doar între litere sau cifre.",
+    "values": ["least", "most"],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.email.label",
+    "ro": "Adresa de e-mail",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.confirmation.password.label",
+    "ro": "Parola",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.confirmation.password.hint",
+    "ro": "Cel puțin {minimum} caractere.",
+    "values": ["minimum"],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.languages.legend",
+    "ro": "Limbile configuratorului",
+    "values": [],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.defaultLanguage.label",
+    "ro": "Limba implicită",
+    "values": [],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.confirmation.consent.label",
+    "ro": "Sunt de acord cu termenii și cu acordul de prelucrare a datelor.",
+    "values": [],
+    "status": "approved",
+    "note": "The sentence is approved; the legal texts behind it are not written, and the version it records is a placeholder."
+  },
+  {
+    "key": "signUp.submit",
+    "ro": "Creează contul",
+    "values": [],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.submitting",
+    "ro": "Se creează contul…",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.errors.companyNameRequired",
+    "ro": "Introdu numele companiei.",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.errors.companyNameNotUsable",
+    "ro": "Numele conține caractere care nu pot fi folosite.",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.errors.companyNameTooLong",
+    "ro": "Numele poate avea cel mult {most} de caractere.",
+    "values": ["most"],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.errors.subdomainRequired",
+    "ro": "Alege o adresă pentru configurator.",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.errors.subdomainReserved",
+    "ro": "Această adresă este rezervată. Adaugă un cuvânt la adresă.",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.errors.subdomainInvalid",
+    "ro": "Folosește litere mici, cifre și cratime, între {least} și {most} de caractere. Cratima poate sta doar între litere sau cifre.",
+    "values": ["least", "most"],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.errors.languagesNoneChosen",
+    "ro": "Alege cel puțin o limbă.",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.errors.languagesNotServed",
+    "ro": "Alege dintre limbile disponibile.",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.errors.defaultLanguageNotAmongLanguages",
+    "ro": "Limba implicită trebuie să fie una dintre limbile alese.",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.confirmation.errors.consentNotGiven",
+    "ro": "Trebuie să fii de acord pentru a continua.",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.availability.checking",
+    "ro": "Se verifică adresa…",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.availability.available",
+    "ro": "Adresa este liberă.",
+    "values": [],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.availability.taken",
+    "ro": "Adresa este deja folosită.",
+    "values": [],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.availability.reserved",
+    "ro": "Această adresă este rezervată. Adaugă un cuvânt la adresă.",
+    "values": [],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.availability.invalid",
+    "ro": "Folosește litere mici, cifre și cratime, între {least} și {most} de caractere. Cratima poate sta doar între litere sau cifre.",
+    "values": ["least", "most"],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.availability.unanswerable",
+    "ro": "Nu am putut verifica adresa acum. Încearcă din nou.",
+    "values": [],
+    "status": "approved-as-described"
+  },
+  {
+    "key": "signUp.mail.subject",
+    "ro": "Confirmă adresa de e-mail pentru configuratorul tău {brand}",
+    "values": ["brand"],
+    "status": "approved",
+    "note": "Russian text owed. No password sentence yet: the password is chosen at confirmation (Q15, ruled 2026-12-23), and any text that needs is shown to the owner first."
+  },
+  {
+    "key": "signUp.mail.intro",
+    "ro": "S-a cerut crearea unui configurator {brand} cu această adresă de e-mail. Deschide link-ul de mai jos și confirmă pe pagina care se deschide: doar deschiderea link-ului nu creează nimic.",
+    "values": ["brand"],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.mail.action",
+    "ro": "Deschide pagina de confirmare",
+    "values": [],
+    "status": "approved"
+  },
+  {
+    "key": "signUp.mail.note",
+    "ro": "Link-ul este valabil {hours, plural, one {o oră} few {# ore} other {# de ore}}. Dacă nu ai cerut tu acest configurator, ignoră acest mesaj.",
+    "values": ["hours"],
+    "status": "approved"
+  }
+]

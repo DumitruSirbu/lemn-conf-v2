@@ -36,17 +36,26 @@ function owedTo(wave: string, ...files: string[]): Opener[] {
 }
 
 const ALLOWLIST: readonly Opener[] = [
-  // Not tenant stores: the openers themselves, the executor, the host directory, the migration runner's status reader
-  // and the test-database guard.
+  // Not tenant stores: the openers themselves, the executor, the host directory, the platform's rate-limit counter
+  // and the public sign-up store (tables with no organization), the provisioning role's opener and its store, which
+  // creates the organization every tenant row belongs to, the live directory read of the names a settlement
+  // checks, the migration runner's status reader, the platform command (the owner's statements over the two tables with
+  // no organization, `organizations` and `organization_signups`) and the test-database guard.
   ...owedTo(
     PLATFORM,
     "open-database.ts",
     "open-application-database.ts",
+    "open-provisioning-database.ts",
     "scoped-executor.ts",
     "job-scoped-executor.ts",
     "neon-organization-directory.ts",
+    "neon-live-name-directory.ts",
+    "neon-platform-rate-limit-store.ts",
+    "neon-provisioning-store.ts",
+    "neon-public-sign-up-store.ts",
     "migrate.ts",
     "migrate-status.ts",
+    "platform-organization.ts",
     "test-database-url.ts",
   ),
 ];
@@ -183,15 +192,19 @@ function readSource(directory: string, file: string): string {
  */
 const QUERY_FUNCTION_ALLOWLIST: readonly Opener[] = [
   // Not tenant stores: the openers and the test-database guard return the type, the status reader, the host
-  // directory and the scoped executor's `scopedExecutorOver` take it as a parameter.
+  // directory and the scoped executor's `scopedExecutorOver` take it as a parameter, and the platform's rate-limit
+  // counter holds it for a table with no organization.
   ...owedTo(
     PLATFORM,
     "open-database.ts",
     "open-application-database.ts",
+    "open-provisioning-database.ts",
     "scoped-executor.ts",
     "test-database-url.ts",
     "migrate-status.ts",
     "neon-organization-directory.ts",
+    "neon-live-name-directory.ts",
+    "neon-platform-rate-limit-store.ts",
   ),
 ];
 

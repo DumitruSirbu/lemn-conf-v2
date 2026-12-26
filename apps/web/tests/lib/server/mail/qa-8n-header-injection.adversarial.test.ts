@@ -17,6 +17,7 @@ import {
   type MailConfiguration,
 } from "@/lib/server/mail/mail-configuration";
 import type { MailMessage } from "@/lib/server/mail/mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import { ro } from "../../../support/romanian-content";
 import { forbidNetwork, releaseNetwork } from "./mail-test-support";
@@ -89,7 +90,9 @@ function noticeWith(member: keyof ContactFields, value: string): MailMessage {
 }
 
 async function composeNotice(message: MailMessage): Promise<RawMessage> {
-  return composeRaw(buildGmailMessage(message, QA_CONFIGURATION));
+  return composeRaw(
+    buildGmailMessage(message, QA_CONFIGURATION, DEPLOYMENT_SHOP_ADDRESSING),
+  );
 }
 
 const LONE_SURROGATE =
@@ -252,7 +255,11 @@ describe("a key built to break the Message-ID", () => {
       const message: MailMessage = { key, subject: "S", text: "T" };
 
       const composed = await composeRaw(
-        buildGmailMessage(message, QA_CONFIGURATION),
+        buildGmailMessage(
+          message,
+          QA_CONFIGURATION,
+          DEPLOYMENT_SHOP_ADDRESSING,
+        ),
       );
 
       expect(composed.headers.get("message-id")).toBe(
@@ -285,6 +292,7 @@ describe("a key built to break the Message-ID", () => {
             buildGmailMessage(
               { key, subject: "S", text: "T" },
               QA_CONFIGURATION,
+              DEPLOYMENT_SHOP_ADDRESSING,
             ).messageId;
 
           expect(idOf(first)).toBe(idOf(first));
@@ -361,6 +369,7 @@ describe("the domain of an address the reader calls usable, in the Message-ID an
         const options = buildGmailMessage(
           { key: "k", subject: "S", text: "T" },
           configuration,
+          DEPLOYMENT_SHOP_ADDRESSING,
         );
         const composed = await composeRaw(options);
 
@@ -410,6 +419,7 @@ describe("the domain of an address the reader calls usable, in the Message-ID an
           buildGmailMessage(
             { key: "k", subject: "S", text: "T" },
             configuration,
+            DEPLOYMENT_SHOP_ADDRESSING,
           ),
         );
 
@@ -462,6 +472,7 @@ describe("the domain of an address the reader calls usable, in the Message-ID an
       const transportsMade: number[] = [];
       const sender = createGmailMailSender(
         { ...QA_CONFIGURATION, senderAddress: address },
+        DEPLOYMENT_SHOP_ADDRESSING,
         () => {
           transportsMade.push(1);
           throw new Error("a transport was made");

@@ -8,7 +8,10 @@ import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-
 
 import {
   ACME_HOST,
+  SUSPENDED_HOST,
   countingDirectory,
+  type CountingDirectory,
+  directoryWithFallback,
   directoryWithoutFallback,
 } from "../../lib/server/organization/directory-for-tests";
 import {
@@ -19,12 +22,21 @@ import {
   resetRequestWorld,
   worldState,
 } from "../../support/request-world-state";
-import { freshAccountWorld } from "../../support/account-world";
+import {
+  currentAccountWorld,
+  freshAccountWorld,
+} from "../../support/account-world";
 import {
   administratorCookie,
+  currentStaffWorld,
   freshStaffWorld,
   signedInAs,
 } from "../../support/staff-world";
+
+const { contactStoresOpened, databasesOpened } = vi.hoisted(() => ({
+  contactStoresOpened: { count: 0 },
+  databasesOpened: { count: 0 },
+}));
 
 // The e-mail change is off in the shipped build (the routes answer the empty 404 of an address that does not exist), and
 // a route that is off cannot be shown to resolve before it judges; it will be on. The census runs it as if it were.
@@ -54,8 +66,25 @@ vi.mock("@/lib/server/staff/staff-kitchen-reader-instance", () =>
 // The contact submission store is opened when the request's ports are made, ahead of the first limiter hit it judges, and
 // it opens a connection: a stand-in lets the census reach that hit. The judge never touches the store.
 vi.mock("@/lib/server/contact/contact-submission-store-instance", () => ({
-  getContactSubmissionStore: () => ({}),
+  getContactSubmissionStore: () => {
+    contactStoresOpened.count += 1;
+    return {};
+  },
 }));
+// Every store of the application that is not faked above opens its database through `openScopedExecutor`; the recorder
+// passes the call on unchanged, so only the suspended arm reads it.
+vi.mock("@lemnaria/persistence", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@lemnaria/persistence")>();
+  return {
+    ...actual,
+    openScopedExecutor: (
+      ...args: Parameters<typeof actual.openScopedExecutor>
+    ) => {
+      databasesOpened.count += 1;
+      return actual.openScopedExecutor(...args);
+    },
+  };
+});
 vi.mock("@/lib/server/staff/staff-audit-store-instance", () =>
   import("../../support/staff-world").then((world) =>
     world.staffAuditStoreModule(),
@@ -83,7 +112,15 @@ vi.mock("@/lib/server/staff/staff-audit-store-instance", () =>
 const ROUTES_ROOT = join(import.meta.dirname, "..", "..", "..", "src", "app");
 const ORIGIN = "https://lemnaria.test";
 const NOT_FOUND_DIGEST = "NEXT_HTTP_ERROR_FALLBACK;404";
-const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] as const;
+const HTTP_METHODS = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS",
+] as const;
 const BODY_METHODS: readonly string[] = ["POST", "PUT", "PATCH", "DELETE"];
 
 const RESOLVER_TEXT_CANARY = "RESOLVER-FAILURE-TEXT-CANARY-7d1e";
@@ -94,12 +131,20 @@ const CANARIES = [
   UNMAPPED_HOST_CANARY,
   BOGUS_HOST_SOURCE_CANARY,
   ACME_HOST,
+  SUSPENDED_HOST,
 ];
 
 /** The one request each route family answers beyond the generic JSON one: the sink wants its own media type. */
 const MEDIA_TYPE_OF_ROUTE: Readonly<Record<string, string>> = {
   "api/csp-reports": "application/csp-report",
 };
+
+/** The body each route family needs to get past its own parse and reach the resolver: logout answers `400` to a body with
+ *  no scope, so the generic `{}` never reached it. */
+const BODY_OF_ROUTE: Readonly<Record<string, string>> = {
+  "api/account/logout": '{"scope":"this-device"}',
+};
+const GENERIC_BODY = "{}";
 
 /** The two resume routes answer a resolver that cannot answer as a failed lookup, a redirect to Step 1, never a 503: every
  *  branch of `resumeVisitor` is a redirect (M18 W4a R12), and the framework's 404 still passes through. */
@@ -179,7 +224,12 @@ function requestFor(
   return new NextRequest(`${ORIGIN}${route.urlPath}`, {
     method,
     headers,
-    ...(hasBody ? { body: "{}" } : {}),
+    ...(hasBody
+      ? {
+          body:
+            BODY_OF_ROUTE[route.directory.split(sep).join("/")] ?? GENERIC_BODY,
+        }
+      : {}),
   });
 }
 
@@ -441,3 +491,294 @@ describe.each(ROUTES.map((route) => [route.directory, route] as const))(
     );
   },
 );
+
+// ---------------------------------------------------------------------------------------------------------------------
+// M23 W1 S3: the same census with the organization SUSPENDED (plan sections 4 D9 and D10, 6 row S3).
+
+/**
+ * The same request as above, on the host of a suspended organization, in a directory that also holds a fallback, so a
+ * route that answered the fallback would count a hit, open a store or ask for a host that is not the suspended one.
+ * Per method, over the three callers:
+ * - a caller whose healthy request reached the resolver is answered `503` (`307` for the two resume routes: every
+ *   branch of `resumeVisitor` is a redirect), never thrown, never the framework's `404`;
+ * - a caller that was refused before the resolver (a staff write is admitted first, a body is refused first) is answered
+ *   exactly as it was on the healthy host;
+ * - no caller counts a hit, opens a database or a contact store, or calls the account or staff stores at all;
+ * - the directory is asked for the suspended host and for no other, so the fallback was never consulted;
+ * - at least one caller is refused as suspended, for every method outside a closed list of methods that never resolve by
+ *   host: the cron jobs (they iterate organizations), the two unmatched catch-alls (an empty `404`), the sign-up host's
+ *   handlers named below and a `HEAD` handler that answers `405`. A method on that list must really never reach the
+ *   resolver from this host. A new route that resolves nothing is therefore a red test here until someone puts it on the
+ *   list with a reason. This census says nothing of what a sign-up handler reads on the sign-up host itself: that is
+ *   held by the handler's own tests (the availability route's reads nothing of an organization or a translation).
+ */
+const CRON_DIRECTORY_PREFIX = "api/cron/";
+/**
+ * The sign-up host's handlers that exist, by name and with the reason each never resolves an organization (M23 W5). A
+ * handler added by a later slice (verify read, verify confirm) is on no list until its slice adds it here, so
+ * this census runs it against a suspended host and fails it if it neither resolves nor is listed. That it resolves
+ * nothing off the sign-up host is held here; what it reads on the sign-up host is held by that handler's own tests.
+ */
+const SIGN_UP_HANDLER_REASONS: ReadonlyMap<string, string> = new Map([
+  [
+    "api/signup/availability",
+    "the availability handler answers the catch-all's 404 on any host that is not the sign-up host, before it asks anything",
+  ],
+  [
+    "api/signup/submit",
+    "the submit handler answers the catch-all's 404 on any host that is not the sign-up host, before it asks anything",
+  ],
+  [
+    "api/signup/verify/read",
+    "the read handler answers the catch-all's 404 on any host that is not the sign-up host, before it asks anything",
+  ],
+  [
+    "api/signup/verify/confirm",
+    "the confirm handler answers the catch-all's 404 on any host that is not the sign-up host, before it asks anything",
+  ],
+]);
+const UNMATCHED_CATCH_ALLS: ReadonlySet<string> = new Set([
+  "api/[...unmatched]",
+  "internal/[...unmatched]",
+]);
+const METHOD_NOT_ALLOWED = 405;
+
+function arrangeSuspendedHostWithFallback() {
+  freshWorld();
+  const directory = countingDirectory(directoryWithFallback());
+  useOrganizationDirectory(directory);
+  serveRequestsFrom(SUSPENDED_HOST);
+  return directory;
+}
+
+/** What one request left behind, besides its answer: the recorders every claim of "nothing is written" rests on. */
+interface RunOfRequest {
+  readonly outcome: Outcome;
+  readonly askedHosts: readonly string[];
+  readonly storeCalls: readonly string[];
+  readonly databasesOpened: number;
+  readonly contactStoresOpened: number;
+}
+
+async function runOnSuspendedHost(
+  route: RouteFile,
+  method: string,
+  handler: Handler,
+  cookie: string | undefined,
+): Promise<RunOfRequest> {
+  const directory = arrangeSuspendedHostWithFallback();
+  return runWithRecorders(directory, route, method, handler, {
+    host: SUSPENDED_HOST,
+    cookie,
+  });
+}
+
+async function runWithRecorders(
+  directory: CountingDirectory,
+  route: RouteFile,
+  method: string,
+  handler: Handler,
+  asker: { host: string; cookie: string | undefined },
+): Promise<RunOfRequest> {
+  contactStoresOpened.count = 0;
+  databasesOpened.count = 0;
+  const accountCallsBefore = currentAccountWorld().calls.length;
+  const staffCallsBefore = currentStaffWorld().calls.length;
+  const outcome = await outcomeOf(route, method, handler, asker);
+  return {
+    outcome,
+    askedHosts: [...directory.askedHosts],
+    storeCalls: [
+      ...currentAccountWorld().calls.slice(accountCallsBefore),
+      ...currentStaffWorld().calls.slice(staffCallsBefore),
+    ],
+    databasesOpened: databasesOpened.count,
+    contactStoresOpened: contactStoresOpened.count,
+  };
+}
+
+function expectNothingWritten(label: string, run: RunOfRequest): void {
+  expect(run.outcome.consoleText, `${label}: the console is silent`).toBe("[]");
+  expect(run.outcome.hitsCounted, `${label}: no limiter hit`).toBe(0);
+  expect(run.databasesOpened, `${label}: no database opened`).toBe(0);
+  expect(run.contactStoresOpened, `${label}: no contact store opened`).toBe(0);
+  expect(
+    run.storeCalls,
+    `${label}: no call to the account or staff stores`,
+  ).toEqual([]);
+  expect(
+    run.askedHosts.filter((host) => host !== SUSPENDED_HOST),
+    `${label}: only the suspended host was asked about`,
+  ).toEqual([]);
+  expectNoCanaryInLogsOrAnswer(run.outcome);
+}
+
+interface MethodOnSuspendedHost {
+  readonly reachedResolverFor: Caller[];
+  readonly refusedAsSuspendedFor: Caller[];
+  readonly healthyStatuses: (number | undefined)[];
+}
+
+async function expectSuspendedHostRefused(
+  route: RouteFile,
+  [method, handler]: readonly [string, Handler],
+): Promise<MethodOnSuspendedHost> {
+  const directoryName = route.directory.split(sep).join("/");
+  const refusal: MethodOnSuspendedHost = {
+    reachedResolverFor: [],
+    refusedAsSuspendedFor: [],
+    healthyStatuses: [],
+  };
+  const answerOfResolverFailure = REDIRECTING_ON_RESOLVER_FAILURE.has(
+    directoryName,
+  )
+    ? REDIRECT_STATUS
+    : 503;
+  for (const caller of CALLERS) {
+    const label = `${caller} ${method} /${directoryName} on a suspended host`;
+    const cookie = await cookieOf(caller);
+    const healthyDirectory = arrangeHealthyWorld();
+    const healthy = await runWithRecorders(
+      healthyDirectory,
+      route,
+      method,
+      handler,
+      { host: ACME_HOST, cookie },
+    );
+    refusal.healthyStatuses.push(healthy.outcome.status);
+    const reachedResolver = healthyDirectory.askedHosts.length > 0;
+    if (reachedResolver) refusal.reachedResolverFor.push(caller);
+    const suspended = await runOnSuspendedHost(route, method, handler, cookie);
+    if (process.env.W1B_CENSUS_LIST !== undefined) {
+      process.stderr.write(
+        `[suspended] ${label} healthyStatus=${String(healthy.outcome.status)} healthyDb=${String(healthy.databasesOpened)} healthyContact=${String(healthy.contactStoresOpened)} status=${String(suspended.outcome.status)} asked=${suspended.askedHosts.join(",")} calls=${suspended.storeCalls.join(",")} db=${String(suspended.databasesOpened)}\n`,
+      );
+    }
+    expectNothingWritten(label, suspended);
+    if (!reachedResolver) {
+      expect(suspended.outcome.kind, `${label}: unchanged`).toBe(
+        healthy.outcome.kind,
+      );
+      expect(suspended.outcome.status, `${label}: unchanged`).toBe(
+        healthy.outcome.status,
+      );
+      continue;
+    }
+    expect(suspended.outcome.kind, `${label}: answered, not thrown`).toBe(
+      "answered",
+    );
+    expect(suspended.outcome.status, `${label}: refused`).toBe(
+      answerOfResolverFailure,
+    );
+    expect(
+      suspended.askedHosts,
+      `${label}: the suspended host was asked about`,
+    ).toContain(SUSPENDED_HOST);
+    refusal.refusedAsSuspendedFor.push(caller);
+  }
+  return refusal;
+}
+
+/** Why a method may never reach the resolver, or `undefined` for a method that must. */
+function reasonToNeverResolve(
+  directoryName: string,
+  method: string,
+  healthyStatuses: readonly (number | undefined)[],
+): string | undefined {
+  if (directoryName.startsWith(CRON_DIRECTORY_PREFIX)) return "a cron job";
+  const signUpHandlerReason = SIGN_UP_HANDLER_REASONS.get(directoryName);
+  if (signUpHandlerReason !== undefined) return signUpHandlerReason;
+  if (UNMATCHED_CATCH_ALLS.has(directoryName)) return "an unmatched catch-all";
+  const isHeadAnsweringNotAllowed =
+    method === "HEAD" &&
+    healthyStatuses.every((status) => status === METHOD_NOT_ALLOWED);
+  return isHeadAnsweringNotAllowed ? "a HEAD that answers 405" : undefined;
+}
+
+describe("the census with the organization suspended", () => {
+  describe.each(ROUTES.map((route) => [route.directory, route] as const))(
+    "route %s, on a host whose organization is suspended",
+    (_directory, route) => {
+      const directoryName = route.directory.split(sep).join("/");
+
+      it("is refused by the route itself, writes nothing, and never consults the fallback", async () => {
+        for (const handler of await handlersOf(route)) {
+          const { reachedResolverFor, refusedAsSuspendedFor, healthyStatuses } =
+            await expectSuspendedHostRefused(route, handler);
+          const method = handler[0];
+          const neverResolves = reasonToNeverResolve(
+            directoryName,
+            method,
+            healthyStatuses,
+          );
+          if (neverResolves !== undefined) {
+            expect(
+              reachedResolverFor,
+              `${method} /${directoryName} is ${neverResolves}: it never resolves by host`,
+            ).toEqual([]);
+            continue;
+          }
+          expect(
+            refusedAsSuspendedFor.length,
+            `${method} /${directoryName}: at least one caller reaches the resolver and is refused as suspended`,
+          ).toBeGreaterThan(0);
+        }
+      }, 120_000);
+    },
+  );
+
+  describe('the recorders that stand for "nothing is written" see a healthy request write', () => {
+    it("a healthy contact submission opens the contact store and counts a hit", async () => {
+      const { run } = await healthyRunOf(
+        "POST",
+        "api/contact-submissions",
+        "anonymous",
+      );
+
+      expect(run.contactStoresOpened).toBeGreaterThan(0);
+      expect(run.outcome.hitsCounted).toBeGreaterThan(0);
+    });
+
+    it("a healthy design mint opens a database", async () => {
+      const { run } = await healthyRunOf("POST", "api/designs", "anonymous");
+
+      expect(run.databasesOpened).toBeGreaterThan(0);
+    });
+
+    it("a healthy session read and a healthy staff read call the account and staff stores", async () => {
+      const account = await healthyRunOf(
+        "GET",
+        "api/account/kitchens",
+        "signed-in client",
+      );
+      const staff = await healthyRunOf(
+        "GET",
+        "api/staff/kitchens",
+        "signed-in administrator",
+      );
+
+      expect(account.run.storeCalls.length).toBeGreaterThan(0);
+      expect(staff.run.storeCalls.length).toBeGreaterThan(0);
+    });
+  });
+});
+
+async function healthyRunOf(
+  method: string,
+  directoryName: string,
+  caller: Caller,
+): Promise<{ run: RunOfRequest }> {
+  const route = ROUTES.find(
+    ({ directory }) => directory.split(sep).join("/") === directoryName,
+  );
+  if (route === undefined) throw new Error(`no route ${directoryName}`);
+  const found = (await handlersOf(route)).find(([name]) => name === method);
+  if (found === undefined) throw new Error(`no ${method} on ${directoryName}`);
+  const cookie = await cookieOf(caller);
+  const directory = arrangeHealthyWorld();
+  const run = await runWithRecorders(directory, route, method, found[1], {
+    host: ACME_HOST,
+    cookie,
+  });
+  return { run };
+}

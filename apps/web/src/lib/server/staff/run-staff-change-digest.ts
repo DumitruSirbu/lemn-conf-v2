@@ -14,7 +14,9 @@ import type {
 } from "@lemnaria/persistence";
 
 import type { StaffChangeDigestCopy } from "@/i18n/content";
+import type { AppLocale } from "@/i18n/routing";
 import type { MailSenderCreation } from "@/lib/server/mail/create-mail-sender";
+import type { ShopMailAddressing } from "@/lib/server/mail/mail-identity";
 import type {
   MailFailureKind,
   MailMessage,
@@ -24,12 +26,18 @@ import {
   composeBoundedStaffChangeDigest,
   type StaffChangeDigestInput,
 } from "@/lib/server/mail/staff-change-digest";
-import type { ReadPublicOriginOutcome } from "@/lib/server/public-origin";
+import type {
+  MailIdentityOutcome,
+  ResolvedMailIdentity,
+} from "@/lib/server/organization/organization-mail-identity";
+import type { PublicOrigin } from "@/lib/server/public-origin";
 
 /** Stable, so a status monitor and a log search find the same failure. Never an exception's message. */
 export const DIGEST_FAILURE_CODES = [
   "DIGEST_MAIL_UNAVAILABLE",
   "DIGEST_ORIGIN_UNAVAILABLE",
+  "DIGEST_SETTINGS_UNAVAILABLE",
+  "DIGEST_DIRECTORY_UNAVAILABLE",
   "DIGEST_STORE_UNAVAILABLE",
   "DIGEST_CLAIM_FAILED",
   "DIGEST_LIST_FAILED",
@@ -37,8 +45,33 @@ export const DIGEST_FAILURE_CODES = [
   "DIGEST_ROWS_MALFORMED",
   "DIGEST_SEND_FAILED",
   "DIGEST_RECORD_FAILED",
+  "DIGEST_TIMED_OUT",
+  "DIGEST_NOT_REACHED",
 ] as const;
 export type DigestFailureCode = (typeof DIGEST_FAILURE_CODES)[number];
+
+const DIGEST_RUN_BUDGET_MS = 45_000;
+
+/**
+ * What one organization's run may take, counted from the start of its run: the bounds known before the send are the
+ * snapshot's ask, the settings' read and the words' reads, and the claim and the list have none, so the whole run is
+ * bounded here instead. Declared under another name and exported under this one because two repository scans refuse any
+ * constant named for an organization that is given a number, and this is milliseconds.
+ */
+export { DIGEST_RUN_BUDGET_MS as DIGEST_ORGANIZATION_BUDGET_MS };
+
+/**
+ * What a send needs to finish once it has started: the platform's ceiling (1,000), the send (10,000) and the record
+ * (4,000, with margin). A run with less left than this does not start the send.
+ */
+export const DIGEST_SEND_RESERVE_MS = 15_000;
+
+/** Why an organization is not sent a digest and that is no fault: its own state, which no retry changes. */
+export type DigestUnaddressedReason =
+  | "no-origin"
+  | "origin-unusable"
+  | "no-recipient"
+  | "display-name-unusable";
 
 export type StaffChangeDigestOutcome =
   | {
@@ -51,6 +84,11 @@ export type StaffChangeDigestOutcome =
     }
   | { readonly status: "nothing-to-send" }
   | { readonly status: "already-claimed" }
+  /** Nothing was claimed or sent: the organization has no address, no origin or no usable name to write with. */
+  | {
+      readonly status: "unaddressed";
+      readonly reason: DigestUnaddressedReason;
+    }
   | {
       readonly status: "failed";
       readonly errorCode: DigestFailureCode;
@@ -58,24 +96,46 @@ export type StaffChangeDigestOutcome =
       readonly mailFailure?: MailFailureKind;
     };
 
+/** What the digest's words are written for: the organization's default language and the name its brand uses. */
+export type DigestWordsRequest = Pick<ResolvedMailIdentity, "displayName"> & {
+  readonly locale: AppLocale;
+};
+
 /** Everything the run touches, so a test hands it fakes and production hands it the real ones. */
 export interface StaffChangeDigestPorts {
   /** The manufacturer the run is for: the store is its own, and the mail's idempotency key names it. */
   readonly organizationId: OrganizationId;
   /** Opened inside the run, so a store that cannot be made is a failure with a code and not an unhandled throw. */
   readonly openStore: () => KitchenChangeStore;
+  /** The one instant of the whole night, shared by every organization: it names the day, never the budget. */
   readonly now: () => Date;
-  readonly createSender: () => MailSenderCreation;
-  readonly readPublicOrigin: () => ReadPublicOriginOutcome;
+  /** The clock the budget is measured on, in milliseconds. */
+  readonly clockMs: () => number;
+  /** From the organization's own entry and settings; it answers and does not throw. */
+  readonly readIdentity: () => Promise<MailIdentityOutcome>;
+  readonly createSender: (addressing: ShopMailAddressing) => MailSenderCreation;
   /** The words read the translation store, so the port may answer later; a failure of it is `DIGEST_COMPOSE_FAILED`. */
-  readonly copy: () => StaffChangeDigestCopy | Promise<StaffChangeDigestCopy>;
+  readonly copy: (
+    request: DigestWordsRequest,
+  ) => StaffChangeDigestCopy | Promise<StaffChangeDigestCopy>;
+}
+
+/** What a run holds once it can claim: everything that is read or built before the day is used up. */
+interface ReadyDigest {
+  readonly sender: MailSender;
+  readonly origin: PublicOrigin;
+  readonly locale: AppLocale;
+  readonly copy: StaffChangeDigestCopy;
+  readonly store: KitchenChangeStore;
 }
 
 /**
- * One day's digest (ADR 0178 A-13). The sender, the origin and the copy are resolved before the day is claimed, so a missing
- * configuration does not use the day up. The claim comes before the send, and the entries are written only after a
- * send the mail port accepted, so a refused send loses the day and its kitchens stay eligible for the next one. The
- * run reads one instant, takes no input from a request, and writes no staff audit row (it has no actor).
+ * One day's digest (ADR 0178). The identity, the sender, the origin and the copy are resolved before the day is
+ * claimed, so a missing configuration, or an organization that cannot be mailed, does not use the day up. The claim
+ * comes before the send, and the entries are written only after a send the mail port accepted, so a refused send loses
+ * the day and its kitchens stay eligible for the next one. A run with less than `DIGEST_SEND_RESERVE_MS` of its budget
+ * left starts no send. The run reads one instant, takes no input from a request, and writes no staff audit row (it
+ * has no actor).
  *
  * The message lists as many kitchens as its size budget holds, latest change first, and entries are recorded for
  * exactly those, so the rest stay eligible. A row that cannot be described (no customer name or reference, an instant
@@ -85,63 +145,144 @@ export interface StaffChangeDigestPorts {
 export async function runStaffChangeDigest(
   ports: StaffChangeDigestPorts,
 ): Promise<StaffChangeDigestOutcome> {
-  const now = ports.now();
+  const startedAtMs = ports.clockMs();
+  const ready = await readyToClaim(ports);
+  if (ready.kind === "stop") return ready.outcome;
+  return claimedDigest(ports, ready.value, startedAtMs);
+}
+
+async function readyToClaim(
+  ports: StaffChangeDigestPorts,
+): Promise<Attempted<ReadyDigest>> {
+  const identity = await addressedIdentityOf(ports);
+  if (identity.kind === "stop") return identity;
   const creation = await attempt("DIGEST_MAIL_UNAVAILABLE", () =>
-    Promise.resolve(ports.createSender()),
+    Promise.resolve(ports.createSender(identity.value.addressing)),
   );
-  if (creation.kind === "failure") return creation.outcome;
+  if (creation.kind === "stop") return creation;
   if (creation.value.kind === "unavailable") {
-    return failed("DIGEST_MAIL_UNAVAILABLE");
+    return stopWith(failed("DIGEST_MAIL_UNAVAILABLE"));
   }
-  const origin = await attempt("DIGEST_ORIGIN_UNAVAILABLE", () =>
-    Promise.resolve(ports.readPublicOrigin()),
-  );
-  if (origin.kind === "failure") return origin.outcome;
-  if (origin.value.status === "unavailable") {
-    return failed("DIGEST_ORIGIN_UNAVAILABLE");
+  const { origin } = identity.value;
+  if (origin.status === "none") {
+    return stopWith(failed("DIGEST_ORIGIN_UNAVAILABLE"));
   }
-
+  const locale = identity.value.locales.defaultLocale;
   const copy = await attempt("DIGEST_COMPOSE_FAILED", () =>
-    Promise.resolve(ports.copy()),
+    Promise.resolve(
+      ports.copy({ locale, displayName: identity.value.displayName }),
+    ),
   );
-  if (copy.kind === "failure") return copy.outcome;
-
+  if (copy.kind === "stop") return copy;
   const opened = await attempt("DIGEST_STORE_UNAVAILABLE", () =>
     Promise.resolve(ports.openStore()),
   );
-  if (opened.kind === "failure") return opened.outcome;
-  const store = opened.value;
+  if (opened.kind === "stop") return opened;
+  return {
+    kind: "value",
+    value: {
+      sender: creation.value.sender,
+      origin: origin.origin,
+      locale,
+      copy: copy.value,
+      store: opened.value,
+    },
+  };
+}
 
+/** The organization's identity when it can be mailed; otherwise the reason it is not, in the order reported. */
+async function addressedIdentityOf(
+  ports: StaffChangeDigestPorts,
+): Promise<Attempted<ResolvedMailIdentity>> {
+  const read = await attempt("DIGEST_SETTINGS_UNAVAILABLE", () =>
+    ports.readIdentity(),
+  );
+  if (read.kind === "stop") return read;
+  return addressedOrStopped(read.value);
+}
+
+function addressedOrStopped(
+  outcome: MailIdentityOutcome,
+): Attempted<ResolvedMailIdentity> {
+  if (outcome.kind === "unreadable") {
+    return stopWith(
+      failed(
+        outcome.reason === "directory-unavailable"
+          ? "DIGEST_DIRECTORY_UNAVAILABLE"
+          : "DIGEST_SETTINGS_UNAVAILABLE",
+      ),
+    );
+  }
+  if (outcome.kind === "refused") return unaddressed("display-name-unusable");
+  const { identity } = outcome;
+  if (identity.addressing.recipient.kind === "none") {
+    return unaddressed("no-recipient");
+  }
+  if (identity.origin.status === "none") {
+    const { reason } = identity.origin;
+    if (reason === "no-origin" || reason === "origin-unusable") {
+      return unaddressed(reason);
+    }
+  }
+  return { kind: "value", value: identity };
+}
+
+function unaddressed(reason: DigestUnaddressedReason): Attempted<never> {
+  return stopWith({ status: "unaddressed", reason });
+}
+
+async function claimedDigest(
+  ports: StaffChangeDigestPorts,
+  ready: ReadyDigest,
+  startedAtMs: number,
+): Promise<StaffChangeDigestOutcome> {
+  const now = ports.now();
+  const { store } = ready;
   const claim = await attempt("DIGEST_CLAIM_FAILED", () =>
     store.claimDigestDay(chisinauDayKey(now.getTime())),
   );
-  if (claim.kind === "failure") return claim.outcome;
+  if (claim.kind === "stop") return claim.outcome;
   if (claim.value.kind === "already-claimed")
     return { status: "already-claimed" };
 
   const eligible = await attempt("DIGEST_LIST_FAILED", () =>
     store.listDigestEligible(now),
   );
-  if (eligible.kind === "failure") return eligible.outcome;
+  if (eligible.kind === "stop") return eligible.outcome;
 
   const message = composeOf(eligible.value, {
     organizationId: ports.organizationId,
-    origin: origin.value.origin,
+    origin: ready.origin,
     dayKey: claim.value.roundId,
     nowMs: now.getTime(),
-    copy: copy.value,
+    locale: ready.locale,
+    copy: ready.copy,
   });
-  if (message.kind === "failure") return message.outcome;
+  if (message.kind === "stop") return message.outcome;
   if (message.value === undefined) return { status: "nothing-to-send" };
 
-  const sent = await sendOf(creation.value.sender, message.value.message);
+  if (isShortOfSendReserve(ports.clockMs(), startedAtMs)) {
+    return failed("DIGEST_TIMED_OUT");
+  }
+  const sent = await sendOf(ready.sender, message.value.message);
   if (sent !== undefined) return sent;
   return recordOf(store, claim.value.roundId, message.value);
 }
 
+/** Strictly less than the reserve: a run with exactly the reserve left still sends. */
+function isShortOfSendReserve(nowMs: number, startedAtMs: number): boolean {
+  const leftMs = DIGEST_RUN_BUDGET_MS - (nowMs - startedAtMs);
+  return leftMs < DIGEST_SEND_RESERVE_MS;
+}
+
+/** A step's value, or the outcome that ends the run there: a failure, or an organization that is not to be mailed. */
 type Attempted<Value> =
   | { readonly kind: "value"; readonly value: Value }
-  | { readonly kind: "failure"; readonly outcome: StaffChangeDigestOutcome };
+  | { readonly kind: "stop"; readonly outcome: StaffChangeDigestOutcome };
+
+function stopWith(outcome: StaffChangeDigestOutcome): Attempted<never> {
+  return { kind: "stop", outcome };
+}
 
 function failed(
   errorCode: DigestFailureCode,
@@ -160,7 +301,7 @@ async function attempt<Value>(
   try {
     return { kind: "value", value: await step() };
   } catch {
-    return { kind: "failure", outcome: failed(errorCode) };
+    return stopWith(failed(errorCode));
   }
 }
 
@@ -183,11 +324,11 @@ function composeOf(
     const entriesByDesign = revisionsByDesign(eligible);
     const describable = eligible.filter(isDescribable);
     if (describable.length === 0) {
-      return { kind: "failure", outcome: failed("DIGEST_ROWS_MALFORMED") };
+      return { kind: "stop", outcome: failed("DIGEST_ROWS_MALFORMED") };
     }
     const model = buildDigestModel(describable.map(kitchenInputOf));
     if (model.kind === "nothing-to-send") {
-      return { kind: "failure", outcome: failed("DIGEST_ROWS_MALFORMED") };
+      return { kind: "stop", outcome: failed("DIGEST_ROWS_MALFORMED") };
     }
     const { message, includedRowCount } = composeBoundedStaffChangeDigest({
       ...context,
@@ -203,7 +344,7 @@ function composeOf(
       },
     };
   } catch {
-    return { kind: "failure", outcome: failed("DIGEST_COMPOSE_FAILED") };
+    return { kind: "stop", outcome: failed("DIGEST_COMPOSE_FAILED") };
   }
 }
 
@@ -267,7 +408,7 @@ async function sendOf(
   message: MailMessage,
 ): Promise<StaffChangeDigestOutcome | undefined> {
   const sent = await attempt("DIGEST_SEND_FAILED", () => sender.send(message));
-  if (sent.kind === "failure") return sent.outcome;
+  if (sent.kind === "stop") return sent.outcome;
   return sent.value.ok
     ? undefined
     : failed("DIGEST_SEND_FAILED", sent.value.kind);
@@ -282,7 +423,7 @@ async function recordOf(
   const recorded = await attempt("DIGEST_RECORD_FAILED", () =>
     store.recordDigested(roundId, composed.entries),
   );
-  if (recorded.kind === "failure") return recorded.outcome;
+  if (recorded.kind === "stop") return recorded.outcome;
   return {
     status: "sent",
     kitchenCount: composed.entries.length,

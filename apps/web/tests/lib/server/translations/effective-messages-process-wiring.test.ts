@@ -115,7 +115,11 @@ describe("the process's loader, per overlay organization", () => {
   });
 
   it("hands the request's entry the same organization", async () => {
-    const ofB = await loadEffectiveMessagesForRequest(ORGANIZATION_B, "ro");
+    const ofB = await loadEffectiveMessagesForRequest(
+      ORGANIZATION_B,
+      "ro",
+      "Name of B",
+    );
 
     expect(ofB.brand).toBe("brand of B");
   });

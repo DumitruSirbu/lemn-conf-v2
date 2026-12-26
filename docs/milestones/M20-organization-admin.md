@@ -3,12 +3,12 @@
 > **STATUS: PLANNED — 2026-12-12.** Nothing built, no branch. Entry gate: [M23](M23-organization-sign-up.md) merged.
 > Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0, row L3; backlog 381, 346 (name and logo only), 347.
 > Governing records: ADR 0197 (Accepted), ADR 0172, ADR 0173, ADR 0178, ADR 0186, ADR 0188, and M23's provisioning ADR
-> (owed). Every wave follows [`../WORKFLOW.md`](../WORKFLOW.md); QA gates review.
+> (0201, Proposed). Every wave follows [`../WORKFLOW.md`](../WORKFLOW.md); QA gates review.
 
 **Evidence tiers.** **[owner]** the owner, 2026-12-11, relayed (roadmap §0; backlog 380, 381). **[src]** read at
 `35c64aa5`. **[doc]** a dated record. **[inf]** the architect's reasoning, with what would falsify it. Migration
-numbers are provisional (after M23's) and re-assigned at the branch cut. ADRs owed are numbered from 0201 up when
-written.
+numbers are provisional (after M23's) and re-assigned at the branch cut. ADRs owed are numbered from 0202 up when
+written (0201 is the provisioning record).
 
 ## 1. Goal
 
@@ -216,7 +216,7 @@ because a second organization can now create presets and kitchens.
 - W2 → the platform-translations ADR (E4), 0188 amendment, 0198 d7 note.
 - W4 → 0163 d1 superseded, 0178 note.
 - W5 → 0181 note (the pattern reused, public).
-- W6 → M23's provisioning ADR amended (invitation acceptance, `disabled_at`), 0172 note.
+- W6 → its own record, amending ADR 0201 (invitation acceptance, `disabled_at`), 0172 note.
 
 ## 7. Acceptance criteria
 
@@ -333,7 +333,7 @@ because a second organization can now create presets and kitchens.
 | The platform overlay read becomes a general cross-organization path | One named read, minted by kind, read-only, census M-3, security review on W2 |
 | Lemnaria's text drifts during the overlay move | M-1's snapshot compared both ways; an idempotent copy step with counts |
 | Logo upload as an attack surface | Re-encode, SVG refused, a size cap, decode errors refused (W5-1); security review |
-| Invitations widen the provisioning role | Two importers only (M23 census); `INSERT` only, plus `UPDATE (disabled_at)`; the privilege test asserts the exact set |
+| Invitations widen the provisioning role | One importer, the provisioning store (M23 M-4); acceptance is a method of it; `INSERT` only, plus `UPDATE (disabled_at)`; the privilege test asserts the exact set. ADR 0201's database guard refuses inserts into an existing organization until W6 extends it in its own record |
 | The IDOR suite misses a route | Generated from the route census; a planted route without a case fails |
 
 ## 11. Verification and close

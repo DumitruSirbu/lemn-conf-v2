@@ -5,6 +5,12 @@ import {
   type ServerEnvironment,
 } from "@/lib/server/digest/digest-secret";
 import { selectMailSender } from "@/lib/server/mail/select-mail-sender";
+import { asciiMailboxOf } from "@/lib/server/mail/plain-mailbox";
+import { readOrganizationSettings } from "@/lib/server/organization/organization-settings-reader";
+import type {
+  OrganizationId,
+  OrganizationSettings,
+} from "@lemnaria/persistence";
 
 /**
  * Whether this server can take a contact request at all: the two things `submitContact` answers as unavailable when
@@ -18,4 +24,35 @@ export function isContactSendable(environment: ServerEnvironment): boolean {
     selectMailSender(environment).kind !== "unavailable" &&
     readDigester(environment).status === "usable"
   );
+}
+
+/**
+ * Whether the page of an organization offers the form The server must be able to take a request, as
+ * `isContactSendable` says; and the page closes for one more state only, the permanent one: the organization's settings
+ * are read, they do not use the deployment's address, and the address they hold is not one plain mailbox. Anything else
+ * leaves the page open, a settings outage included: the page waits for the reader's own 1,000 ms and no longer, and a
+ * shop's form is never taken down by it, because the POST is the real check (it refuses before it stores when the
+ * identity cannot be read). The environment is asked first, so a server that cannot send reads no settings.
+ */
+export async function isContactSendableFor(
+  environment: ServerEnvironment,
+  organization: OrganizationId,
+): Promise<boolean> {
+  if (!isContactSendable(environment)) return false;
+  const reading = await readOrganizationSettings(organization);
+  return reading.status !== "read" || !hasNoOwnRecipient(reading.settings);
+}
+
+/** The settings say no notice of this organization can ever be addressed: its own flag is not exactly `true`, and its
+ *  address is no one plain mailbox. The identity's rule (`mailIdentityOf`), which a test holds this equal to. */
+function hasNoOwnRecipient(settings: OrganizationSettings): boolean {
+  return (
+    !isSet(settings.usesDeploymentNotificationAddress) &&
+    asciiMailboxOf(settings.notificationAddress) === undefined
+  );
+}
+
+/** A flag is set only when it is exactly `true`, as the identity reads it. */
+function isSet(flag: unknown): boolean {
+  return flag === true;
 }

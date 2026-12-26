@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import ro from "@/messages/ro.json";
 import ru from "@/messages/ru.json";
 
-import { catalogueLeaves } from "../support/catalogues";
+import { catalogueLeaves, shopCatalogueOf } from "../support/catalogues";
 import { importClosureOf } from "../support/source-import-closure";
 
 const WEB_ROOT = new URL("../../", import.meta.url);
@@ -163,10 +163,10 @@ describe("N7 every deployed key fits an audit detail id", () => {
   it("holds for every leaf path of both catalogues", () => {
     const shape = auditDetailIdShape();
     const keys = [
-      ...catalogueLeaves(ro).map(([key]) => key),
-      ...catalogueLeaves(ru as typeof ro).map(([key]) => key),
+      ...catalogueLeaves(shopCatalogueOf(ro)).map(([key]) => key),
+      ...catalogueLeaves(shopCatalogueOf(ru as typeof ro)).map(([key]) => key),
     ];
-    expect(keys).toHaveLength(4060);
+    expect(keys).toHaveLength(4068);
     expect(keys.filter((key) => !shape.test(key))).toEqual([]);
   });
 

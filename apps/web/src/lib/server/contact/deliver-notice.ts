@@ -10,6 +10,7 @@ import type {
 import type { NextResponse } from "next/server";
 
 import type { Content } from "@/i18n/content";
+import type { AppLocale } from "@/i18n/routing";
 import { ContactFailure, causeOf } from "@/lib/server/contact/contact-failure";
 import {
   reportContactMarkFailed,
@@ -25,7 +26,6 @@ import {
 import { mintSentKitchenLink } from "@/lib/server/contact/sent-kitchen-link";
 import {
   composeLeadNotice,
-  NOTICE_LOCALE,
   type LeadNoticeInput,
   type NoticeKitchenLink,
 } from "@/lib/server/mail/lead-notification";
@@ -49,10 +49,14 @@ const PLACEHOLDER_PUBLIC_ORIGIN: PublicOriginOutcome = Object.freeze({
   status: "configured",
   origin: PLACEHOLDER_ORIGIN,
 });
-const PLACEHOLDER_KITCHEN_LINK: NoticeKitchenLink = Object.freeze({
-  kind: "link",
-  url: `${PLACEHOLDER_ORIGIN}/${NOTICE_LOCALE}/s/000000000000`,
-});
+
+/** The placeholder link in the notice's own language: a link in another is refused by the notice's allow check. */
+function placeholderKitchenLink(locale: AppLocale): NoticeKitchenLink {
+  return {
+    kind: "link",
+    url: `${PLACEHOLDER_ORIGIN}/${locale}/s/000000000000`,
+  };
+}
 
 const NO_KITCHEN_LINK: NoticeKitchenLink = Object.freeze({
   kind: "unavailable",
@@ -63,6 +67,11 @@ const NO_KITCHEN_LINK: NoticeKitchenLink = Object.freeze({
 export interface KitchenLinkSources {
   readonly readPublicOrigin: () => PublicOriginOutcome;
   readonly sentKitchenViews: SentKitchenViewRepository;
+  /**
+   * `false` when nobody can receive the notice (the organization has no recipient): no link is minted and no copy of
+   * the customer's kitchen is stored for a message that is refused unsent, at every retry.
+   */
+  readonly mintsKitchenLink: boolean;
 }
 
 /** What a stored request needs to be passed on: its reference, what was stored, the sender, the notice's language. */
@@ -73,8 +82,16 @@ export interface Delivery {
   readonly submission: ContactSubmissionToRecord;
   readonly sender: MailSender;
   readonly noticeContent: Content;
+  /** The language `noticeContent` is resolved in, and the one the notice and its link are written in. */
+  readonly noticeLocale: AppLocale;
   readonly store: Pick<ContactSubmissionStore, "markNotified">;
   readonly kitchenLinks: KitchenLinkSources;
+}
+
+/** The words of the notice and the one language they are in. */
+export interface NoticeWords {
+  readonly content: Content;
+  readonly locale: AppLocale;
 }
 
 /**
@@ -85,13 +102,17 @@ export interface Delivery {
  */
 export function proveTheNoticeIsBuildable(
   submission: ContactSubmissionToRecord,
-  noticeContent: Content,
+  notice: NoticeWords,
 ): void {
-  for (const kitchenLink of [PLACEHOLDER_KITCHEN_LINK, NO_KITCHEN_LINK]) {
+  for (const kitchenLink of [
+    placeholderKitchenLink(notice.locale),
+    NO_KITCHEN_LINK,
+  ]) {
     const message = noticeFor({
       reference: PLACEHOLDER_REFERENCE,
       submission,
-      content: noticeContent,
+      content: notice.content,
+      locale: notice.locale,
       kitchenLink,
       publicOrigin: PLACEHOLDER_PUBLIC_ORIGIN,
     });
@@ -137,8 +158,14 @@ export async function inTheRegionOfAReference(
  * a success, with its line.
  */
 export async function deliverNotice(delivery: Delivery): Promise<NextResponse> {
-  const { organization, reference, submission, sender, noticeContent } =
-    delivery;
+  const {
+    organization,
+    reference,
+    submission,
+    sender,
+    noticeContent,
+    noticeLocale,
+  } = delivery;
   const { kitchenLinks } = delivery;
   const publicOrigin = kitchenLinks.readPublicOrigin();
   const kitchenLink = await kitchenLinkFor(delivery, publicOrigin);
@@ -147,6 +174,7 @@ export async function deliverNotice(delivery: Delivery): Promise<NextResponse> {
       reference,
       submission,
       content: noticeContent,
+      locale: noticeLocale,
       kitchenLink,
       publicOrigin,
     }),
@@ -161,11 +189,15 @@ export async function deliverNotice(delivery: Delivery): Promise<NextResponse> {
  *  came, so no other string can stand for it; the notice holds it only under the origin it was minted under. The
  *  snapshot was made from a design read at the current schema. */
 function kitchenLinkFor(
-  { organization, submission, kitchenLinks }: Delivery,
+  { organization, submission, kitchenLinks, noticeLocale }: Delivery,
   origin: PublicOriginOutcome,
 ): Promise<NoticeKitchenLink> {
   const { clientRequestId, target, snapshot } = submission;
-  if (target.kind === "intent" || snapshot === undefined) {
+  if (
+    !kitchenLinks.mintsKitchenLink ||
+    target.kind === "intent" ||
+    snapshot === undefined
+  ) {
     return Promise.resolve(NO_KITCHEN_LINK);
   }
   return mintSentKitchenLink(
@@ -174,7 +206,12 @@ function kitchenLinkFor(
       schemaVersion: CURRENT_SCHEMA_VERSION,
       document: snapshot.document,
     },
-    { organization, origin, repository: kitchenLinks.sentKitchenViews },
+    {
+      organization,
+      origin,
+      locale: noticeLocale,
+      repository: kitchenLinks.sentKitchenViews,
+    },
   );
 }
 

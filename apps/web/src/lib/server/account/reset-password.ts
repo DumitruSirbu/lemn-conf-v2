@@ -83,7 +83,7 @@ export async function requestPasswordReset({
   if (challenged !== undefined) return challenged;
   const address = judgeAccountEmail(textMemberOf(body, EMAIL_MEMBER));
   if (!address.ok) return invalidInputResponse([address.issue]);
-  const mail = prepareAccountMail(organization);
+  const mail = await prepareAccountMail(organization);
   if (mail.kind === "unavailable") return unavailableResponse();
   const limited = answerOfJudgement(
     await judgeAccountSubject({

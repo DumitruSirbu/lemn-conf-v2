@@ -44,6 +44,7 @@ import { useConfiguratorStore } from "@/store/configurator-store";
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
 import { SAMPLE_PRICE_ROOT } from "../support/sample-price-root";
+import { withShopPhone } from "../support/shop-phone-presentation";
 
 const DESIGN_ID = "abcdefghijklmnopqrstu";
 const NOTE = '[data-testid="sent-kitchen-note"]';
@@ -143,7 +144,7 @@ function editorElement(
   return createElement(PriceBookProvider, {
     root: priceBook,
     children: createElement(NextIntlClientProvider, {
-      children: createElement(ConfigureScreen, { variant }),
+      children: withShopPhone(createElement(ConfigureScreen, { variant })),
       locale,
       messages: (locale === "ro"
         ? roMessages
@@ -749,7 +750,9 @@ function mountDirect(isSent: boolean): {
 } {
   const wrap = (value: boolean): ReactElement =>
     createElement(NextIntlClientProvider, {
-      children: createElement(SentKitchenNote, { isSent: value }),
+      children: withShopPhone(
+        createElement(SentKitchenNote, { isSent: value }),
+      ),
       locale: "ro",
       messages: roMessages,
       timeZone: "Europe/Chisinau",

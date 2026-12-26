@@ -29,11 +29,16 @@ import {
   pluralNodesOf,
 } from "@/translations/icu-shape";
 
-import { catalogueLeaves, type CatalogueLocale } from "../support/catalogues";
+import {
+  catalogueLeaves,
+  shopCatalogueOf,
+  type CatalogueLocale,
+} from "../support/catalogues";
 
+// The deployed keys: the sign-up namespace is no deployed key and the panel never edits it.
 const FILES: readonly (readonly [CatalogueLocale, typeof ro])[] = [
-  ["ro", ro],
-  ["ru", ru as typeof ro],
+  ["ro", shopCatalogueOf(ro)],
+  ["ru", shopCatalogueOf(ru as typeof ro)],
 ];
 
 const LEAVES = FILES.flatMap(([locale, messages]) =>
@@ -42,7 +47,7 @@ const LEAVES = FILES.flatMap(([locale, messages]) =>
 
 describe("A1-8 the editor round-trips", () => {
   it("serialises the fields of every leaf, unchanged, to exactly that leaf", () => {
-    expect(LEAVES).toHaveLength(4060);
+    expect(LEAVES).toHaveLength(4068);
     for (const { locale, key, text } of LEAVES) {
       expect(
         serialiseEditorModel(editorModelOf(text, locale)),
@@ -134,10 +139,12 @@ describe("A1-8 the editor round-trips", () => {
 describe("A1-9 groups", () => {
   it("maps every namespace of the catalogue to exactly one of the eight groups, and nothing else", () => {
     expect(GROUP_IDS).toHaveLength(8);
-    const namespaces = Object.keys(ro);
+    const namespaces = Object.keys(shopCatalogueOf(ro));
     expect(namespaces).toHaveLength(62);
     expect([...GROUPED_NAMESPACES].sort()).toEqual([...namespaces].sort());
-    expect(Object.keys(ru).sort()).toEqual([...namespaces].sort());
+    expect(Object.keys(shopCatalogueOf(ru as typeof ro)).sort()).toEqual(
+      [...namespaces].sort(),
+    );
     for (const namespace of namespaces) {
       expect(GROUP_IDS, namespace).toContain(groupOfNamespace(namespace));
     }

@@ -16,12 +16,14 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import type { AppLocale } from "@/i18n/routing";
+import type { UsableMailDisplayName } from "@/mail/usable-mail-display-name";
 import {
   UNRESOLVED_ORGANIZATION,
   type LineOrganization,
 } from "@/lib/server/organization/log-organization";
 import { perOrganization } from "@/lib/server/organization/per-organization";
 import type roMessages from "@/messages/ro.json";
+import { PLATFORM_NAME } from "@/signup/platform-name";
 import { isRecord } from "@/translations/is-record";
 import { isInCreatedRowNamespace } from "@/translations/created-row-keys";
 import { mergeCreatedRowTexts } from "@/translations/created-row-overlay";
@@ -108,9 +110,9 @@ export interface OverlayTimings {
  * How long a job waits for each of its words reads (the newest version's id, the created rows, the texts) before it
  * fails the organization, never serving the files: a refusal of the job's context that arrives later than a request
  * would wait must still reach the job, so the job's deadline is long, and it is closed, because a read that never answers
- * must not hold the run. `staff-change-digest/route.ts` sets no `maxDuration` (nor does `vercel.json`; ADR 0142 records
- * that no route does), so the platform's default limit applies and this repository does not state it: three reads of an
- * organization at this figure, nine seconds, are the most a hung organization can cost the run before it fails alone.
+ * must not hold the run. Three reads of an organization at this figure, nine seconds, are the most its words can cost;
+ * the digest bounds the whole run of an organization besides (`DIGEST_ORGANIZATION_BUDGET_MS`), under its route's
+ * `maxDuration`.
  */
 export const JOB_WORDS_READ_DEADLINE_MS = 3_000;
 
@@ -592,6 +594,33 @@ export function loadEffectiveMessagesOverJobExecutor(
   }).load(locale);
 }
 
+/**
+ * What a job's mail is written from: the organization, its language, the name its sender is written with (the resolved
+ * identity's, so the `{brand}` and the From cannot come from two reads), and the job's one executor of it.
+ */
+interface JobMailMessagesRequest {
+  readonly overlayOrganization: OrganizationId;
+  readonly locale: AppLocale;
+  readonly displayName: UsableMailDisplayName;
+  readonly executor: ScopedExecutor<NeonStatement>;
+}
+
+/**
+ * `loadEffectiveMessagesOverJobExecutor` for a mail a job writes, with `brand` naming the organization as it does on
+ * the request path (`withOrganizationBrand`). Lemnaria's `brand` is the files' text, so its words are unchanged.
+ */
+export async function loadJobMailMessages(
+  request: JobMailMessagesRequest,
+): Promise<DeployedMessages> {
+  const { overlayOrganization, locale, displayName, executor } = request;
+  const messages = await loadEffectiveMessagesOverJobExecutor(
+    overlayOrganization,
+    locale,
+    executor,
+  );
+  return withBrandOfFiles(messages, locale, displayName);
+}
+
 /** `compute`, run on the first call and answered again after: a job has no request to scope it to, so one run. */
 function onceOf<T>(compute: () => Promise<T>): () => Promise<T> {
   let computed: Promise<T> | undefined;
@@ -603,35 +632,125 @@ function onceOf<T>(compute: () => Promise<T>): () => Promise<T> {
  * the files' text frozen into it: Next stops a static render at that call (`next/dist/server/request/connection.js:74-77`
  * for the legacy prerender this app builds with). It is not in `loadEffectiveMessages`, because it throws inside `after()`
  * (`:25-26`), inside a build-time generator (`:59-60`) and with no request at all (`:101`).
+ *
+ * `displayName` is the request's organization's name, which `brand` then reads (`withOrganizationBrand`). A mail reads
+ * `loadMailMessages` and a job's mail `loadJobMailMessages`, which put the name in the same way.
  */
 export async function loadEffectiveMessagesForRequest(
   overlayOrganization: OrganizationId,
   locale: AppLocale,
+  displayName: string,
 ): Promise<DeployedMessages> {
   await connection();
-  return loadEffectiveMessages(overlayOrganization, locale);
+  return loadEffectiveMessages(overlayOrganization, locale).then((messages) =>
+    withBrandOfFiles(messages, locale, displayName),
+  );
 }
 
-/** Whether a failure is the organization directory's own: the one failure the request config answers with the files.
- *  Asked here, in a server-only module, so the request config imports nothing but types from the persistence package. */
-export function isOrganizationDirectoryFailure(
+/**
+ * The catalogue of a mail the server writes outside a request (`after()`, a route): the overlay over the files with
+ * `brand` naming the organization, so no mail of another organization says "Lemnaria". Free of the request, like
+ * `loadEffectiveMessages`. The name is the resolved identity's, never a string a caller made: it is the very name the
+ * mail's sender is written with.
+ */
+export async function loadMailMessages(
+  overlayOrganization: OrganizationId,
+  locale: AppLocale,
+  displayName: UsableMailDisplayName,
+): Promise<DeployedMessages> {
+  const messages = await loadEffectiveMessages(overlayOrganization, locale);
+  return withBrandOfFiles(messages, locale, displayName);
+}
+
+async function withBrandOfFiles(
+  messages: DeployedMessages,
+  locale: AppLocale,
+  displayName: string,
+): Promise<DeployedMessages> {
+  return withOrganizationBrand({
+    messages,
+    fileBrand: (await DEPLOYED_MESSAGES[locale]()).brand,
+    displayName,
+  });
+}
+
+/** What `withOrganizationBrand` is given: a catalogue, the files' own `brand` text for its language, and the name. */
+interface OrganizationBrandInput {
+  readonly messages: DeployedMessages;
+  readonly fileBrand: string;
+  readonly displayName: string;
+}
+
+/**
+ * The catalogue with `brand` naming the organization, so no page says "Lemnaria" for another organization. Lemnaria's
+ * own `brand` is the files' text, so what it reads is unchanged. A published override of `brand` wins, told by `brand`
+ * differing from the files' text; the test is made on the merged catalogue, because placing the name beneath the
+ * overlay would make every override of `brand` stale for an organization whose name is not the file's. A copy is made:
+ * the memoised catalogue that mail and jobs share is never touched.
+ */
+export function withOrganizationBrand(
+  input: OrganizationBrandInput,
+): DeployedMessages {
+  const { messages, fileBrand, displayName } = input;
+  if (messages.brand !== fileBrand) return messages;
+  const brand = brandMessageOf(displayName);
+  if (brand === messages.brand) return messages;
+  // The type is derived from the files' literal strings (`global.d.ts`), `brand`'s among them; a name is any string.
+  return { ...messages, brand } as DeployedMessages;
+}
+
+/** An apostrophe that, followed by one of these, the message reader takes for an escape. */
+const ICU_ESCAPE_PAIR = /'[{}<#|']/;
+const ICU_OPENS_AN_ARGUMENT_OR_TAG = /[{<]/;
+/** Not `>`: next-intl's production build does not compile for `'>`, so a quotation opened there would be shown. */
+const ICU_QUOTABLE = /[{}<]/;
+
+/**
+ * `name` as the text of a message that reads back as exactly `name`. A name is data and never ICU, but `brand` is a
+ * message: next-intl returns one with no `{`, `<` or escape pair as written and compiles every other. So it is left
+ * alone when it would not be compiled (doubling an apostrophe there would show both), and otherwise every apostrophe is
+ * doubled and everything from the first character that could read as syntax is quoted.
+ */
+function brandMessageOf(name: string): string {
+  const isCompiled =
+    ICU_OPENS_AN_ARGUMENT_OR_TAG.test(name) || ICU_ESCAPE_PAIR.test(name);
+  if (!isCompiled) return name;
+  const doubled = name.replaceAll("'", "''");
+  const firstSyntax = doubled.search(ICU_QUOTABLE);
+  if (firstSyntax === -1) return doubled;
+  return `${doubled.slice(0, firstSyntax)}'${doubled.slice(firstSyntax)}`;
+}
+
+/**
+ * Whether a failure is an outage of the organization directory: it could not be asked or did not answer (`unavailable`,
+ * `database`, `misconfigured`). That is the one case the request config answers with the deploy's files (ADR 0188 D3
+ * step 4), and a text-only page renders through it. `unexpected-answer` is not an outage: the directory answered, and a
+ * row it holds cannot be read, so the request ends and no other organization's words are shown. Asked here, in a
+ * server-only module, so the request config imports nothing but types from the persistence package.
+ */
+export function isDirectoryOutage(
   failure: unknown,
 ): failure is OrganizationDirectoryError {
-  return failure instanceof OrganizationDirectoryError;
+  return (
+    failure instanceof OrganizationDirectoryError &&
+    failure.failure !== "unexpected-answer"
+  );
 }
 
 /**
  * The deploy's own catalogue, under no organization: what the request config serves when the directory cannot say which
  * organization the host names. That is a failure of the overlay and never of the page (ADR 0188 R2); it writes one line
- * of its cause, throttled like the overlay's own. It needs no `connection()`: it is reached only after the request's
+ * of its cause, throttled like the overlay's own. The name shown is the platform's: the files' `brand` is one shop's, and
+ * the host may be another's (M23 Q-S6-1). It needs no `connection()`: it is reached only after the request's
  * headers were read, which already keeps the route from being prerendered.
  */
-export function loadDeployedMessagesAfterDirectoryFailure(
+export async function loadDeployedMessagesAfterDirectoryFailure(
   failure: OrganizationDirectoryError,
   locale: AppLocale,
 ): Promise<DeployedMessages> {
   reportDirectoryFailure(failure);
-  return DEPLOYED_MESSAGES[locale]();
+  const deployed = await DEPLOYED_MESSAGES[locale]();
+  return { ...deployed, brand: PLATFORM_NAME as string } as DeployedMessages;
 }
 
 /**

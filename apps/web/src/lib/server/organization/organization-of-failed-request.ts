@@ -12,8 +12,8 @@ import { resolveRequestOrganization } from "@/lib/server/organization/request-or
  * The organization a line is about, for a line written where no organization is held: a route that fails or refuses
  * before, or without, resolving one. It is read from the request **only when the line is about to be written**, so the
  * order of the route's own steps is unchanged. It names the organization the request's host names when the line is
- * written, which is usually the one the route ran under: the host directory is cached, so a remap, a suspension or an
- * eviction between the route's own resolution and this one can name another organization, or none. A resolution that
+ * written, which is usually the one the route ran under. In a page's render it is that one, as the answer is kept; in a
+ * route handler a remap or a suspension between the two resolutions can name another organization, or none. A resolution that
  * itself fails, `notFound` included, is `UNRESOLVED_ORGANIZATION`: the line is then written because the organization
  * could not be told. A caller that holds its admitted organization passes that one instead.
  */

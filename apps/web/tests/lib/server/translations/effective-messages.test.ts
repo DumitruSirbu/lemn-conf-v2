@@ -23,6 +23,7 @@ import {
 } from "@/lib/server/translations/effective-messages";
 import roMessages from "@/messages/ro.json";
 import ruMessages from "@/messages/ru.json";
+import { PLATFORM_NAME } from "@/signup/platform-name";
 
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
@@ -1135,7 +1136,7 @@ describe("the line written when the directory cannot say which organization the 
     ]);
   });
 
-  it("is written to the console beside the deploy's files, which are what the page is served", async () => {
+  it("is written to the console beside the deploy's files under the platform's name, which are what the page is served", async () => {
     const written = vi.spyOn(console, "error").mockReturnValue(undefined);
 
     const messages = await loadDeployedMessagesAfterDirectoryFailure(
@@ -1145,7 +1146,7 @@ describe("the line written when the directory cannot say which organization the 
     const writtenArguments = written.mock.calls;
     written.mockRestore();
 
-    expect(messages).toEqual(ruMessages);
+    expect(messages).toEqual({ ...ruMessages, brand: PLATFORM_NAME });
     expect(writtenArguments).toEqual([
       [
         "[translations]",
@@ -1156,5 +1157,24 @@ describe("the line written when the directory cannot say which organization the 
         },
       ],
     ]);
+  });
+
+  it("leaves the files' own `brand` alone, so the next request that is not in an outage still reads it", async () => {
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    const failure = new OrganizationDirectoryError("unavailable");
+
+    const during = await loadDeployedMessagesAfterDirectoryFailure(
+      failure,
+      "ro",
+    );
+    const after = await loadDeployedMessagesAfterDirectoryFailure(
+      failure,
+      "ro",
+    );
+
+    expect(during.brand).toBe(PLATFORM_NAME);
+    expect(during).not.toBe(after);
+    expect(roMessages.brand).toBe("Lemnaria");
+    expect(ruMessages.brand).toBe("Lemnaria");
   });
 });

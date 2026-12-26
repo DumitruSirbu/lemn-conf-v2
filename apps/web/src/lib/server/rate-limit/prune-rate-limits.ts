@@ -3,6 +3,7 @@ import type {
   OrganizationDirectory,
   OrganizationFilter,
   OrganizationId,
+  PublicSignUpStore,
   RateLimitStore,
   RateLimitWindow,
   WindowTotals,
@@ -21,6 +22,7 @@ import {
   effectiveFigureOf,
   MINT_POLICY,
 } from "@/lib/server/rate-limit/limit-policy";
+import type { SignUpPruneFailedLine } from "@/lib/server/signup/signup-log";
 
 const MS_PER_HOUR = 3_600_000;
 const SECONDS_PER_HOUR = 3600;
@@ -86,6 +88,33 @@ export interface PruneEveryOrganizationRequest {
   readonly storeOf: (organization: OrganizationId) => PruneRequest["store"];
   readonly instant: Date;
   readonly report: (line: OrganizationPruneLine) => void;
+  /** The platform's counter, pruned once after the organizations with the same cutoffs. Required: a night that is
+   *  not handed it would answer without a platform result, which cannot be told from a night that was never wired. */
+  readonly platform: PlatformPruneTarget;
+  /** The sign-up table's expired rows, pruned once after the platform's counter. Required for the same reason. */
+  readonly signUps: SignUpPruneTarget;
+}
+
+/** What the sign-up step is handed: the public side's store, which removes expired and old consumed rows by itself, and
+ *  where its one line goes. */
+export interface SignUpPruneTarget {
+  readonly store: Pick<PublicSignUpStore, "pruneExpired">;
+  readonly report: (line: SignUpPruneFailedLine) => void;
+}
+
+/** What the platform step is handed: the counter every organization shares, and where its one line goes. */
+export interface PlatformPruneTarget {
+  readonly store: Pick<RateLimitStore, "pruneExpired">;
+  readonly report: (line: PlatformPruneLine) => void;
+}
+
+/** The platform step's only line: a failed step as its place. It names no organization, since the counter has none, and
+ *  no key, subject or error text. */
+export interface PlatformPruneLine {
+  readonly event: "platform-rate-limit-prune-failed";
+  readonly step: number;
+  readonly stepCount: number;
+  readonly removedAtLeast: number;
 }
 
 /** A line of one organization's prune carries its id; the one that says the night could not name its organizations
@@ -103,11 +132,21 @@ export interface OrganizationPruneOutcome {
   readonly removedAtLeast: number;
 }
 
-/** The night's answer: `pruned` only when at least one organization was listed and every one was pruned. */
+/** The night's answer about the rate-limit counters: `status` is `pruned` only when at least one organization was listed
+ *  and every one, and the platform's counter, was pruned. It says nothing of the sign-up step, which has its own
+ *  result beside it. */
 export interface EveryOrganizationPruneOutcome {
   readonly status: PruneOutcome["status"];
+  /** Counter rows only, the organizations' and the platform's: the sign-up rows are in `signUps`, so this number keeps
+   *  meaning what it meant before the sign-up step existed. */
   readonly removedAtLeast: number;
   readonly organizations: readonly OrganizationPruneOutcome[];
+  /** The platform step's own result, always present. It is part of the night's status and of its total, and never
+   *  changes what the organizations' steps did. */
+  readonly platform: PruneOutcome;
+  /** The sign-up step's own result, always present and never part of `status` or `removedAtLeast`. A lower bound too:
+   *  the delete is repeated after a lost reply and the repeat's count is the one answered. */
+  readonly signUps: PruneOutcome;
 }
 
 // The failure rule below (an empty or failing organization list answers failure; one organization's failure does not
@@ -117,6 +156,7 @@ export interface EveryOrganizationPruneOutcome {
  * Runs `pruneRateLimits` once for each organization, whatever its kind or status, each under its own store. One
  * organization's failure, a store that cannot be made included, does not skip the rest; it makes the night `failed`. A
  * night that lists no organization, or cannot list them, has pruned nothing and so answers `failed`, never `pruned`.
+ * The platform's counter and then the sign-up table follow, each whatever the others did.
  */
 export async function pruneEveryOrganization(
   request: PruneEveryOrganizationRequest,
@@ -126,17 +166,62 @@ export async function pruneEveryOrganization(
   for (const { id } of listed) {
     organizations.push(await pruneOrganization(request, id));
   }
+  const platform = await pruneThePlatform(request);
+  const signUps = await pruneSignUps(request.signUps);
   const hasFailed =
     organizations.length === 0 ||
-    organizations.some(({ status }) => status === "failed");
+    organizations.some(({ status }) => status === "failed") ||
+    platform.status === "failed";
   return {
     status: hasFailed ? "failed" : "pruned",
-    removedAtLeast: organizations.reduce(
-      (total, { removedAtLeast }) => total + removedAtLeast,
-      NONE_REMOVED,
-    ),
+    removedAtLeast:
+      organizations.reduce(
+        (total, { removedAtLeast }) => total + removedAtLeast,
+        NONE_REMOVED,
+      ) + platform.removedAtLeast,
     organizations,
+    platform,
+    signUps,
   };
+}
+
+/** After the organizations, whatever they did, and independent of them: the platform's rows are not an organization's. */
+async function pruneThePlatform({
+  platform,
+  instant,
+}: PruneEveryOrganizationRequest): Promise<PruneOutcome> {
+  try {
+    return await prunePlatformCounters({ ...platform, instant });
+  } catch {
+    return { status: "failed", removedAtLeast: NONE_REMOVED };
+  }
+}
+
+/**
+ * After the platform's counter, and independent of it and of the organizations: the sign-up rows are not a counter's.
+ * It never throws: a store that cannot be made and a delete that fails answer `failed`, even when the report of it
+ * throws, with what is known to have been removed, which is nothing when the one statement did not answer.
+ */
+async function pruneSignUps({
+  store,
+  report,
+}: SignUpPruneTarget): Promise<PruneOutcome> {
+  try {
+    return { status: "pruned", removedAtLeast: await store.pruneExpired() };
+  } catch {
+    return reportedSignUpFailure(report);
+  }
+}
+
+function reportedSignUpFailure(
+  report: SignUpPruneTarget["report"],
+): PruneOutcome {
+  try {
+    report({ event: "signup-prune-failed", removedAtLeast: NONE_REMOVED });
+  } catch {
+    // A report that fails must not turn a failed step into a thrown night.
+  }
+  return { status: "failed", removedAtLeast: NONE_REMOVED };
 }
 
 async function listedOrganizations({
@@ -245,13 +330,51 @@ function stepsOf(request: PruneRequest): PruneStep[] {
       endsTheRunWhenItFails: false,
     }),
   );
-  const prunes = cutoffsOf(request.instant).map(
+  return [...reads, ...pruneStepsOf(request.store, request.instant)];
+}
+
+/** The prune's steps, oldest cutoff first: the organizations' and the platform's are the same hourly cutoffs. */
+function pruneStepsOf(
+  store: Pick<RateLimitStore, "pruneExpired">,
+  instant: Date,
+): PruneStep[] {
+  return cutoffsOf(instant).map(
     (cutoff): PruneStep => ({
-      run: () => request.store.pruneExpired(cutoff),
+      run: () => store.pruneExpired(cutoff),
       endsTheRunWhenItFails: true,
     }),
   );
-  return [...reads, ...prunes];
+}
+
+/** What the platform step is handed: the target's counter and line, and the server's own clock as an instant. */
+export interface PlatformPruneRequest extends PlatformPruneTarget {
+  readonly instant: Date;
+}
+
+/**
+ * Removes the platform counter's expired windows with the organizations' cutoffs, oldest first, so nothing that ended
+ * less than an hour ago ever goes. A step that fails ends the run with one line naming its place, and what the earlier
+ * steps removed stands. `removedAtLeast` is a lower bound, as the organizations' is.
+ */
+export async function prunePlatformCounters(
+  request: PlatformPruneRequest,
+): Promise<PruneOutcome> {
+  const steps = pruneStepsOf(request.store, request.instant);
+  let removedAtLeast = NONE_REMOVED;
+  for (const [index, step] of steps.entries()) {
+    try {
+      removedAtLeast += await step.run();
+    } catch {
+      request.report({
+        event: "platform-rate-limit-prune-failed",
+        step: index + 1,
+        stepCount: steps.length,
+        removedAtLeast,
+      });
+      return { status: "failed", removedAtLeast };
+    }
+  }
+  return { status: "pruned", removedAtLeast };
 }
 
 /** The ended days read, oldest first: the day before the one that holds the instant, and the one before that. */

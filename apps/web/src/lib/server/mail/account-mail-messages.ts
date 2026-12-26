@@ -23,7 +23,8 @@ export type AccountMailKind =
 
 /**
  * A link under the site's public origin, with the single-use token after `#`. The origin is a `PublicOrigin`, which
- * only `readPublicOrigin` makes: the link's origin never comes from the request.
+ * only `readPublicOrigin` and the organization identity's canonical-host reading make: the link's origin never
+ * comes from the request.
  */
 export interface AccountMailTokenLink {
   readonly origin: PublicOrigin;
@@ -106,9 +107,10 @@ const PAGE_BY_KIND = {
 } as const;
 
 /**
- * Pure: no I/O, so the caller loads the words. `messages` is the catalogue of `accountMailLocaleOf(request.locale)` (the
- * published texts over the files, as `loadEffectiveMessages` gives them): the port stays what ADR 0154 made it, and a
- * store that cannot answer is the caller's fallback to the files, never this function's.
+ * Pure: no I/O, so the caller loads the words. `messages` is the catalogue of `accountMailLocaleOf(request.locale)`
+ * (the published texts over the files, with `brand` naming the organization, as `loadMailMessages` gives them): the
+ * port stays what ADR 0154 made it, and a store that cannot answer is the caller's fallback to the files, never this
+ * function's.
  *
  * The message is in the account's language (the default one when that is not served), as text and as an HTML
  * alternative made from the same parts. The only secret it can carry is the token, once, after `#` in the link: never
@@ -150,7 +152,8 @@ function keySuffixOf(tokenHash: string | undefined): string {
   return tokenHash.slice(0, KEY_HASH_PREFIX_LENGTH);
 }
 
-interface MailParts {
+/** What a mail says, apart from its footer: the account mails and the sign-up mail are laid out from these parts. */
+export interface MailParts {
   readonly subject: string;
   readonly intro: string;
   readonly note: string;
@@ -206,7 +209,14 @@ function linkOf(
   if (!isBareOrigin(origin)) throw new AccountMailLinkError();
   const page = `${origin}/${locale}/account/${PAGE_BY_KIND[request.kind]}`;
   if (!("token" in request.link)) return page;
-  const { token } = request.link;
+  return withTokenFragment(page, request.link.token);
+}
+
+/**
+ * The page's address with the token after `#t=`, the form the token pages read; a fragment is never sent to a server.
+ * @throws AccountMailLinkError for a token that is not URL-safe and of the generator's length.
+ */
+export function withTokenFragment(page: string, token: string): string {
   if (!URL_SAFE_TOKEN.test(token)) throw new AccountMailLinkError();
   return `${page}#t=${token}`;
 }
@@ -219,7 +229,10 @@ function isBareOrigin(origin: string): boolean {
   }
 }
 
-function textOf(parts: MailParts, copy: AccountMailCopy): string {
+/** The two sentences every layout carries besides its parts. */
+export type MailFooterCopy = Pick<AccountMailCopy, "noReply" | "linkFallback">;
+
+export function textOf(parts: MailParts, copy: MailFooterCopy): string {
   const { intro, note, action } = parts;
   const actionLines =
     action === undefined ? [] : [`${action.label}:`, action.url, ""];
@@ -232,9 +245,9 @@ const ACCENT = "#7c5c3d";
 const ON_ACCENT = "#ffffff";
 const FONT = "Helvetica, Arial, sans-serif";
 
-function htmlOf(
+export function htmlOf(
   parts: MailParts,
-  copy: AccountMailCopy,
+  copy: MailFooterCopy,
   locale: AppLocale,
 ): string {
   const body = [
@@ -252,7 +265,7 @@ function htmlOf(
   );
 }
 
-function actionMarkup(parts: MailParts, copy: AccountMailCopy): string[] {
+function actionMarkup(parts: MailParts, copy: MailFooterCopy): string[] {
   const { action } = parts;
   if (action === undefined) return [];
   const url = escapeHtml(action.url);

@@ -52,6 +52,7 @@ import {
 } from "./contact-screen-harness";
 import { editWithoutSaving, landSave } from "./contact-submission-harness";
 import { contentFor } from "../support/catalogues";
+import { withShopPhone } from "../support/shop-phone-presentation";
 
 const RO_CONTENT = contentFor("ro", MESSAGES.ro);
 const ERROR_CODE_PATTERN = /[A-Z]{2,}_[A-Z_]+/;
@@ -760,7 +761,9 @@ describe("the callback form", () => {
           locale,
           messages: MESSAGES[locale] as typeof MESSAGES.ro,
           timeZone: "Europe/Chisinau",
-          children: createElement(CallbackContactScreen, { isSendable: true }),
+          children: withShopPhone(
+            createElement(CallbackContactScreen, { isSendable: true }),
+          ),
         }),
       );
     });

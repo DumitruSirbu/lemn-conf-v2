@@ -7,6 +7,7 @@ import ruMessages from "@/messages/ru.json";
 
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { SAMPLE_PRICE_ROOT } from "../../../support/sample-price-root";
+import { LEMNARIA_READINESS_WORDING } from "../../../support/mail-ready-organizations";
 import { bodyOf } from "../contact/submit-contact-harness";
 
 // Each server reader that used to import a catalogue now reads the effective one (M14 W3, A3-6): it shows an applying
@@ -84,6 +85,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The file's sentence as the shop's mail reads it: `{brand}` is the files' own name for the shop. */
+function shopsNameIn(sentence: string, locale: Locale): string {
+  const brand = locale === "ro" ? roMessages.brand : ruMessages.brand;
+  return sentence.replaceAll("{brand}", brand);
+}
+
 describe("the account mail", () => {
   const ORIGIN_OUTCOME = readPublicOrigin({
     LEMNARIA_PUBLIC_ORIGIN: "https://lemnaria.example",
@@ -101,6 +108,7 @@ describe("the account mail", () => {
         sender: { audience: "customer", send } as never,
         origin: ORIGIN,
         organization: LEMNARIA_ORGANIZATION_ID,
+        ...LEMNARIA_READINESS_WORDING,
       },
       { kind: "password-changed", recipient: "ana@example.test", locale },
     );
@@ -124,7 +132,9 @@ describe("the account mail", () => {
         fileSubject + MARK,
       );
 
-      expect(await sentSubjectOf(locale)).toBe(fileSubject + MARK);
+      expect(await sentSubjectOf(locale)).toBe(
+        shopsNameIn(fileSubject, locale) + MARK,
+      );
     },
   );
 
@@ -132,7 +142,7 @@ describe("the account mail", () => {
     storeCannotAnswer();
 
     expect(await sentSubjectOf("ru")).toBe(
-      ruMessages.accountMail.passwordChanged.subject,
+      shopsNameIn(ruMessages.accountMail.passwordChanged.subject, "ru"),
     );
   });
 
@@ -146,7 +156,9 @@ describe("the account mail", () => {
       roMessages,
     );
 
-    expect(mail.subject).toBe(roMessages.accountMail.passwordChanged.subject);
+    expect(mail.subject).toBe(
+      shopsNameIn(roMessages.accountMail.passwordChanged.subject, "ro"),
+    );
     expect(translationStore.readNewestVersionId).not.toHaveBeenCalled();
   });
 });
@@ -255,8 +267,16 @@ describe("the staff change digest", () => {
     const { staffChangeDigestCopy } = await import(
       "@/lib/server/mail/staff-change-digest"
     );
-    return (await staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID))
-      .unnamedKitchen;
+    const { loadEffectiveMessages } = await import(
+      "@/lib/server/translations/effective-messages"
+    );
+    return (
+      await staffChangeDigestCopy(
+        LEMNARIA_ORGANIZATION_ID,
+        "ro",
+        loadEffectiveMessages,
+      )
+    ).unnamedKitchen;
   }
 
   it("is written in the published Romanian", async () => {

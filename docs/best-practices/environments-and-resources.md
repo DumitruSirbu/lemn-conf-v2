@@ -166,6 +166,16 @@ See `docs/decisions/0006-tests-never-touch-the-application-database.md` and
 **Proposed, not set.** Nothing here exists in any environment until the owner creates it, and no agent creates, reads or
 prints it. This guide previously carried no such list; the plan's *Proposed variables* table is the fuller one.
 
+### `PROVISIONING_DATABASE_URL` (M23 W4; the owner is asked before it is set anywhere)
+
+- **What it is.** The connection string of `app_provisioning`, the one login that may create an organization
+  ([ADR 0201](../decisions/0201-a-new-organization-is-created-in-one-transaction-by-a-narrow-insert-only-role-without-bypassrls-and-a-database-guard-keeps-that-role-out-of-existing-organizations.md)).
+  One module reads it (`open-provisioning-database.ts`, held by a census). Never the owner's string and never
+  `DATABASE_URL`'s: the store refuses any other role. It reaches the same database as that deployment's `DATABASE_URL`.
+- **Before it is set:** `0060` is applied and every host Lemnaria serves there is in `organization_domains`
+  ([runbook](../runbooks/applying-a-table-migration-and-its-application-role-grant.md)).
+- **Set on no deployment (2026-12-24).** M23's test database has one, in an untracked file of M23's worktree.
+
 ### `DIGEST_SECRET` (decided by the owner 2026-10-08: *"lets add this secret"*, then *"lets use same secret"*)
 
 - **What it is.** One secret that keys two digests: every rate-limit bucket key (8F, 8G, 8K) and the contact request's
@@ -237,6 +247,20 @@ No agent sets, reads or prints it. It follows the selection pattern of `CLIENT_N
   349):** do not make a second organization reachable while accounts are still global, that is before W4b and W8a
   (migration `0048`). The login, register and reset lockouts count per organization, so N hosts give N times the guesses
   against one global account.
+
+**Dated note, 2026-12-23 (M23 W1; built on M23's branch, not merged; database checks pending; the text above is not edited).**
+No variable was set or changed by this work.
+- The gate "until the resolver is bounded against client-chosen hosts" is **built, not proven**: the resolver answers from one
+  snapshot of the host directory (refreshed after 30 s, 5,000 ms deadline), the proxy's pre-check has a 300 ms deadline and
+  fails open, and a census of pages and routes exists. No live test, no production-build check and no `0056` run has happened,
+  so keep the gate in force until the owner and the coordinator record those runs.
+- **Absent** is no longer fully "no directory asked": counted page reads still resolve the organization (as amended above), and
+  a suspended fallback organization answers `503` on a counted page. The 5 s deadline also applies without a source, an
+  exception to "Lemnaria unchanged" for a database outage only (M23 Q13, not ruled).
+- A suspended organization answers `503` under `host`, never `404`.
+- A stored host the request normalizer cannot reach gets the fallback (backlog 410); do not map one by hand.
+- In a full directory outage, text-only pages show Lemnaria's texts on every address (M23 Q14, not ruled); it gates serving a
+  second organization.
 
 ### The three mail variables and the e2e flag (wave 8J, 2026-10-09; names only; the owner's, and none is set by an agent)
 

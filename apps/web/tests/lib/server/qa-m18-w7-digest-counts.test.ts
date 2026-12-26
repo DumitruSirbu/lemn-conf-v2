@@ -9,6 +9,11 @@ import {
   type FakeMailSender,
 } from "../../../src/lib/server/mail/fake-mail-sender";
 import { PUBLIC_ORIGIN_VARIABLE } from "../../../src/lib/server/public-origin-variable";
+import {
+  LEMNARIA_SETTINGS,
+  seedSettings,
+  settingsStoreOfTest,
+} from "../../support/organization-settings-world";
 import { aDesignId, freshAccountWorld } from "../../support/account-world";
 import { useOrganizationDirectory } from "../../support/request-world";
 import {
@@ -47,6 +52,7 @@ vi.mock("@lemnaria/persistence", async (importOriginal) =>
         organization,
         seenWorldOf(organization).port,
       ) as KitchenChangeStore,
+    (organization: OrganizationId) => settingsStoreOfTest(organization),
   ),
 );
 vi.mock("@/lib/server/mail/create-mail-sender", () => ({
@@ -56,7 +62,7 @@ vi.mock("@/lib/server/translations/effective-messages", async () => {
   const messages = (await import("@/messages/ro.json")).default;
   return {
     loadEffectiveMessages: () => Promise.resolve(messages),
-    loadEffectiveMessagesOverJobExecutor: () => Promise.resolve(messages),
+    loadJobMailMessages: () => Promise.resolve(messages),
   };
 });
 
@@ -77,6 +83,8 @@ beforeEach(() => {
   freshSeenWorld();
   for (const organization of [FIRST, SECOND]) {
     freshSeenWorldOfOrganization(organization);
+    // The count is the subject, not the address: each organization uses the deployment's values as Lemnaria does.
+    seedSettings(organization, LEMNARIA_SETTINGS);
   }
   useOrganizationDirectory(
     new FakeOrganizationDirectory({ organizations: [ACME, BETA], domains: [] }),

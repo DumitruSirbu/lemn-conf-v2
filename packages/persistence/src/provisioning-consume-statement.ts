@@ -1,0 +1,27 @@
+import type { StatementScope } from "./scoped-executor.js";
+
+/**
+ * The last statement of the provisioning batch: the sign-up row is consumed, linked to the organization just made, and
+ * its address erased, so that an address never outlives the row's use.
+ *
+ * It is the only `update` of the batch and it touches nothing but the columns the provisioning role may update
+ * (`consumed_at`, `organization_id`, `email`, `email_normal_form`); it reads `id` and `consumed_at`
+ * only to find its row. The guard locked that row earlier in the same transaction, so the update cannot match nothing;
+ * if it did, nothing would abort, which is why it must stay after the guard and never be sent alone.
+ *
+ * `provisioningStatements` appends it after the last insert; it is never built or sent alone.
+ */
+export function consumeSignUpStatement<Statement>(
+  scope: StatementScope<Statement>,
+  { signUpId }: { readonly signUpId: string },
+): Statement {
+  const { organizationId } = scope;
+  return scope.sql`
+    update organization_signups
+    set consumed_at = now(),
+      organization_id = ${organizationId}::bigint,
+      email = null,
+      email_normal_form = null
+    where id = ${signUpId}::text and consumed_at is null
+  `;
+}

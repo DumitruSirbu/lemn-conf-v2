@@ -17,7 +17,12 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     // The `.dom.test.ts` files declare `happy-dom` per file in a docblock rather than moving the
     // whole project onto it; this is the one thing they all need and none of them should own.
-    setupFiles: ["./tests/support/vitest.setup.ts"],
+    setupFiles: [
+      "./tests/support/vitest.setup.ts",
+      "./tests/support/organization-settings.setup.ts",
+      "./tests/support/platform-ceiling.setup.ts",
+      "./tests/support/signup-services.setup.ts",
+    ],
     // A public origin and a database as a developer's shell might export them, set before the setup file runs, so that the
     // setup's clearing of them is exercised on every run (`tests/support/vitest-setup-environment.test.ts`). The origin
     // has no scheme, so the origin reader refuses it should the clearing ever stop; the database's host is one no

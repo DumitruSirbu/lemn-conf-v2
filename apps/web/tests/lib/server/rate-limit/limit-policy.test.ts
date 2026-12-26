@@ -119,7 +119,9 @@ function chosenPolicyOf(
 function isPolicyShaped(value: unknown): value is LimitPolicy {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Record<string, unknown>;
+  // A platform ceiling is shaped like a policy and is not one: it carries a `scope`, and has its own closed set.
   return (
+    candidate.scope === undefined &&
     typeof candidate.name === "string" &&
     typeof candidate.figure === "number" &&
     typeof candidate.window === "object" &&

@@ -27,8 +27,8 @@ export const metadata: Metadata = {
  * `visitor.ts`, `write-token.ts` or `fetch-configuration-repository.ts`, so nothing here can authorise or probe a
  * write.
  *
- * A malformed token issues no query: `isWellFormedShareToken` runs first and only a well-formed shape is hashed and
- * looked up. The hash is asked of the design's share link first and, when that names none, of the frozen copy sent to
+ * A malformed token reads no design: once the organization is resolved, only a well-formed shape is hashed and looked
+ * up. The hash is asked of the design's share link first and, when that names none, of the frozen copy sent to
  * the shop; both render the same read-only view. Every failure (malformed, unknown, revoked in either) renders the
  * same `DesignLoadError`, byte-identical to `/d/{id}`'s "not found", so none can be told apart from the response
  * alone. The malformed branch's early return skips the `await`s the others take, which changes Next's RSC chunk
@@ -45,10 +45,11 @@ export default async function SharedDesignPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
+  // First, so no token shape renders for a host whose organization is refused; and outside the guard below, because a
+  // host that resolves to nothing is the framework's `notFound()`, not a `share-read` failure.
+  const { id: organization } = await resolveRequestOrganization();
   if (!isWellFormedShareToken(token))
     return <DesignLoadError reason="not-found" />;
-  // Outside the guard below: a host that resolves to nothing is the framework's `notFound()`, not a `share-read` failure.
-  const { id: organization } = await resolveRequestOrganization();
 
   let outcome: Awaited<ReturnType<typeof loadSharedOrSentKitchen>>;
   try {

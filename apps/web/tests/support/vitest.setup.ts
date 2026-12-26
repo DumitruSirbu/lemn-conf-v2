@@ -78,7 +78,57 @@ vi.mock("@/lib/server/csp/csp-report-store-instance", () => ({
 vi.mock("@/lib/server/organization/organization-directory-instance", () => ({
   getOrganizationDirectory: () =>
     requestWorldApi().currentOrganizationDirectory(),
+  getOrganizationEntries: () => ({
+    entryOfOrganization: (organization: OrganizationId) =>
+      entryOfOrganizationIn(
+        requestWorldApi().currentOrganizationDirectory(),
+        organization,
+      ),
+  }),
 }));
+
+interface ReadsHostDirectory {
+  readHostDirectory(): Promise<
+    readonly {
+      readonly organization: { readonly id: OrganizationId } | "unreadable";
+    }[]
+  >;
+}
+
+function readsHostDirectory(
+  directory: object,
+): directory is ReadsHostDirectory {
+  return "readHostDirectory" in directory;
+}
+
+/** What the snapshot answers by id, answered from the test's own directory through its whole-directory read: the same
+ *  rule (an unreadable row is not in the directory), no snapshot and no clock. A directory with no whole-directory read
+ *  is one a test of the mail paths must not hand over. */
+async function entryOfOrganizationIn(
+  directory: object,
+  organization: OrganizationId,
+) {
+  if (!readsHostDirectory(directory)) {
+    throw new Error(
+      "The test's organization directory has no host directory to read an entry from.",
+    );
+  }
+  const whole = await directory.readHostDirectory();
+  const found = whole.find(
+    (entry) =>
+      entry.organization !== "unreadable" &&
+      entry.organization.id === organization,
+  ) ?? { kind: "not-in-directory" as const };
+  return deeplyFrozen(structuredClone(found));
+}
+
+/** The snapshot answers frozen data, so a mail path that edits an entry must fail in a test as it would in production. */
+function deeplyFrozen<T extends object>(value: T): T {
+  for (const member of Object.values(value) as unknown[]) {
+    if (typeof member === "object" && member !== null) deeplyFrozen(member);
+  }
+  return Object.freeze(value);
+}
 
 // The request's organization is resolved from the test's own headers, not from `headers()` of `next/headers`, which a file
 // that mocks that module for its cookies leaves without one. A test of the resolver itself unmocks this.

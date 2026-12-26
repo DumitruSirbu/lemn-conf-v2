@@ -3,9 +3,11 @@
 import { useLocale } from "next-intl";
 import { useMemo } from "react";
 
+import { useOrganizationPresentation } from "@/organization/organization-presentation";
+
 import { endonymOf } from "./locale-endonyms";
 import { usePathname } from "./navigation";
-import { routing, type AppLocale } from "./routing";
+import type { AppLocale } from "./routing";
 
 /** One language the top bar offers, named in its own language. */
 export interface LocaleChoice {
@@ -19,34 +21,36 @@ export interface LocaleMenuModel {
   /** The locale-free path of the page the customer is on (`/d/{id}`, the only route that renders this menu). Every
    *  choice points at it, so the menu changes language and not place. */
   readonly pathname: string;
-  /** `routing.locales`, in the order it declares them. */
+  /** The locales the organization offers, in the order the platform declares them. */
   readonly choices: readonly LocaleChoice[];
   /** Where focus lands when the menu opens: the language the customer is already reading. */
   readonly currentIndex: number;
 }
 
 /**
- * The locale switcher's whole decision, as a value: a menu of every locale in `routing.locales`, not a two-locale
- * toggle. `locale-endonyms.ts`'s `Record<AppLocale, string>` fails at build time for a locale with no endonym.
- * Switching changes the language and not the place: every choice's href is this page's own locale-free path, so
- * `/d/{id}` stays `/d/{id}` and a shared link survives the switch.
+ * The locale switcher's whole decision, as a value: a menu of every locale the organization offers (all of
+ * `routing.locales` when its settings are unreadable). `locale-endonyms.ts`'s `Record<AppLocale, string>` fails at
+ * build time for a locale with no endonym. Switching changes the language and not the place: every choice's href is
+ * this page's own locale-free path, so `/d/{id}` stays `/d/{id}` and a shared link survives the switch.
  */
 export function useLocaleMenu(): LocaleMenuModel {
   const currentLocale = useLocale();
   const pathname = usePathname();
+  const { offeredLocales } = useOrganizationPresentation();
   return useMemo(
-    () => describeLocaleMenu(currentLocale, pathname),
-    [currentLocale, pathname],
+    () => describeLocaleMenu(currentLocale, pathname, offeredLocales),
+    [currentLocale, pathname, offeredLocales],
   );
 }
 
-/** The model without React around it — `routing.locales` read straight through, so a locale added
- *  there is a menu item here and no component is edited. */
+/** The model without React around it, the offered list read straight through, so a locale the platform adds is a menu
+ *  item here and no component is edited. */
 export function describeLocaleMenu(
   currentLocale: string,
   pathname: string,
+  offeredLocales: readonly AppLocale[],
 ): LocaleMenuModel {
-  const choices = routing.locales.map((locale) => ({
+  const choices = offeredLocales.map((locale) => ({
     locale,
     endonym: endonymOf(locale),
     isCurrent: locale === currentLocale,

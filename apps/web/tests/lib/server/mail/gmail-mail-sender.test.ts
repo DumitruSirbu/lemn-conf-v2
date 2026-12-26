@@ -29,6 +29,7 @@ import {
   type MailMessage,
   type MailOutcome,
 } from "@/lib/server/mail/mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import { ro } from "../../../support/romanian-content";
 import { FIXTURE_PUBLIC_ORIGIN } from "./lead-notice-fixtures";
@@ -108,7 +109,11 @@ const ADDRESSES_PAST_A_LENGTH_LIMIT: readonly (readonly [string, string])[] = [
 ];
 
 describe("buildGmailMessage", () => {
-  const options = buildGmailMessage(MESSAGE, CONFIGURATION);
+  const options = buildGmailMessage(
+    MESSAGE,
+    CONFIGURATION,
+    DEPLOYMENT_SHOP_ADDRESSING,
+  );
 
   it("hands over exactly from, to, subject, text and messageId, the configured addresses and the message", () => {
     expect(Object.keys(options)).toEqual([
@@ -137,7 +142,11 @@ describe("buildGmailMessage", () => {
       envelope: { to: customerAddress },
     } as MailMessage;
 
-    const built = buildGmailMessage(withExtras, CONFIGURATION);
+    const built = buildGmailMessage(
+      withExtras,
+      CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
 
     expect(Object.keys(built)).toEqual(Object.keys(options));
     expect(JSON.stringify(built)).not.toContain(customerAddress);
@@ -147,11 +156,15 @@ describe("buildGmailMessage", () => {
     const expected = `<${sha256Hex(MESSAGE.key)}@example.com>`;
 
     expect(options.messageId).toBe(expected);
-    expect(buildGmailMessage(MESSAGE, CONFIGURATION).messageId).toBe(expected);
+    expect(
+      buildGmailMessage(MESSAGE, CONFIGURATION, DEPLOYMENT_SHOP_ADDRESSING)
+        .messageId,
+    ).toBe(expected);
     expect(
       buildGmailMessage(
         { ...MESSAGE, key: "lead-notification/req-2" },
         CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
       ).messageId,
     ).not.toBe(expected);
   });
@@ -162,16 +175,21 @@ describe("buildGmailMessage", () => {
     const { messageId } = buildGmailMessage(
       { ...MESSAGE, key: hostileKey },
       CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
     );
 
     expect(messageId).toMatch(/^<[0-9a-f]{64}@example\.com>$/);
   });
 
   it("writes an internationalised sender domain in its ASCII form", () => {
-    const { messageId } = buildGmailMessage(MESSAGE, {
-      ...CONFIGURATION,
-      senderAddress: "shop@bücher.example",
-    });
+    const { messageId } = buildGmailMessage(
+      MESSAGE,
+      {
+        ...CONFIGURATION,
+        senderAddress: "shop@bücher.example",
+      },
+      DEPLOYMENT_SHOP_ADDRESSING,
+    );
 
     expect(messageId).toBe(`<${sha256Hex(MESSAGE.key)}@xn--bcher-kva.example>`);
   });
@@ -180,15 +198,23 @@ describe("buildGmailMessage", () => {
     "refuses %j as either address, naming the setting and holding nothing of the value",
     (address) => {
       const asSender = () =>
-        buildGmailMessage(MESSAGE, {
-          ...CONFIGURATION,
-          senderAddress: address,
-        });
+        buildGmailMessage(
+          MESSAGE,
+          {
+            ...CONFIGURATION,
+            senderAddress: address,
+          },
+          DEPLOYMENT_SHOP_ADDRESSING,
+        );
       const asRecipient = () =>
-        buildGmailMessage(MESSAGE, {
-          ...CONFIGURATION,
-          notificationAddress: address,
-        });
+        buildGmailMessage(
+          MESSAGE,
+          {
+            ...CONFIGURATION,
+            notificationAddress: address,
+          },
+          DEPLOYMENT_SHOP_ADDRESSING,
+        );
 
       expect(asSender).toThrow(UnusableMailAddressError);
       expect(asRecipient).toThrow(UnusableMailAddressError);
@@ -206,7 +232,11 @@ describe("buildGmailMessage", () => {
     "for the %s, at the RFC 5321 length limits",
     (setting) => {
       const buildWith = (address: string) => () =>
-        buildGmailMessage(MESSAGE, { ...CONFIGURATION, [setting]: address });
+        buildGmailMessage(
+          MESSAGE,
+          { ...CONFIGURATION, [setting]: address },
+          DEPLOYMENT_SHOP_ADDRESSING,
+        );
 
       it.each(ADDRESSES_AT_A_LENGTH_LIMIT)(
         "builds a message for %s",
@@ -246,7 +276,9 @@ describe("the composed message", () => {
   );
 
   it("has one recipient, the configured one, and no reply-to, copy, markup or attachment", async () => {
-    const composed = await compose(buildGmailMessage(MESSAGE, CONFIGURATION));
+    const composed = await compose(
+      buildGmailMessage(MESSAGE, CONFIGURATION, DEPLOYMENT_SHOP_ADDRESSING),
+    );
 
     expect(composed.envelopeRecipients).toEqual([
       CONFIGURATION.notificationAddress,
@@ -255,13 +287,14 @@ describe("the composed message", () => {
     expect(composed.headerNames).toEqual(ALLOWED_HEADERS);
     expect(composed.headers.get("content-type")).toMatch(/^text\/plain\b/);
     expect(composed.headers.get("message-id")).toBe(
-      buildGmailMessage(MESSAGE, CONFIGURATION).messageId,
+      buildGmailMessage(MESSAGE, CONFIGURATION, DEPLOYMENT_SHOP_ADDRESSING)
+        .messageId,
     );
   });
 
   it("folds a line break smuggled into a header value instead of starting a header, whatever the library does beneath the refusals", async () => {
     const smuggled = {
-      ...buildGmailMessage(MESSAGE, CONFIGURATION),
+      ...buildGmailMessage(MESSAGE, CONFIGURATION, DEPLOYMENT_SHOP_ADDRESSING),
       subject: "S\r\nBcc: a@b.example",
     };
 
@@ -291,10 +324,15 @@ describe("the composed message", () => {
                   requestId,
                 ),
                 content: ro,
+                locale: "ro",
                 kitchenLink: { kind: "unavailable" },
                 publicOrigin: FIXTURE_PUBLIC_ORIGIN,
               });
-              const options = buildGmailMessage(notice, CONFIGURATION);
+              const options = buildGmailMessage(
+                notice,
+                CONFIGURATION,
+                DEPLOYMENT_SHOP_ADDRESSING,
+              );
 
               const composed = await compose(options);
 
@@ -351,6 +389,7 @@ describe("the composed message", () => {
               senderAddress: sender,
               notificationAddress: recipient,
             },
+            DEPLOYMENT_SHOP_ADDRESSING,
           );
 
           const composed = await compose(options);
@@ -429,6 +468,7 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
 
     const outcome = await createGmailMailSender(
       CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
       harness.make,
     ).send(MESSAGE);
 
@@ -437,7 +477,7 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
       buildGmailTransportOptions(CONFIGURATION),
     ]);
     expect(harness.sentOptions).toEqual([
-      buildGmailMessage(MESSAGE, CONFIGURATION),
+      buildGmailMessage(MESSAGE, CONFIGURATION, DEPLOYMENT_SHOP_ADDRESSING),
     ]);
     expect(harness.events).toEqual(["make", "sendMail", "settled", "close"]);
   });
@@ -448,7 +488,11 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
     );
 
     await expect(
-      createGmailMailSender(CONFIGURATION, harness.make).send(MESSAGE),
+      createGmailMailSender(
+        CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
+        harness.make,
+      ).send(MESSAGE),
     ).resolves.toEqual({ ok: true });
   });
 
@@ -458,7 +502,11 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
     const answers: MailOutcome[] = [];
     const rejections: unknown[] = [];
 
-    createGmailMailSender(CONFIGURATION, harness.make)
+    createGmailMailSender(
+      CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
+      harness.make,
+    )
       .send(MESSAGE)
       .then(
         (outcome) => answers.push(outcome),
@@ -489,7 +537,11 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
       const answers: MailOutcome[] = [];
 
       for (const late of [lateRejection, lateAcceptance]) {
-        void createGmailMailSender(CONFIGURATION, late.harness.make)
+        void createGmailMailSender(
+          CONFIGURATION,
+          DEPLOYMENT_SHOP_ADDRESSING,
+          late.harness.make,
+        )
           .send(MESSAGE)
           .then((outcome) => answers.push(outcome));
       }
@@ -542,6 +594,7 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
 
       const outcome = await createGmailMailSender(
         CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
         harness.make,
       ).send(MESSAGE);
 
@@ -558,7 +611,11 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
         ? Promise.resolve(ACCEPTED_ANSWER)
         : Promise.reject(new Error("x")),
     );
-    const sender = createGmailMailSender(CONFIGURATION, harness.make);
+    const sender = createGmailMailSender(
+      CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
+      harness.make,
+    );
 
     await sender.send(MESSAGE);
     await sender.send(MESSAGE);
@@ -569,7 +626,11 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
 
   it("makes no transport for a message that may not be sent, and answers refused with no status", async () => {
     const harness = harnessAnswering(() => Promise.resolve(ACCEPTED_ANSWER));
-    const sender = createGmailMailSender(CONFIGURATION, harness.make);
+    const sender = createGmailMailSender(
+      CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
+      harness.make,
+    );
     const throwingMessage = {
       key: "k",
       subject: "s",
@@ -619,13 +680,14 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
 
     const outcome = await createGmailMailSender(
       CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
       harness.make,
     ).send(changesAfterFirstRead);
 
     expect(outcome).toEqual({ ok: true });
     expect(reads).toEqual({ key: 1, subject: 1, text: 1 });
     expect(harness.sentOptions).toEqual([
-      buildGmailMessage(MESSAGE, CONFIGURATION),
+      buildGmailMessage(MESSAGE, CONFIGURATION, DEPLOYMENT_SHOP_ADDRESSING),
     ]);
   });
 
@@ -654,6 +716,7 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
 
       const outcome = await createGmailMailSender(
         CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
         harness.make,
       ).send(makeUnreadable());
 
@@ -674,6 +737,7 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
       for (const setting of ["senderAddress", "notificationAddress"] as const) {
         const sender = createGmailMailSender(
           { ...CONFIGURATION, [setting]: address },
+          DEPLOYMENT_SHOP_ADDRESSING,
           harness.make,
         );
 
@@ -695,12 +759,18 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
       };
 
     await expect(
-      createGmailMailSender(CONFIGURATION, throwing("ECONFIG")).send(MESSAGE),
+      createGmailMailSender(
+        CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
+        throwing("ECONFIG"),
+      ).send(MESSAGE),
     ).resolves.toEqual({ ok: false, kind: "refused" });
     await expect(
-      createGmailMailSender(CONFIGURATION, throwing("ESOMETHING")).send(
-        MESSAGE,
-      ),
+      createGmailMailSender(
+        CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
+        throwing("ESOMETHING"),
+      ).send(MESSAGE),
     ).resolves.toEqual({ ok: false, kind: "unreachable" });
   });
 
@@ -710,7 +780,11 @@ describe("createGmailMailSender: bound, life of the transport, and one call", ()
     });
 
     await expect(
-      createGmailMailSender(CONFIGURATION, harness.make).send(MESSAGE),
+      createGmailMailSender(
+        CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
+        harness.make,
+      ).send(MESSAGE),
     ).resolves.toEqual({ ok: true });
     expect(harness.closeCalls()).toBe(1);
   });
@@ -759,6 +833,7 @@ describe("what a send leaves behind", () => {
 
       const outcome = await createGmailMailSender(
         CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
         harness.make,
       ).send(MESSAGE);
 
@@ -773,7 +848,11 @@ describe("what a send leaves behind", () => {
   it("hands the password to the transport options alone", async () => {
     const harness = harnessAnswering(() => Promise.resolve(ACCEPTED_ANSWER));
 
-    await createGmailMailSender(CONFIGURATION, harness.make).send(MESSAGE);
+    await createGmailMailSender(
+      CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
+      harness.make,
+    ).send(MESSAGE);
 
     const [transportOptions] = harness.transportOptions;
     expect(transportOptions?.auth.pass).toBe(APP_PASSWORD_MARKER);
@@ -786,7 +865,11 @@ describe("what a send leaves behind", () => {
     const hostile = `${APP_PASSWORD_MARKER}@b"c.example`;
 
     const error = thrownBy(() =>
-      buildGmailMessage(MESSAGE, { ...CONFIGURATION, senderAddress: hostile }),
+      buildGmailMessage(
+        MESSAGE,
+        { ...CONFIGURATION, senderAddress: hostile },
+        DEPLOYMENT_SHOP_ADDRESSING,
+      ),
     );
 
     expect(error).toBeInstanceOf(UnusableMailAddressError);

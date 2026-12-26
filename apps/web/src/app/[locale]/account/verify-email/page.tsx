@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import { VerifyEmailForm } from "@/account/verify-email-form";
 import { resolveAccountVerifyCopy } from "@/i18n/content";
 import { routing } from "@/i18n/routing";
+import { requireOrganizationOrOutage } from "@/lib/server/organization/require-organization-or-outage";
 
 interface VerifyEmailPageProps {
   readonly params: Promise<{ locale: string }>;
@@ -34,5 +35,6 @@ export default async function VerifyEmailPage({
   await connection();
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
+  await requireOrganizationOrOutage();
   return <VerifyEmailForm locale={locale} />;
 }

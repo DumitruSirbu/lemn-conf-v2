@@ -16,7 +16,10 @@ import {
   UNRESOLVED_ORGANIZATION,
   type LoggedOrganization,
 } from "@/lib/server/organization/log-organization";
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
+import {
+  OrganizationSuspendedError,
+  resolveRequestOrganization,
+} from "@/lib/server/organization/request-organization";
 import { contactUnavailableResponse } from "@/lib/server/rate-limit/rate-limited-response";
 import {
   readUtf8BodyWithLimit,
@@ -102,7 +105,8 @@ function refusalOfUnreadableBody(
 
 /** Nothing is held at module level. A request the every-request bucket refuses is that answer, before the price store is
  *  read; one that cannot be given its ports is answered as unavailable; and no later request inherits what failed. The
- *  framework's own answer for a host that resolves to nothing (`404`) is let through, not made one more unavailable. */
+ *  framework's own answer for a host that resolves to nothing (`404`) is let through, not made one more unavailable. A
+ *  suspended organization is answered with the same `503` and no outage line, because nothing failed. */
 async function madeProductionPorts(
   request: NextRequest,
   text: string,
@@ -116,8 +120,32 @@ async function madeProductionPorts(
       ? { kind: "answer", answer: admitted.answer }
       : { ...admitted, organization };
   } catch (thrown) {
-    unstable_rethrow(thrown);
-    reportContactUnavailable({ organizationId, cause: causeOf(thrown) });
+    rethrowTheFrameworksOwn(thrown);
+    if (!isSuspension(thrown)) {
+      reportContactUnavailable({ organizationId, cause: causeOf(thrown) });
+    }
     return { kind: "answer", answer: contactUnavailableResponse() };
+  }
+}
+
+/**
+ * The framework's own signals (a redirect, a not-found) are let through. The framework asks the value what it is to
+ * tell, and a value that refuses to be asked (a proxy whose traps throw) is not one of its signals: that failure is
+ * dropped, and the value is answered as any other failure is.
+ */
+function rethrowTheFrameworksOwn(thrown: unknown): void {
+  try {
+    unstable_rethrow(thrown);
+  } catch (rethrown) {
+    if (rethrown === thrown) throw rethrown;
+  }
+}
+
+/** A suspended organization is no failure; a value that cannot be asked what it is, is not one. */
+function isSuspension(thrown: unknown): boolean {
+  try {
+    return thrown instanceof OrganizationSuspendedError;
+  } catch {
+    return false;
   }
 }

@@ -845,7 +845,10 @@ export function resolveShopWhatsappMessage(
   translate: ContentTranslator,
   parts: ShopWhatsappMessageParts,
 ): string {
-  return translate("submissionResult.whatsappMessageToShop", parts);
+  return translate("submissionResult.whatsappMessageToShop", {
+    ...parts,
+    brand: translate("brand"),
+  });
 }
 
 /** The advice on the already-sent view; `phone` is the shop's display form, never digits typed into a leaf. */
@@ -879,58 +882,64 @@ export function resolveNoticePreheader(
  * drafted (ADR 0113 decision 2; plan O28b).
  */
 export function resolveAccountMailCopy(translate: ContentTranslator) {
+  const brand = translate("brand");
   return {
-    noReply: translate("accountMail.noReply"),
+    noReply: translate("accountMail.noReply", { brand }),
     linkFallback: translate("accountMail.linkFallback"),
     confirmEmail: {
-      subject: translate("accountMail.confirmEmail.subject"),
-      intro: translate("accountMail.confirmEmail.intro"),
+      subject: translate("accountMail.confirmEmail.subject", { brand }),
+      intro: translate("accountMail.confirmEmail.intro", { brand }),
       action: translate("accountMail.confirmEmail.action"),
       note: translate("accountMail.confirmEmail.note"),
     },
     alreadyRegistered: {
-      subject: translate("accountMail.alreadyRegistered.subject"),
-      intro: translate("accountMail.alreadyRegistered.intro"),
+      subject: translate("accountMail.alreadyRegistered.subject", { brand }),
+      intro: translate("accountMail.alreadyRegistered.intro", { brand }),
       action: translate("accountMail.alreadyRegistered.action"),
       note: translate("accountMail.alreadyRegistered.note"),
     },
     resetPassword: {
-      subject: translate("accountMail.resetPassword.subject"),
+      subject: translate("accountMail.resetPassword.subject", { brand }),
       intro: translate("accountMail.resetPassword.intro"),
       action: translate("accountMail.resetPassword.action"),
       note: translate("accountMail.resetPassword.note"),
     },
     passwordChanged: {
-      subject: translate("accountMail.passwordChanged.subject"),
+      subject: translate("accountMail.passwordChanged.subject", { brand }),
       intro: translate("accountMail.passwordChanged.intro"),
       note: translate("accountMail.passwordChanged.note"),
     },
     emailChange: {
-      subject: translate("accountMail.emailChange.subject"),
-      intro: translate("accountMail.emailChange.intro"),
+      subject: translate("accountMail.emailChange.subject", { brand }),
+      intro: translate("accountMail.emailChange.intro", { brand }),
       action: translate("accountMail.emailChange.action"),
       note: translate("accountMail.emailChange.note"),
     },
     emailChangeAddressInUse: {
-      subject: translate("accountMail.emailChangeAddressInUse.subject"),
-      intro: translate("accountMail.emailChangeAddressInUse.intro"),
+      subject: translate("accountMail.emailChangeAddressInUse.subject", {
+        brand,
+      }),
+      intro: translate("accountMail.emailChangeAddressInUse.intro", { brand }),
       action: translate("accountMail.emailChangeAddressInUse.action"),
       note: translate("accountMail.emailChangeAddressInUse.note"),
     },
     emailChanged: {
-      subject: translate("accountMail.emailChanged.subject"),
-      intro: translate("accountMail.emailChanged.intro"),
+      subject: translate("accountMail.emailChanged.subject", { brand }),
+      intro: translate("accountMail.emailChanged.intro", { brand }),
       action: translate("accountMail.emailChanged.action"),
       note: translate("accountMail.emailChanged.note"),
     },
     emailChangeReverted: {
-      subject: translate("accountMail.emailChangeReverted.subject"),
-      intro: translate("accountMail.emailChangeReverted.intro"),
+      subject: translate("accountMail.emailChangeReverted.subject", { brand }),
+      intro: translate("accountMail.emailChangeReverted.intro", { brand }),
       note: translate("accountMail.emailChangeReverted.note"),
     },
     emailChangeRequested: (address: string) => ({
-      subject: translate("accountMail.emailChangeRequested.subject"),
-      intro: translate("accountMail.emailChangeRequested.intro", { address }),
+      subject: translate("accountMail.emailChangeRequested.subject", { brand }),
+      intro: translate("accountMail.emailChangeRequested.intro", {
+        address,
+        brand,
+      }),
       action: translate("accountMail.emailChangeRequested.action"),
       note: translate("accountMail.emailChangeRequested.note"),
     }),
@@ -1310,7 +1319,10 @@ export function resolveAccountRegisterCopy(translate: ContentTranslator) {
     phonePlaceholder: translate("accountRegister.phonePlaceholder"),
     phoneHint: translate("accountRegister.phoneHint"),
     legal: (notice: RichTagRenderer) =>
-      translate.rich("accountRegister.legal", { notice }),
+      translate.rich("accountRegister.legal", {
+        notice,
+        brand: translate("brand"),
+      }),
     noticeNewTab: translate("accountRegister.noticeNewTab"),
     submit: translate("accountRegister.submit"),
     submitting: translate("accountRegister.submitting"),
@@ -2133,7 +2145,10 @@ function resolveKitchenRemoveCopy(translate: ContentTranslator) {
     sentMeanwhile: translate("accountKitchens.sentMeanwhile"),
     hideTitle: translate("accountKitchens.hideTitle"),
     hideBody: (strong: RichTagRenderer) =>
-      translate.rich("accountKitchens.hideBody", { strong }),
+      translate.rich("accountKitchens.hideBody", {
+        strong,
+        brand: translate("brand"),
+      }),
     hideConfirm: translate("accountKitchens.hideConfirm"),
     hideBusy: translate("accountKitchens.hideBusy"),
     hidden: translate("accountKitchens.hidden"),
@@ -2370,6 +2385,7 @@ export type PresetUpdateCopy = ReturnType<typeof resolvePresetUpdateCopy>;
 export function resolveSentKitchenNoteCopy(translate: ContentTranslator) {
   return {
     body: translate("sentKitchenNote.body"),
+    bodyWithoutPhone: translate("sentKitchenNote.bodyWithoutPhone"),
     close: translate("sentKitchenNote.close"),
   };
 }
@@ -2422,6 +2438,108 @@ export function resolveAccountCheckInboxCopy(translate: ContentTranslator) {
 export type AccountCheckInboxCopy = ReturnType<
   typeof resolveAccountCheckInboxCopy
 >;
+
+/**
+ * The sign-up host's own text, asked of the full catalogue (the one `signUp` lives in; a shop's request never holds it).
+ * The sentences the account pages already say are referenced, not copied. The mail's four sentences are read by the mail
+ * builder itself; the password's errors and the network and limit sentences are the account forms' own resolvers'.
+ */
+export function resolveSignUpCopy(translate: ContentTranslator) {
+  return {
+    title: translate("signUp.title"),
+    companyName: {
+      label: translate("signUp.companyName.label"),
+      hint: translate("signUp.companyName.hint"),
+    },
+    subdomain: {
+      label: translate("signUp.subdomain.label"),
+      hint: (least: number, most: number) =>
+        translate("signUp.subdomain.hint", {
+          least: String(least),
+          most: String(most),
+        }),
+    },
+    emailLabel: translate("signUp.email.label"),
+    languagesLegend: translate("signUp.languages.legend"),
+    defaultLanguageLabel: translate("signUp.defaultLanguage.label"),
+    submit: translate("signUp.submit"),
+    submitting: translate("signUp.submitting"),
+    startAgain: translate("signUp.startAgain"),
+    outcomeUnknown: {
+      title: translate("signUp.outcomeUnknown.title"),
+      body: translate("signUp.outcomeUnknown.body"),
+    },
+    errors: {
+      companyNameRequired: translate("signUp.errors.companyNameRequired"),
+      companyNameNotUsable: translate("signUp.errors.companyNameNotUsable"),
+      companyNameTooLong: (most: number) =>
+        translate("signUp.errors.companyNameTooLong", { most: String(most) }),
+      subdomainRequired: translate("signUp.errors.subdomainRequired"),
+      subdomainReserved: translate("signUp.errors.subdomainReserved"),
+      subdomainInvalid: (least: number, most: number) =>
+        translate("signUp.errors.subdomainInvalid", {
+          least: String(least),
+          most: String(most),
+        }),
+      languagesNoneChosen: translate("signUp.errors.languagesNoneChosen"),
+      languagesNotServed: translate("signUp.errors.languagesNotServed"),
+      defaultLanguageNotAmongLanguages: translate(
+        "signUp.errors.defaultLanguageNotAmongLanguages",
+      ),
+    },
+    availability: {
+      checking: translate("signUp.availability.checking"),
+      available: translate("signUp.availability.available"),
+      taken: translate("signUp.availability.taken"),
+      reserved: translate("signUp.availability.reserved"),
+      invalid: (least: number, most: number) =>
+        translate("signUp.availability.invalid", {
+          least: String(least),
+          most: String(most),
+        }),
+      unanswerable: translate("signUp.availability.unanswerable"),
+    },
+    inbox: {
+      title: translate("accountCheckInbox.title"),
+      body: (email: string, strong: RichTagRenderer) =>
+        translate.rich("signUp.inbox.body", { email, strong }),
+      validity: translate("accountCheckInbox.validity"),
+      helpTitle: translate("accountForm.checkInboxHelpTitle"),
+      spam: translate("accountForm.checkInboxSpam"),
+    },
+    confirmation: {
+      metaTitle: translate("signUp.confirmation.metaTitle"),
+      title: translate("signUp.confirmation.title"),
+      lead: translate("signUp.confirmation.lead"),
+      reading: translate("signUp.confirmation.reading"),
+      passwordLabel: translate("signUp.confirmation.password.label"),
+      passwordHint: (minimum: number) =>
+        translate("signUp.confirmation.password.hint", {
+          minimum: String(minimum),
+        }),
+      consentLabel: translate("signUp.confirmation.consent.label"),
+      submit: translate("signUp.confirmation.submit"),
+      submitting: translate("signUp.confirmation.submitting"),
+      consentNotGiven: translate("signUp.confirmation.errors.consentNotGiven"),
+      termsChanged: translate("signUp.confirmation.errors.termsChanged"),
+      unsettledTitle: translate("signUp.confirmation.unsettledTitle"),
+      unsettledBody: translate("signUp.confirmation.unsettledBody"),
+      tryAgainTitle: translate("signUp.confirmation.tryAgainTitle"),
+      tryAgainBody: translate("signUp.confirmation.tryAgainBody"),
+      takenTitle: translate("signUp.confirmation.takenTitle"),
+      takenBody: translate("signUp.confirmation.takenBody"),
+      expiredTitle: translate("accountReset.linkInvalidTitle"),
+      expiredBody: translate("signUp.confirmation.expiredBody"),
+      reopenBody: translate("signUp.confirmation.reopenBody"),
+    },
+    notFound: {
+      title: translate("accountNotFound.title"),
+      body: translate("signUp.notFound.body"),
+    },
+  };
+}
+
+export type SignUpCopy = ReturnType<typeof resolveSignUpCopy>;
 
 /** The stand-in for the privacy notice. `version` is the notice version the stub holds the place of. */
 export function resolvePrivacyNoticeCopy(
@@ -2875,6 +2993,9 @@ export function resolveContent(translate: ContentTranslator) {
       tooManyRequests: translate("designLoadError.tooManyRequests"),
       // The label of the one link on that page, which is the page's own word and not another surface's.
       tryAgain: translate("designLoadError.tryAgain"),
+      // The two sentences of a suspended organization's page: the interceptor reads them from the catalogue itself.
+      suspendedTitle: translate("designLoadError.suspendedTitle"),
+      suspendedBody: translate("designLoadError.suspendedBody"),
     },
     share: {
       title: translate("share.title"),
@@ -2957,6 +3078,9 @@ export function resolveContent(translate: ContentTranslator) {
       alreadySentHeading: translate("submissionResult.alreadySentHeading"),
       alreadySentAdvice: (phone: string) =>
         resolveAlreadySentAdvice(translate, phone),
+      alreadySentAdviceWithoutPhone: translate(
+        "submissionResult.alreadySentAdviceWithoutPhone",
+      ),
       alreadySentChangedKitchen: translate(
         "submissionResult.alreadySentChangedKitchen",
       ),
@@ -3017,7 +3141,7 @@ export function resolveContent(translate: ContentTranslator) {
         translate("leadNotice.groupCount", { heading, count }),
       appendixHeading: translate("leadNotice.appendixHeading"),
       revisionLabel: translate("leadNotice.revisionLabel"),
-      noReply: translate("leadNotice.noReply"),
+      noReply: translate("leadNotice.noReply", { brand: translate("brand") }),
       preheader: (parts: NoticePreheaderParts) =>
         resolveNoticePreheader(translate, parts),
     },

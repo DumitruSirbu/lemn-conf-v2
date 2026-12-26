@@ -31,6 +31,7 @@ import {
   type RecordedTraffic,
   type ScreenLocale,
 } from "./contact-screen-harness";
+import { withShopPhone } from "../support/shop-phone-presentation";
 
 let unmount: () => void;
 let traffic: RecordedTraffic;
@@ -49,7 +50,9 @@ function mount(
         locale,
         messages: MESSAGES[locale] as typeof MESSAGES.ro,
         timeZone: "Europe/Chisinau",
-        children: createElement(CallbackContactScreen, { isSendable }),
+        children: withShopPhone(
+          createElement(CallbackContactScreen, { isSendable }),
+        ),
       }),
     );
   });

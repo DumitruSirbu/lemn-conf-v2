@@ -1,8 +1,10 @@
 import "server-only";
 
-import type { OrganizationId } from "@lemnaria/persistence";
-
-import { reportAccountEvent } from "@/lib/server/account/account-log";
+import {
+  reportAccountEvent,
+  type CheckScope,
+  type VisitorHost,
+} from "@/lib/server/account/account-log";
 import {
   isLoopbackPublicOrigin,
   readPublicOrigin,
@@ -20,9 +22,9 @@ import { readUtf8BodyWithLimit } from "@/lib/server/read-body-with-limit";
 /**
  * `failed`: Cloudflare answered and said no (or the token, action or host did not match), or the token is empty or too
  * long to be genuine. `unreachable`: a token was presented and siteverify could not be asked or its answer could not be
- * read (network error, timeout, a status other than 200, an unreadable body). `not-configured`: the deployment cannot
- * judge a challenge at all (no secret, no public origin, or a documented test secret outside the loopback e2e
- * environment).
+ * read (network error, timeout, a status other than 200, an unreadable body). `not-configured`: no
+ * challenge can be judged (no secret, no public origin where it is the host expected, a documented test secret outside
+ * the loopback e2e environment, or a caller whose host could not be determined).
  */
 export type TurnstileOutcome =
   | "passed"
@@ -63,12 +65,29 @@ export const SECRET_MISSING_LINE = `turnstile: ${TURNSTILE_SECRET_KEY_VARIABLE} 
 export const PUBLIC_ORIGIN_MISSING_LINE =
   "turnstile: LEMNARIA_PUBLIC_ORIGIN is missing or unusable, so the hostname siteverify must report is unknown; every challenge is refused as not configured";
 
+export const VISITOR_HOST_MISSING_LINE =
+  "turnstile: no host siteverify must report could be determined for the caller (an organization with no usable host of its own, or rows that could not be read); every challenge is refused as not configured";
+
 /** The only state of this module: whether the test-secret warning has been written, so it is written once. */
 let hasWarnedOfTestSecret = false;
 
+/**
+ * The host itself, or a way to learn it. A caller that must read its rows to know it hands the reader, which is asked
+ * only when a challenge is actually judged (after a missing secret, and not at all under a documented test secret), so
+ * a path that never reaches the check reads nothing and one that does reads once, where today's check would have begun.
+ */
+export type ExpectedHostSource = VisitorHost | (() => Promise<VisitorHost>);
+
 export interface TurnstileVerificationRequest {
-  /** The organization the attempt was made in, which the account lines the verdict writes name. */
-  readonly organization: OrganizationId;
+  /** Whose attempt it is, which the lines the verdict writes name: an organization, or `"the platform"` for sign-up. */
+  readonly scope: CheckScope;
+  /**
+   * The host siteverify's `hostname` must equal, named by the caller from its own rows and never from a request header:
+   * `public-origin` is the host of `LEMNARIA_PUBLIC_ORIGIN` (read here, as it always was), `host` is a host the caller
+   * names (an organization's own, or the sign-up host), and `none` is a caller that has none, which refuses. A reader
+   * that throws is `none`.
+   */
+  readonly expectedHost: ExpectedHostSource;
   /** The token the widget produced, as the client sent it. */
   readonly token: string;
   /** The `action` the widget on this route was rendered with; siteverify must echo it. */
@@ -82,23 +101,25 @@ interface SiteverifyAnswer {
 }
 
 /**
- * Reads the secret and the public origin on every call (nothing is fixed at build), asks siteverify with a deadline,
- * and answers `passed` only when it said `success` and the `action` and the `hostname` are the ones this deployment
- * expects; only a documented test secret in the loopback e2e environment is judged on `success` alone. A missing
- * secret, a missing public origin and a test secret anywhere else are `not-configured` without asking. An empty or
- * oversized token is `failed` without asking. Only when a plausible token was sent and siteverify could not be asked or
- * read is the answer `unreachable`. Never rejects, and never puts the token, the secret or the client's address into a
- * thrown value or a log line.
+ * Reads the secret and, for `public-origin`, the public origin on every call (nothing is fixed at build), asks siteverify
+ * with a deadline, and answers `passed` only when it said `success` and the `action` and the `hostname` are the ones
+ * the caller expects; only a documented test secret in the loopback e2e environment is judged on `success` alone. A
+ * missing secret, a missing public origin (for `public-origin`), a caller with no host and a test secret anywhere else are
+ * `not-configured` without asking. An empty or oversized token is `failed` without asking, and a caller's reader
+ * is not asked for it either: the gaps still reported first are the secret's and the public origin's, for every caller
+ * that hands a reader. Only when a plausible token was sent and siteverify could not be asked or read is the answer
+ * `unreachable`. Never rejects, and never puts the token, the secret or the client's address into a thrown value or a
+ * log line.
  */
 export async function verifyTurnstile(
   request: TurnstileVerificationRequest,
 ): Promise<TurnstileOutcome> {
-  const configuration = readConfiguration(request.organization);
+  const configuration = await readConfiguration(request);
   if (configuration.kind === "not-configured") return "not-configured";
   const { secret, expectedHostname, isTestSecret } = configuration;
   if (!isPlausibleToken(request.token)) return "failed";
   const answer = await askSiteverify({ secret, request });
-  if (answer === undefined) return reportUnreachable(request.organization);
+  if (answer === undefined) return reportUnreachable(request.scope);
   return judgeAnswer({ answer, request, expectedHostname, isTestSecret });
 }
 
@@ -113,16 +134,18 @@ type TurnstileConfiguration =
     };
 
 /** Everything the deployment must hold for a challenge to mean anything; each gap is logged loudly, each call. */
-function readConfiguration(
-  organization: OrganizationId,
-): TurnstileConfiguration {
+async function readConfiguration({
+  scope,
+  token,
+  expectedHost: expectedHostSource,
+}: TurnstileVerificationRequest): Promise<TurnstileConfiguration> {
   const secret = secretFromEnvironment();
   if (secret === undefined)
-    return reportNotConfigured(organization, SECRET_MISSING_LINE);
+    return reportNotConfigured(scope, SECRET_MISSING_LINE);
   const isTestSecret = DOCUMENTED_TEST_SECRETS.has(secret);
   if (isTestSecret) {
     if (!isLoopbackPublicOrigin(process.env)) {
-      return reportNotConfigured(organization, TEST_SECRET_REFUSED_LINE);
+      return reportNotConfigured(scope, TEST_SECRET_REFUSED_LINE);
     }
     warnOnceOfTestSecret();
     return {
@@ -132,11 +155,70 @@ function readConfiguration(
       isTestSecret,
     };
   }
-  const expectedHostname = expectedHostnameFromEnvironment();
+  const expectedHost = isPlausibleToken(token)
+    ? await resolvedHostOf(expectedHostSource)
+    : hostWithoutReading(expectedHostSource);
+  const expectedHostname = expectedHostnameOf(expectedHost);
   if (expectedHostname === undefined) {
-    return reportNotConfigured(organization, PUBLIC_ORIGIN_MISSING_LINE);
+    return reportNotConfigured(scope, missingHostLineFor(expectedHost));
   }
   return { kind: "configured", secret, expectedHostname, isTestSecret };
+}
+
+/**
+ * For a token that is refused whatever the host: a caller's reader is not asked, so a request without a token costs no
+ * read, and a missing public origin is still reported as the gap it is.
+ */
+function hostWithoutReading(source: ExpectedHostSource): VisitorHost {
+  return typeof source === "function" ? PUBLIC_ORIGIN_HOST : hostOrNone(source);
+}
+
+async function resolvedHostOf(
+  source: ExpectedHostSource,
+): Promise<VisitorHost> {
+  if (typeof source !== "function") return hostOrNone(source);
+  try {
+    return hostOrNone(await source());
+  } catch {
+    // The reason is dropped: a thrown value from a row reader may quote what it read.
+    return NO_HOST;
+  }
+}
+
+const NO_HOST: VisitorHost = Object.freeze({ kind: "none" });
+const PUBLIC_ORIGIN_HOST: VisitorHost = Object.freeze({
+  kind: "public-origin",
+});
+
+/** A caller that hands nothing has no host: this check refuses, and never rejects. */
+function hostOrNone(host: VisitorHost | null | undefined): VisitorHost {
+  return host ?? NO_HOST;
+}
+
+/** The hostname siteverify must report, lower case, or undefined when the caller cannot say one. */
+function expectedHostnameOf(expectedHost: VisitorHost): string | undefined {
+  switch (expectedHost.kind) {
+    case "public-origin":
+      return expectedHostnameFromEnvironment();
+    case "host":
+      return isNamedHostname(expectedHost.hostname)
+        ? expectedHost.hostname.toLowerCase()
+        : undefined;
+    case "none":
+      return undefined;
+  }
+}
+
+/** A caller's own value is checked at this boundary: a gap here would otherwise let an absent hostname equal an
+ *  absent hostname. */
+function isNamedHostname(hostname: unknown): hostname is string {
+  return typeof hostname === "string" && hostname !== "";
+}
+
+function missingHostLineFor(expectedHost: VisitorHost): string {
+  return expectedHost.kind === "public-origin"
+    ? PUBLIC_ORIGIN_MISSING_LINE
+    : VISITOR_HOST_MISSING_LINE;
 }
 
 function judgeAnswer({
@@ -151,12 +233,12 @@ function judgeAnswer({
   /** True only in the loopback e2e environment: readConfiguration refuses a test secret anywhere else. */
   isTestSecret: boolean;
 }): TurnstileOutcome {
-  if (!answer.success) return reportRefused(request.organization);
+  if (!answer.success) return reportRefused(request.scope);
   if (isTestSecret) return "passed";
   const isExpected =
     answer.action === request.expectedAction &&
     answer.hostname?.toLowerCase() === expectedHostname;
-  return isExpected ? "passed" : reportRefused(request.organization);
+  return isExpected ? "passed" : reportRefused(request.scope);
 }
 
 async function askSiteverify({
@@ -222,10 +304,10 @@ function warnOnceOfTestSecret(): void {
   console.warn(TEST_SECRET_WARNING);
 }
 
-/** Misconfiguration is never quiet: one constant line naming the gap and the organization whose attempt met it, then the
+/** Misconfiguration is never quiet: one constant line naming the gap and the scope whose attempt met it, then the
  *  account event, on every attempt. */
 function reportNotConfigured(
-  organizationId: OrganizationId,
+  organizationId: CheckScope,
   line: string,
 ): {
   readonly kind: "not-configured";
@@ -239,9 +321,9 @@ function reportNotConfigured(
   return { kind: "not-configured" };
 }
 
-function reportRefused(organization: OrganizationId): "failed" {
+function reportRefused(scope: CheckScope): "failed" {
   reportAccountEvent({
-    organizationId: organization,
+    organizationId: scope,
     event: "turnstile",
     outcome: "refused",
   });
@@ -249,9 +331,9 @@ function reportRefused(organization: OrganizationId): "failed" {
 }
 
 /** One `turnstile`/`unavailable` line per occurrence, so an outage is visible. The line holds no token and no address. */
-function reportUnreachable(organization: OrganizationId): "unreachable" {
+function reportUnreachable(scope: CheckScope): "unreachable" {
   reportAccountEvent({
-    organizationId: organization,
+    organizationId: scope,
     event: "turnstile",
     outcome: "unavailable",
   });

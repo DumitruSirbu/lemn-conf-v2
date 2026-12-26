@@ -19,11 +19,16 @@ import {
 } from "@/lib/server/mail/staff-change-digest-html";
 import { isSendableMailMessage } from "@/lib/server/mail/mail-sender";
 import type { PublicOrigin } from "@/lib/server/public-origin";
+import { loadEffectiveMessages } from "@/lib/server/translations/effective-messages";
 
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 const ORIGIN = "https://lemnaria.example" as PublicOrigin;
-const DIGEST_COPY = await staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID);
+const DIGEST_COPY = await staffChangeDigestCopy(
+  LEMNARIA_ORGANIZATION_ID,
+  "ro",
+  loadEffectiveMessages,
+);
 const NOW_MS = Date.parse("2026-10-20T05:00:00.000Z");
 const SENT_MS = Date.parse("2026-10-18T09:00:00.000Z");
 const UPDATED_MS = Date.parse("2026-10-19T12:00:00.000Z");
@@ -46,6 +51,7 @@ function composeFor(
     origin: ORIGIN,
     dayKey: "2026-10-20",
     nowMs: NOW_MS,
+    locale: "ro",
     copy: DIGEST_COPY,
   });
 }
@@ -72,6 +78,31 @@ describe("the staff change digest message", () => {
     );
     expect(message.subject).toBe(DIGEST_COPY.title(2));
     expect(message.subject).not.toMatch(/Secret/);
+  });
+
+  it("writes the links' path, the page's language and the words in the language it is given, and in no other", async () => {
+    const russianCopy = await staffChangeDigestCopy(
+      LEMNARIA_ORGANIZATION_ID,
+      "ru",
+      loadEffectiveMessages,
+    );
+    const model = modelOf([kitchen()]);
+
+    const message = composeStaffChangeDigest({
+      model,
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      origin: ORIGIN,
+      dayKey: "2026-10-20",
+      nowMs: NOW_MS,
+      locale: "ru",
+      copy: russianCopy,
+    });
+
+    expect(message.text).toContain(`${ORIGIN}/ru/staff/kitchens/`);
+    expect(message.text).not.toContain(`${ORIGIN}/ro/`);
+    expect(message.html).toContain('<html lang="ru"');
+    expect(message.subject).toBe(russianCopy.title(1));
+    expect(message.subject).not.toBe(DIGEST_COPY.title(1));
   });
 
   it("gives two organizations' digests of the same day two keys, and one organization's digest of a day one key", () => {
@@ -213,6 +244,7 @@ describe("the staff change digest message", () => {
         origin: ORIGIN,
         dayKey: "2026-10-20",
         nowMs: NOW_MS,
+        locale: "ro",
         copy,
       });
 
@@ -241,6 +273,7 @@ describe("the staff change digest message", () => {
         origin: ORIGIN,
         dayKey: "2026-10-20",
         nowMs: NOW_MS,
+        locale: "ro",
         copy,
       });
 

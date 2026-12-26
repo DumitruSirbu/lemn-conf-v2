@@ -68,14 +68,28 @@ export function reducedCauseOf(error: unknown): ErrorOptions {
   return { cause };
 }
 
+/** The code `reducedCauseOf` would keep, as a sentence to print, or nothing: a safe shape by the same rule. */
+export function describeErrorCode(error: unknown): string {
+  const code = safeCodeOf(error);
+  return code === undefined ? "" : ` The failure's code is ${code}.`;
+}
+
 /** The type name of a thrown value, clamped: `typeof` for anything that is not an `Error`, and `UnknownError` when the
  *  name is not a short identifier. Safe to print. */
 export function describeErrorType(error: unknown): string {
-  const name =
-    error instanceof Error ? readQuietly(error, "name") : typeof error;
+  const name = typeNameOf(error);
   return typeof name === "string" && ERROR_NAME_PATTERN.test(name)
     ? name
     : UNKNOWN_ERROR_NAME;
+}
+
+/** `instanceof` asks a Proxy for its prototype, which a trap may refuse and a revoked Proxy always does. */
+function typeNameOf(error: unknown): unknown {
+  try {
+    return error instanceof Error ? readQuietly(error, "name") : typeof error;
+  } catch {
+    return undefined;
+  }
 }
 
 function safeCodeOf(error: unknown): string | undefined {

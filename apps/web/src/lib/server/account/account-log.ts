@@ -1,6 +1,11 @@
 import "server-only";
 
-import type { LineOrganization } from "@/lib/server/organization/log-organization";
+import type { OrganizationId } from "@lemnaria/persistence";
+
+import type {
+  LineOrganization,
+  LoggedOrganization,
+} from "@/lib/server/organization/log-organization";
 import { isWholeCount } from "@/lib/server/whole-count";
 
 // The account routes' lines, over closed lists. `reportAccountEvent` is handed the organization, an event kind, an
@@ -72,7 +77,30 @@ export const ACCOUNT_OUTCOMES = [
 
 export type AccountOutcome = (typeof ACCOUNT_OUTCOMES)[number];
 
-export interface AccountEventReport extends LineOrganization {
+/**
+ * What a check that runs before any organization exists (the platform's own sign-up) writes where an organization's id
+ * goes. `CheckScope` is the type the Turnstile and breach checks take; the line writer accepts it for any event, so the
+ * restriction to those two checks is by their signatures, not by this type.
+ */
+export const THE_PLATFORM = "the platform";
+
+/** Whose attempt a Turnstile or breach check is made for: an organization's, or the platform's sign-up. */
+export type CheckScope = OrganizationId | typeof THE_PLATFORM;
+
+/**
+ * The host a visitor's challenge must have been passed on. `public-origin` is the host of the deployment's public origin,
+ * which the caller's check reads itself: the organization uses the deployment's origin, or its settings could not be
+ * read, so the rule is the one every organization had before hosts were per organization and Lemnaria's never depends
+ * on a read it did not need. `none` is an organization whose own host is unusable or could not be read: nothing can
+ * be expected, so nothing passes.
+ */
+export type VisitorHost =
+  | { readonly kind: "public-origin" }
+  | { readonly kind: "host"; readonly hostname: string }
+  | { readonly kind: "none" };
+
+export interface AccountEventReport {
+  readonly organizationId: LoggedOrganization | typeof THE_PLATFORM;
   readonly event: AccountEvent;
   readonly outcome: AccountOutcome;
   /** The name of the limiter policy that decided it, for a `limited` outcome. */

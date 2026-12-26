@@ -284,14 +284,15 @@ describe("a Host the proxy cannot make sense of (ruling (b))", () => {
     expect(withoutFallback.status).toBe(404);
   });
 
-  it("answers 404 for a mapped host of a suspended organization and never serves it as the fallback", async () => {
+  it("answers 503 for a mapped host of a suspended organization and never serves it as the fallback", async () => {
     const proxy = await freshProxy();
 
     const answer = await proxy(
       requestTo("/api/anything", new Headers({ host: "suspended.example" })),
     );
 
-    expect(answer.status).toBe(404);
+    expect(answer.status).toBe(503);
+    expect(answer.headers.get("x-middleware-next")).toBeNull();
   });
 });
 

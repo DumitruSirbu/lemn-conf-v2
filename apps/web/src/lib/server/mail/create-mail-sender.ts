@@ -7,7 +7,15 @@ import {
   type MailEnvironment,
   type MailVariableName,
 } from "@/lib/server/mail/mail-configuration";
-import type { MailSender } from "@/lib/server/mail/mail-sender";
+import type {
+  DeliverableMailRecipient,
+  ShopMailAddressing,
+} from "@/lib/server/mail/mail-identity";
+import {
+  REFUSING_MAIL_SENDER,
+  type MailSender,
+} from "@/lib/server/mail/mail-sender";
+import { guardedByPlatformMailCeiling } from "@/lib/server/mail/platform-mail-ceiling";
 import {
   FAKE_MAIL_FLAG,
   selectMailSender,
@@ -26,30 +34,69 @@ export type MailSenderCreation =
 /**
  * The only module that imports the fake or the adapter, and the only one that logs: one warning, made
  * of constants, when it builds the fake. The password is read here and handed to the adapter, so no value
- * that holds it is returned.
+ * that holds it is returned. Whichever it builds, the sender it returns counts each send in the platform's mail
+ * ceiling first (`guardedByPlatformMailCeiling`): that ceiling is the sender's, shared by every organization.
+ * `addressing` is required: a recipient of `none` gets a sender that refuses every message and builds neither the
+ * fake nor the adapter.
  */
 export function createMailSender(
   environment: MailEnvironment,
+  addressing: ShopMailAddressing,
 ): MailSenderCreation {
   const selection = selectMailSender(environment);
   if (selection.kind === "unavailable") return selection;
-  if (selection.kind === "fake") return buildFake();
-  return buildProvider(environment);
+  if (selection.kind === "fake") return buildFake(environment, addressing);
+  return buildProvider(environment, addressing);
 }
 
-function buildFake(): MailSenderCreation {
-  console.warn(FAKE_SENDER_WARNING);
-  const fake = createFakeMailSender();
-  return { kind: "sender", sender: { send: (message) => fake.send(message) } };
+function senderFor(
+  addressing: ShopMailAddressing,
+  buildSender: (
+    deliverable: ShopMailAddressing<DeliverableMailRecipient>,
+  ) => MailSender,
+): MailSender {
+  const { recipient, identity } = addressing;
+  if (recipient.kind === "none") return REFUSING_MAIL_SENDER;
+  return buildSender({ recipient, identity });
 }
 
-function buildProvider(environment: MailEnvironment): MailSenderCreation {
+function buildFake(
+  environment: MailEnvironment,
+  addressing: ShopMailAddressing,
+): MailSenderCreation {
+  const fake = senderFor(addressing, (deliverable) => {
+    console.warn(FAKE_SENDER_WARNING);
+    return createFakeMailSender([], deliverable);
+  });
+  return {
+    kind: "sender",
+    sender: {
+      send: guardedByPlatformMailCeiling(
+        (message) => fake.send(message),
+        environment,
+      ),
+    },
+  };
+}
+
+function buildProvider(
+  environment: MailEnvironment,
+  addressing: ShopMailAddressing,
+): MailSenderCreation {
   const configured = readMailConfiguration(environment);
   if (configured.status === "unavailable") {
     return { kind: "unavailable", variables: configured.variables };
   }
+  const provider = senderFor(addressing, (deliverable) =>
+    createGmailMailSender(configured.configuration, deliverable),
+  );
   return {
     kind: "sender",
-    sender: createGmailMailSender(configured.configuration),
+    sender: {
+      send: guardedByPlatformMailCeiling(
+        (message) => provider.send(message),
+        environment,
+      ),
+    },
   };
 }

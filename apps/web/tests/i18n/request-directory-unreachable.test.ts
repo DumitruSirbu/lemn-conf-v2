@@ -2,6 +2,8 @@ import { OrganizationDirectoryError } from "@lemnaria/persistence";
 import { DynamicServerError } from "next/dist/client/components/hooks-server-context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { shopCatalogueOf } from "../support/catalogues";
+
 import { createI18nRequestConfig } from "../../src/i18n/request";
 import roMessages from "../../src/messages/ro.json";
 
@@ -29,11 +31,11 @@ vi.mock(
 vi.mock(
   "@/lib/server/translations/effective-messages",
   async (importOriginal) => ({
-    isOrganizationDirectoryFailure: (
+    isDirectoryOutage: (
       await importOriginal<
         typeof import("@/lib/server/translations/effective-messages")
       >()
-    ).isOrganizationDirectoryFailure,
+    ).isDirectoryOutage,
     loadEffectiveMessagesForRequest: (organization: unknown) => {
       world.overlayAskedFor.push(organization);
       return Promise.resolve(OVERLAY_MESSAGES);
@@ -49,9 +51,8 @@ vi.mock(
   }),
 );
 
-const { HostSourceMisconfiguredError } = await import(
-  "@/lib/server/organization/request-organization"
-);
+const { HostSourceMisconfiguredError, OrganizationSuspendedError } =
+  await import("@/lib/server/organization/request-organization");
 
 beforeEach(() => {
   world.overlayAskedFor.length = 0;
@@ -66,7 +67,7 @@ describe("the request config when the directory cannot answer", () => {
 
     const config = await createI18nRequestConfig("ro");
 
-    expect(config.messages).toBe(roMessages);
+    expect(config.messages).toEqual(shopCatalogueOf(roMessages));
     expect(world.filesAskedFor).toEqual(["ro"]);
     expect(world.overlayAskedFor).toEqual([]);
   });
@@ -78,6 +79,29 @@ describe("the request config when the directory cannot answer", () => {
     await createI18nRequestConfig("ro");
 
     expect(world.directoryFailuresReported).toEqual([failure]);
+  });
+
+  it.each(["unavailable", "database", "misconfigured"] as const)(
+    "serves the deploy's files for an outage of kind %s",
+    async (kind) => {
+      world.resolution = () =>
+        Promise.reject(new OrganizationDirectoryError(kind));
+
+      const config = await createI18nRequestConfig("ro");
+
+      expect(config.messages).toEqual(shopCatalogueOf(roMessages));
+      expect(world.overlayAskedFor).toEqual([]);
+    },
+  );
+
+  it("ends the request for a row the directory cannot read, and serves neither the files nor an overlay", async () => {
+    const failure = new OrganizationDirectoryError("unexpected-answer");
+    world.resolution = () => Promise.reject(failure);
+
+    await expect(createI18nRequestConfig("ro")).rejects.toBe(failure);
+    expect(world.filesAskedFor).toEqual([]);
+    expect(world.overlayAskedFor).toEqual([]);
+    expect(world.directoryFailuresReported).toEqual([]);
   });
 
   it("propagates a failure that is not the directory's, and serves nothing", async () => {
@@ -101,7 +125,7 @@ describe("the request config when the directory cannot answer", () => {
 
     const config = await createI18nRequestConfig("ro");
 
-    expect(config.messages).toBe(OVERLAY_MESSAGES);
+    expect(config.messages).toEqual(OVERLAY_MESSAGES);
     expect(world.overlayAskedFor).toEqual([7]);
     expect(world.filesAskedFor).toEqual([]);
   });
@@ -113,6 +137,17 @@ describe("the request config when the directory cannot answer", () => {
       HostSourceMisconfiguredError,
     );
     expect(world.filesAskedFor).toEqual([]);
+  });
+
+  it("still throws a suspended organization, and serves neither the files nor the overlay (M23 W1 D9)", async () => {
+    world.resolution = () => Promise.reject(new OrganizationSuspendedError());
+
+    await expect(createI18nRequestConfig("ro")).rejects.toBeInstanceOf(
+      OrganizationSuspendedError,
+    );
+    expect(world.filesAskedFor).toEqual([]);
+    expect(world.overlayAskedFor).toEqual([]);
+    expect(world.directoryFailuresReported).toEqual([]);
   });
 
   it("still ends an unmapped host's request with notFound, and serves nothing", async () => {

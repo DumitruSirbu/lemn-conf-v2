@@ -7,7 +7,7 @@ import {
   type SentKitchenViewToRecord,
 } from "@lemnaria/persistence";
 
-import { NOTICE_LOCALE } from "@/lib/server/mail/lead-notification";
+import type { AppLocale } from "@/i18n/routing";
 import {
   claimFirstLine,
   type LineOrganization,
@@ -41,6 +41,8 @@ export interface SentKitchenLinkPorts {
   /** The organization the notice is sent for: the one the line, if any, is written under. */
   readonly organization: OrganizationId;
   readonly origin: PublicOriginOutcome;
+  /** The notice's language: the link's path is under it, and the notice's allow check accepts no other. */
+  readonly locale: AppLocale;
   readonly repository: SentKitchenViewRepository;
   /** Defaults to `KITCHEN_LINK_DEADLINE_MS`. */
   readonly deadlineMs?: number;
@@ -70,14 +72,21 @@ export async function mintSentKitchenLink(
     if (recording !== "recorded") {
       return unavailable(ports.organization, "record-failed");
     }
-    return { kind: "link", url: kitchenUrlOf(ports.origin.origin, token) };
+    return {
+      kind: "link",
+      url: kitchenUrlOf(ports.origin.origin, ports.locale, token),
+    };
   } catch (failure) {
-    return unavailable(ports.organization, causeOf(failure));
+    return unavailable(ports.organization, kitchenLinkCauseOf(failure));
   }
 }
 
-function kitchenUrlOf(origin: string, token: string): string {
-  return `${origin}/${NOTICE_LOCALE}/s/${token}`;
+function kitchenUrlOf(
+  origin: string,
+  locale: AppLocale,
+  token: string,
+): string {
+  return `${origin}/${locale}/s/${token}`;
 }
 
 class RecordDeadlineExceeded extends Error {}
@@ -105,9 +114,16 @@ export function isDeadlineExceeded(failure: unknown): boolean {
   return failure instanceof RecordDeadlineExceeded;
 }
 
-function causeOf(failure: unknown): KitchenLinkCause {
-  if (failure instanceof RecordDeadlineExceeded) return "deadline";
-  if (failure instanceof SentKitchenViewRepositoryError) return "record-failed";
+/** Never throws: a value that cannot be asked what it is (a proxy whose prototype trap throws) is an unexpected cause. */
+function kitchenLinkCauseOf(failure: unknown): KitchenLinkCause {
+  try {
+    if (failure instanceof RecordDeadlineExceeded) return "deadline";
+    if (failure instanceof SentKitchenViewRepositoryError) {
+      return "record-failed";
+    }
+  } catch {
+    return "unexpected";
+  }
   return "unexpected";
 }
 
