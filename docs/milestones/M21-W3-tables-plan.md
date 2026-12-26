@@ -14,7 +14,7 @@
 > **Not run:** `migration-0057.live` (one of its tests creates a role; it needs the owner's yes each time),
 > `migration-0060.provisioning-role.live` (no provisioning URL here), `pnpm check`, `pnpm ci:local`, e2e, CI.
 > **Owed at M21's close:** the owner's apply and grants on preview and production before the merge (D7), and the S0
-> revert as the last commit before it (D3).
+> undo as the last commit before it (D3; how: parent plan §11, not a plain `git revert`).
 
 **Evidence tiers.**
 - **[src]** read in this tree at `9ab7f1a0`, with file:line. The citations in D1, D2, D7 and D9 to D12 were re-read on
