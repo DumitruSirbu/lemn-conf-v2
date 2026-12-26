@@ -68,7 +68,7 @@ import {
   FOREIGN_KEY_VIOLATION,
   UNIQUE_VIOLATION,
 } from "./support/refused-plant.js";
-import { TENANT_TABLES } from "./support/tenant-tables.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive, as the census requires of a file that names a schema alteration: every statement is confined to one
@@ -240,7 +240,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
       async () => {
         const counts = await countsByOrganization(world.client);
 
-        for (const table of TENANT_TABLES) {
+        for (const table of M18_TENANT_TABLES) {
           const held = [...(counts.get(table) ?? new Map())]
             .filter(([organizationId]) => organizationId >= 2)
             .map(
@@ -354,13 +354,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
       async () => {
         const findings = foreignKeyCensusFindings(
           await catalogueSnapshotOf(world.client, REHEARSAL_SCHEMA),
+          M18_TENANT_TABLES,
         );
 
         expect(
           findings.filter((f) =>
             f.startsWith("missing organization foreign key"),
           ),
-        ).toHaveLength(TENANT_TABLES.length);
+        ).toHaveLength(M18_TENANT_TABLES.length);
         expect(
           findings.filter((f) => f.startsWith("missing composite foreign key")),
         ).toHaveLength(EXPECTED_COMPOSITE_FOREIGN_KEYS.length);
@@ -374,7 +375,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         const counts = await violationCountsOf(world.client);
 
         expect(counts.size).toBe(
-          TENANT_TABLES.length + EXPECTED_COMPOSITE_FOREIGN_KEYS.length,
+          M18_TENANT_TABLES.length + EXPECTED_COMPOSITE_FOREIGN_KEYS.length,
         );
         expect([...counts].filter(([, count]) => count !== 0)).toEqual([]);
       },
@@ -424,7 +425,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         log(
           `remediation script in scratch: ${JSON.stringify(outcome.result.filter((row) => Number(row["expected_orphans"]) > 0))}`,
         );
-        expect(outcome.result).toHaveLength(TENANT_TABLES.length);
+        expect(outcome.result).toHaveLength(M18_TENANT_TABLES.length);
         for (const [table, listed] of Object.entries(listedKeyCounts())) {
           expect(byTable[table]).toMatchObject({
             expected_orphans: String(listed),
@@ -629,7 +630,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
             code: FOREIGN_KEY_VIOLATION,
             constraint: SHARE_LINK_COMPOSITE,
           },
-          addedKeysJustBeforeTheRefusal: TENANT_TABLES.length,
+          addedKeysJustBeforeTheRefusal: M18_TENANT_TABLES.length,
         });
         expect(outcome.leftAfterCrossStamp).toEqual([]);
       },
@@ -673,7 +674,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
     });
 
     it("W8a-2b: every planted row is present and byte-equal after the contract, in every tenant table", () => {
-      for (const table of TENANT_TABLES) {
+      for (const table of M18_TENANT_TABLES) {
         const planted = before.tables.get(table);
         expect(planted?.count, `${table} held no row before`).toBeGreaterThan(
           0,
@@ -681,7 +682,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         expect(afterFirstApply.tables.get(table), table).toEqual(planted);
       }
       log(
-        `row_to_json digest and count equal before and after for ${String(TENANT_TABLES.length)} tables`,
+        `row_to_json digest and count equal before and after for ${String(M18_TENANT_TABLES.length)} tables`,
       );
     });
 
@@ -745,7 +746,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
     it(
       "W8a-6: the foreign-key census finds nothing after the contract, and reports both a dropped organization key and a global key under sabotage",
       async () => {
-        expect(foreignKeyCensusFindings(afterFirstApply.catalogue)).toEqual([]);
+        expect(
+          foreignKeyCensusFindings(
+            afterFirstApply.catalogue,
+            M18_TENANT_TABLES,
+          ),
+        ).toEqual([]);
 
         const sabotaged = await withinSavepoint(world.client, async () => {
           await world.client.query(
@@ -756,6 +762,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           );
           return foreignKeyCensusFindings(
             await catalogueSnapshotOf(world.client, REHEARSAL_SCHEMA),
+            M18_TENANT_TABLES,
           );
         });
 
@@ -783,7 +790,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
       const keys = afterFirstApply.catalogue.constraints.filter(
         ({ type }) => type === "f",
       );
-      expect(keys.length).toBeGreaterThan(TENANT_TABLES.length);
+      expect(keys.length).toBeGreaterThan(M18_TENANT_TABLES.length);
     });
 
     it(
@@ -1004,7 +1011,7 @@ async function plantOrphanDesignAndCrossStampedLink(
 
 async function addedForeignKeyNamesPresent(client: Client): Promise<string[]> {
   const names = [
-    ...TENANT_TABLES.map((table) => `${table}_organization_id_fkey`),
+    ...M18_TENANT_TABLES.map((table) => `${table}_organization_id_fkey`),
     ...EXPECTED_COMPOSITE_FOREIGN_KEYS.map(({ name }) => name),
   ];
   const rows = await rowsOf(

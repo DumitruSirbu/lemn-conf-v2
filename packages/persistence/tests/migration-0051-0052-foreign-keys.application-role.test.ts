@@ -55,7 +55,7 @@ function refusalOf(organizationId: string, statement: string) {
 }
 
 describe("W8a-8, as the application role: the inserts are written for exactly the tables the role can reach", () => {
-  it("has one insert per tenant table the role can insert into, in the order of TENANT_TABLES, and none for the five it cannot", () => {
+  it("has one insert per tenant table the role can insert into, in the order of TENANT_TABLES, and none for the six it cannot", () => {
     const reachable = TENANT_TABLES.filter(
       (table) => !TABLES_THE_ROLE_CANNOT_INSERT_INTO.includes(table),
     );
@@ -92,7 +92,7 @@ describe("W8a-8, as the application role: the inserts are written for exactly th
 describe.skipIf(!hasLiveDatabase)(
   "W8a-8, as the application role: the foreign keys refuse what they guard (application database)",
   () => {
-    it("holds INSERT on each of the 22 tables a case is written for, and on none of the five it is not", async () => {
+    it("holds INSERT on each of the 22 tables a case is written for, and on none of the six it is not", async () => {
       const sql = neon(readDatabaseUrl());
       const insertable: string[] = [];
       for (const table of TENANT_TABLES) {
@@ -117,7 +117,7 @@ describe.skipIf(!hasLiveDatabase)(
 
         // A child of a composite names a parent that cannot exist under an organization that does not, so both its keys
         // refuse it. The organization key reports first, as measured on the owner side (the live arm of
-        // migration-0051-0052-foreign-keys.live.test.ts, one insert into each of the 27 tables); the composite is pinned
+        // migration-0051-0052-foreign-keys.live.test.ts, one insert into each listed tenant table); the composite is pinned
         // by the arm below. That order relies on the referential-integrity triggers, which fire by name; it was measured
         // and is not a documented guarantee.
         expect(refusal).toMatchObject({

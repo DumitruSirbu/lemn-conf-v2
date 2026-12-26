@@ -6,14 +6,17 @@ import {
   unattendedMigrationRefusals,
 } from "../src/migration-safety.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
-import { PLATFORM_TABLES, TENANT_TABLES } from "./support/tenant-tables.js";
+import {
+  M18_PLATFORM_TABLES,
+  M18_TENANT_TABLES,
+} from "./support/m18-tables.js";
 
 const SET_DEFAULT_OF_DESIGNS = `alter table designs alter column organization_id set default ${String(LEMNARIA_ORGANIZATION)}`;
 const UPDATE_OF_DESIGNS = `update designs set organization_id = ${String(LEMNARIA_ORGANIZATION)}`;
 
 /**
  * Migration `0055` read as text, with no database (M18 W9, ADR 0197 decision 2). Its table list is compared with two
- * independent lists, `TENANT_TABLES` (hand-written test support) and the organization foreign keys of `0051`, which
+ * independent lists, `M18_TENANT_TABLES` (hand-written test support) and the organization foreign keys of `0051`, which
  * the test parses from that file; `0055`'s own list is never the reference a list is checked against. What the
  * database does once the defaults are gone is the live files' (W9-2): nothing here shows a default absent.
  */
@@ -83,7 +86,7 @@ function foreignStatementFindingsIn(sql: string): string[] {
 
 function platformTableFindingsIn(sql: string): string[] {
   const statements = executableStatementsOf(sql).join("\n");
-  return PLATFORM_TABLES.filter((table) =>
+  return M18_PLATFORM_TABLES.filter((table) =>
     new RegExp(`(?<![\\w])${table}(?![\\w])`).test(statements),
   ).map((table) => `platform table ${table} appears`);
 }
@@ -92,7 +95,7 @@ function platformTableFindingsIn(sql: string): string[] {
 function findingsIn(sql: string): string[] {
   const tables = tablesWithDroppedDefaultIn(sql);
   return [
-    ...disagreement("TENANT_TABLES", tables, TENANT_TABLES),
+    ...disagreement("M18_TENANT_TABLES", tables, M18_TENANT_TABLES),
     ...disagreement(
       "0051's foreign keys",
       tables,
@@ -122,35 +125,35 @@ describe("the file follows 0054 without a gap", () => {
 });
 
 describe(FILE_NAME, () => {
-  it("holds 27 statements, each exactly `alter table <t> alter column organization_id drop default`, in TENANT_TABLES' order", () => {
+  it("holds 27 statements, each exactly `alter table <t> alter column organization_id drop default`, in M18_TENANT_TABLES' order", () => {
     const statements = executableStatementsOf(rawSql);
 
-    expect(TENANT_TABLES).toHaveLength(27);
+    expect(M18_TENANT_TABLES).toHaveLength(27);
     expect(statements).toHaveLength(27);
-    expect(statements).toEqual(TENANT_TABLES.map(dropDefaultStatementFor));
+    expect(statements).toEqual(M18_TENANT_TABLES.map(dropDefaultStatementFor));
   });
 
-  it("names the same 27 tables as TENANT_TABLES and as 0051's organization foreign keys, each once, in both directions and in 0051's order", () => {
+  it("names the same 27 tables as M18_TENANT_TABLES and as 0051's organization foreign keys, each once, in both directions and in 0051's order", () => {
     const fromTheForeignKeys = organizationForeignKeyTablesOf0051();
     const droppedIn0055 = tablesWithDroppedDefaultIn(rawSql);
 
     expect(fromTheForeignKeys).toHaveLength(27);
     expect(disagreement("0051", droppedIn0055, fromTheForeignKeys)).toEqual([]);
-    expect(disagreement("TENANT_TABLES", droppedIn0055, TENANT_TABLES)).toEqual(
-      [],
-    );
+    expect(
+      disagreement("M18_TENANT_TABLES", droppedIn0055, M18_TENANT_TABLES),
+    ).toEqual([]);
     expect(
       disagreement(
-        "0051 against TENANT_TABLES",
+        "0051 against M18_TENANT_TABLES",
         fromTheForeignKeys,
-        TENANT_TABLES,
+        M18_TENANT_TABLES,
       ),
     ).toEqual([]);
     expect(droppedIn0055).toEqual(fromTheForeignKeys);
   });
 
   it("names no platform table in any statement", () => {
-    expect(PLATFORM_TABLES).toEqual([
+    expect(M18_PLATFORM_TABLES).toEqual([
       "organizations",
       "organization_domains",
       "schema_migrations",
@@ -213,7 +216,7 @@ describe("the checks fail on a sabotaged copy", () => {
 
     expect(tablesWithDroppedDefaultIn(withoutDesigns)).toHaveLength(26);
     expect(findingsIn(withoutDesigns)).toEqual([
-      "TENANT_TABLES: designs is missing from the file",
+      "M18_TENANT_TABLES: designs is missing from the file",
       "0051's foreign keys: designs is missing from the file",
     ]);
   });
@@ -225,7 +228,7 @@ describe("the checks fail on a sabotaged copy", () => {
     );
 
     expect(findingsIn(withPlatformTable)).toEqual([
-      "TENANT_TABLES: organization_domains is in the file and not in the list",
+      "M18_TENANT_TABLES: organization_domains is in the file and not in the list",
       "0051's foreign keys: organization_domains is in the file and not in the list",
       "platform table organization_domains appears",
     ]);
@@ -247,7 +250,7 @@ describe("the checks fail on a sabotaged copy", () => {
     );
 
     expect(findingsIn(swapped)).toEqual([
-      "TENANT_TABLES: designs is missing from the file",
+      "M18_TENANT_TABLES: designs is missing from the file",
       "0051's foreign keys: designs is missing from the file",
       `not a drop default of organization_id: ${SET_DEFAULT_OF_DESIGNS}`,
     ]);
@@ -265,7 +268,7 @@ describe("the checks fail on a sabotaged copy", () => {
     const withDesignsTwice = sabotaged((sql) => `${sql}${DESIGNS_LINE}`);
 
     expect(findingsIn(withDesignsTwice)).toEqual([
-      "TENANT_TABLES: designs is named twice",
+      "M18_TENANT_TABLES: designs is named twice",
       "0051's foreign keys: designs is named twice",
     ]);
   });

@@ -1,5 +1,7 @@
 # Gate O2 — the Russian, read beside its Romanian source
 
+> **Archived 2026-12-25. Do not read this to act.** Gate O2 closed 2026-09-11. Live knowledge: `apps/web/src/messages/` and ADR 0095.
+
 **What this is.** Every one of the **235** leaves of `apps/web/src/messages/ru.json` beside the
 Romanian it was translated from, grouped by namespace and in the catalogues' own key order. It is
 the review aid for Gate O2 (`docs/milestones/done/M6B-internationalization.md`, § *Gate O2*), produced by

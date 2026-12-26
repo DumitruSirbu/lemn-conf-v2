@@ -21,6 +21,7 @@ import {
   tablesForcedBy,
   tablesForcedBy0054,
 } from "./support/migration-0054-tables.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 import { PLATFORM_TABLES, TENANT_TABLES } from "./support/tenant-tables.js";
 
 /**
@@ -97,7 +98,7 @@ function withPolicy(
 }
 
 describe("rowSecurityDisagreements", () => {
-  it("finds nothing in a catalogue where the 27 tables are enabled, forced and hold the one measured policy", () => {
+  it("finds nothing in a catalogue where the 28 tables are enabled, forced and hold the one measured policy", () => {
     expect(
       rowSecurityDisagreements(protectedCatalogue(), TENANT_TABLES),
     ).toEqual([]);
@@ -212,7 +213,7 @@ describe("rowSecurityDisagreements", () => {
 });
 
 describe("a listed table that is not forced, beside a clean catalogue", () => {
-  it("is reported by name when the table is one the list adds to the 27", () => {
+  it("is reported by name when the table is one the list adds to the 28", () => {
     const base = protectedCatalogue();
     const catalogue: RowSecurityCatalogue = {
       tables: [
@@ -250,7 +251,7 @@ function withColumn(
 }
 
 describe("organizationIdColumnDisagreements (M-4, W9-3)", () => {
-  it("finds nothing when the 27 tables each have a not-null organization_id with no default", () => {
+  it("finds nothing when the 28 tables each have a not-null organization_id with no default", () => {
     expect(
       organizationIdColumnDisagreements(cleanColumns(), TENANT_TABLES),
     ).toEqual([]);
@@ -375,9 +376,11 @@ describe("the readers take the schema they are given", () => {
 });
 
 describe("the tables 0054 forces row security on, parsed from its text", () => {
-  it("are exactly the 27 hand-written tenant tables, in no other order or count", () => {
+  it("are exactly the 27 hand-written M18 tenant tables, in no other order or count", () => {
     expect(tablesForcedBy0054()).toHaveLength(27);
-    expect([...tablesForcedBy0054()].sort()).toEqual([...TENANT_TABLES].sort());
+    expect([...tablesForcedBy0054()].sort()).toEqual(
+      [...M18_TENANT_TABLES].sort(),
+    );
   });
 
   it("drops a table whose force statement is missing, and ignores every other statement", () => {

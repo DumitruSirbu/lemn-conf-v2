@@ -1,18 +1,12 @@
-# Claude Design prompt — Lemnaria account screens, Lot 3 (operator and administrator)
+# Claude Design prompt — Lemnaria account screens, Lot 2 (client side)
 
-> **For the owner.** Paste this whole file as **one** Claude Design run. It is self-contained: Part 0 is the shared
-> brief, revised after the Lot 1 review, and is the same text as in the Lot 2 prompt. Attach `Lemnaria Cont Lot
-> 1.dc.html`, `ContBlocks.dc.html`, `Lemnaria Cont Lot 2.dc.html` + `ContBlocks2.dc.html` if Lot 2 is back,
-> `Lemnaria Configurator Desktop.dc.html` and `Presete.dc.html` (from `docs/design/mockups/` on `main` of
-> `lemnaria-configurator-gbt`; it is not in this worktree). It replaces Part 3 of
-> `account-screens-claude-design-prompt.md`. Sources:
-> - that prompt;
-> - the Lot 1 review §2 and SB1–SB16;
-> - `docs/archive/OWNER_FIXES.md` Fix 2 and Fix 3;
-> - ADR 0172 D7 (capabilities as built);
-> - plan §12.
->
-> No server contract exists for this lot. All copy is draft.
+> **Archived 2026-12-25. Do not read this to act.** A one-time Claude Design prompt; the account screens shipped with M8B. Live knowledge: the mockups in `docs/design/mockups/` and ADRs 0172 to 0174.
+
+> **For the owner.** Paste this whole file as **one** Claude Design run. Part 0 is the shared brief, revised after
+> the Lot 1 review, and is identical in the Lot 3 prompt. Attach `Lemnaria Cont Lot 1.dc.html`, `ContBlocks.dc.html`,
+> `Lemnaria Configurator Mobil.dc.html` and `…Desktop.dc.html`. It replaces Part 2 of
+> `account-screens-claude-design-prompt.md`. Sources: Lot 1 review §2 and SB1–SB16, `archive/OWNER_FIXES.md` Fix 3,
+> ADR 0172 D7–D9 + Amendment B, plan §12 / L14b, privacy-notice draft §8, the built account routes.
 
 ## Part 0 — Shared brief (identical in the Lot 2 and Lot 3 prompts)
 
@@ -185,171 +179,176 @@ Built words for every signed-in call:
 - **IDs:** mobile `{screen}{state}` (`A9A`), desktop `D` + the mobile ID (`DA9A`), a variant with a digit (`A9C2`).
   **Never reuse an ID from Lot 1** (A1–A8) **or from the configurator files** (1A–5B, D…, 1D–1H, 3S, 3T).
 - A page `<title>` per screen. All copy as live text. List any copy you add beyond this brief.
-## Part 3 — Lot 3: operator and administrator (S1–S8)
+## Part 2 — Lot 2: the client's account and the editor pop-ups (A9–A20)
 
-**Also attach** `Lemnaria Configurator Desktop.dc.html` and **`Presete.dc.html`**. That is the v2 preset file, with
-frames 1D–1H on Step 1 and **3S / 3T "Salvează ca preset"** in the editor. Staff work at desks, so this lot is
-**desktop first (1920 × 1080)**, with at least **one mobile frame per screen**.
+A15, A16, A18 sit in the editor. Mobile 390 × 844 first; one desktop frame per screen at least. Account pages are
+full loads with Lot 1's desktop card; A9 desktop is a 3–4 card grid. **Built server words:**
 
-- **Frame IDs** follow 0.8 with an `S` prefix: state S2A is drawn as `DS2A` on desktop and `S2A` on mobile. Draw
-  **every** state on desktop, and on mobile at least the state marked "mobile".
-- **Routes:** proposed `/[locale]/staff/…`.
-- **Server:** no contract exists for any screen here. Write "de stabilit" under every frame, except the 0.7 words.
+- **Session:** `GET /api/account/session` → `{state:"anonymous"}` or `{state:"signed-in", email, capabilities}`
+  (**no name, no role**).
+- **Logout:** `POST /api/account/logout` `{scope:"this-device"|"everywhere"}` → `204`; "everywhere" **fails
+  closed** with `503`.
+- **Claim:** `GET /api/account/claim` → `{claimable:n}`; `POST` → `{claimed:n}`; also `401`, `403`, `429`, `503`.
 
-**Facts the design must respect:**
+Everything else is **draft** ("Server: de stabilit").
 
-- **Staff sessions** idle out after **12 hours** (7 days at most). The session-expired state is common here.
-- **Every staff read of a client's kitchen, and every unhide, is audit-logged.** Say so in a quiet line,
-  "Accesul este înregistrat în jurnal."
-- **Staff accounts exist only by an administrator's invitation.** There is no self-registration. Staff sign in on
-  Lot 1's A4. Staff never see "Bucătăriile mele" or the claim dialog.
-- The operator **never edits a kitchen**. **The status belongs to a sent request**, because a draft has no request.
-  Draft kitchens therefore show no status control.
-- Client contact has **two sources**:
-  - the **profile**: e-mail, optional name, optional phone (neverificat);
-  - the **contact request** the client sent: name, phone, locality, preferred channel.
-  Label which is which. Never merge them silently.
+### A9 — Bucătăriile mele · `/[locale]/account/kitchens` (propusă)
 
-### S1 — Staff shell
-
-- **Desktop:** left navigation. **Mobile:** a menu sheet.
-- **Operator** items: "Bucătării clienți".
-- **Administrator** items add "Personal", "Presete", "Prețuri", "Traduceri", "Jurnal de audit".
-- The top bar has a role label ("Operator" / "Administrator"), the account control (Lot 2 A19, staff variant) and
-  the RO chip (44 px).
-- An operator **never** sees the administrator items. Draw both menus.
-- **S1C, the session-expired sheet:** "Sesiunea a expirat. Intră din nou în cont." with "Intră în cont". Anything
-  typed in an open note stays in the field.
-- **S1D:** the `403` page (0.7).
-
-### S2 — Bucătării clienți (operator and administrator)
-
-- **Columns:**
-  - thumbnail;
-  - kitchen name (wraps);
-  - client e-mail, and name if any;
-  - phone with "neverificat";
-  - badges **"Trimisă" / "Ciornă" / "Ascunsă de client"**, each with text, not only colour;
-  - request status (sent kitchens only, "—" for drafts);
-  - sent date;
-  - last change.
-- **Filters:**
-  - segmented **"Trimise" / "Ciorne" / "Toate"** (default "Trimise", 44 px segments);
-  - search by e-mail or name;
-  - a status filter, enabled only under "Trimise". Statuses are a **draft list for the owner**: "Nouă",
-    "Contactat", "Ofertă trimisă", "Închisă".
-  - Hidden kitchens appear in every filter, with their badge.
-- Pagination with page numbers or "Încarcă mai multe": your choice; say which.
+- **Card:** thumbnail (striped placeholder when loading or failed); **name** generated as `{formă}, {pereți} mm,
+  {finisaj}` (the built preset format, e.g. "În L, 3200 × 2400 mm, alb mat") or the client's own; shape and size;
+  "Modificată acum 2 zile"; "de la {n} MDL"; badge **"Trimisă"** ("✓", success) or **"Ciornă"**.
+- **Actions:** primary "Deschide". A "⋯" menu (44 × 44) holds "Redenumește", "Duplică", "Link de partajare", and
+  then "Șterge" on a draft or "Ascunde" on a sent kitchen.
 - **States:**
-  - S2A loading (skeleton rows);
-  - S2B results;
-  - S2C empty per filter ("Nicio bucătărie trimisă încă.", "Nicio ciornă.");
-  - S2D no search results ("Niciun rezultat pentru „{text}”." + "Șterge căutarea");
-  - S2E error;
-  - S2F session expired (S1C);
-  - mobile: S2B, rows as cards.
+  - A9A loading: skeleton cards;
+  - A9B empty: "Nu ai încă nicio bucătărie salvată." + "Începe o bucătărie";
+  - A9C list mixing sent and draft, with a long name wrapping;
+  - A9D menu open;
+  - A9E rename inline ("Nume", "Salvează" / "Anulează"; "Scrie un nume.", "Numele este prea lung.");
+  - A9F duplicate busy, then a toast "✓ Copie creată";
+  - A9G share sheet: "Oricine are link-ul poate vedea bucătăria, fără s-o poată modifica." + "Copiază link-ul" /
+    "✓ Copiat" + "Oprește link-ul" (confirm: "Cine are link-ul nu va mai putea vedea bucătăria.");
+  - A9H delete-draft dialog: "Ștergi bucătăria „{nume}”?" + "O ștergem definitiv. Nu o vei mai putea recupera." +
+    "Șterge" (destructive) / "Anulează" (focused);
+  - A9I unavailable; A9J offline; A9K a kitchen no longer available on open.
 
-### S3 — Bucătăria clientului, read-only (operator and administrator)
+### A10 — Profil · `/[locale]/account/profile` (propusă)
 
-- **Content:**
-  - a large image or a read-only 3D view with a clear **"Doar vizualizare"** badge;
-  - **no** edit control anywhere, and no "Deschide în editor";
-  - the configuration summary, as Screen 3 "Verificare";
-  - "de la … MDL";
-  - the two contact blocks, labelled by source;
-  - sent date;
-  - "Accesul este înregistrat în jurnal."
-- **Status** (sent only): a select, "Salvează", then "✓ Status salvat". Show who changed it last and when.
-- **Notes:**
-  - a list with author, time and text, newest first;
-  - "Adaugă o notă": a text area with its label, a visible limit ("{n} / 2000", limit de stabilit) and "Salvează
-    nota";
-  - the line "Notele fac parte din datele clientului: apar în exportul datelor clientului și se șterg odată cu contul.";
-  - notes cannot be edited or deleted: say whether that is right (0.9).
-- **Hidden by client:** a banner, "Clientul a ascuns această bucătărie și nu o mai poate deschide." plus **"Fă-o
-  din nou vizibilă"**. It is an operator and administrator action. It opens a confirm: "Clientul o va vedea din
-  nou în Bucătăriile mele și o va putea edita. Acțiunea apare în jurnal." The buttons are "Fă-o vizibilă" and
-  "Anulează" (focused).
-- **States:** S3A loading; S3B sent kitchen; S3C draft (no status, notes allowed); S3D hidden, with the banner;
-  S3E unhide confirm; S3F note saving, saved and error (the text is kept); S3G status saved; S3H not available (one
-  answer for missing and forbidden); S3I unavailable; mobile: S3B.
+- **Fields:** Nume (optional); Adresă / localitate (optional); E-mail as text with "Schimbă e-mailul"; Telefon,
+  labelled **"Telefon (opțional, neverificat)"**, with the hint "Îl folosim doar ca să te sunăm despre
+    oferta ta. Nu îl verificăm prin SMS. Îl poți șterge oricând." The privacy notice lets a person withdraw the
+    phone by deleting it, so **an empty phone saves**.
+- Button "Salvează modificările". Success "✓ Salvat".
+- **Links** (44 px rows): Schimbă parola · Exportă datele mele · Șterge contul · Ieși de pe toate dispozitivele ·
+  Nota de confidențialitate (new tab, "(se deschide într-o filă nouă)").
+- **Change e-mail (sheet):** "E-mail nou" + **"Parola actuală"** (required; it confirms it is you); "Trimite
+  link-ul de confirmare"; **one neutral answer**, even for a taken address: "Dacă adresa poate fi folosită, ți-am trimis un
+    link la ea. Până confirmi, contul folosește adresa veche."
+- **Confirm the new e-mail:** a **token page** (rule 0.3-7) at `/[locale]/account/confirm-email#t=…` (propusă).
+  States:
+  - ready: "Confirmă adresa nouă" + "Confirmă";
+  - busy;
+  - done: "✓ Adresa a fost schimbată.";
+  - one invalid answer: "Link-ul nu mai este valabil. A expirat, a fost folosit sau a fost înlocuit. Cere unul nou din
+    Profil.";
+  - unavailable, with a retry that keeps the token.
+- **States:** loaded; saving; saved; phone error (0.7 table); the sheet, its errors (`MALFORMED`, "Parola actuală nu este
+  corectă.") and neutral answer; the confirm-page states; unavailable.
 
-### S4 — Personal (administrator)
+### A11 — Schimbă parola · `/[locale]/account/password` (propusă)
 
-- **List:** e-mail, name, role, "Invitat de", status ("Invitație trimisă" / "Activ") and date.
-- **Invite (sheet):** fields E-mail and Rol (a segmented choice, Operator / Administrator, **nothing
-  pre-selected**). Button "Trimite invitația". **Neutral answer:** "Dacă adresa poate primi o invitație, i-am trimis-o."
-  Never "already has an account".
-- **Accept invitation:** a **token page** (rule 0.3-7) at `/[locale]/staff/accept#t=…` (propusă). The person sets
-  a password with the 0.7 rules and hint, then sees "✓ Contul este gata" + "Intră în cont". The invalid answer is
-  "Invitația nu mai este valabilă. Cere una nouă administratorului."
-- **Do not draw** role change, deactivation or removal of staff. Not decided: ask (0.9).
-- **States:** S4A list; S4B empty (only you); S4C invite sheet; S4D invite errors (`MALFORMED`, role missing); S4E
-  neutral answer; S4F to S4J accept page (ready, password errors, busy, done, invalid); S4K unavailable.
+- **Fields:** "Parola actuală" (`current-password`) and "Parola nouă" (`new-password`, with the 0.7 hint).
+- Button "Schimbă parola".
+- **Errors:** "Parola actuală nu este corectă." and the 0.7 password codes.
+- **Success:** "✓ Parola a fost schimbată. Te-am deconectat de pe celelalte dispozitive." Whether this device stays
+  signed in is a question (0.9).
+- **States:** ready, the two error kinds, busy, success, rate-limited, unavailable.
 
-### S5 — Presete (administrator)
+### A12 — Exportă datele mele
 
-- **Context:** presets are created **only in the editor**, with "Salvează ca preset" (`Presete.dc.html` 3S / 3T),
-  which will show only for `preset.create`. The library has no create form. Add the line "Presetele noi se creează
-  din editor, cu „Salvează ca preset”."
-- **Grid or list:** the thumbnail (Step 1 picture), the generated name `{formă}, {pereți} mm, {finisaj}` or the
-  typed one, shape and size, and a badge "Vizibil" / "Ascuns".
-- **Actions:**
-  - **"Ascunde" / "Arată"**: hiding removes the preset from Step 1 and keeps it here;
-  - **reorder**, with a drag handle (44 px) **and** the buttons "Mută mai sus" / "Mută mai jos" for keyboard and
-    touch users;
-  - "Previzualizează": reuse 1G.
-- **No delete**: hiding is the tool.
-- **States:** S5A loading; S5B grid; S5C empty ("Niciun preset încă. Creează unul din editor."); S5D order saving,
-  then saved ("✓ Ordinea a fost salvată"); S5E error (the order goes back, said in text); S5F hide confirm (none
-  needed if "Arată" is one click away: say which); mobile: S5B.
+- **Body:** "Primești un fișier JSON cu profilul tău, toate bucătăriile (inclusiv cele trimise și cele ascunse),
+  cererile tale către magazin și notele personalului despre ele."
+- Button "Descarcă datele".
+- **States:** ready; "Se pregătește fișierul…"; done; rate-limited; unavailable.
 
-### S6 — Prețuri (administrator)
+### A13 — Șterge contul
 
-- **Table:** item (material, hardware, extras), current price in MDL, and a new-price field (tabular, right
-  aligned, labelled per row).
-- "Salvează modificările" opens a summary first: "Schimbi 3 prețuri" with old → new values. Then "Confirmă" /
-  "Anulează".
-- **Validation:** "Prețul trebuie să fie un număr pozitiv." Leaving with unsaved changes asks: "Ai prețuri
-  nesalvate. Pleci fără să le salvezi?" with "Rămân" (focused) / "Pleacă".
-- Say once: "Prețurile din configurator sunt prețuri „de la”."
-- **States:** loading, table, edited row, errors, summary, saved, unavailable; mobile: S6B.
+- **Text (exact wording to approve):** "Ștergem profilul, datele de contact, toate bucătăriile (inclusiv cele
+  trimise și cele ascunse), link-urile de partajare, cererile tale către magazin și notele personalului despre ele.
+  Link-ul de vizualizare din anunțul trimis magazinului nu va mai funcționa. **E-mailurile deja ajunse la magazin
+  și mesajele trimise pe WhatsApp nu pot fi retrase.** Copiile de siguranță se suprascriu în cel mult 14 zile."
+  Then, bold: "Această acțiune nu poate fi anulată."
+- A link "Exportă datele mele" comes first. It is a link, not a step you must pass.
+- **Confirm** with "Parola" (required). There is no "type DELETE". Buttons: "Șterge definitiv contul"
+  (destructive) and "Anulează" (focused).
+- **States:** confirm; wrong password; busy; done ("Contul a fost șters." + "Înapoi la configurator", signed out);
+  unavailable ("Nu am șters nimic."); rate-limited.
 
-### S7 — Traduceri (administrator)
+### A14 — Ieși din cont / Ieși de pe toate dispozitivele
 
-- **Rows:** key, Romanian (source, read-only), Russian (editable). Filter "Doar lipsă". Search.
-- Save per row: "Salvează" / "✓ Salvat".
-- A warning when the RU text is much longer than the RO: "Textul rusesc e mult mai lung; verifică dacă încape."
-- **States:** loading, list, editing, saved, error, empty filter; mobile: S7B.
+- **"Ieși din cont"** (`this-device`): immediate, then the toast "Ai ieșit din cont." on the configurator.
+- **"Ieși de pe toate dispozitivele"** (`everywhere`): a dialog titled "Ieși de pe toate dispozitivele?" with "Te
+  deconectăm de pe toate dispozitivele, inclusiv acesta." and the buttons "Ieși peste tot" / "Anulează" (focused).
+  On `204`, show A4 with the notice "Te-am deconectat de pe toate dispozitivele." On `503`, stay, with "Nu am putut
+  închide sesiunile. Nu am schimbat nimic. Încearcă din nou."
+- States: toast, dialog, busy, done, `503`, offline.
 
-### S8 — Jurnal de audit (administrator)
+### A15 — Păstrezi bucătăria curentă? (editor, signed-in client)
 
-- **Read-only list:**
-  - when;
-  - who (staff e-mail);
-  - action: "a deschis bucătăria", "a adăugat o notă", "a schimbat statusul", "a făcut vizibilă", "a invitat",
-    "a schimbat prețurile", "a ascuns presetul";
-  - the object (kitchen or client).
-- **Filters:** person, action, date range.
-- **No edit, delete or "clear" control anywhere.** Add the line "Jurnalul nu poate fi modificat."
-- **States:** loading, list, empty, no results, error; mobile: S8B.
+- **Trigger:** "Generează una nouă", or choosing a preset, **while the open kitchen has changes that are not in the
+  list**. Nothing edited means no pop-up.
+- **Layout:** bottom sheet (mobile), centred dialog (desktop), with the current kitchen's thumbnail and name. Title
+  "Păstrezi bucătăria curentă?"; body "O poți salva în Bucătăriile mele înainte să începi una nouă." Buttons
+  **"Salvează"** (primary); **"Nu o păstra"** (secondary, never shaming), with one honest line on what is lost,
+  "Modificările de la ultima salvare se pierd." (wording depends on 0.9-1); "Anulează" (stay).
+- **States:** open; saving; saved, then continue ("✓ Salvată în Bucătăriile mele"); save failed (stay; nothing
+  lost); session expired (A20).
+
+### A16 — Same pop-up for a visitor without an account
+
+- **The same sheet as A15.** After "Salvează", it **always** says: "Am păstrat bucătăria. **Fără cont nu ai o listă
+  de bucătării și nu o poți deschide de pe alt dispozitiv.** Dacă îți creezi un cont din acest browser, o poți
+  atașa contului." Buttons: "Creează cont" (primary) and "Nu acum", which is equally visible.
+- Do **not** say where the kitchen is stored ("în acest browser"). That is not decided.
+- **A16C:** an occasional card in the editor, dismissible and never blocking. Text: "De ce un cont? Îți păstrezi
+  bucătăriile și le deschizi de pe orice dispozitiv." Actions: "Creează cont" and a "×" with a 44 px target and the
+  name "Închide". Note it as "frecvență de stabilit".
+
+### A17 — Ascunzi o bucătărie trimisă?
+
+- **Dialog** "Ascunzi o bucătărie trimisă?": "Ai trimis-o deja magazinului. Dacă o ascunzi, dispare din lista ta și **nu o vei mai putea deschide sau
+    edita**. Nu este o ștergere: echipa Lemnaria o vede în continuare. **Doar personalul magazinului o poate face din
+    nou vizibilă.** Dacă vrei ca datele să fie șterse, folosește „Șterge contul”." Buttons "Ascunde"
+    (destructive) / "Anulează" (focused).
+- **States:** dialog; busy; done (card leaves the list; toast "Bucătăria a fost ascunsă.", no "undo"); error.
+
+### A18 — Atașezi bucătăriile din acest browser? (claim)
+
+- **When:** on the account page right after confirm (A3) or log in (A4), **before leaving it**, and only if
+  `claimable > 0`. Never on Step 1, never when a kitchen is opening, never blocking.
+- **A18A (built today: the count only):**
+  - text: "Am găsit **{n} bucătării** făcute în acest browser fără cont. Le atașezi contului ca să le deschizi de pe
+    orice dispozitiv?";
+  - warning: "Odată atașate, rămân în contul tău și nu pot fi mutate în alt cont. Dacă nu este dispozitivul tău,
+    alege „Nu acum”.";
+  - buttons: "Atașează" (primary) / "Nu acum".
+- Draw n = 1, 2, 5 and 20, in RO and RU.
+- **States:** A18B busy; A18C success "✓ {claimed} bucătării atașate" (the server's count can differ from n; show
+  the server's); A18D `429`; A18E `503` (dialog stays, retry); `401` goes to A20 and `403` shows **no dialog**
+  (note only).
+- **A18F, marked "VARIANTĂ VIITOARE — necesită API":** the dialog listing each kitchen (thumbnail, name, date), as
+  the plan wants; today's API gives only the count.
+
+### A19 — Account control in the header (configurator and account pages)
+
+- **Signed out:** "Intră în cont" (44 px).
+- **Signed-in client:** a person icon (no initials: the session has no name), accessible name "Contul meu". Menu
+  (desktop) / sheet (mobile): the e-mail (wraps), Bucătăriile mele, Profil, Ieși din cont, Ieși de pe toate
+  dispozitivele.
+- **Signed-in staff:** menu "Zona personalului", "Ieși din cont", "Ieși de pe toate dispozitivele".
+- Show it in the mobile editor header beside the step badge and RO chip at 390 px.
+
+### A20 — Session expired vs no access
+
+- **On an account page** (A9–A14) a `401` on load goes to A4 with Lot 1's A4G notice. Draw the arrival once.
+- **In the editor or a dialog** (A15–A18), a sheet "Sesiunea a expirat": "Intră din nou în cont ca să poți salva.
+  Bucătăria rămâne deschisă aici." + "Intră în cont" / "Mai târziu". Never an error page. Do not promise that edits survive the trip to the login page (question 0.9-4).
+- **`403`:** a full page titled "Nu ai acces la această pagină", with "Înapoi la configurator". It never says
+  "session expired". For example, a staff account that opens `/account/kitchens`.
 
 ## 0.9 Questions Claude Design should answer back
 
-1. S3: does the operator see the kitchen **as it was sent**, or as it is now? If they differ, how is that shown?
-2. S2 / S3: which contact block leads when the profile and the request disagree?
-3. S2: the status list and its order (draft above). Does "Închisă" hide a row from the default view?
-4. S3: should notes be editable or deletable by their author? Should a client ever see them (they are in the
-   export)?
-5. S4: role change, deactivation and resending an invitation: draw them, or leave them for later?
-6. S8: how much client data should the log show (e-mail, or kitchen name only)?
-7. S5: is a confirm needed to hide a preset?
-8. Any new block kind, and any copy you added, as lists.
+1. A15: should "Nu o păstra" delete the kitchen or only stop listing it? (A kitchen made while signed in may
+   already be stored in the account.) Propose the wording for each case.
+2. A9: should pagination or "Încarcă mai multe" be used, and what default sort?
+3. A19: where does the account control fit in the mobile editor header without pushing the step badge?
+4. A20: should the login page keep a return path to the open kitchen? Show the copy if yes.
+5. A11: should this device stay signed in after a password change?
+6. A10: should the old address get a notice when the e-mail changes?
+7. New block kinds and any copy you added, as lists.
 
 ## Checklist
 
-- [ ] S1–S8, every listed state at 1920 × 1080, and one 390 × 844 frame per screen.
-- [ ] No edit control on a client's kitchen; status only on sent kitchens; operator menu without admin items.
-- [ ] Invitation acceptance is a plain token page; no delete or edit in the audit log.
-- [ ] 44 px targets (drag handles, row actions, filters); RU card per screen, gender-neutral.
-- [ ] `Lemnaria Cont Lot 3.dc.html`; additions to `ContBlocks2.dc.html` only.
+- [ ] A9–A20: every state at 390 × 844, and at least one desktop frame per screen.
+- [ ] Part 0.3 kept: 44 px, no truncation, waits in the notice, plain token page, no Turnstile.
+- [ ] RU card per screen, gender-neutral; plurals at 1 / 2 / 5 / 20; `ContBlocks.dc.html` unchanged.

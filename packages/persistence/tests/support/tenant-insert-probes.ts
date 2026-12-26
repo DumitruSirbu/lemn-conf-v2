@@ -10,11 +10,14 @@ export const PROBE_ENTRY_DAY = "2000-01-02";
 
 /**
  * The tables the role cannot insert into: the five singletons, four seeded and only updated and the CSP cursor, which
- * is only advanced. A statement here would be refused 42501 and not by a key, so no case asserts one; a live arm
- * reads the role's grants and fails if one of these gains an `INSERT`.
+ * is only advanced, and `organization_settings`, which the role reads and never writes (M23 W2 section 5). A statement
+ * here would be refused 42501 and not by a key, so no case asserts one; a live arm reads the role's grants and fails
+ * if one of these gains an `INSERT`.
  */
-export const TABLES_THE_ROLE_CANNOT_INSERT_INTO: readonly string[] =
-  SINGLETON_TABLES.map(({ table }) => table);
+export const TABLES_THE_ROLE_CANNOT_INSERT_INTO: readonly string[] = [
+  ...SINGLETON_TABLES.map(({ table }) => table),
+  "organization_settings",
+];
 
 /**
  * One insert per table the role can insert into, naming only columns its grants hold (the columns each store sends,

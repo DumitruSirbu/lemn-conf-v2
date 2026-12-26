@@ -1,5 +1,7 @@
 # Claude Design brief — manufacturer dashboard: Traduceri (translations)
 
+> **Archived 2026-12-25. Do not read this to act.** A one-time Claude Design brief; the translations screens shipped with M14. Live knowledge: `docs/design/mockups/Traduceri.dc.html` and ADR 0188.
+
 Paste everything below the line into Claude Design, and attach these files so the new frames share the existing look:
 `Lemnaria Dashboard v2.dc.html` (the owner-reviewed price-4 version; the repository keeps an identical copy as
 `docs/design/mockups/Lemnaria Dashboard.dc.html`) (the dashboard shell, nav and table language this screen joins; its nav already has

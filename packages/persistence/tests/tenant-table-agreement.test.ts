@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ORGANIZATION_COLUMN_EXCLUSION,
+  ORGANIZATION_COLUMN_EXCLUSIONS,
   tenantTableDisagreements,
 } from "./support/tenant-table-agreement.js";
 import type { CatalogueTableRow } from "./support/tenant-table-agreement.js";
@@ -11,6 +12,7 @@ import type { CatalogueTableRow } from "./support/tenant-table-agreement.js";
  * without a database. The live file feeds it the real catalogue after `0054` is applied (S3).
  */
 const WITH_COLUMN = { dataType: "bigint", isNullable: false } as const;
+const NULLABLE_COLUMN = { dataType: "bigint", isNullable: true } as const;
 
 /**
  * The clean catalogue, written out here and built from neither `TENANT_TABLES` nor `PLATFORM_TABLES`: a catalogue
@@ -44,23 +46,35 @@ const CLEAN_TENANT_TABLES = [
   "rate_limit_counters",
   "csp_reports",
   "csp_report_cursor",
+  "organization_settings",
 ];
 
 const CLEAN_PLATFORM_TABLES = [
   "organizations",
   "organization_domains",
   "schema_migrations",
+  "platform_rate_limit_counters",
+  "organization_signups",
 ];
 
 function tenantRow(tableName: string): CatalogueTableRow {
   return { tableName, organizationId: WITH_COLUMN };
 }
 
+/** The platform tables that carry the column: the host map's is not null, the sign-up table's is nullable. */
+function platformColumnOf(
+  tableName: string,
+): CatalogueTableRow["organizationId"] {
+  if (tableName === "organization_signups") return NULLABLE_COLUMN;
+  return ORGANIZATION_COLUMN_EXCLUSIONS.includes(tableName)
+    ? WITH_COLUMN
+    : null;
+}
+
 function platformRow(tableName: string): CatalogueTableRow {
   return {
     tableName,
-    organizationId:
-      tableName === ORGANIZATION_COLUMN_EXCLUSION ? WITH_COLUMN : null,
+    organizationId: platformColumnOf(tableName),
   };
 }
 
@@ -79,18 +93,18 @@ function without(
 }
 
 describe("tenantTableDisagreements", () => {
-  it("reports nothing for the 27 tenant tables and the three platform tables, `organization_domains` carrying the column", () => {
+  it("reports nothing for the 28 tenant tables and the five platform tables, `organization_domains` and `organization_signups` carrying the column", () => {
     const rows = cleanCatalogue();
 
-    expect(rows).toHaveLength(30);
+    expect(rows).toHaveLength(33);
     expect(tenantTableDisagreements(rows)).toEqual([]);
   });
 
-  it("reports a planted 28th table that has an organization_id column", () => {
-    const rows = [...cleanCatalogue(), tenantRow("planted_28th")];
+  it("reports a planted 29th table that has an organization_id column", () => {
+    const rows = [...cleanCatalogue(), tenantRow("planted_29th")];
 
     expect(tenantTableDisagreements(rows)).toEqual([
-      "planted_28th has an organization_id column and is not a listed tenant table",
+      "planted_29th has an organization_id column and is not a listed tenant table",
     ]);
   });
 
@@ -131,6 +145,52 @@ describe("tenantTableDisagreements", () => {
     ]);
   });
 
+  it("reports the platform rate-limit counter as unclassified when the platform list does not name it", () => {
+    const listWithoutTheCounter = CLEAN_PLATFORM_TABLES.filter(
+      (table) => table !== "platform_rate_limit_counters",
+    );
+
+    expect(
+      tenantTableDisagreements(
+        cleanCatalogue(),
+        CLEAN_TENANT_TABLES,
+        listWithoutTheCounter,
+      ),
+    ).toEqual([
+      "platform_rate_limit_counters is a base table in neither the tenant list nor the platform list",
+    ]);
+  });
+
+  it("reports the platform rate-limit counter if a migration ever gives it an organization_id column", () => {
+    const rows = [
+      ...without(cleanCatalogue(), "platform_rate_limit_counters"),
+      tenantRow("platform_rate_limit_counters"),
+    ];
+
+    expect(tenantTableDisagreements(rows)).toEqual([
+      "platform_rate_limit_counters has an organization_id column and is not a listed tenant table",
+    ]);
+  });
+
+  it("accepts the sign-up table's nullable organization_id and flags a tenant table's, so the exclusion is by name and not by nullability", () => {
+    const rows = cleanCatalogue();
+    const plantedWithNullableColumn: CatalogueTableRow = {
+      tableName: "planted_nullable",
+      organizationId: NULLABLE_COLUMN,
+    };
+
+    expect(
+      rows.find(({ tableName }) => tableName === "organization_signups")
+        ?.organizationId,
+    ).toEqual(NULLABLE_COLUMN);
+    expect(tenantTableDisagreements(rows)).toEqual([]);
+    expect(
+      tenantTableDisagreements([...rows, plantedWithNullableColumn]),
+    ).toEqual([
+      "planted_nullable has an organization_id column and is not a listed tenant table",
+    ]);
+  });
+
   it("reports a listed table whose organization_id column was removed", () => {
     const rows = [
       ...without(cleanCatalogue(), "presets"),
@@ -167,10 +227,14 @@ describe("tenantTableDisagreements", () => {
     ]);
   });
 
-  it("excludes `organization_domains` by name and no other table with the column", () => {
+  it("excludes `organization_domains` and `organization_signups` by name and no other table with the column", () => {
     const rows = [...cleanCatalogue(), tenantRow("organizations")];
 
     expect(ORGANIZATION_COLUMN_EXCLUSION).toBe("organization_domains");
+    expect(ORGANIZATION_COLUMN_EXCLUSIONS).toEqual([
+      "organization_domains",
+      "organization_signups",
+    ]);
     expect(tenantTableDisagreements(rows)).toEqual([
       "organizations has an organization_id column and is not a listed tenant table",
     ]);

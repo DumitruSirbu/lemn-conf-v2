@@ -13,6 +13,7 @@ import {
   textBetween,
   valuesListOf,
 } from "./support/m18-runbook-text.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 
 /**
@@ -339,7 +340,7 @@ describe("the catalogue query of the After section (W8-2)", () => {
     const listed = valuesListOf(catalogueSql);
 
     expect(sorted(listed)).toEqual(sorted(tablesForcedBy0054()));
-    expect(sorted(listed)).toEqual(sorted(TENANT_TABLES));
+    expect(sorted(listed)).toEqual(sorted(M18_TENANT_TABLES));
     expect(listed).toHaveLength(27);
   });
 
@@ -587,11 +588,11 @@ describe("the three classes of tenant table, read from the runbook and held to t
   const deletes = sourceDeletes();
   const tablesWithDelete = [...new Set(deletes.map((found) => found.table))];
 
-  it("puts each of 0054's 27 tables in exactly one class, so a new tenant table fails until it is classified", () => {
+  it("puts each of 0054's 27 tables in exactly one class (the classes describe M18's deploy; a table a later migration adds is not one of them)", () => {
     const classified = CLASS_ROWS.map((row) => row.table);
 
     expect(sorted(classified)).toEqual(sorted(tablesForcedBy0054()));
-    expect(sorted(classified)).toEqual(sorted(TENANT_TABLES));
+    expect(sorted(classified)).toEqual(sorted(M18_TENANT_TABLES));
     expect(new Set(classified).size).toBe(classified.length);
     expect(tablesOfClass("exact")).toHaveLength(14);
     expect(tablesOfClass("weaker")).toHaveLength(10);

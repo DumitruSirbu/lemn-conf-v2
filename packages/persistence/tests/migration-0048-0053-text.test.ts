@@ -20,7 +20,7 @@ import {
   DROPPED_CONSTRAINT_NAMES,
   PROMOTED_PRIMARY_KEYS,
 } from "./support/m18-contract-catalogue.js";
-import { TENANT_TABLES } from "./support/tenant-tables.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 
 /**
  * Migrations `0048` to `0053` read as text, with no database: the contract step of every key family and the foreign
@@ -186,7 +186,7 @@ const EXPECTED_FILES: readonly {
   {
     fileName: "0051_organization_foreign_keys.sql",
     steps: [
-      ...TENANT_TABLES.map(organizationForeignKey),
+      ...M18_TENANT_TABLES.map(organizationForeignKey),
       composite(
         "design_share_links",
         "design_share_links_organization_design_fkey",
@@ -303,7 +303,7 @@ const CASCADING_FOREIGN_KEYS = [
 ];
 
 const FOREIGN_KEYS_WITH_NO_ACTION = [
-  ...TENANT_TABLES.map((table) => `${table}_organization_id_fkey`),
+  ...M18_TENANT_TABLES.map((table) => `${table}_organization_id_fkey`),
   "staff_change_digest_entries_organization_day_fkey",
 ];
 
@@ -582,7 +582,7 @@ describe("on delete, per foreign key", () => {
       statement.includes("references organizations (id)"),
     );
 
-    expect(TENANT_TABLES).toHaveLength(27);
+    expect(M18_TENANT_TABLES).toHaveLength(27);
     expect(organizationKeys).toHaveLength(27);
     expect(organizationKeys.join("\n")).not.toContain("organization_domains");
   });

@@ -44,7 +44,7 @@
 > — three lint rules, a package-boundary test, ADR 0106 Amendment A's prose sweep and the written
 > convention in `docs/best-practices/engineering-conventions.md`, **every rule proved by landing a
 > violation and observing the red**. **No agent may pass Gate O2.** The review aid is
-> [`docs/i18n/gate-o2-russian-review.md`](../../i18n/gate-o2-russian-review.md) — 235 leaves, Russian
+> [`docs/i18n/gate-o2-russian-review.md`](../../archive/gate-o2-russian-review.md) — 235 leaves, Russian
 > beside its Romanian source, by namespace — and it carries **two items that are decisions rather
 > than translation checks**: the eight decor names are translated, and `configure.localeSwitch` is new
 > Romanian that has never been through Gate O1. **After Gate O2, the phase's own remaining work is
@@ -444,7 +444,7 @@ sequenced so the mechanical bulk is separable from the decisions.
 | **6B-h2** | **DONE 2026-09-10, `9863f33`:** the test sweep — Romanian literals in `apps/web/tests` **104 → 34** outside the copy lock, **33 → 10** files, 26 converted, 6B-h1's one-line residue folded in; and the *"96 tautologies"* purge **did not happen, because there were none to purge** — 97 assertions of that shape, 0 unfalsifiable, settled by mutation | **Light** (tests only, but see below) | ~~6B-h1~~ **6B-g** |
 | **Gate O1** | **CLOSED 2026-09-07 — the owner supplied a 13-line edit set: 12 semantic values and one whitespace-only line.** Not a wave; an owner input | — | Catalogue collection |
 | **6B-i** | **DONE 2026-09-10, `87429ca`:** the second locale — the `RO` chip becomes a **link** to the other locale at the current locale-free path, the pseudo-locale becomes a **consumed** length-stress transform over a real catalogue, and the **five Russian plural leaves gain CLDR `many`** (the parity gate had been requiring Romanian's categories). One new leaf, `configure.localeSwitch`; hashes **303 → 304, one added, none moved** | **Full** (closes ADR 0001 decision 5) | Translation: **Gate O1 closed**. Integration and wave gate: 6B-b, 6B-h2 — **both met, 6B-h2 at `9863f33`** |
-| **Gate O2** | ~~**HARD STOP — the owner checks the Russian. OPEN as of 2026-09-10, and it is the only thing between M6B and close.**~~ **CLOSED 2026-09-11 — the owner approved all 235 leaves as drafted.** Not a wave; an owner review, and a real one. Review aid: [`docs/i18n/gate-o2-russian-review.md`](../../i18n/gate-o2-russian-review.md) | — | 6B-i — **met** |
+| **Gate O2** | ~~**HARD STOP — the owner checks the Russian. OPEN as of 2026-09-10, and it is the only thing between M6B and close.**~~ **CLOSED 2026-09-11 — the owner approved all 235 leaves as drafted.** Not a wave; an owner review, and a real one. Review aid: [`docs/i18n/gate-o2-russian-review.md`](../../archive/gate-o2-russian-review.md) | — | 6B-i — **met** |
 | **6B-j** | **DONE 2026-09-10, `aff9a2c`:** the re-drift gate — **three lint rules**, a package-boundary test **extending** `pricing-seams.test.ts`'s existing sweep rather than adding a second walker, ADR 0106 Amendment A's inherited prose sweep, and the written convention in `engineering-conventions.md` § *Localised copy*. **Every rule proved by landing a violation and observing the red** | **Medium** (re-tiered 2026-09-10; it was Light) | 6B-i |
 
 6B-b and 6B-c are independent of one another and may run in either order after 6B-a. Everything from
@@ -1644,7 +1644,7 @@ that anyone counted.
 > **OPEN as of 2026-09-10, and it is the only thing between M6B and close.** 6B-i and 6B-j have both
 > shipped, so **M6B's build scope is complete**; the milestone is blocked here, on the owner, and
 > **no agent may pass this gate**. The review aid is
-> [`docs/i18n/gate-o2-russian-review.md`](../../i18n/gate-o2-russian-review.md) — all **235** leaves of
+> [`docs/i18n/gate-o2-russian-review.md`](../../archive/gate-o2-russian-review.md) — all **235** leaves of
 > `ru.json` beside their Romanian source, grouped by namespace, in the catalogues' own key order.
 > **Two of the six items it flags are decisions rather than translation checks:**
 >
@@ -2336,7 +2336,7 @@ seventh ruling followed on 2026-09-11**, closing an open question the review's l
 about the oven-tower label — see *ADR 0107 Decision 7* below and open question 5.
 
 **What the owner did:** read
-[`docs/i18n/gate-o2-russian-review.md`](../../i18n/gate-o2-russian-review.md) — 235 leaves, Russian
+[`docs/i18n/gate-o2-russian-review.md`](../../archive/gate-o2-russian-review.md) — 235 leaves, Russian
 beside its Romanian source, by namespace — and ruled. Of its six flagged items, **F1, F2, F3 and F5**
 (Russian-wording questions) all stand as written. The remaining two were **product questions rather
 than translation checks**, put to the owner separately, and both were also left as drafted:

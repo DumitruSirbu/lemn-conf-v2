@@ -1,5 +1,7 @@
 # M10 release notes: price dashboard (for the owner)
 
+> **Archived 2026-12-25. Do not read this to act.** Notes from M10's release. Its no-rollback warning is moot: since M18 no pre-M18 build can be deployed. Current state is `docs/STATUS.md`.
+
 Written 2026-11-10 by the scribe. Nothing here was run by the scribe; every claim is copied from the document
 named beside it. Abbreviations: **M10** is `docs/milestones/done/M10-price-dashboard.md` (archived 2026-11-11), **STATUS** is `docs/STATUS.md`,
 **runbook** is `docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md`.

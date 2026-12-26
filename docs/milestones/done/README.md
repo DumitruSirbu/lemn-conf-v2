@@ -64,7 +64,7 @@ Same rule: do not read it except for a historical question.
 
 | Phase | Closed | What it delivered | Live knowledge now in |
 | --- | --- | --- | --- |
-| [M10 — Manufacturer price dashboard](M10-price-dashboard.md) | 2026-11-11; `pnpm check` exit 0 and `pnpm ci:local` PASSED on `1857809d` (figures in the plan's close block and `docs/STATUS.md`) | The pricing model (anchor plus steps, round-up rules, hardware and lift pricing, material percentages), the versioned price book with a draft and publish, availability, defaults, the desktop price dashboard, the customer-side price notice and forced replacement, the staff-change digest and kitchens nav badge, and the nightly price-dashboard export. | `docs/STATUS.md` (M10 row); ADRs 0062, 0068, 0070, 0072, 0081, 0092, 0099, 0100, 0106, 0173-0178; `docs/release-notes/m10-price-dashboard.md`; `docs/test-audits/m10-close-audit.md` |
+| [M10 — Manufacturer price dashboard](M10-price-dashboard.md) | 2026-11-11; `pnpm check` exit 0 and `pnpm ci:local` PASSED on `1857809d` (figures in the plan's close block and `docs/STATUS.md`) | The pricing model (anchor plus steps, round-up rules, hardware and lift pricing, material percentages), the versioned price book with a draft and publish, availability, defaults, the desktop price dashboard, the customer-side price notice and forced replacement, the staff-change digest and kitchens nav badge, and the nightly price-dashboard export. | `docs/STATUS.md` (M10 row); ADRs 0062, 0068, 0070, 0072, 0081, 0092, 0099, 0100, 0106, 0173-0178; `docs/archive/m10-price-dashboard-release-notes.md`; `docs/test-audits/m10-close-audit.md` |
 
 ## Shipped to main and archived, 2026-12-11
 
@@ -87,9 +87,9 @@ Same rule: do not read these except for a historical question. PR numbers and da
 | [M14 — Translations management](M14-translations-management.md) | PR #19, 2026-12-01 | Edit both languages in the panel, live on publish; ADR 0188. | backlog 337 |
 | [M15 — Cabinet move and extend](M15-cabinet-move-and-extend.md) | PR #23, 2026-12-07 | Move a cabinet, extend into a gap; ADRs 0191, 0192. | backlog 338, 325 to 331 |
 | [M16 — Selection corner marks and tall tops](M16-selection-restyle-and-tops-over-tall-columns.md) | PR #24, 2026-12-08 | Corner-mark selection, tops over tall columns, width label; ADRs 0193, 0194. | backlog 339, 332 |
-| [M17 — A move toward a corner jumps over it](M17-move-over-the-corner.md) | PR #26, 2026-12-11 | A move toward a corner jumps over it and swaps with the same-width column past it; handles lifted above the room card; ADR 0196. | backlog 378, 379 |
+| [M17 — A move toward a corner jumps over it](M17-move-over-the-corner.md) | PR #26, 2026-12-11 | A move toward a corner jumps over it and swaps with the same-width column past it; handles lifted above the room card; ADR 0196. | backlog 379 (378 closed by M19) |
 | [M18 — Multi-tenant foundation](M18-multi-tenant-foundation.md) (wave plans `M18-W4a` to `M18-W9` beside it) | PR #28, live 2026-12-24 | `organization_id` on 27 tenant tables, forced row-level security, host to organization, Lemnaria as organization 2, organization 1 (consumer) empty; migrations `0036` to `0055`. | ADR 0197; `docs/runbooks/m18-break-glass.md`; backlog 388, 397 to 409 |
-| [M19 — Phone cabinet sheet](M19-phone-cabinet-sheet.md) | Branch `m19-phone-cabinet-sheet`, 2026-12-13 (PR pending) | No footer: price, bin and ✓ in the header, sections as a bottom dock, segmented move control, compact phone price block; ADR 0199. | backlog 325, 378 (closed); 327 |
+| [M19 — Phone cabinet sheet](M19-phone-cabinet-sheet.md) | PRs #32 and #33, 2026-12-13 and 2026-12-14 | No footer: price, bin and ✓ in the header, sections as a bottom dock, segmented move control, compact phone price block; ADR 0199. | backlog 325, 378 (closed); 327 |
 | [migration-environment-safety-check](migration-environment-safety-check.md) | commit `c3ee58af` | `migrate` refuses an environment/database mismatch; ADR 0169. | none |
 
 Not archived because still planned and unbuilt: `../M9-delivery-preparation.md`, `../M8B-login-backoff-design.md`,

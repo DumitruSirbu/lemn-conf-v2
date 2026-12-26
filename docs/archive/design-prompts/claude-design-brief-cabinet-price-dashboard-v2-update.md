@@ -1,5 +1,7 @@
 # Claude Design brief — Dashboard v2 update: cabinet price editing
 
+> **Archived 2026-12-25. Do not read this to act.** A one-time Claude Design brief; the price dashboard shipped with M10. Live knowledge: the mockups in `docs/design/mockups/` and ADRs 0175 to 0178.
+
 Attach: `Lemnaria Dashboard v2.dc.html` (the base being updated).
 Owner rulings, 2026-10-25: keep v2; replace its cost-plus cabinet editor with "price at default width + steps"; material
 becomes a percentage per material; odd widths round **up** to the next 50 mm; the anchor price is PAL without hardware;

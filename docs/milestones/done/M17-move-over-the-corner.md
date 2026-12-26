@@ -1,5 +1,7 @@
 # M17 — A move toward a corner jumps over it
 
+Dated status, 2026-12-25: shipped to main (PR #26, 2026-12-11); archived. The status line below is historical.
+
 Status: **Built, audited and gated on the branch, 2026-12-10; the close is pending push and merge (not archived).**
 Evidence is coordinator-verified (executed this session, relayed); the scribe ran nothing. The bullets below are the
 earlier 2026-12-09 state and are kept as history; §13 is the current close-out.

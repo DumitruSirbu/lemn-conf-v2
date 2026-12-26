@@ -27,6 +27,7 @@ import type {
   ReapplySql,
   ReapplyStatement,
 } from "./support/seed-reapply.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 
 // Offline on purpose, and it must stay so: the helper's atomicity is shown against a recording driver, never against a
@@ -114,6 +115,11 @@ const FORGET_VERSIONS = readMigrationFiles()
   .slice(1);
 const LAST_VERSION = Math.max(...FORGET_VERSIONS);
 
+/** Every version from the file that drops the defaults up to the last file: the shortest forget the runner can heal. */
+const VERSIONS_FROM_THE_DEFAULT_DROP = readMigrationFiles()
+  .filter((file) => file.fileName >= ORGANIZATION_DEFAULT_DROP_FILE_NAME)
+  .map((file) => file.version);
+
 /** Hand-written, not built from `seed-reapply.ts`'s constants: the statements the break-glass runbook's after-`0055`
  *  form emits for each of the 27 tables. */
 function expectedRestoreText(table: string): string {
@@ -191,7 +197,7 @@ function transactionContentFindings(
   change: LedgerChange,
 ): string[] {
   const expected: ReapplyStatement[] = [
-    ...TENANT_TABLES.map((table) => ({
+    ...M18_TENANT_TABLES.map((table) => ({
       text: expectedRestoreText(table),
       params: [],
     })),
@@ -222,8 +228,8 @@ const CHANGES: readonly (readonly [string, LedgerChange])[] = [
     { kind: "forget", versions: FORGET_VERSIONS.slice(2) },
   ],
   [
-    "forgetting only the last version",
-    { kind: "forget", versions: [LAST_VERSION] },
+    "forgetting only from the file that drops the defaults",
+    { kind: "forget", versions: VERSIONS_FROM_THE_DEFAULT_DROP },
   ],
 ];
 
@@ -485,6 +491,10 @@ describe("a precondition that fails sends no write", () => {
     ["version 2 alone", [2]],
     ["version 36 alone, with later versions left recorded", [36]],
     [
+      "the last version alone, which leaves the file that drops the defaults recorded",
+      [LAST_VERSION],
+    ],
+    [
       "a hole in the middle",
       FORGET_VERSIONS.filter((version) => version !== 40),
     ],
@@ -512,19 +522,23 @@ describe("a precondition that fails sends no write", () => {
       (file) => file.fileName === ORGANIZATION_DEFAULT_DROP_FILE_NAME,
     );
 
-    expect(dropFile?.version).toBe(LAST_VERSION);
+    expect(dropFile?.version).toBe(Math.min(...VERSIONS_FROM_THE_DEFAULT_DROP));
+    expect(VERSIONS_FROM_THE_DEFAULT_DROP.at(-1)).toBe(LAST_VERSION);
     expect(
-      ledgerStatementFor({ kind: "forget", versions: [LAST_VERSION] }).params,
-    ).toEqual([[LAST_VERSION]]);
+      ledgerStatementFor({
+        kind: "forget",
+        versions: VERSIONS_FROM_THE_DEFAULT_DROP,
+      }).params,
+    ).toEqual([VERSIONS_FROM_THE_DEFAULT_DROP]);
   });
 });
 
 describe("the 27 restores", () => {
-  it("name every tenant table once, in TENANT_TABLES' order, with the break-glass form's statement", () => {
+  it("name every M18 tenant table once, in M18_TENANT_TABLES' order, with the break-glass form's statement", () => {
     expect(
       restoreDefaultStatements().map((statement) => statement.text),
-    ).toEqual(TENANT_TABLES.map(expectedRestoreText));
-    expect(TENANT_TABLES).toHaveLength(27);
+    ).toEqual(M18_TENANT_TABLES.map(expectedRestoreText));
+    expect(M18_TENANT_TABLES).toHaveLength(27);
   });
 
   it("never name organization_domains, a platform table that has no default", () => {
@@ -640,7 +654,7 @@ const CLEAN_COLUMNS: OrganizationColumnRow[] = [
 ];
 
 describe("organizationDefaultFindings", () => {
-  it("finds nothing when the 27 tenant tables carry the column and none has a default", () => {
+  it("finds nothing when the 28 tenant tables carry the column and none has a default", () => {
     expect(organizationDefaultFindings(CLEAN_COLUMNS)).toEqual([]);
   });
 
@@ -654,8 +668,8 @@ describe("organizationDefaultFindings", () => {
     ]);
   });
 
-  it("reports a tenant table the catalogue lacks, so a wrong schema reads as 27 missing rather than 27 clean", () => {
-    expect(organizationDefaultFindings([])).toHaveLength(27);
+  it("reports a tenant table the catalogue lacks, so a wrong schema reads as 28 missing rather than 28 clean", () => {
+    expect(organizationDefaultFindings([])).toHaveLength(28);
     expect(
       organizationDefaultFindings(
         CLEAN_COLUMNS.filter((row) => row.table_name !== "designs"),
@@ -667,10 +681,10 @@ describe("organizationDefaultFindings", () => {
     expect(
       organizationDefaultFindings([
         ...CLEAN_COLUMNS,
-        { table_name: "twenty_eighth", has_default: false },
+        { table_name: "twenty_ninth", has_default: false },
       ]),
     ).toEqual([
-      "twenty_eighth: organization_id on a table that is not a tenant table",
+      "twenty_ninth: organization_id on a table that is not a tenant table",
     ]);
   });
 });
@@ -686,8 +700,10 @@ describe("ledgerLevelFindings", () => {
   });
 
   it("reports each file the ledger lacks", () => {
+    const lastFileName = readMigrationFiles().at(-1)?.fileName;
+
     expect(ledgerLevelFindings(completeLedger.slice(0, -1))).toEqual([
-      `${ORGANIZATION_DEFAULT_DROP_FILE_NAME}: not recorded in the ledger`,
+      `${lastFileName ?? "no file"}: not recorded in the ledger`,
     ]);
     expect(ledgerLevelFindings([])).toHaveLength(completeLedger.length);
   });

@@ -4,10 +4,10 @@ import { readMigrationFiles } from "../src/migration-files.js";
 import type { MigrationFile } from "../src/migration-files.js";
 import { executableStatementsOf } from "../src/migration-safety.js";
 import {
-  PLATFORM_TABLES,
-  TENANT_TABLES,
-  TENANT_TABLES_BY_FAMILY,
-} from "./support/tenant-tables.js";
+  M18_PLATFORM_TABLES,
+  M18_TENANT_TABLES,
+  M18_TENANT_TABLES_BY_FAMILY,
+} from "./support/m18-tables.js";
 
 /**
  * Migrations `0037` to `0042` read as text, with no database: each one's statements, the screen's verdict, and which
@@ -24,27 +24,27 @@ const EXPECTED_COLUMN_MIGRATIONS: readonly {
 }[] = [
   {
     fileName: "0037_add_organization_to_designs.sql",
-    tables: TENANT_TABLES_BY_FAMILY.designs,
+    tables: M18_TENANT_TABLES_BY_FAMILY.designs,
   },
   {
     fileName: "0038_add_organization_to_accounts.sql",
-    tables: TENANT_TABLES_BY_FAMILY.accounts,
+    tables: M18_TENANT_TABLES_BY_FAMILY.accounts,
   },
   {
     fileName: "0039_add_organization_to_contact_and_staff.sql",
-    tables: TENANT_TABLES_BY_FAMILY.contactAndStaff,
+    tables: M18_TENANT_TABLES_BY_FAMILY.contactAndStaff,
   },
   {
     fileName: "0040_add_organization_to_price_dashboard.sql",
-    tables: TENANT_TABLES_BY_FAMILY.priceDashboard,
+    tables: M18_TENANT_TABLES_BY_FAMILY.priceDashboard,
   },
   {
     fileName: "0041_add_organization_to_presets_and_translations.sql",
-    tables: TENANT_TABLES_BY_FAMILY.presetsAndTranslations,
+    tables: M18_TENANT_TABLES_BY_FAMILY.presetsAndTranslations,
   },
   {
     fileName: "0042_add_organization_to_telemetry.sql",
-    tables: TENANT_TABLES_BY_FAMILY.telemetry,
+    tables: M18_TENANT_TABLES_BY_FAMILY.telemetry,
   },
 ];
 
@@ -157,7 +157,9 @@ describe("the tenant tables, in both directions", () => {
 
   it("are the 27 tables the plan's section 3 lists", () => {
     expect(tablesGivenAColumn).toHaveLength(27);
-    expect([...tablesGivenAColumn].sort()).toEqual([...TENANT_TABLES].sort());
+    expect([...tablesGivenAColumn].sort()).toEqual(
+      [...M18_TENANT_TABLES].sort(),
+    );
   });
 
   it("every table created before 0036 receives the column exactly once, except the runner's ledger, which no migration creates", () => {
@@ -167,7 +169,7 @@ describe("the tenant tables, in both directions", () => {
   });
 
   it("no platform table receives it, and 0036 creates exactly the platform tables a migration makes", () => {
-    for (const table of PLATFORM_TABLES) {
+    for (const table of M18_PLATFORM_TABLES) {
       expect(tablesGivenAColumn).not.toContain(table);
     }
     expect(
@@ -176,6 +178,6 @@ describe("the tenant tables, in both directions", () => {
       )
         .filter((statement) => statement.startsWith("create table"))
         .map((statement) => /exists ([a-z_]+)/.exec(statement)?.[1]),
-    ).toEqual(PLATFORM_TABLES.slice(0, 2));
+    ).toEqual(M18_PLATFORM_TABLES.slice(0, 2));
   });
 });

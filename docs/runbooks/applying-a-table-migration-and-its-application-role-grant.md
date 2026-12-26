@@ -2297,7 +2297,10 @@ a column and two indexes and need no grant.
   where table_schema = 'public' and table_name in ('organizations', 'organization_domains')
   group by table_name order by table_name;
 
-  -- Expect organization_domains: c = 5, f = 1, p = 1; organizations: c = 4, p = 1, u = 1.
+  -- Expect, after 0036 and before 0056: organization_domains: c = 5, f = 1, p = 1; organizations: c = 4, p = 1, u = 1.
+  -- Expect, once 0056 is applied (it adds organization_domains_host_alphabet and organizations_id_is_positive, one
+  -- check each): organization_domains: c = 6, f = 1, p = 1; organizations: c = 5, p = 1, u = 1. Its unique index
+  -- organization_domains_one_canonical is an index, not a pg_constraint row, so no 'u' row is added.
   select conrelid::regclass::text as table_name, contype, count(*) as constraints
   from pg_constraint
   where conrelid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)
@@ -2699,3 +2702,791 @@ export statements name their columns, and the new column is not among them. That
 window is organization 2's (the column's default), and the designs and price-dashboard restore read a file without the
 field as organization 2 (D4, D5 of the W7 plan). Do not treat a price-dashboard export file from that window as
 missing data. Its rows belong to organization 2, and once the M18 code deploys, exports carry the field.
+
+## `0056` to `0060`, merged ahead of M23: the order for this merge (added 2026-12-25)
+
+**Not run on preview or production.** The five files reached `main` before the M23 code that uses them
+([ADR 0203](../decisions/0203-m23s-five-migrations-land-on-main-before-the-code-that-reads-them-and-the-merge-comes-before-the-apply.md)).
+No code on `main` reads the new tables, so **the merge comes first and the apply after it**, which reverses the order the
+four sections below were written for. Where they differ, this section wins until M23's code is merged:
+
+- the *named commit* is the merge commit on `main`, for both environments;
+- one `migrate` run applies all five files and ends at version **60**, 60 rows;
+- skip *The merge* of the `0057` section, and **skip the whole `app_provisioning` section**: that role is not created on
+  preview or production, so no `regrole` read-back of it is run;
+- in *If a step fails between the apply and the merge*, ignore every line about the merge: it has already happened, and no
+  code reads the tables, so no mail is lost meanwhile. A read-back that disagrees still stops the session, and production
+  is not started;
+- `0056` makes every host lookup wait while it holds its locks, and `0060` makes writers of ten tables wait: choose a quiet
+  moment, and end every open transaction first.
+
+For each environment, **preview first, then production**, in one attended session, from a checkout of the merge commit,
+with `MIGRATION_DATABASE_URL` set in the shell for that environment and never printed. Shown here for preview; on
+production write `production` in its place.
+
+1. Before: expect `behind` by five files, `0056` to `0060`, and exit 1; then exit 1 naming `0057` and `0060`.
+
+   ```bash
+   pnpm --filter @lemnaria/persistence run migrate:status preview
+   ```
+
+   ```bash
+   pnpm --filter @lemnaria/persistence run migrate:attended-pending-check preview
+   ```
+
+2. As the owner in the SQL editor, the preflight queries of step 0 of the `0057` section, and these. Then `rollback;`.
+
+   ```sql
+   -- Expect null, null and 0: nothing of 0059 or 0060 exists, and no user trigger does.
+   select to_regclass('public.organization_signups') as sign_ups,
+     to_regprocedure('public.refuse_provisioning_insert_for_an_existing_organization()') as guard,
+     (select count(*) from pg_trigger where not tgisinternal) as user_triggers;
+   ```
+
+3. Apply. Expect, command by command: exit 0 with the five files named as applied; `level` at 60 with exit 0; exit 0.
+
+   ```bash
+   pnpm --filter @lemnaria/persistence run migrate preview
+   ```
+
+   ```bash
+   pnpm --filter @lemnaria/persistence run migrate:status preview
+   ```
+
+   ```bash
+   pnpm --filter @lemnaria/persistence run migrate:attended-pending-check preview
+   ```
+
+4. Read `pg_default_acl` (step 1b of the `0057` section), then issue the grants of the `0057` section (two statements) and
+   of the `0059` section (three), exactly as written there. No code needs them yet; without them the privilege tests, which
+   read `DATABASE_URL`, fail on an environment that has the tables. **`0060` has no grant.**
+5. Read back what the `0057` and `0059` sections list, and from the `0060` section **only the SQL block under
+   "Quote the read-back, as the owner, after the apply"** (the ten triggers, the function, 60 and 60). Expect no
+   `app_provisioning` role:
+
+   ```sql
+   select count(*) from pg_roles where rolname = 'app_provisioning'; -- expect 0
+   ```
+
+   Leave out everything the sections below ask for as `app_provisioning`. Without the role
+   `migration-0060.provisioning-role.live.test.ts` **skips, and that is the expected result here**, and the
+   `pg_auth_members` query fails because the role does not exist. The privilege tests of this merge hold three new cases,
+   one for each table's exact grants. These land with M23, so leave them out too:
+   - the cases named below that plan statements or read the host directory;
+   - any test file named below that is not on `main`;
+   - the settings restore step in `design-db-restore.md`.
+6. Load a Lemnaria page: it is unchanged, the shop's phone included.
+
+If a file fails, it is rolled back alone and the files before it stay applied. Drop nothing; write down the output.
+
+## For `0057_create_organization_settings.sql` and `0058_create_platform_rate_limit_counters.sql` (M23 waves W2 and W3, added 2026-12-23)
+
+**Run on the test database `lemn_conf_m23_test` only (2026-12-23), and not on preview or production.** The migrations,
+both grants and the live files (the list at the end) ran there; the results are in
+`docs/milestones/M23-owed-database-checks.md`.
+Every statement here is for the owner, in one attended session per environment, **preview first, then production**:
+steps 0 to 3 below are run on each. **The merge is not one of those steps**: it is made once, after steps 0 to 3 have
+been run and quoted on preview **and** on production (*The merge*, below). The environment is named `preview` or
+`production` in every command and is never a URL; `MIGRATION_DATABASE_URL` is set in your shell for that environment and
+is never printed, pasted or written into the session record. The decisions are ADR 0197 decisions 2, 7, 9 and 13 and ADR
+0096 decision 5. The plans are `docs/milestones/M23-W2-settings-and-languages-plan.md` (sections 5, 6.3 item 12 and 12)
+and `docs/milestones/M23-W3-platform-ceiling-plan.md` (sections 5 and 12).
+
+**What the files are.** `0057` is **attended**: it creates `organization_settings`, seeds two rows and turns row
+security on, which the unattended screen refuses (it is in `ATTENDED_MIGRATIONS`). `0058` is unattended: it creates
+`platform_rate_limit_counters`, `0007`'s shape under new names, with no organization and no row security. Neither file
+is a `GRANT`; the two grants below are separate owner steps. `0056` (the host and id checks of M23's first wave) is
+applied by the same run, because the runner applies every file the ledger lacks; step 0 checks what it will refuse.
+
+**Nothing blocks a deploy that lacks them.** Read this before anything else. `migrate:attended-pending-check` runs only
+in `.github/workflows/deploy.yml`, which is `workflow_dispatch` only. A merge to `main` is deployed by Vercel's Git
+integration, which runs no migration check at all. So **no check anywhere refuses a merge that arrives before `0057`
+and `0058` are applied.** The order below is the owner's written step, and it is the only protection. Code that reads
+`organization_settings` on a database without it answers every read as unreadable, which hides the shop's phone; code
+that counts with `platform_rate_limit_counters` on a database without it sends every mail uncounted with an error line
+each, and the nightly prune answers 503 [src: the two migrations' own headers]. **Once wave W2b is in the merge,
+unreadable settings also stop every organization's mail, Lemnaria's included**: a sender that cannot read whose mail it
+is sends nothing (ADR 0202, W2b plan D5).
+
+### The named commit
+
+Every command below is run from **one checkout of one named commit of this branch**: the merge candidate, which the
+coordinator tags. Write its name in the session record, check it out **before step 0**, and stay on it until step 3 is
+quoted. Use the same commit on preview and on production. It is the `<applied commit>` of *The merge*, below. The commit
+decides which files `migrate` applies and what `migrate:status` expects, so a command run from another checkout answers
+about another schema.
+
+### What each statement locks
+
+Read this before step 0: it is why step 0 looks at open transactions. The levels are read from PostgreSQL's
+documentation (`sql-altertable`, `sql-createindex`, `explicit-locking`, the current manual, fetched 2026-12-23), not
+measured on a database. Quoted:
+
+- *"An ACCESS EXCLUSIVE lock is acquired unless explicitly noted."* (ALTER TABLE)
+- *"Although most forms of ADD table_constraint require an ACCESS EXCLUSIVE lock, ADD FOREIGN KEY requires only a SHARE
+  ROW EXCLUSIVE lock. Note that ADD FOREIGN KEY also acquires a SHARE ROW EXCLUSIVE lock on the referenced table, in
+  addition to the lock on the table on which the constraint is declared."* (ALTER TABLE)
+- *"a standard index build locks out writes (but not reads) on the table until it's done."* (CREATE INDEX)
+- *"ACCESS SHARE ... Conflicts with the ACCESS EXCLUSIVE lock mode only."* and *"SHARE ROW EXCLUSIVE ... Conflicts with
+  the ROW EXCLUSIVE, SHARE UPDATE EXCLUSIVE, SHARE, SHARE ROW EXCLUSIVE, EXCLUSIVE, and ACCESS EXCLUSIVE lock modes."*
+  (explicit locking)
+
+| File | Statement | Table | Lock | Blocks while held |
+| --- | --- | --- | --- | --- |
+| `0056` | add check `..._host_alphabet` | `organization_domains` | ACCESS EXCLUSIVE | reads and writes |
+| `0056` | add check `..._id_is_positive` | `organizations` | ACCESS EXCLUSIVE | reads and writes |
+| `0056` | create unique index `..._one_canonical` | `organization_domains` | SHARE | writes, not reads |
+| `0057` | `create table`, `references organizations` | `organizations` | SHARE ROW EXCLUSIVE (1) | writes, not reads |
+| `0057` | the two seeds | `organizations`; the new table | ACCESS SHARE; ROW EXCLUSIVE | nothing that can run |
+| `0057` | `enable`, `force`, `drop policy`, `create policy` | the new table | ACCESS EXCLUSIVE (2) | nothing at first apply (2) |
+| `0058` | `create table`, `create index` | the new counter | none another session can see | nothing |
+
+1. [inf] The manual states this level for ADD FOREIGN KEY and none for a `REFERENCES` inside `CREATE TABLE`; treat it as
+   the same.
+2. [inf] The manual states ACCESS EXCLUSIVE for ALTER TABLE unless noted, and no level for the two policy statements;
+   treat them as the same. At the first apply the table is created in the same transaction, so no other session can see
+   it. On a **re-run** (break-glass) it exists, and these statements block its readers until the transaction ends.
+
+So **`0056` blocks reads of `organizations` and `organization_domains`**, and the host directory reads both tables on
+every ask [src: both of `neon-organization-directory.ts`'s statements join `organization_domains` to `organizations`]:
+while `0056`'s transaction holds them, every host lookup waits. The tables hold a handful of rows, so the transaction
+itself is short [inf]. The danger is the wait for the lock. An `ACCESS EXCLUSIVE` request conflicts with every lock
+mode, so it waits for every open transaction that has touched the table, a read included, and a request that arrives
+while it waits queues behind it [inf: the manual's lock-conflict table, and the way a lock queue works; not measured
+here]. That is why step 0 lists the open transactions and asks you to end your own. **The runner sets no `lock_timeout`
+and no `statement_timeout`** [src: `grep` of `packages/persistence/src` for both finds only the CSP report statements],
+so a blocked apply waits as long as the blocker lives, and the host lookups behind it wait too. `0057`'s foreign key
+blocks writes to `organizations`, and nothing writes it in normal running.
+
+### The order, per environment
+
+**0. Preflight. Stop unless every line holds.** Run these as the owner role of the environment, in the SQL editor
+session you use for owner steps, from the checkout of the named commit. **`0056` is M23's, not M18's**: M18 ends at
+`0055`, and `0056` (the host and id checks) has been applied nowhere [src: `git ls-tree` of `fa02e61e` ends at `0055`;
+`0056` is in the log only as `fd4b10eb`, "not applied anywhere"]. So a database that is ready for this section holds
+`0001` to `0055`, and the runner in step 1 applies **three** files: `0056`, `0057` and `0058`.
+(A checkout that also holds `0059` applies **four** and ends at version **59**: read the numbers of this section that
+way, and read the `0059` section below first.)
+`0057` carries a foreign
+key to `organizations` (`0036`) and the canonical policy of `0054`, so M18 must be finished.
+
+```bash
+pnpm --filter @lemnaria/persistence run migrate:status <environment>
+```
+
+**Expect** the outcome `behind`, the sentence *"This database is behind by 3 migration(s):
+0056_organization_host_and_id_checks.sql, 0057_create_organization_settings.sql,
+0058_create_platform_rate_limit_counters.sql."*, and **exit 1** (a pending list is not level). A longer list means M18's
+files are still pending, and the runner would apply them too (`docs/runbooks/m18-deploy-order.md` has its own order and
+its own preflight).
+
+The **organizations query**, the **tables query** and the **ledger query**:
+
+```sql
+-- Expect exactly two rows: 1 / platform / Consumer platform and 2 / lemnaria / Lemnaria, exactly. Expect count = 2.
+select id, slug, display_name from public.organizations order by id;
+select count(*) from public.organizations;
+-- Expect both columns null: neither table exists yet.
+select to_regclass('public.organization_settings') as settings_table, to_regclass('public.platform_rate_limit_counters') as platform_counter_table;
+-- Expect highest = 55 and applied = 55: M18's migrations are in the ledger and 0056 is not.
+select max(version) as highest, count(*) as applied from public.schema_migrations;
+```
+
+The **two `0056` queries**, which are what `0056` refuses a row for:
+
+```sql
+-- A host outside 0056's alphabet: expect no rows.
+select organization_id, host from public.organization_domains where host !~ '^[a-z0-9_.-]+$';
+-- More than one canonical host for one organization: expect no rows.
+select organization_id, count(*) as canonical_hosts from public.organization_domains where is_canonical group by organization_id having count(*) > 1;
+```
+
+The **open-transactions query**:
+
+```sql
+-- Open transactions on this database, the oldest first. Expect no row with xact_start older than a minute, and none
+-- whose state is 'idle in transaction'. A row with an empty state is one this role may not inspect: see below.
+-- The query text is left out on purpose: it may hold a person's data.
+select pid, usename, application_name, state, xact_start, now() - xact_start as open_for
+from pg_stat_activity
+where datname = current_database() and pid <> pg_backend_pid()
+  and (xact_start is not null or state is null)
+order by xact_start;
+```
+
+**Stop** if any of these holds:
+
+- the ledger query's highest version is not 55;
+- the tables query shows either table already existing (`create table if not exists` passes over a table of the same
+  name, so a stray one would be accepted silently);
+- the organizations query shows anything but those two organizations, or a display name other than the two above: `0057`
+  copies each name into its seed with `on conflict do nothing`, so a wrong name has to be caught **before** the apply,
+  and `{brand}` reads organization 2's afterwards, and step 3 expects both;
+- the identity row of `m18-deploy-order.md` shows `rolbypassrls` false: the seeds set each organization's context
+  themselves, so the apply does not depend on bypass, but the read-back in step 3 does not run honestly from a bound
+  role;
+- either of the two `0056` queries returns a row: `0056` would fail and roll back over it, and the runner would stop
+  before `0057` and `0058`. The row is the owner's to correct. (`0056`'s third rule, an id of at least 1, is covered by
+  the organizations query);
+- the open-transactions query shows a transaction open for more than a minute, or any session `idle in transaction`:
+  step 1 asks for locks that wait for it (see *What each statement locks*), and everything that asks for those tables
+  queues behind the waiting statement;
+- the open-transactions query shows a row whose `state` is empty and whose `usename` is `app_designs` or any role of
+  ours: Postgres hides `state` and `xact_start` of a session this role may not inspect, so an open transaction there
+  cannot be ruled out [inf: from the documentation of `pg_stat_activity`; not observed]. Ask again as a role that may
+  read it. A row of the provider's own roles or with no `usename` is normal and stops nothing; write it down.
+
+**End your own SQL editor session's transaction** (`rollback;`) before step 1 and leave none open while it runs: a
+`begin;` left standing after a read holds a lock on the table it read.
+
+**1. Apply, from the named commit, through the attended path.** From the checkout of *The named commit*, run:
+
+```bash
+pnpm --filter @lemnaria/persistence run migrate <environment>
+pnpm --filter @lemnaria/persistence run migrate:status <environment>
+```
+
+The runner has no "up to" flag, so one run applies `0056`, `0057` and `0058` in that order, each in its own
+transaction with its ledger row: each is either applied and recorded or neither. (`0057` is attended and `0056`,
+`0058` are not; the runner applies all of them, the attended list only gates the pipeline.) `migrate:status` must then
+show the ledger **level** at this checkout (version 58) and exit 0. Quote both outputs.
+
+If the apply seems stuck, run the open-transactions query again from another session. Ending the runner (Ctrl-C) ends
+its session, and the open transaction is rolled back with nothing recorded [inf]. Then find and end the blocker, and run
+`migrate` again.
+
+**1b. Before the grants, read `pg_default_acl`**, with the query of the `0009` section above. A default privilege grants
+without anyone issuing it:
+
+```sql
+select defaclrole::regrole as creator, defaclnamespace::regnamespace as schema, defaclobjtype, defaclacl
+from pg_default_acl;
+```
+
+No row is the expected answer. A row whose `defaclacl` names `app_designs` or `PUBLIC` for tables (`defaclobjtype =
+'r'`) would reach both new tables without a grant: **stop**, and report it. (On Neon the rows of `cloud_admin` to
+`neon_superuser`, for tables and sequences, are known and reach neither [src: the `0030` section of this runbook].)
+
+**2. Both grants, as the owner role, exactly these two statements** (idempotent: a `GRANT` of a privilege already held
+changes nothing and raises nothing):
+
+```sql
+GRANT SELECT ON TABLE public.organization_settings TO app_designs;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.platform_rate_limit_counters TO app_designs;
+```
+
+`organization_settings` takes **select only**: the application reads it, and no code the application role runs writes it
+yet (provisioning and the settings editor get their own grants in their own waves). `platform_rate_limit_counters` takes
+the four, because the prune deletes and a hit inserts and updates. **Never:** `TRUNCATE`, `REFERENCES`, `TRIGGER`,
+`ALL`, `WITH GRANT OPTION`, anything to `PUBLIC`, anything on `ALL TABLES IN SCHEMA`. Add-only: nothing is revoked.
+
+**3. Read back, as the owner. Quote every answer.** Each expectation below is the file's own text, so a different answer
+means **stop**, delete nothing, and ask the owner.
+
+```sql
+-- Both tables exist: expect one row, with both columns true.
+select to_regclass('public.organization_settings') is not null as settings_table, to_regclass('public.platform_rate_limit_counters') is not null as platform_counter_table;
+
+-- Row security: expect t / t for organization_settings and f / f for platform_rate_limit_counters.
+select relname, relrowsecurity, relforcerowsecurity from pg_class
+where oid in ('public.organization_settings'::regclass, 'public.platform_rate_limit_counters'::regclass) order by relname;
+
+-- Policy: expect exactly one row, organization_isolation, on organization_settings, and none on the platform counter.
+select tablename, policyname, cmd, roles from pg_policies
+where schemaname = 'public' and tablename in ('organization_settings', 'platform_rate_limit_counters');
+
+-- The two rows, each read in its own organization's context, because the table is forced. The where clause is there
+-- because a role that bypasses row security would otherwise answer both rows to both selects:
+begin;
+select set_config('app.org_id', '2', true);
+select organization_id, locales, default_locale, display_name,
+  uses_deployment_notification_address, uses_deployment_shop_phone, uses_deployment_origin
+from public.organization_settings where organization_id = 2;
+select set_config('app.org_id', '1', true);
+select organization_id, display_name, uses_deployment_notification_address, uses_deployment_shop_phone, uses_deployment_origin
+from public.organization_settings where organization_id = 1;
+rollback;
+```
+
+Expect for organization 2: `{ro,ru}`, `ro`, display name **exactly `Lemnaria`**, and **all three** `uses_deployment_*`
+flags **true**. Expect for organization 1: display name `Consumer platform` and all three flags false. If the role is
+refused or shows no row, it is bound by row security and is not the owner the plan assumes: say so, and do not change a
+policy to see a row.
+
+```sql
+-- Exactly two rows in total, from a role that bypasses row security (the identity row first): expect 2.
+select count(*) from public.organization_settings;
+select count(*) from public.organizations;
+
+-- Privileges. Expect held = true on exactly five rows (settings select; platform select, insert, update and delete)
+-- and false on the other five.
+select 'settings select' as probe, has_table_privilege('app_designs', 'public.organization_settings', 'SELECT') as held
+union all select 'settings insert', has_any_column_privilege('app_designs', 'public.organization_settings', 'INSERT')
+union all select 'settings update', has_any_column_privilege('app_designs', 'public.organization_settings', 'UPDATE')
+union all select 'settings delete', has_table_privilege('app_designs', 'public.organization_settings', 'DELETE')
+union all select 'settings truncate', has_table_privilege('app_designs', 'public.organization_settings', 'TRUNCATE')
+union all select 'platform select', has_table_privilege('app_designs', 'public.platform_rate_limit_counters', 'SELECT')
+union all select 'platform insert', has_table_privilege('app_designs', 'public.platform_rate_limit_counters', 'INSERT')
+union all select 'platform update', has_table_privilege('app_designs', 'public.platform_rate_limit_counters', 'UPDATE')
+union all select 'platform delete', has_table_privilege('app_designs', 'public.platform_rate_limit_counters', 'DELETE')
+union all select 'platform truncate', has_table_privilege('app_designs', 'public.platform_rate_limit_counters', 'TRUNCATE');
+```
+
+Run `0031`'s column-level `PUBLIC` check with each table in place of `public.presets`: **expect no rows**. Then run the
+privilege test file with `DATABASE_URL` set to the environment's application-role URL for that one invocation (from
+`packages/persistence`, after `pnpm run build:deps`: `pnpm exec vitest run tests/application-role-privileges.test.ts`),
+and quote its line `reached database "…" as role "…"`. These arms must have **run and passed, not skipped**:
+*effectively holds exactly select on public.organization_settings, and no insert, update, delete, truncate, column
+privilege to PUBLIC or grant option, once it exists*; *effectively holds exactly select, insert, update and delete on
+public.platform_rate_limit_counters, and no truncate, column privilege to PUBLIC or grant option, once it exists*; *can
+have the platform counter's upsert, prune and totals planned, once the table exists*; and *reads the whole host
+directory with is_canonical, as the application role*. A skip means the table is not on the database reached. Confirm
+`designs` is unchanged by `has_table_privilege`, not by attempting a delete.
+
+### The merge: once, after steps 0 to 3 are quoted on preview and on production
+
+**This is not a step of a per-environment order.** A merge to `main` deploys production, whatever was done on preview
+alone. Make it **once**, and only after steps 0 to 3 have been run **and quoted** on preview **and** on production.
+Then, before it:
+
+```bash
+git diff <applied commit> <merge commit> -- packages/persistence/src/migrations
+```
+
+where `<applied commit>` is the commit of *The named commit*, which step 1 applied from (the same on both environments,
+written in both session records) and `<merge commit>` is the one you are about to merge. **The answer must be empty.** A
+changed byte in an applied file, a comment included, changes its checksum, and `migrate:status` then reads `diverged` on
+both databases [src: `src/migration-plan.ts` refuses a changed checksum]. A new migration in that range is also not
+empty: it is not applied anywhere yet, so stop and ask the owner. **Stop** on any output.
+
+Then merge through the Git integration as `m18-deploy-order.md` step 2 does. Read back **production's** deployed
+commit (Pre-check B there) and compare it with the merge commit. A merge deploys production only, so this cannot be
+asked of preview: there, compare the branch's own preview deployment with the branch's last commit. After the deploy,
+load a Lemnaria page and check that it still shows the shop's phone: an unreadable settings row hides it, so a missing
+phone is the sign that the grant or the seed is wrong [inf: from the migration header; not observed].
+
+### What an older checkout says once the ledger holds the two files
+
+From the code (`src/migration-plan.ts`, `src/migrate.ts`, `src/migrate-status.ts`, `src/attended-pending-check.ts`) and
+**not observed against a database**, because nothing was applied. The older checkout carries migrations up to `0055`
+(`main` before the merge, and M18's last). The planner sees ledger versions 56, 57 and 58 with no file and refuses with
+`MigrationSequenceError`, whose sentence is (the dash is the code's own):
+
+> This checkout is older than the database. It carries migrations up to 55, and the database has already applied
+> migration 56 ("0056_organization_host_and_id_checks.sql"), migration 57 ("0057_create_organization_settings.sql"),
+> migration 58 ("0058_create_platform_rate_limit_counters.sql"). Nothing has been deleted and nothing is wrong with the
+> database — this revision simply does not know about the newer migration. Migrate from the revision that matches the
+> database, or roll the database forward deliberately.
+
+A checkout from an earlier commit of this branch names the highest file it has instead of 55. Then:
+
+- **`migrate:status`** prints the outcome `diverged`, then `MigrationSequenceError: ` and that sentence, and **exits
+  1**. Only `level` exits 0, so an older checkout's status is red until the merge lands. That is expected, not damage.
+- **`migrate:attended-pending-check`** (what `deploy.yml` runs) prints the same sentence after
+  `[migrate:attended-pending] ` and **exits 1**: a ledger that is ahead is never read as "nothing pending". So **a
+  `workflow_dispatch` deploy of the older commit refuses before `Migrate`**; that is the one gate that does hold, and it
+  is a gate against redeploying old code, not against the merge.
+- **`migrate`** from the older checkout applies **no migration**: its fast path (every file already applied) answers
+  false because the plan throws, and the locked path then throws the same error on the first file, inside that file's
+  transaction. That transaction has already taken the advisory lock and run `create table if not exists
+  schema_migrations`, which is a no-op here; no migration statement runs. It prints `[migrate] MigrationSequenceError:
+  …` and exits 1.
+- **Any live test file of the older checkout** whose `beforeAll` runs the migrator fails the same way against a database
+  that holds the files. Live suites reach the database `TEST_DATABASE_URL` names, or the one derived from `DATABASE_URL`
+  (`tests/support/live-test-database.ts`); where that is the shared test database (`lemn-conf-v2-staging` in this
+  runbook's own words), applying the files to it makes every older worktree's live suite refuse until it is rebased. Say
+  so before applying there, and do it when no other branch is running live tests. Applying to preview or production
+  alone does not touch a live suite that points at the test database.
+- **Older application code is unaffected at run time.** `main`'s code names neither table [src: M18's code at `fa02e61e`
+  contains neither name], so it keeps serving with the tables present. (It does not name `0056`'s constraints either.)
+
+### A writer refuses a language named twice
+
+The table's checks cannot hold a subquery, so **`organization_settings` accepts a language named twice** (`{ro,ro}`);
+the store does not read such a row (it answers `unreadable` for that organization) and the settings validator in
+`packages/persistence/src/organization-settings.ts`, which any writer goes through, refuses to accept one. Never insert
+a settings row by hand in the console: a duplicate would pass the database and hide the shop's phone.
+
+### If a step fails between the apply and the merge
+
+Nothing is rolled back and nothing is dropped: **add-only**. Write down what you saw and stop; the owner decides.
+
+- **The apply fails** (`migrate` exits 1 with `Migration "…" failed and was rolled back`): the failed file is not
+  recorded and the database is unchanged by it. Read the message, fix nothing by hand, and report. Re-running is safe.
+- **Some of the three applied and the rest did not**: `migrate:status` reads `behind` and lists what remains. Re-run
+  `migrate` from the same commit.
+- **A grant was missed or mistyped**: re-issue exactly the statement above (idempotent); never widen it to make a test
+  pass. An extra privilege that was granted is revoked only by the owner, deliberately.
+- **A read-back disagrees** (a flag false, a display name other than `Lemnaria`, a count other than 2): **do not
+  merge.** The row is the owner's to correct, in an owner transaction that sets `app.org_id` first; record the before
+  and after.
+- **The merge was made first by mistake**: the symptoms are the ones in *Nothing blocks a deploy*. Decide with the owner
+  between applying steps 0 to 3 at once on the environment that was merged and returning the deployment to the previous
+  build. No row is written wrongly meanwhile, but **mail not sent in that window is not sent later by itself** (account
+  mails, lead notices, that day's digest): list the contact requests and registrations of the window and handle them by
+  hand.
+- **Restoring**: the settings row has a restore step in `docs/runbooks/design-db-restore.md`, **never run** until its
+  drill is.
+
+### The live files
+
+The files are `migration-0057.live.test.ts`, `neon-organization-settings-store.live.test.ts`,
+`organization-settings-backup.live.test.ts`, `migration-0058.live.test.ts`,
+`neon-platform-rate-limit-store.live.test.ts` and `platform-rate-limit-prune.live.test.ts` in
+`packages/persistence/tests`, with the four guarded arms of step 3 in `application-role-privileges.test.ts`. Each is
+**run on `lemn_conf_m23_test`, and passed**; the commands, in order, are in
+`docs/milestones/M23-owed-database-checks.md`.
+
+## For `0059_create_organization_signups.sql` (M23 wave W4, added 2026-12-23)
+
+**Run on the test database `lemn_conf_m23_test` only (2026-12-24), and not on preview or production.** The migration, its
+three grants and the tests that check it ran there; the results are in `docs/milestones/M23-owed-database-checks.md`.
+The decision is ADR 0201
+decisions 2, 4 and 6 with its note that the password is chosen at confirmation, and the owner's ruling that the terms
+are accepted there too; the table is a further platform table of ADR 0197 decision 9.
+
+**What the file is.** Unattended (the screen clears it, and it is not in `ATTENDED_MIGRATIONS`):
+`organization_signups`, a platform table with no row security and no policy, a nullable `organization_id` that
+references `organizations (id)` with no `on delete`, a check that a row expires within 168 hours of `created_at` (the
+application role may write `expires_at` and not `created_at`, so a leaked credential cannot hold a name for ever; the
+code's own rule stays 24 hours), and a partial unique index on the slug of unconsumed rows. It holds **no password, no
+version of the terms and no column that could hold either**. A consumed row holds no address, which the table's own
+two-way check enforces. Unlike `organization_settings` (*A writer refuses a language named twice*, above), it refuses
+a language named twice, and a list that does not start at position 1, by a check of its own,
+`organization_signups_locales_are_distinct`. It is a `create` and nothing else: no grant, no seed. Reserved names are
+not refused by the table (the header says why): the sign-up form refuses them, and nothing in the database backs that.
+
+**The apply is the one of the `0057` and `0058` section above, and it is not separate.** The runner has no "up to"
+flag, so a checkout that holds `0059` applies the pending files through `0059` in one run, and `migrate:status` then
+reads **level, version 59**. Only a database at `0055` has exactly four pending (`0056` to `0059`): a database further
+behind has more, and the count is read from `migrate:status` before the run. Where that section says three files and
+version 58, read the files through `0059` and 59 from a checkout that holds this file. Steps 0 and 1 of that section,
+the named commit and *The merge* apply unchanged, with one line added to step 0:
+`select to_regclass('public.organization_signups')` answers **null**. `create table if not exists` passes over a
+table of the same name without a word, so a table that is already there is stopped for and reported, not applied
+over. `0059` is unattended: it is not one of the files the attended-pending check waits for.
+
+**Nothing blocks a deploy that lacks it.** As for `0057` and `0058`, no check anywhere refuses a merge that arrives
+before `0059` is applied. The code that holds a sign-up is not wired yet; once it is, on a database without the table
+every request of the sign-up form fails, and nothing else reads the table [inf: from the statements, which are the
+only code that names it]. Every live test suite that removes test organizations deletes from the table, so those need
+it applied.
+
+**The foreign key and its lock.** The key to `organizations` makes the table's creation take a lock on `organizations`
+for the moment the table is made [inf: PostgreSQL takes SHARE ROW EXCLUSIVE on the referenced table when a key is
+added, as the `0057` and `0058` section quotes; not measured here]. The table is new and empty, so the moment is
+short, and step 0 of that section's open-transactions check already covers it.
+
+**Deleting an organization.** The key has no `on delete`, so an organization with a consumed sign-up row cannot be
+deleted until that row is: the prune is to delete a consumed row once its retention has passed (nothing calls it yet),
+and an owner purge deletes the row first (`delete from public.organization_signups where organization_id = <id>`). A
+purge written without that line fails with `23503` on `organization_signups_organization_id_fkey`.
+
+### The grants, as the owner role, after the apply and before the code runs
+
+Only `app_designs` (read `app_designs` as `app_m18` on M18's and M23's own test databases, as the section for `0036`
+says of M18's), and exactly ADR 0201 decision 6 **without `password_hash` and `consent_version`**, which the table
+does not have (a grant that named either would fail). `app_provisioning`'s grants on this table (decision 2: `SELECT`
+of eleven columns, `UPDATE` of `consumed_at`, `organization_id`, `email` and `email_normal_form`) are **a separate,
+later step**: the owner is asked before the role is created on any environment (ADR 0201, *Status*), and its grants are
+in the `app_provisioning` section below. Nothing here grants it anything.
+
+```sql
+GRANT INSERT (id, token_hash, slug, display_name, email, email_normal_form, locales, default_locale, expires_at) ON TABLE public.organization_signups TO app_designs;
+GRANT SELECT (slug, expires_at, consumed_at) ON TABLE public.organization_signups TO app_designs;
+GRANT DELETE ON TABLE public.organization_signups TO app_designs;
+```
+
+The form can write a sign-up, read back whether a name is taken and whether a row is expired or consumed, and delete.
+It **cannot** read an address, a token hash or an id, write `consumed_at`, `organization_id` or `created_at`, or
+update a row. **Never:** `UPDATE` (any column), `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL`, `WITH GRANT OPTION`,
+`SELECT` of `email`, `email_normal_form`, `token_hash`, `id` or `organization_id`, anything to `PUBLIC`, anything on
+`ALL TABLES IN SCHEMA`. Add-only: nothing is revoked. A `DELETE` grant cannot be limited by column or by age (a row
+security policy could, and this table has none), so a leaked credential could delete pending sign-ups; the harm is a
+repeated form (ADR 0201 decision 6).
+
+Before them, read `pg_default_acl` with the query of step 1b of the `0057` and `0058` section: no row is the expected
+answer, and a row naming `app_designs` or `PUBLIC` for tables would reach this table without a grant (**stop**,
+report).
+
+### Read back, as the owner. Quote every answer; a different one means stop and ask the owner
+
+```sql
+-- The table exists, with no row security and no policy: expect organization_signups, f, f, and no policy row.
+select relname, relrowsecurity, relforcerowsecurity from pg_class where oid = 'public.organization_signups'::regclass;
+select policyname from pg_policies where schemaname = 'public' and tablename = 'organization_signups';
+
+-- Twelve columns, none called anything with "password" or "consent"; email, email_normal_form, consumed_at and
+-- organization_id are the nullable ones; created_at alone has a default. Expect 12 rows and zero such rows.
+select a.attname, format_type(a.atttypid, a.atttypmod) as type, not a.attnotnull as is_nullable, d.adbin is not null as has_default
+from pg_attribute a left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+where a.attrelid = 'public.organization_signups'::regclass and a.attnum > 0 and not a.attisdropped order by a.attnum;
+
+-- Sixteen constraints (thirteen checks, the primary key, the unique token hash and the key to organizations), the key with
+-- no action on delete (confdeltype a), and three indexes: the primary key, the token hash and the partial slug index.
+select conname, contype, confdeltype from pg_constraint
+where conrelid = 'public.organization_signups'::regclass and contype in ('c', 'f', 'p', 'u') order by conname;
+select indexname, indexdef from pg_indexes where schemaname = 'public' and tablename = 'organization_signups' order by indexname;
+
+-- app_designs, column by column. Expect can_select true on slug, expires_at and consumed_at only; can_insert true on the
+-- nine columns of the INSERT grant and false on created_at, consumed_at and organization_id; can_update false on all.
+select a.attname,
+  has_column_privilege('app_designs', 'public.organization_signups', a.attname, 'SELECT') as can_select,
+  has_column_privilege('app_designs', 'public.organization_signups', a.attname, 'INSERT') as can_insert,
+  has_column_privilege('app_designs', 'public.organization_signups', a.attname, 'UPDATE') as can_update
+from pg_attribute a
+where a.attrelid = 'public.organization_signups'::regclass and a.attnum > 0 and not a.attisdropped order by a.attnum;
+
+-- Table level: expect true on DELETE alone (a column grant makes SELECT, INSERT and UPDATE false here), and false on
+-- TRUNCATE and REFERENCES.
+select 'delete' as probe, has_table_privilege('app_designs', 'public.organization_signups', 'DELETE') as held
+union all select 'select', has_table_privilege('app_designs', 'public.organization_signups', 'SELECT')
+union all select 'insert', has_table_privilege('app_designs', 'public.organization_signups', 'INSERT')
+union all select 'update', has_table_privilege('app_designs', 'public.organization_signups', 'UPDATE')
+union all select 'truncate', has_table_privilege('app_designs', 'public.organization_signups', 'TRUNCATE')
+union all select 'references', has_table_privilege('app_designs', 'public.organization_signups', 'REFERENCES');
+```
+
+Run `0031`'s column-level `PUBLIC` check with this table in place of `public.presets`: **expect no rows**. Then run
+`application-role-privileges.test.ts` as the `0057` and `0058` section says (the application-role URL, from
+`packages/persistence`), and quote its line `reached database "…" as role "…"`. The arm *effectively holds exactly
+delete, insert of the nine sign-up columns and select of slug, expires_at and consumed_at on
+public.organization_signups, and no update, truncate, references, column privilege to PUBLIC or grant option, once it
+exists* must have **run and passed, not skipped**: a skip means the table is not on the database reached. So must the
+arm *can have the sign-up form's statements planned, once the table exists*, which plans the form's real statements
+(the hold's delete and insert, the name's check and the prune) as the role, and shows the three grants are enough for
+them.
+
+### If a step fails
+
+Nothing is rolled back and nothing is dropped: **add-only**. A mistyped or missed grant is re-issued exactly as
+written above (idempotent), never widened to make a test pass; an extra privilege that was granted is revoked only by
+the owner, deliberately. If the apply fails, the failed file is not recorded and the database is unchanged by it: read
+the message, fix nothing by hand and report; running `migrate` again is safe.
+
+## For `app_provisioning`, the role that creates new organizations, and its exact grants (M23 wave W4, added 2026-12-24)
+
+**Created on the branch of the staging project that holds `lemn_conf_m23_test` (2026-12-24), with grants on that database
+only, and not on preview or production.** A Neon role belongs to a branch, so it exists beside every database there and holds no grant of its own on the others, only what `PUBLIC` holds there (by default `CONNECT` and `TEMP`). ** The owner is
+asked before it is created on either** (ADR 0201, *Status*: the acceptance of the record does not cover creating the role
+or `PROVISIONING_DATABASE_URL`). The decision is ADR 0201 decisions 1 and 2, with the dated notes that take `password_hash`
+and `consent_version` off `organization_signups`, and the one of 2026-12-24 that adds **`SELECT (xmin)` on
+`organizations`**, which the guard of `0060` reads. The role is **add-only**
+like every statement here: nothing below revokes, drops or alters a role that exists.
+
+**What the role is.** A login with `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT`, no membership in any role
+and no object of its own. It inserts a new organization and that organization's first rows, in one transaction, and reads
+and updates the pending sign-up it consumes. It holds **no `SELECT`, `UPDATE` or `DELETE` on any tenant table**. It does
+not bypass row security, but it chooses its own `app.org_id`, so row security alone does not keep it out of an organization
+that exists: the trigger of `0060` does (next section). **The owner's order is the one of the `0060` section: `0060`
+first, then this role and its grants, then the hosts, then the variable.** The guard itself needs neither the role nor
+the grants, because it names the role by a literal, so a database that has the role before it has `0060` is not wrong,
+only unguarded until `0060` is applied.
+
+### The role and its grants, as the owner role
+
+The password is generated by you, held in your shell for the session, never printed, pasted or written into the session
+record, and never shown here: `<generated>` stands for it. It becomes the one value of the connection string that is set as
+`PROVISIONING_DATABASE_URL` (add-only, per environment) and is read by one module, the provisioning store.
+
+```sql
+CREATE ROLE app_provisioning LOGIN PASSWORD '<generated>' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
+GRANT USAGE ON SCHEMA public TO app_provisioning;
+GRANT USAGE ON SEQUENCE public.organizations_id_seq TO app_provisioning;
+GRANT INSERT (id, slug, kind, display_name), SELECT (id, created_at, xmin) ON public.organizations TO app_provisioning;
+GRANT INSERT (host, organization_id, kind, verified_at, is_canonical) ON public.organization_domains TO app_provisioning;
+GRANT INSERT (organization_id, id, email, email_normal_form, email_verified_at, password_hash, role, locale, privacy_notice_version) ON public.accounts TO app_provisioning;
+GRANT INSERT (organization_id, locales, default_locale, display_name, notification_address) ON public.organization_settings TO app_provisioning;
+GRANT INSERT (organization_id, singleton, last_number) ON public.csp_report_cursor TO app_provisioning;
+GRANT INSERT (organization_id, singleton, revision) ON public.catalogue_availability_head TO app_provisioning;
+GRANT INSERT (organization_id, singleton, revision, defaults) ON public.kitchen_defaults TO app_provisioning;
+GRANT INSERT (organization_id, id, sequence_number, texts, reviews, change_count) ON public.translation_versions TO app_provisioning;
+GRANT INSERT (organization_id, singleton, revision, changes) ON public.translation_draft TO app_provisioning;
+GRANT INSERT (organization_id, id, sequence_number, label, note, book, change_summary, change_count, published_by_account_id) ON public.price_book_versions TO app_provisioning;
+GRANT INSERT (organization_id, singleton, revision, changes, base_version_id) ON public.price_book_draft TO app_provisioning;
+GRANT SELECT (id, token_hash, slug, display_name, email, email_normal_form, locales, default_locale, expires_at, consumed_at, organization_id), UPDATE (consumed_at, organization_id, email, email_normal_form) ON public.organization_signups TO app_provisioning;
+```
+
+The last statement needs `organization_signups` (`0059`), and the settings statement needs `organization_settings`
+(`0057`): both files are applied first. **`created_at` is read and never written, and `status`,
+`is_fallback_for_unmapped_hosts` and the three `uses_deployment_` flags are left out of the grants on purpose**: their
+defaults are then the only values the role can store, which is what makes an organization it creates active, not the
+fallback and without the deployment's inbox, phone or links. **Never:** `SELECT`,
+`UPDATE` or `DELETE` on a tenant table, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL`, `WITH GRANT OPTION`, `INSERT` on
+`created_at`, `status`, `is_fallback_for_unmapped_hosts` or an `uses_deployment_` column, membership in any role, anything
+to `PUBLIC`, anything on `ALL TABLES IN SCHEMA`. A grant on the sign-up table by column, as above, makes the table-level
+`SELECT` and `UPDATE` false, which the read-back below expects.
+
+Before them, read `pg_default_acl` with the query of step 1b of the `0057` and `0058` section: no row naming
+`app_provisioning` or `PUBLIC` for tables or sequences is the expected answer, and a row that names either reaches the
+tables without a grant (**stop**, report).
+
+### Read back, as the owner. Quote every answer; a different one means stop and ask the owner
+
+```sql
+-- The role: expect rolcanlogin t; rolsuper, rolcreaterole, rolcreatedb, rolbypassrls, rolinherit all f.
+select rolcanlogin, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls, rolinherit from pg_roles where rolname = 'app_provisioning';
+-- Expect one row at most, and none with the role as the member: it belongs to no role. (A PostgreSQL 16 or later server
+-- also records the creating role as a member of the new one: that row, whose role is app_provisioning and whose member
+-- is the creating role, with admin_option t, inherit_option f and set_option f, is expected, and is no membership of the
+-- role's own. Measured so on lemn_conf_m23_test, 2026-12-24.)
+select roleid::regrole as role, member::regrole as member, admin_option, inherit_option, set_option from pg_auth_members
+where member = 'app_provisioning'::regrole or roleid = 'app_provisioning'::regrole;
+-- Owns nothing: expect 0.
+select (select count(*) from pg_class where relowner = 'app_provisioning'::regrole)
+     + (select count(*) from pg_proc where proowner = 'app_provisioning'::regrole)
+     + (select count(*) from pg_namespace where nspowner = 'app_provisioning'::regrole) as owned;
+
+-- Every column privilege the role holds on a table of public, system columns included, as the server answers it. Expect
+-- exactly 75 rows: 4 INSERT and 3 SELECT on organizations, 53 INSERT on the ten tenant and host tables
+-- (5, 9, 5, 3, 3, 4, 6, 4, 9 and 5), 11 SELECT and 4 UPDATE on organization_signups; and no row for any other table.
+select c.relname, a.attname, p.privilege
+from pg_class c
+join pg_attribute a on a.attrelid = c.oid and a.attnum <> 0 and not a.attisdropped
+cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('REFERENCES')) as p (privilege)
+where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
+  and has_column_privilege('app_provisioning', c.oid, a.attnum, p.privilege)
+order by c.relname, p.privilege, a.attnum;
+
+-- The same, with the grant option: expect no row.
+select c.relname, a.attname, p.privilege
+from pg_class c
+join pg_attribute a on a.attrelid = c.oid and a.attnum <> 0 and not a.attisdropped
+cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('REFERENCES')) as p (privilege)
+where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
+  and has_column_privilege('app_provisioning', c.oid, a.attnum, p.privilege || ' WITH GRANT OPTION');
+
+-- Whole-table privileges: expect no row (a column grant makes every one of these false).
+select c.relname, p.privilege
+from pg_class c
+cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) as p (privilege)
+where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
+  and has_table_privilege('app_provisioning', c.oid, p.privilege);
+
+-- Sequences and the schema: expect organizations_id_seq / USAGE and nothing else; then can_use t, can_create f,
+-- can_create_in_database f.
+select c.relname, p.privilege from pg_class c
+cross join (values ('USAGE'), ('SELECT'), ('UPDATE')) as p (privilege)
+where c.relnamespace = 'public'::regnamespace and c.relkind = 'S' and has_sequence_privilege('app_provisioning', c.oid, p.privilege);
+select has_schema_privilege('app_provisioning', 'public', 'USAGE') as can_use,
+       has_schema_privilege('app_provisioning', 'public', 'CREATE') as can_create,
+       has_database_privilege('app_provisioning', current_database(), 'CREATE') as can_create_in_database;
+```
+
+Then run the live file as the role, from `packages/persistence`, with `TEST_DATABASE_URL` (the owner of the test database),
+`DATABASE_URL` (the application role) and `PROVISIONING_DATABASE_URL` (this role) set in the shell for **one** test
+database that this repository lists, and none of them printed:
+
+```bash
+pnpm exec vitest run tests/migration-0060.provisioning-role.live.test.ts
+```
+
+Quote the file's result line. Its first five tests, all sent **as the role itself** (the connection is exactly
+`app_provisioning`; the exact column grants, system columns and the grant option included; no whole-table privilege, the
+sequence and the schema; the tables it may insert into; and `42501` "permission denied" for every read, update and delete
+of every tenant table, under no context and under Lemnaria's own, told apart from a row security refusal and from the
+guard's `P0001` by code and message) **need no `0060`**: they run on a database with the role and its grants, and they
+must have **run and passed, not skipped**. The other ten skip with the reason that `0060` is not applied.
+
+### If a step fails
+
+Nothing is rolled back and nothing is dropped: **add-only**. A mistyped or missed grant is re-issued exactly as written
+above (idempotent), never widened to make a test pass; an extra privilege that was granted is revoked only by the owner,
+deliberately, and the role is never made to bypass row security. A role that exists with another attribute, or another
+grant, is **stopped for and reported**: `CREATE ROLE` fails on an existing name, and nothing here alters one.
+
+## For `0060_guard_provisioning_inserts.sql` (M23 wave W4, added 2026-12-24)
+
+**Applied on `lemn_conf_m23_test` only (2026-12-24, at `3fe0445c`, which freezes its bytes)**; the results are in
+`docs/milestones/M23-owed-database-checks.md`. **Preview and production are the owner's, later.** The decision is ADR 0201 decision 5 with its dated note on the transaction id; the file's own header says
+what it does and, in its own paragraph, what it does not protect.
+
+**What the file is.** **Attended**: the repository's first function and first trigger, which the unattended screen does
+not recognise (it is in `ATTENDED_MIGRATIONS`, so `migrate:attended-pending-check` holds the pipeline while it is pending
+and the owner applies it in the one attended session). One function,
+`public.refuse_provisioning_insert_for_an_existing_organization`, `SECURITY INVOKER` with an empty `search_path`, and a
+`before insert for each row` trigger named `provisioning_insert_guard` on each of ten tables: `organization_domains`,
+`accounts`, `organization_settings`, `csp_report_cursor`, `catalogue_availability_head`, `kitchen_defaults`,
+`translation_versions`, `translation_draft`, `price_book_versions` and `price_book_draft`. When `current_user` is exactly
+`app_provisioning` it refuses (`P0001`) a row unless the row's organization was created by this very transaction; for every
+other role it returns the row at once. It grants nothing to any role by name (PostgreSQL gives `PUBLIC` `EXECUTE` on a new function; a trigger function cannot be called directly) and creates no role, and it applies on a database where the role
+does not exist. It is re-runnable (`create or replace`, nothing dropped).
+
+**The order, and why it is not negotiable.** `0060` is applied **before `PROVISIONING_DATABASE_URL` is set on any
+deployment, and every host Lemnaria serves is mapped before that variable is set, too**:
+
+1. Apply `0060` (below).
+2. Create the role and issue its grants, if the owner has said yes (the section above), and read them back.
+3. Map every host. The guard cannot stop the role from mapping a host that nobody has mapped yet to an organization it has
+   just created (ADR 0201 decision 5, *What remains*), and the primary key of `organization_domains` is what protects a
+   host that is mapped. So every host that serves Lemnaria on that deployment (the production domain or domains, the
+   preview hosts, the tenant apex's own host if it serves a page) is in `organization_domains` **first**:
+   `select host, organization_id, kind, is_canonical from public.organization_domains order by host;` is read, and each
+   host the deployment answers is there.
+4. Only then set `PROVISIONING_DATABASE_URL` (add-only, per environment).
+
+**The apply is the one of the `0057` and `0058` section, and it is not separate.** The runner has no "up to" flag, so a
+checkout that holds `0060` applies every file the ledger lacks through `0060`, in one run, and `migrate:status` then reads
+**level, version 60**. A database at `0059` has exactly one pending file; a database further behind has more, and the count
+is read from `migrate:status` before the run. Steps 0 and 1 of that section and its named commit apply unchanged, with these
+lines added to step 0, **all expected as written**:
+
+```sql
+-- Expect null: no function of this name exists (create or replace would replace one silently).
+select to_regprocedure('public.refuse_provisioning_insert_for_an_existing_organization()');
+-- Expect 0: the repository has no trigger before this file, and a stray one is stopped for and reported.
+select count(*) from pg_trigger where not tgisinternal;
+-- Expect 59 and 59 on a database at 0059.
+select max(version) as highest, count(*) as applied from public.schema_migrations;
+```
+
+**What it locks.** Creating a trigger takes a `SHARE ROW EXCLUSIVE` lock on its table. Measured on `lemn_conf_m23_test`
+(PostgreSQL 18.7, 2026-12-24, in a transaction rolled back): after the file's statements, the session held
+`ShareRowExclusiveLock` on `accounts`, `organization_domains` and `price_book_draft`, and on `organizations` nothing, because
+the function reads that table only when it runs. That level **blocks every writer of the table and no reader** [inf: the
+manual's lock-conflict table, quoted in the `0057` and `0058` section], and it is held on all ten tables until the one
+transaction ends. The application writes `accounts` (registration) and, for staff, the price-book and translation tables
+and the singletons, so a write to one of the ten waits while the apply runs; the apply is eleven statements and short. The danger is the wait to *get* the lock: it waits for every open transaction that
+has written one of the ten tables, and a request that arrives while it waits queues behind it [inf: the manual's
+lock-conflict table]. That is why the open-transactions query of step 0 is run, and none open for more than a minute is the
+condition. **The runner sets no `lock_timeout`.**
+
+**Quote the read-back, as the owner, after the apply:**
+
+```sql
+-- Ten rows, one per table: provisioning_insert_guard, enabled O, type 7 (row, before, insert), the function named above.
+select c.relname, t.tgname, t.tgenabled, t.tgtype::int as type, t.tgfoid::regproc as function
+from pg_trigger t join pg_class c on c.oid = t.tgrelid where not t.tgisinternal order by c.relname;
+-- One row: prosecdef f (security invoker), proconfig {"search_path=\"\""}, returns trigger.
+select prosecdef, proconfig, prorettype::regtype from pg_proc
+where proname = 'refuse_provisioning_insert_for_an_existing_organization' and pronamespace = 'public'::regnamespace;
+-- Expect 60 and 60.
+select max(version) as highest, count(*) as applied from public.schema_migrations;
+```
+
+Then run `migration-0060.provisioning-role.live.test.ts` as the section above says, and **its ten guard arms must have run
+and passed, not skipped**: the refusal of every guarded table for an existing organization (a planted one and Lemnaria's
+own) and for a null `organization_id`, with `P0001`; the ten seeds of an organization the role has just made, accepted;
+nine of them refused by row security (`42501`, "row-level security") under a foreign context and under none, and the host
+map, which has no row security, accepting; the organization the owner commits with exactly the role's transaction instant
+(`created_at = now()` true, written by this transaction false), refused with `P0001` — **a guard that compared only
+`created_at` with `now()` would let it through**; and the owner and the application role unaffected. The census tests that
+count migrations and attended files, and `application-role-privileges.test.ts`, are run as the sections above say. Two
+more files must have **run and passed, not skipped**: `qa-m23-w4-0060.provisioning-role.live.test.ts` (savepoints, an old
+`created_at`, attempts to disable the guard, a second apply) and, on its own,
+`neon-provisioning-store.provisioning-role.live.test.ts`, which sends the real batch with the guard on.
+
+**No role may be a member of `app_provisioning` that inherits its grants.** The guard compares `current_user`, so such a
+role inserts under its own name, unguarded. Read back, now and after any later `GRANT ... TO`, expecting no row:
+`select member::regrole from pg_auth_members where roleid = 'app_provisioning'::regrole and inherit_option;`
+
+### If a step fails
+
+Nothing is rolled back and nothing is dropped: **add-only**. If the apply fails, the failed file is not recorded and the
+database is unchanged by it: read the message, fix nothing by hand and report; running `migrate` again is safe. **A guard
+that refuses a legitimate provisioning batch fails that batch whole, and no organization is made**; the fix is a new
+migration that replaces the function, never `ALTER TABLE … DISABLE TRIGGER`, a drop, or a grant to the role to get round it.
+A trigger that is found disabled (`tgenabled` not `O`) is the owner's to report: while it is disabled the role can insert
+into any organization its credential names. Look before the file is ever run again by hand: a
+second run enables the trigger again without saying so. If sign-ups fail for no visible reason, look also at the role's own
+defaults (`select rolconfig from pg_roles where rolname = 'app_provisioning'`, expected null) and at whether its password still works: the role can change both itself, and only the owner can put them back.

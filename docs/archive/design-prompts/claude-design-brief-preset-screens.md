@@ -1,5 +1,7 @@
 # Claude Design brief — preset screens (list, preview carousel, Save as preset)
 
+> **Archived 2026-12-25. Do not read this to act.** A one-time Claude Design brief; the screens shipped with M8D. Live knowledge: `docs/design/mockups/Presete.dc.html` and ADR 0104 Amendment G.
+
 Paste everything below the line into Claude Design, and attach these three files so the new frames match the existing
 look exactly: `Lemnaria Configurator Mobil.dc.html` (priority), `Lemnaria Configurator Desktop.dc.html`, and
 `Alegere corp - layouturi.dc.html`.

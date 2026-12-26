@@ -19,7 +19,7 @@ import {
   DROPPED_INDEX_NAMES,
   PROMOTED_PRIMARY_KEYS,
 } from "./support/m18-contract-catalogue.js";
-import { TENANT_TABLES } from "./support/tenant-tables.js";
+import { M18_TENANT_TABLES } from "./support/m18-tables.js";
 
 /**
  * The pre-flight query for migrations `0048` to `0053`, read as text with no database: that it is two `select`
@@ -304,7 +304,7 @@ const COMPOSITE_COUNTS: readonly CompositeCount[] = [
 /** Every foreign key the files add, which must not exist yet: the 27 to the organizations, then the six composites. */
 const EXPECTED_NAME_CHECKS: readonly NameCheckRow[] = [
   ...KEY_NAME_CHECKS,
-  ...TENANT_TABLES.map((table) =>
+  ...M18_TENANT_TABLES.map((table) =>
     row("0051", "new constraint", table, `${table}_organization_id_fkey`),
   ),
   ...COMPOSITE_COUNTS.map(({ migrationFile, child, name }) =>
@@ -329,7 +329,7 @@ function compositeCountBranch(count: CompositeCount): string {
 const EXPECTED_VIOLATION_COUNTS =
   "select foreign_key, violation_count from ( " +
   [
-    ...TENANT_TABLES.map(organizationCountBranch),
+    ...M18_TENANT_TABLES.map(organizationCountBranch),
     ...COMPOSITE_COUNTS.map(compositeCountBranch),
   ].join(" union all ") +
   " ) as violations order by foreign_key";
@@ -555,9 +555,9 @@ describe("the violation counts", () => {
   const names = violationNamesOf(VIOLATION_COUNTS);
 
   it("is one row per foreign key to be added, 27 to the organizations and six composites, from a hand-written list", () => {
-    expect(TENANT_TABLES).toHaveLength(27);
+    expect(M18_TENANT_TABLES).toHaveLength(27);
     expect(names).toEqual([
-      ...TENANT_TABLES.map((table) => `${table}_organization_id_fkey`),
+      ...M18_TENANT_TABLES.map((table) => `${table}_organization_id_fkey`),
       ...COMPOSITE_COUNTS.map(({ name }) => name),
     ]);
     expect(names).toHaveLength(FOREIGN_KEY_COUNT);

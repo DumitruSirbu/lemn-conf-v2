@@ -12,7 +12,7 @@ import type { RecordedOrphan } from "./m18-test-database-orphans.js";
 import { rowsOf } from "./rows-of.js";
 import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 import { PNG_BYTES } from "./png-probe-bytes.js";
-import { TENANT_TABLES } from "./tenant-tables.js";
+import { M18_TENANT_TABLES } from "./m18-tables.js";
 
 export interface PlantedOrganization {
   readonly id: number;
@@ -257,7 +257,7 @@ export async function snapshotTenantTables(
   client: Client,
 ): Promise<ReadonlyMap<string, TableSnapshot>> {
   const snapshots = new Map<string, TableSnapshot>();
-  for (const table of TENANT_TABLES) {
+  for (const table of M18_TENANT_TABLES) {
     const [row] = await rowsOf(
       client,
       `select count(*)::int as count,
@@ -277,7 +277,7 @@ export async function countsByOrganization(
   client: Client,
 ): Promise<ReadonlyMap<string, ReadonlyMap<number, number>>> {
   const counts = new Map<string, ReadonlyMap<number, number>>();
-  for (const table of TENANT_TABLES) {
+  for (const table of M18_TENANT_TABLES) {
     const rows = await rowsOf(
       client,
       `select organization_id::int as organization_id, count(*)::int as count from ${table} group by 1`,
@@ -300,7 +300,7 @@ export function missingPlants(
   counts: ReadonlyMap<string, ReadonlyMap<number, number>>,
   organizations: PlantedOrganizations,
 ): string[] {
-  return TENANT_TABLES.flatMap((table) =>
+  return M18_TENANT_TABLES.flatMap((table) =>
     organizationsOf(organizations)
       .filter((organization) =>
         isPlantedAt0047(table, organization, organizations),

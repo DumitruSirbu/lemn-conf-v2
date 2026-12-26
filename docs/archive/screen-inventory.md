@@ -1,5 +1,7 @@
 # Screen inventory — mockup codes against what is built
 
+> **Archived 2026-12-25. Do not read this to act.** A snapshot of 2026-11-14 that is out of date: M13 and M14 have since built screens it lists as not implemented. Current state: `docs/STATUS.md`.
+
 Date: 2026-11-14. Every screen code drawn in `docs/design/mockups/`, grouped by page, and whether the app has it.
 
 **Evidence tier.** Codes and names are read from the mockup files. "Built" means a route or component exists in
