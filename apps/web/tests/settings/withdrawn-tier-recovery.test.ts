@@ -84,6 +84,7 @@ function offerOf(design: Design): WholeKitchenTierOffer {
 function displayedTierIn(design: Design, key: WholeKitchenGroupKey): string {
   const opening = resolveOpeningChoice(design.settings ?? {}, offerOf(design));
   const view = describeGlobalSettings({
+    display: "shown",
     deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
     content: ro,
     pricing: pricingOf(design),

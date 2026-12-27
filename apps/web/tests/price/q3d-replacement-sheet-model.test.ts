@@ -62,6 +62,7 @@ function worldOf(
   const root = { ...SAMPLE_PRICE_ROOT, availability };
   const live = pendingReplacements(root, design, KITCHEN_L_BODY_CATALOG);
   const vocabulary: SheetVocabulary = {
+    display: "shown",
     content: ro,
     copy,
     offer: offerThroughRoot(availability, design),
@@ -446,10 +447,20 @@ describe("the confirmation", () => {
 
   it("says what changed, and adds the prices sentence only when the second answer said so", () => {
     expect(
-      describeConfirmationLines({ changes, alsoUpdated: false, copy }),
+      describeConfirmationLines({
+        display: "shown",
+        changes,
+        alsoUpdated: false,
+        copy,
+      }),
     ).toEqual([changedSentence]);
     expect(
-      describeConfirmationLines({ changes, alsoUpdated: true, copy }),
+      describeConfirmationLines({
+        display: "shown",
+        changes,
+        alsoUpdated: true,
+        copy,
+      }),
     ).toEqual([changedSentence, roMessages.customerPriceNotice.alsoUpdated]);
   });
 
@@ -458,6 +469,7 @@ describe("the confirmation", () => {
 
     expect(
       describeConfirmationLines({
+        display: "shown",
         changes: [{ kind: "hardware", name: hardwareName }],
         alsoUpdated: false,
         copy,

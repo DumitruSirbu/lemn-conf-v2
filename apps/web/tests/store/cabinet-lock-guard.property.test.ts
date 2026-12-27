@@ -1,4 +1,4 @@
-// M21 W5 S5, the property (W5-1): over random sequences of store actions, no locked type's resolved count ever rises, at
+// Over random sequences of store actions, no locked type's resolved count ever rises, at
 // any step, against any earlier state. "Never above the count at load" would pass for a remove followed by a re-insert,
 // which the server refuses after a save in between; so every earlier state is held against every later one, by the
 // domain's own judge under the server's tiering (`cabinetTierOf` with `wall-lift` made premium), not by this guard's.

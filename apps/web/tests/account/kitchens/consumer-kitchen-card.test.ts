@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S1 (W5-3, the account's kitchen cards): under a hidden display, with an ACTIVE book, no kitchen of the list shows
+// The account's kitchen cards: under a hidden display, with an ACTIVE book, no kitchen of the list shows
 // a price, a "from" prefix or a zero; the same list under "shown" prices every card, so a list that failed to draw cannot
 // pass. Hiding changes nothing else on the card: the kitchens are listed and opened as before.
 import { createElement } from "react";

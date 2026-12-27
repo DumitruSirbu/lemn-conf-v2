@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S9, the carousel: a preset copy a consumer organization's server refuses for good leaves the pop-up saying why, in
+// The carousel: a preset copy a consumer organization's server refuses for good leaves the pop-up saying why, in
 // the catalogue's words, with Select `aria-disabled` and no retry. The real repository classifies a real `Response`, so the
 // whole path from the wire to the sentence is the one the customer meets. A refusal that is not one of these keeps the
 // retry it always had.
@@ -60,27 +60,45 @@ const REFUSED = [
   ],
 ] as const;
 
-/** A mint that succeeds and then a PUT that carries the preset's document, refused as premium: the Step 1 write. */
-function stubMintThenRefusedPut(): ReturnType<typeof vi.fn> {
+/** A mint that answers `design-w5-1`, `design-w5-2`, ..., and a PUT that carries the preset's document: refused as
+ *  premium for the designs named, accepted for the others. The Step 1 write. */
+function stubMintThenPutRefusedFor(
+  refusedDesignIds: readonly string[],
+): ReturnType<typeof vi.fn> {
+  let minted = 0;
   const fetchStub = vi.fn((url: string, init?: RequestInit) => {
     if (url === "/api/designs") {
+      minted += 1;
       return Promise.resolve(
-        new Response(JSON.stringify({ id: "design-w5", revision: "1" }), {
-          status: 201,
-        }),
+        new Response(
+          JSON.stringify({ id: `design-w5-${String(minted)}`, revision: "1" }),
+          { status: 201 },
+        ),
       );
     }
     if (init?.method === "PUT") {
+      const id = url.slice(url.lastIndexOf("/") + 1);
       return Promise.resolve(
-        new Response(JSON.stringify({ code: "PREMIUM_CABINET_LOCKED" }), {
-          status: 422,
-        }),
+        refusedDesignIds.includes(id)
+          ? new Response(JSON.stringify({ code: "PREMIUM_CABINET_LOCKED" }), {
+              status: 422,
+            })
+          : new Response(JSON.stringify({ id, revision: "2" }), {
+              status: 200,
+            }),
       );
     }
     return Promise.reject(new Error(`unexpected request to ${url}`));
   });
   vi.stubGlobal("fetch", fetchStub);
   return fetchStub;
+}
+
+function closeThePopUp(): void {
+  const close = byTestId(mounted.container, "preset-carousel-close");
+  act(() => {
+    close?.click();
+  });
 }
 
 function putsSent(fetchStub: ReturnType<typeof vi.fn>): number {
@@ -203,8 +221,8 @@ describe("a preset copy refused for good", () => {
 });
 
 describe("a preset copy whose document the server refuses as premium", () => {
-  it("is final by its class: the lock's sentence, Select aria-disabled, and one PUT however often it is pressed", async () => {
-    const fetchStub = stubMintThenRefusedPut();
+  it("is final for the refused preset by its class: the lock's sentence, Select aria-disabled, and one PUT however often it is pressed", async () => {
+    const fetchStub = stubMintThenPutRefusedFor(["design-w5-1"]);
     const { copy } = mountChooser(mounted, OFFERS, undefined);
     openOn("first");
 
@@ -212,18 +230,158 @@ describe("a preset copy whose document the server refuses as premium", () => {
     await pressSelect();
     act(() => {
       copy().select({
-        presetId: "second",
-        design: plainOffer("second", "x").design,
+        presetId: "first",
+        design: plainOffer("first", "x").design,
       });
     });
     await settle();
 
     expect(copy().status).toBe("premium-locked");
+    expect(copy().refusedPresetIds).toEqual(["first"]);
     expect(statusText()).toContain(roMessages.presetChooser.selectLocked);
     expect(statusText()).not.toContain(roMessages.presetChooser.selectFailed);
     expect(select().getAttribute("aria-disabled")).toBe("true");
     expect(putsSent(fetchStub)).toBe(1);
+    expect(mintRequests(fetchStub)).toBe(1);
   });
+
+  it("marks the refused preset's card as holding a premium cabinet, and no other card", async () => {
+    stubMintThenPutRefusedFor(["design-w5-1"]);
+    mountChooser(mounted, OFFERS, undefined);
+    openOn("first");
+
+    await pressSelect();
+
+    const cardLine = (presetId: string) =>
+      mounted.container.querySelector(
+        `[data-preset-id="${presetId}"] [data-testid="room-preset-locked"]`,
+      );
+    expect(cardLine("first")).not.toBeNull();
+    expect(cardLine("second")).toBeNull();
+  });
+
+  it("says nothing about it on another preset, whose Select works and whose copy is sent", async () => {
+    const fetchStub = stubMintThenPutRefusedFor(["design-w5-1"]);
+    const { copy } = mountChooser(mounted, OFFERS, undefined);
+    openOn("first");
+    await pressSelect();
+    closeThePopUp();
+
+    openOn("second");
+
+    expect(statusText()).toBe("");
+    expect(select().getAttribute("aria-disabled")).toBe("false");
+    await pressSelect();
+    expect(mintRequests(fetchStub)).toBe(2);
+    expect(putsSent(fetchStub)).toBe(2);
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(copy().refusedPresetIds).toEqual(["first"]);
+  });
+
+  it("keeps each refused preset refused, and sends neither of them again", async () => {
+    const fetchStub = stubMintThenPutRefusedFor(["design-w5-1", "design-w5-2"]);
+    const { copy } = mountChooser(mounted, OFFERS, undefined);
+    openOn("first");
+    await pressSelect();
+    closeThePopUp();
+    openOn("second");
+    await pressSelect();
+
+    expect(copy().refusedPresetIds).toEqual(["first", "second"]);
+    closeThePopUp();
+    openOn("first");
+    expect(statusText()).toContain(roMessages.presetChooser.selectLocked);
+    expect(select().getAttribute("aria-disabled")).toBe("true");
+    await pressSelect();
+    expect(putsSent(fetchStub)).toBe(2);
+  });
+
+  it("is forgotten by a visit begun afresh", async () => {
+    stubMintThenPutRefusedFor(["design-w5-1"]);
+    const { copy } = mountChooser(mounted, OFFERS, undefined);
+    openOn("first");
+    await pressSelect();
+
+    act(() => {
+      copy().reset();
+    });
+
+    expect(copy().refusedPresetIds).toEqual([]);
+    expect(copy().status).toBe("idle");
+  });
+
+  it("does not let an account refusal on another preset be mistaken for it, and keeps that one global", async () => {
+    const fetchStub = stubMintRefusal(429, { code: "DAILY_ALLOWANCE_REACHED" });
+    const { copy } = mountChooser(mounted, OFFERS, undefined);
+    openOn("second");
+    await pressSelect();
+
+    expect(copy().refusedPresetIds).toEqual([]);
+    closeThePopUp();
+    openOn("first");
+    expect(statusText()).toContain(
+      roMessages.presetChooser.selectAllowanceReached,
+    );
+    await pressSelect();
+    expect(mintRequests(fetchStub)).toBe(1);
+  });
+});
+
+describe("the sign-in refusal's way forward", () => {
+  const LOGIN_PATH = "/ro/account/login";
+
+  function signInLink(): HTMLAnchorElement | null {
+    return mounted.container.querySelector<HTMLAnchorElement>(
+      '[data-testid="preset-carousel-sign-in"]',
+    );
+  }
+
+  it("offers the sign-in page in the status area, where the compose band offers it, in the catalogue's words", async () => {
+    stubMintRefusal(401, { code: "SIGN_IN_REQUIRED" });
+    mountChooser(mounted, OFFERS, undefined);
+    openOn("first");
+
+    expect(signInLink()).toBeNull();
+    await pressSelect();
+
+    expect(signInLink()?.getAttribute("href")).toBe(LOGIN_PATH);
+    expect(signInLink()?.textContent).toBe(roMessages.room.compose.signInLink);
+    expect(statusText()).toContain(
+      roMessages.presetChooser.selectSignInRequired,
+    );
+  });
+
+  it("is reached by Tab inside the dialog, as a link and not as the status sentence", async () => {
+    stubMintRefusal(401, { code: "SIGN_IN_REQUIRED" });
+    mountChooser(mounted, OFFERS, undefined);
+    openOn("first");
+    await pressSelect();
+
+    const status = byTestId(mounted.container, "preset-carousel-status");
+    expect(status?.querySelector("a")).toBeNull();
+    expect(signInLink()?.closest('[role="dialog"]')).not.toBeNull();
+    expect(signInLink()?.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it.each([
+    [
+      "an account that may not make a design",
+      403,
+      { code: "VERIFIED_CLIENT_ACCOUNT_REQUIRED" },
+    ],
+    ["the day's allowance", 429, { code: "DAILY_ALLOWANCE_REACHED" }],
+    ["the day's limit", 429, { code: "MINT_LIMIT_REACHED" }],
+  ] as const)(
+    "offers no link after a refusal for %s",
+    async (_label, status, body) => {
+      stubMintRefusal(status, body);
+      mountChooser(mounted, OFFERS, undefined);
+      openOn("first");
+      await pressSelect();
+
+      expect(signInLink()).toBeNull();
+    },
+  );
 });
 
 describe("a preset copy refused in a way that is not one of them", () => {

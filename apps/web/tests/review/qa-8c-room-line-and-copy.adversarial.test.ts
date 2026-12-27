@@ -359,6 +359,7 @@ describe.each(RAW_CATALOGUES)(
 
 const REVIEW_LEAVES = [
   "review.bodyCount",
+  "review.pricingFailedWithoutPrice",
   "review.refusalReasons.BODIES_PAST_WALL",
   "review.refusalReasons.NO_CABINET",
   "review.refusalReasons.PRICING_FAILED",
@@ -390,7 +391,7 @@ function argumentNamesOf(leaf: string): readonly string[] {
 
 describe("the review's leaves", () => {
   it.each(RAW_CATALOGUES)(
-    "are, in $locale, exactly the eleven the screen's model reads",
+    "are, in $locale, exactly the twelve the screen's model reads",
     ({ messages }) => {
       const keys = catalogueLeaves(messages)
         .map(([key]) => key)

@@ -41,6 +41,7 @@ import roMessages from "../../../src/messages/ro.json";
 import ruMessages from "../../../src/messages/ru.json";
 import { currencySuffixOf } from "../../support/currency-suffix";
 import { AN_AMOUNT, everythingSaidIn } from "../../support/figures-in-text";
+import { priceWordsIn } from "../../support/price-words";
 import { pastTheWall } from "../../support/review-edits";
 import {
   serveRequestsAsConsumerOrganization,
@@ -68,11 +69,16 @@ const PRICE_SELECTORS = [
   '[data-testid="price-breakdown"]',
 ];
 
-/** Prose that speaks of a price and states none. `priceBreakdown.disclaimer`, the review's estimate notice, is left out on
- *  purpose: plan §3.a #14 and §10 N2 leave that prose to a copy pass, and it is reported, not asserted against. */
+/** Prose that speaks of a price and states none, by key: the estimate notices of the review among them. */
 const PRICED_TAIL_KEYS = [
   (text: (typeof MESSAGES)[Locale]) => text.review.roundedUpNote,
   (text: (typeof MESSAGES)[Locale]) => text.price.overflowingTotalWarning,
+  (text: (typeof MESSAGES)[Locale]) => text.priceBreakdown.disclaimer,
+  (text: (typeof MESSAGES)[Locale]) => text.priceBreakdown.note,
+  (text: (typeof MESSAGES)[Locale]) => text.priceBreakdown.notIncluded,
+  (text: (typeof MESSAGES)[Locale]) =>
+    text.review.refusalReasons.PRICING_FAILED,
+  (text: (typeof MESSAGES)[Locale]) => text.contact.subheading,
 ];
 
 interface State {
@@ -227,6 +233,7 @@ describe.each(["review", "contact"] as const)("the %s page", (screen) => {
             figuresIn(page, locale).length > 0 ||
               priceSurfacesIn(page).length > 0,
           ).toBe(true);
+          expect(priceWordsIn(everythingSaidIn(page), locale)).not.toEqual([]);
         });
 
       it("carries no price surface, no figure, no currency and no price sentence on the consumer organization's host", async () => {
@@ -240,6 +247,7 @@ describe.each(["review", "contact"] as const)("the %s page", (screen) => {
         expect(priceSurfacesIn(page)).toEqual([]);
         expect(figuresIn(page, locale)).toEqual([]);
         expect(pricedSentencesIn(page, locale)).toEqual([]);
+        expect(priceWordsIn(everythingSaidIn(page), locale)).toEqual([]);
         expect(page.innerHTML).not.toContain(currencySuffixOf(locale).trim());
         expect(page.textContent.length).toBeGreaterThan(0);
       });

@@ -1,4 +1,4 @@
-// M21 W5 S1 (W5-3, W5-7, W5-8): the page's wrapper decides whether the customer is shown a price, from the kind of the
+// The page's wrapper decides whether the customer is shown a price, from the kind of the
 // organization the request's host names, exhaustively, and from nothing the request carries beyond that host.
 //
 // Every consumer case runs with an ACTIVE price book. With no book there is nothing to show, so "no price" would pass

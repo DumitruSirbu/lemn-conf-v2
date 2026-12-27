@@ -129,8 +129,8 @@ function isNotAuthorized(status: number): boolean {
 
 /**
  * The top-level `code` a refused answer's body states, or `undefined` for any answer that states none the client can
- * read: not this status, no body, not JSON, not an object, a `code` that is not a string. The body is read once, since a
- * second read of the same answer fails, and only when the status is the one asked about. The code is compared by the
+ * read: not this status, no body, not JSON, not an object, a `code` that is not a string. The body is read once, since
+ * a second read of the same answer fails, and only when the status is the one asked about. The code is compared by the
  * callers and never shown.
  */
 async function codeOfRefusal(

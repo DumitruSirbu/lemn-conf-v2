@@ -297,7 +297,7 @@ function reviewOfSnapshot(
 ): AvailableReview {
   const catalog = buildKitchenLBodyCatalog(cabinetDepthMmOf(design));
   // The shop's notice prints the stored review with its figure, whatever organization the kitchen was made in: it is
-  // addressed to the shop and never to the visitor, so the visitor's price display does not reach it (M21 W5 S3).
+  // addressed to the shop and never to the visitor, so the visitor's price display does not reach it.
   const review = describeReview({
     content,
     design,

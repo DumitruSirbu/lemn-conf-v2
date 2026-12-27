@@ -1,4 +1,4 @@
-// M21 W5 S6 (R11a): the note a panel gives, before the action, for a body of a type the visitor may not add. Removing it or
+// The note a panel gives, before the action, for a body of a type the visitor may not add. Removing it or
 // swapping it out is for good in this session, so the panel says so first, once, above the replace list.
 import { describe, expect, it } from "vitest";
 

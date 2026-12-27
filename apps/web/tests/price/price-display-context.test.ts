@@ -1,4 +1,4 @@
-// M21 W5 S1: the price display is a second context beside the book. With no provider, or a provider that names none, a
+// The price display is a second context beside the book. With no provider, or a provider that names none, a
 // tree draws prices as it always did; only an explicit "hidden" from the page's wrapper changes it.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";

@@ -1,4 +1,4 @@
-// M21 W5 S5: the judge the editor's guard and the presets share. It is the domain's own `addedGatedPlacements`, told which
+// The judge the editor's guard and the presets share. It is the domain's own `addedGatedPlacements`, told which
 // types are premium by the page's list, so what it counts is exactly what the server counts on a save.
 import { KITCHEN_L_BODY_CATALOG } from "@lemnaria/configurator-domain";
 import type { Design } from "@lemnaria/configurator-domain";

@@ -343,6 +343,7 @@ describe("P3-d: a refused price takes the numbers off the sheet and never the ch
     const design = withAnOverWideHob();
     const catalog = buildKitchenLBodyCatalog(DEFAULT_CABINET_DEPTH_MM);
     const view: GlobalSettingsView = describeGlobalSettings({
+      display: "shown",
       deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
       content: ro,
       pricing: priceAgainstBook(root, design, catalog),

@@ -1,11 +1,11 @@
 // M21 W5 QA (W5-6, sequences): a 422 PREMIUM_CABINET_LOCKED through the app's own session store, its one coalescer and the
 // real repository, with only `fetch` replaced. The S10 tests hold the latch at the coalescer and the sentence at the model;
 // none walks the customer from the refused design to another and back, which is where the store's `hydrate` resets
-// `saveStatus` to idle while the coalescer's latch is still held.
+// `saveStatus` to idle.
 //
-// Checked at every step: the refused design is never written again, the other design is, the refused design stays
-// editable (`canWrite` and the edit apply), and its notice returns on the next edit instead of the edit being dropped
-// silently.
+// Checked at every step: within one load a refused design is sent once, however many edits follow; a fresh load of it
+// shows the stored copy, so its next edit is sent again (and refused again here, so its notice returns); the other
+// design is always written; and the refused design stays editable (`canWrite` and the edit apply).
 import { KITCHEN_L_DESIGN, type DesignId } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -86,7 +86,7 @@ function putsTo(designId: DesignId): number {
 }
 
 describe("a refused design, another design, and the refused design again", () => {
-  it("brings the premium-locked status back on the next edit of the refused design, and sends it nothing", async () => {
+  it("sends the refused design once more after a fresh load, and brings the premium-locked status back when it is refused again", async () => {
     refuseWith.set(DESIGN_A, () => {
       return new Response(JSON.stringify({ code: "PREMIUM_CABINET_LOCKED" }), {
         status: 422,
@@ -115,10 +115,16 @@ describe("a refused design, another design, and the refused design again", () =>
     expect(store.getState().design).not.toBe(designBeforeEdit);
     expect(store.getState().saveStatus).toBe("premium-locked");
     expect(store.getState().canWrite).toBe(true);
-    expect(putsTo(DESIGN_A)).toBe(1);
+    expect(putsTo(DESIGN_A)).toBe(2);
+
+    edit(store);
+    edit(store);
+    await pass();
+    expect(store.getState().saveStatus).toBe("premium-locked");
+    expect(putsTo(DESIGN_A), "within one load it is sent once").toBe(2);
   });
 
-  it("does not let the refused design's latch silence another design's saves, however often it is revisited", async () => {
+  it("does not let the refused design's latch silence another design's saves, and sends the refused design once per fresh load, however often it is revisited", async () => {
     refuseWith.set(DESIGN_A, () => {
       return new Response(JSON.stringify({ code: "PREMIUM_CABINET_LOCKED" }), {
         status: 422,
@@ -138,10 +144,12 @@ describe("a refused design, another design, and the refused design again", () =>
 
       load(store, DESIGN_A);
       edit(store);
+      edit(store);
       await pass();
       expect(store.getState().saveStatus).toBe("premium-locked");
+      expect(putsTo(DESIGN_A), `round ${String(round)}`).toBe(1 + round);
     }
-    expect(putsTo(DESIGN_A)).toBe(1);
+    expect(putsTo(DESIGN_A)).toBe(4);
   });
 
   it("keeps the design editable and offers no session-expired state while the status is premium-locked", async () => {

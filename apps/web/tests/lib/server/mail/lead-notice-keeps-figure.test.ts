@@ -1,4 +1,4 @@
-// M21 W5 S3 (W5-3, the shop's notice): the notice is addressed to the organization's shop and never to the visitor, so a
+// The shop's notice: the notice is addressed to the organization's shop and never to the visitor, so a
 // consumer organization's hidden price display does not reach it. A kitchen made in a consumer organization still arrives
 // with its stored figure, its rows' amounts and its rounding note, because the notice builds the review with "shown" named
 // explicitly. The notice is composed with the request world serving a consumer host, whose books and stores are in play.

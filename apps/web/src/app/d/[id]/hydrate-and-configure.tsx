@@ -5,6 +5,7 @@ import type { DesignRevision } from "@lemnaria/persistence";
 import { useEffect } from "react";
 
 import { ConfigureScreen } from "@/app/configurator/configure/configure-screen";
+import { NOTHING_LOCKED } from "@/entitlement/cabinet-locks";
 import { sessionConfigurationRepository } from "@/persistence/fetch-configuration-repository";
 import {
   PresetUpdateCandidateProvider,
@@ -16,8 +17,6 @@ import {
   hydrateSessionStoreInBrowser,
 } from "@/store/configurator-snapshot";
 import { useConfiguratorStore } from "@/store/configurator-store";
-
-const NOTHING_LOCKED: readonly string[] = [];
 
 /** Puts the loaded design in front of the editor: the first server-rendered frame, React's hydration pass and
  *  every later render all show it. The session store is written here, in the browser during render, guarded by

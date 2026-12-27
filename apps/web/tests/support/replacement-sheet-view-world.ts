@@ -29,6 +29,7 @@ export function worldOf(design: Design, disabled: readonly ItemRef[]) {
   const root: ActivePriceBook = { ...SAMPLE_PRICE_ROOT, availability };
   const live = pendingReplacements(root, design, KITCHEN_L_BODY_CATALOG);
   const vocabulary: SheetVocabulary = {
+    display: "shown",
     content: ro,
     copy: romanianSheetCopy,
     offer: offerThroughRoot(availability, design),

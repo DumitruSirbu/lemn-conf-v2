@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S1 (W5-3, panel header): the cabinet sheet's header price and its flagged-total line are the real `usePanelView`
+// Panel header: the cabinet sheet's header price and its flagged-total line are the real `usePanelView`
 // feeding the real `EditorPanel`. Under a hidden display, with an ACTIVE book, the header holds neither (ADR 0199
 // decision 3: no price means two lines and no empty "de la"); under "shown" the same state draws both, so a header that
 // drew nothing at all cannot pass.

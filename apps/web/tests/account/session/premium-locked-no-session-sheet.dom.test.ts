@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S10: a premium-locked save is not a lost session. Where a refused save while a client is signed in makes the editor
+// A premium-locked save is not a lost session. Where a refused save while a client is signed in makes the editor
 // ask the session route and may open the session-expired sheet (`unauthorized`), `premium-locked` asks nothing and opens
 // nothing.
 import { act, createElement } from "react";

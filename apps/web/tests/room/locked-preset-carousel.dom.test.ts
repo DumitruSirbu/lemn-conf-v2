@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S8, the pop-up: on a locked slide Select is `aria-disabled` (never `disabled`), the status area says why, and a
+// The pop-up: on a locked slide Select is `aria-disabled` (never `disabled`), the status area says why, and a
 // press asks for nothing. Stepping to a slide that is not locked gives Select back.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

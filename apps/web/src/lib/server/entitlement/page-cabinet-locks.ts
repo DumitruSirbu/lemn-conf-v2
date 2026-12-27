@@ -31,9 +31,9 @@ export interface PageCabinetLocksRequest {
 }
 
 /**
- * The cabinet types the page's visitor may not add, as ids (ADR 0197 d3, d6). It judges by the rule `refusalOfLockedAdditions`
- * applies to a save, at the moment of the load: the page's list is a courtesy the editor refuses against, and the save
- * decides again (a pass that ends in an open editor is the server's to notice).
+ * The cabinet types the page's visitor may not add, as ids (ADR 0197 d3, d6). It judges by the rule
+ * `refusalOfLockedAdditions` applies to a save, at the moment of the load: the page's list is a courtesy the editor
+ * refuses against, and the save decides again (a pass that ends in an open editor is the server's to notice).
  *
  * Nothing here can stop a page from opening: a failed read locks every premium type instead.
  * 1. a manufacturer organization locks nothing and reads no cookie, session, pass or figure;

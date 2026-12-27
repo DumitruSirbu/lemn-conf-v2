@@ -1,4 +1,4 @@
-// M21 W5 S9: what the browser makes of a mint a consumer organization refuses. Each refusal is named by its exact status
+// What the browser makes of a mint a consumer organization refuses. Each refusal is named by its exact status
 // and its body's own `code`, read once; a status alone decides none of them, so the cross-site 403 of the request guard,
 // a gateway's 401 and a firewall's 429 are what they were before.
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";

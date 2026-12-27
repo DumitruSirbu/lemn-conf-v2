@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S3 (W5-3, the review screen): the screen as a request renders it, under a hidden price display and an ACTIVE book,
+// The review screen: the screen as a request renders it, under a hidden price display and an ACTIVE book,
 // draws no figure, no row amount, no rounding note, no flagged-total sentence and no depth line, in every state that has a
 // price: a kitchen priced, past its wall, and built at 700 mm. The names, facts, the way to the editor and the call to
 // action stay. Each state is first drawn under "shown" and must carry the price, so a screen that drew nothing cannot pass.

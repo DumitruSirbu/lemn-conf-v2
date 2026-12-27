@@ -19,10 +19,10 @@ import {
  *   413). No retry will happen, so the state on screen is the only copy.
  * - `unauthorized`: terminal; this browser does not hold the write credential (ADR 0019 decision 1), so the
  *   design is read-only here rather than failing to save.
- * - `premium-locked`: terminal; the design adds a cabinet type this account may not use, so the server refuses the same
- *   document every time. The design stays editable here and nothing further is sent for it until the page is
- *   reloaded: the credential is fine, so it is not `unauthorized`, and it has a sentence of its own, so it is not a bare
- *   `stopped`.
+ * - `premium-locked`: terminal; the design adds a cabinet type this account may not use, so the server refuses the
+ *   same document every time. The design stays editable here and nothing further is sent for it until a load shows
+ *   the stored copy again (a reload, or a return to it from another design): the credential is fine, so it is not
+ *   `unauthorized`, and it has a sentence of its own, so it is not a bare `stopped`.
  * - `conflict`: terminal until the customer chooses; the stored design has moved on, so no retry can succeed.
  *   Recoverable by reloading the stored design or overwriting it deliberately.
  *
@@ -152,6 +152,12 @@ export interface SaveCoalescer {
    * `undefined` when no write is held for this design.
    */
   adoptWaitingWrite: (id: DesignId) => WaitingWrite | undefined;
+  /**
+   * A fresh load now shows this design's stored copy, and this tab holds no write of it. A `premium-locked` refusal
+   * was of a document that is no longer on screen, so the next edit is sent; any other refusal stays, since it
+   * describes the design, the credential or the revision and not one document.
+   */
+  releasePremiumLock: (id: DesignId) => void;
 }
 
 /** The immutable scheduling-time snapshot. No repository call reads live store identity. */
@@ -283,6 +289,11 @@ export function createSaveCoalescer(
     if (queue !== undefined && held !== undefined)
       handToCurrentGeneration(queue);
     return held;
+  }
+
+  function releasePremiumLock(id: DesignId): void {
+    if (refusedPersisted.get(id) === "premium-locked")
+      refusedPersisted.delete(id);
   }
 
   /** What the screen must show for the write this queue holds, in the state it is in; nothing is changed. */
@@ -709,5 +720,10 @@ export function createSaveCoalescer(
       persistedQueues.delete(queue.designId);
   }
 
-  return { scheduleSave, overwriteConflict, adoptWaitingWrite };
+  return {
+    scheduleSave,
+    overwriteConflict,
+    adoptWaitingWrite,
+    releasePremiumLock,
+  };
 }

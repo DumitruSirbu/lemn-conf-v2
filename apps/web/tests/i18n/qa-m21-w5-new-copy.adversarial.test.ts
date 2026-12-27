@@ -22,15 +22,23 @@ const KEYS = [
   "room.compose.signInRequired",
   "room.compose.signInLink",
   "room.compose.clientAccountRequired",
+  "room.compose.premiumLocked",
   "globalSettings.optionsUnavailable",
   "replacementSheet.bodyOneUnpriced",
   "replacementSheet.bodyManyUnpriced",
+  "review.pricingFailedWithoutPrice",
+  "globalSettings.materialWarningWithoutPrice",
+  "globalSettings.depthWarningWithoutPrice",
+  "globalSettings.colourNoteWithoutPrice",
+  "webglUnavailable.noFakePreviewWithoutPrice",
+  "contact.subheadingWithoutPrice",
 ];
 
 /** Money, buying and subscribing, in either language: this wave sells nothing. */
 const A_WORD_OF_MONEY_OR_BUYING =
   /MDL|lei\b|pre\u021b|cump[a\u0103]r|achizi|abonam|pl\u0103t|plati|credit|pachet|купи|покуп|оплат|подпис|цен[аыу]|рубл|кредит/iu;
-const A_DIGIT = /\d/u;
+/** Any digit but the one in "3D", which names the model the sentence is about and promises no figure. */
+const A_DIGIT = /\d(?!D\b)/u;
 const CYRILLIC = /\p{Script=Cyrillic}/u;
 
 function valueAt(catalogue: unknown, key: string): string | undefined {

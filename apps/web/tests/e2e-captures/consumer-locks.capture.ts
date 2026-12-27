@@ -158,6 +158,22 @@ async function takePicture(
   observed.capturesTaken.push(path);
 }
 
+/** Waits until every finite animation on the page has ended, so a picture shows the slide at full strength and not
+ *  mid-fade. Looping ones (spinners, shimmer) never end and are not waited for. */
+async function untilTheFadeHasEnded(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.effect?.getComputedTiming().iterations !== Infinity,
+        )
+        .map((animation) => animation.finished),
+    ),
+  );
+}
+
 /** Puts the lock list beside `prop` in every document, and in every flight response, a page answers with. Each answer
  *  must hold the anchor exactly once, or the spec fails: a rewrite that matched nothing is a picture of the unlocked page. */
 async function lockThePage(
@@ -401,11 +417,50 @@ test("Step 1 shows the preset that holds a premium cabinet locked, on its card a
   await expect(page.getByTestId("preset-carousel-status")).toContainText(
     ro.presetChooser.selectLocked,
   );
+  await untilTheFadeHasEnded(page);
   await takePicture(page, observed, "04-carousel-locked-slide");
 
   // `force`: Playwright counts `aria-disabled` as not enabled, and a customer's finger is not stopped by it.
   await select.tap({ force: true });
   expect(mints, "pressing the locked Select asks for nothing").toEqual([]);
+});
+
+test("the carousel's refusal for a visitor with no session carries a way to sign in", async ({
+  page,
+  observed,
+}) => {
+  await fakePresetLibrary(page, [PLAIN_PRESET, PREMIUM_PRESET]);
+  const mints: string[] = [];
+  await page.route(
+    (url) => url.pathname === MINT_PATH,
+    (route) => {
+      mints.push(route.request().method());
+      return jsonAnswer(route, 401, { code: "SIGN_IN_REQUIRED" });
+    },
+  );
+  await page.goto(`/ro${L_ROOM_PATH}`);
+  await expect(page.locator("main[data-room-substate]")).toHaveAttribute(
+    "data-room-substate",
+    "1D",
+  );
+  await page.getByTestId("room-continue").click();
+  await expect(page.getByTestId("room-presets")).toBeVisible();
+
+  await openPreviewOf(page, 1);
+  await page.getByTestId("preset-carousel-select").tap();
+  const status = page.getByTestId("preset-carousel-status");
+  await expect(status).toContainText(ro.presetChooser.selectSignInRequired);
+  const link = page.getByTestId("preset-carousel-sign-in");
+  await expect(link).toHaveText(roMessages.room.compose.signInLink);
+  await expect(link).toHaveAttribute("href", "/ro/account/login");
+  const box = await link.boundingBox();
+  expect(
+    box?.height ?? 0,
+    "the link is at least 44 px tall",
+  ).toBeGreaterThanOrEqual(44);
+  expect(mints, "one refused mint, nothing sent again").toEqual(["POST"]);
+  await untilTheFadeHasEnded(page);
+  await takePicture(page, observed, "08-carousel-sign-in-link");
 });
 
 interface ComposeCase {

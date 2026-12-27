@@ -106,6 +106,7 @@ function viewOf(
   pending: WholeKitchenChoice,
 ): GlobalSettingsView {
   return describeGlobalSettings({
+    display: "shown",
     deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
     content: content,
     pricing: pricingOf(design),
@@ -273,6 +274,7 @@ describe("acceptance 1 — the colour group renders after material, from the mat
     // The confirm step replaces the body wholesale, so its one write action carries the same guard —
     // asserted here because this wave adds a fourth group to the press that button commits.
     const view = describeGlobalSettings({
+      display: "shown",
       deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
       content: content,
       pricing: pricingOf(KITCHEN_L_DESIGN),

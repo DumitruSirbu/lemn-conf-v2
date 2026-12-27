@@ -1,4 +1,4 @@
-// M21 W5 S4: the store holds the page's list of cabinet types the visitor may not add. It is no part of the design, so
+// The store holds the page's list of cabinet types the visitor may not add. It is no part of the design, so
 // loading a design (the editor's, or the review's and contact's, which hydrate this same store) never erases it.
 import {
   buildKitchenLBodyCatalog,

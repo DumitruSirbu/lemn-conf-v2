@@ -105,8 +105,8 @@ export function hydrateSessionStoreInBrowser(
 
 /**
  * Hands the page's lock list to the session store, in the browser, during render, every render. Never on the server:
- * the process-wide store is shared by every request (ADR 0133 decision 4), and the server renders nothing from the list.
- * An equal list changes nothing (`applyCabinetLocks`), so a re-render does not notify.
+ * the process-wide store is shared by every request (ADR 0133 decision 4), and the server renders nothing from the
+ * list. An equal list changes nothing (`applyCabinetLocks`), so a re-render does not notify.
  */
 export function applyCabinetLocksInBrowser(
   cabinetLocks: readonly string[],

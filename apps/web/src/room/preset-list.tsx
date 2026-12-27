@@ -12,25 +12,23 @@ import type { DesignRoom } from "@lemnaria/configurator-domain";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { LockIcon } from "@/components/lock-icon";
+import { lockedTypeHeldBy, NOTHING_LOCKED } from "@/entitlement/cabinet-locks";
 import { useContent } from "@/i18n/use-content";
-
-import { lockedTypeHeldBy } from "@/entitlement/cabinet-locks";
 
 import { RoomSummary } from "./generation-steps";
 import {
   PresetCarouselDialog,
   type PresetSlide,
 } from "./preset-carousel-dialog";
-import { AdjustedNote, LockMark, PresetImage } from "./preset-image";
+import { AdjustedNote, PresetImage } from "./preset-image";
 import type { ListedPresetOffer } from "./preset-offers";
 import styles from "./preset-chooser.module.css";
 import roomStyles from "./room.module.css";
-import type { PresetCopy } from "./use-generation";
+import { NO_PRESETS_REFUSED, type PresetCopy } from "./use-generation";
 
 /** The wait shows two placeholder cards, as frame 1D does: a stand-in for the list, not a count of what will be found. */
 const SKELETON_CARD_COUNT = 2;
-
-const NOTHING_LOCKED: readonly string[] = [];
 
 /** How long the wait stays unpainted: an empty or failed listing answers well inside it, and a flash of skeletons
  *  before composition starts would read as a glitch. Only the wait's content is held back: the answer is never. */
@@ -137,7 +135,12 @@ export function PresetChooser({
   const content = useContent();
   const translate = useTranslations();
   const headingId = useId();
-  const slides = offers.map((offer) => slideOf(offer, content, cabinetLocks));
+  const slides = offers.map((offer) =>
+    slideOf(offer, content, {
+      cabinetLocks,
+      refusedPresetIds: copy.refusedPresetIds ?? NO_PRESETS_REFUSED,
+    }),
+  );
   const preview = usePreviewFocus();
 
   const { select: copySelect, dismissFailure } = copy;
@@ -222,7 +225,10 @@ export function PresetChooser({
 function slideOf(
   offer: ListedPresetOffer,
   content: ReturnType<typeof useContent>,
-  cabinetLocks: readonly string[],
+  locks: {
+    readonly cabinetLocks: readonly string[];
+    readonly refusedPresetIds: readonly string[];
+  },
 ): PresetSlide {
   const { preset, changes } = offer;
   return {
@@ -230,11 +236,20 @@ function slideOf(
     name: preset.typedName ?? content.presetName(preset.nameFacts),
     imageUrl: preset.imageUrl,
     isAdjusted: !changes.isUnchanged,
-    // Judged on the adapted design, which is what Select writes: a body the adaptation dropped locks nothing.
-    ...(lockedTypeHeldBy(offer.design, cabinetLocks) === undefined
-      ? {}
-      : { isLocked: true as const }),
+    ...(isCopyRefused(offer, locks) ? { isLocked: true as const } : {}),
   };
+}
+
+/** Judged on the adapted design, which is what Select writes: a body the adaptation dropped locks nothing. A preset
+ *  whose copy the server refused as premium is locked too, whatever the page's list said. */
+function isCopyRefused(
+  offer: ListedPresetOffer,
+  { cabinetLocks, refusedPresetIds }: Parameters<typeof slideOf>[2],
+): boolean {
+  return (
+    refusedPresetIds.includes(offer.preset.id) ||
+    lockedTypeHeldBy(offer.design, cabinetLocks) !== undefined
+  );
 }
 
 function PresetCard({
@@ -268,7 +283,7 @@ function PresetCard({
         ) : null}
         {slide.isLocked ? (
           <p className={styles.lockedLine} data-testid="room-preset-locked">
-            <LockMark />
+            <LockIcon className={styles.lockMark} />
             {content.presetChooser.lockedCard}
           </p>
         ) : null}

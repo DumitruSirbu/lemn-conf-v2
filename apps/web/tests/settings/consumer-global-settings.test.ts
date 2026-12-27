@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S2 (W5-3, the settings sheet): under a consumer organization's hidden price display the sheet states no delta,
+// The settings sheet: under a consumer organization's hidden price display the sheet states no delta,
 // no anchor, no figure, no flagged-total sentence and no depth percentage, and with no book it says the options cannot be
 // shown, never the prices. Every case runs with an ACTIVE book and a "shown" control on the same state, so a sheet that
 // drew nothing at all cannot pass; the no-book case is its own, against the line a manufacturer still reads.
@@ -43,6 +43,7 @@ import {
   mountInCatalogue,
   type MountedScreen,
 } from "../support/render-with-intl";
+import { priceWordsIn } from "../support/price-words";
 import { ro } from "../support/romanian-content";
 import { SAMPLE_PRICE_ROOT } from "../support/sample-price-root";
 import { offerThroughRoot } from "../support/tier-offer-world";
@@ -283,4 +284,48 @@ describe("the mounted sheet, read as a person reads it", () => {
     expect(said).toContain(roMessages.globalSettings.pricesUnavailable);
     expect(said).not.toContain(roMessages.globalSettings.optionsUnavailable);
   });
+});
+
+describe("the sheet's prose under a hidden display", () => {
+  it("takes the price-free sentence for the material warning, the depth warning and the colour note", () => {
+    const view = viewUnderABook("hidden");
+
+    expect(view.warning).toBe(ro.globalSettings.materialWarningWithoutPrice);
+    expect(view.depthGroup.warning).toBe(
+      ro.globalSettings.depthWarningWithoutPrice,
+    );
+    expect(view.colourGroup?.note).toBe(
+      ro.globalSettings.colourNoteWithoutPrice,
+    );
+  });
+
+  it("keeps the sentences a manufacturer's customer reads as they were", () => {
+    const view = viewUnderABook("shown");
+
+    expect(view.warning).toBe(ro.globalSettings.materialWarning);
+    expect(view.depthGroup.warning).toBe(ro.globalSettings.depthWarning);
+    expect(view.colourGroup?.note).toBe(ro.globalSettings.colourNote);
+  });
+
+  it.each(["ro", "ru"] as const)(
+    "has no price word in the price-free sentences in %s, and the shared ones do have one",
+    (locale) => {
+      const text = { ro: roMessages, ru: ruMessages }[locale].globalSettings;
+
+      for (const sentence of [
+        text.materialWarningWithoutPrice,
+        text.depthWarningWithoutPrice,
+        text.colourNoteWithoutPrice,
+      ]) {
+        expect(priceWordsIn(sentence, locale)).toEqual([]);
+      }
+      for (const sentence of [
+        text.materialWarning,
+        text.depthWarning,
+        text.colourNote,
+      ]) {
+        expect(priceWordsIn(sentence, locale)).not.toEqual([]);
+      }
+    },
+  );
 });

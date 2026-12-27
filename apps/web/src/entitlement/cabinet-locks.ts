@@ -12,6 +12,10 @@ import type {
   Design,
 } from "@lemnaria/configurator-domain";
 
+/** The page's list when it locks nothing: one frozen-by-convention value, so a hook or a memo that compares lists by
+ *  identity sees the same list every time. */
+export const NOTHING_LOCKED: readonly string[] = [];
+
 /** Two states of one kitchen: the one a visitor has, and the one a change would give them. */
 export interface DesignChange {
   readonly before: Design;
@@ -75,6 +79,7 @@ export function lockedTypeHeldBy(
   design: Design,
   lockedTypes: readonly string[],
 ): string | undefined {
+  if (lockedTypes.length === 0) return undefined;
   return lockedTypeAddedBy(
     { before: { ...design, placements: [] }, after: design },
     lockedTypes,

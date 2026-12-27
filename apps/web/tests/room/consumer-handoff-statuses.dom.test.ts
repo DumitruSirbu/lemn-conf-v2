@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S9, the compose band: a mint a consumer organization's server refuses leaves the run in a status of its own, the
+// The compose band: a mint a consumer organization's server refuses leaves the run in a status of its own, the
 // band says why in the catalogue's words, and none of them offers a retry, contains a digit, or sends a second request.
 // The sign-in sentence links to the login page. The failure's class, not its status, decides which sentence: that mapping
 // is driven through the real `useGeneration` over a mocked attempt.

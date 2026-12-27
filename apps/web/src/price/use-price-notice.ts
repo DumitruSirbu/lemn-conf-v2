@@ -428,13 +428,13 @@ export function bannerOf({
   answer,
   displayed,
   nameOf,
-  display = "shown",
+  display,
 }: {
   readonly answer: PriceNoticeWire | undefined;
   readonly displayed: PriceStampWire | undefined;
   readonly nameOf: (accessory: RemovedAccessoryWire) => string | undefined;
   /** `"hidden"`: the prices sentence is never said, so a notice whose only news is the prices says nothing. */
-  readonly display?: PriceDisplay;
+  readonly display: PriceDisplay;
 }): PriceNoticeBanner | undefined {
   if (answer?.kind !== "active-version" || displayed === undefined) {
     return undefined;

@@ -1,4 +1,4 @@
-// M21 W5 S10: a save answered 422 PREMIUM_CABINET_LOCKED leaves the design in `premium-locked`, a terminal status of its own
+// A save answered 422 PREMIUM_CABINET_LOCKED leaves the design in `premium-locked`, a terminal status of its own
 // beside `stopped`, through the real repository and the real coalescer. Nothing further is sent for that identity, the
 // revision does not move, and every other refusal keeps the status it had.
 import { KITCHEN_L_DESIGN, type Design } from "@lemnaria/configurator-domain";

@@ -445,7 +445,7 @@
   opacity: 0.65;
 }
 
-/* The owner's ruling (2026-12-27): a premium cabinet the visitor cannot add is shown, last, with a padlock and its reason.
+/* A premium cabinet the visitor cannot add is shown, last, with a padlock and its reason.
  * It differs from `:disabled` only where it must: a dashed edge and the surface tint say "not available", but the text
  * keeps full strength, because here the reason is the point and it must read at 390 px. */
 .row[data-locked="true"] {

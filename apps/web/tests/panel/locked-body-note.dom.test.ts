@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S6 (R11a), as the screen mounts it: the real `usePanelView` over the real store, with the list in the store.
+// As the screen mounts it: the real `usePanelView` over the real store, with the list in the store.
 // The note is about the type the selected body resolves to through the catalogue, so a seeded body carrying a raw id of
 // its own is judged by the type it stands for.
 import {

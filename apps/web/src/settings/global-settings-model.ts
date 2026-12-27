@@ -261,8 +261,8 @@ export interface DescribeGlobalSettingsInput {
   readonly globalFinishWouldBeLost?: boolean;
   /** Whether the customer is shown a price (`withActivePriceBook` decides it from the organization's kind). `"hidden"`
    *  leaves the sheet no delta, anchor, figure, flagged-total sentence or depth percentage, and with no book it says
-   *  the options cannot be shown rather than the prices. Absent reads as `"shown"`, as an unwrapped tree always has. */
-  readonly display?: PriceDisplay | undefined;
+   *  the options cannot be shown rather than the prices. Required: a caller that could leave it out would fail open. */
+  readonly display: PriceDisplay;
 }
 
 /** The material half of the press. Both ids are optional because `design.settings` is. */
@@ -303,7 +303,11 @@ export function describeGlobalSettings(
     },
     input.content,
   );
-  const colourGroup = toColourGroupView(input.pending, input.content);
+  const colourGroup = toColourGroupView(
+    input.pending,
+    input.content,
+    isPriceHidden,
+  );
   const handleGroup = toHandleGroupView(input);
   return {
     pill: describeSettingsPill({
@@ -324,7 +328,9 @@ export function describeGlobalSettings(
     }),
     ...(colourGroup === undefined ? {} : { colourGroup }),
     ...(handleGroup === undefined ? {} : { handleGroup }),
-    warning: input.content.globalSettings.materialWarning,
+    warning: isPriceHidden
+      ? input.content.globalSettings.materialWarningWithoutPrice
+      : input.content.globalSettings.materialWarning,
     ...(figure === undefined ? {} : { figure }),
     ...(overflowWarning === undefined ? {} : { overflowWarning }),
     applyLabel: input.content.globalSettings.apply,
@@ -541,6 +547,7 @@ function describeColourLoss(loss: PendingColourLoss, content: Content): string {
 function toColourGroupView(
   pending: WholeKitchenChoice,
   content: Content,
+  isPriceHidden: boolean,
 ): ColourGroupView | undefined {
   const materialTierId = pending.materialTierId ?? DEFAULT_MATERIAL_ID;
   const lookup = lookUpMaterial(materialTierId);
@@ -549,7 +556,9 @@ function toColourGroupView(
     heading: content.globalSettings.colourHeading,
     materialTierId,
     selected: pending.finish ?? lookup.material.defaultFinish,
-    note: content.globalSettings.colourNote,
+    note: isPriceHidden
+      ? content.globalSettings.colourNoteWithoutPrice
+      : content.globalSettings.colourNote,
     warning: content.globalSettings.colourWarning,
   };
 }
@@ -639,7 +648,9 @@ function toDepthGroupView({
       isSelected: cabinetDepthMm === selected,
     })),
     note: isPriceHidden ? "" : depthNoteOf(deepCabinetPercent, content),
-    warning: content.globalSettings.depthWarning,
+    warning: isPriceHidden
+      ? content.globalSettings.depthWarningWithoutPrice
+      : content.globalSettings.depthWarning,
   };
 }
 

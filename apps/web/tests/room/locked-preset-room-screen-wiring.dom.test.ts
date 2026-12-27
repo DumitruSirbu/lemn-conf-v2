@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S8: the page's lock list reaches both places that act on it, through the real `RoomScreen`: the copy hook, which
+// The page's lock list reaches both places that act on it, through the real `RoomScreen`: the copy hook, which
 // refuses, and the chooser, which draws the lock. The pieces are `locked-preset-card` and `preset-copy-refuses-locked`'s;
 // this pins the hand-over they never exercise.
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";

@@ -18,8 +18,8 @@ const PriceDisplayContext = createContext<PriceDisplay>("shown");
 /**
  * Hands the page's price-book root, read once on the server for this request, to every price surface beneath it. It is
  * context and not the configurator store on purpose: the store is a module singleton that no server render may write
- * (ADR 0133 decision 2), and a book is a fact about a request, not about a design. It hands down, beside the book, whether
- * the request's customer is shown a price (`PriceDisplay`).
+ * (ADR 0133 decision 2), and a book is a fact about a request, not about a design. It hands down, beside the book,
+ * whether the request's customer is shown a price (`PriceDisplay`).
  */
 export function PriceBookProvider({
   root,

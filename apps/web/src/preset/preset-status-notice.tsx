@@ -7,9 +7,17 @@ import styles from "./preset-status-notice.module.css";
 
 export type PresetStatusTone = "progress" | "error" | "warn" | "ok";
 
+/** A way forward the sentence points to, drawn beside it and outside its live region. */
+export interface PresetStatusLink {
+  readonly label: string;
+  readonly href: string;
+  readonly testId: string;
+}
+
 export interface PresetStatus {
   readonly tone: PresetStatusTone;
   readonly sentence: string;
+  readonly link?: PresetStatusLink;
 }
 
 /** Marks no locale has a say in: a tone is told by its glyph as well as its colour. */
@@ -44,6 +52,15 @@ export function PresetStatusNotice({
         >
           {status?.sentence}
         </p>
+        {status?.link === undefined ? null : (
+          <a
+            className={styles.link}
+            href={status.link.href}
+            data-testid={status.link.testId}
+          >
+            {status.link.label}
+          </a>
+        )}
       </div>
     </div>
   );

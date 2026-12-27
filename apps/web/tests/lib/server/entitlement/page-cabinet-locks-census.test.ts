@@ -1,4 +1,4 @@
-// M21 W5 S4 (W5-8): who asks for the lock list and who may read the tier map, found by grep and pinned. Each census is
+// Who asks for the lock list and who may read the tier map, found by grep and pinned. Each census is
 // paired with a control, a snippet its pattern must recognise, so a pattern that matches nothing cannot read as green
 // (engineering-conventions, "Three guards that look thorough and cannot fail").
 import { describe, expect, it } from "vitest";

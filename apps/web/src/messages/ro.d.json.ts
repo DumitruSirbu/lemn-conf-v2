@@ -393,7 +393,8 @@ declare const messages: {
       "PRICING_FAILED": "Nu am putut calcula prețul acestei bucătării, așa că oferta nu poate fi cerută acum.",
       "NO_CABINET": "Adaugă cel puțin un dulap în bucătărie înainte să ceri oferta.",
       "BODIES_PAST_WALL": "Unele dulapuri depășesc lungimea peretelui. Modifică lățimile sau elimină un dulap înainte să ceri oferta."
-    }
+    },
+    "pricingFailedWithoutPrice": "Bucătăria nu poate fi trimisă acum. Încearcă din nou mai târziu."
   },
   "reviewScreen": {
     "callToAction": "Cere oferta",
@@ -419,9 +420,11 @@ declare const messages: {
     },
     "tierDelta": "de la {addedAmount}",
     "materialWarning": "Schimbarea materialului recalculează întreaga estimare.",
+    "materialWarningWithoutPrice": "Schimbarea materialului se aplică întregii bucătării.",
     "depthHeading": "Adâncimea dulapurilor",
     "depthOption": "{cabinetDepthMm, number, ::group-off} mm",
     "depthWarning": "Schimbarea adâncimii blatului reconstruiește toate dulapurile și schimbă prețul acestora.",
+    "depthWarningWithoutPrice": "Schimbarea adâncimii blatului reconstruiește toate dulapurile.",
     "depthNotePriced": "{percent, plural, =0 {Adâncimea de {cabinetDepthMm, number, ::group-off} mm nu schimbă prețul.} other {Adâncimea de {cabinetDepthMm, number, ::group-off} mm scumpește dulapurile care se adâncesc cu # %.}}",
     "pricesUnavailable": "Prețurile nu pot fi afișate acum",
     "optionsUnavailable": "Opțiunile nu pot fi afișate acum",
@@ -429,6 +432,7 @@ declare const messages: {
     "kitchenHandleHint": "Se pune pe toate dulapurile care au mâner. Mânerul unui singur dulap îl poți schimba apoi din editorul lui.",
     "colourHeading": "Culoarea bucătăriei",
     "colourNote": "Culoarea nu schimbă prețul bucătăriei. Dulapurile cu o culoare individuală la modificarea culorii pentru întreagă bucătărie își păstrează culoarea.",
+    "colourNoteWithoutPrice": "Dulapurile cu o culoare individuală la modificarea culorii pentru întreagă bucătărie își păstrează culoarea.",
     "colourWarning": "Fiecare material are propriile culori, așa că la schimbarea materialului culoarea bucătăriei preia culoarea implicită a materialului nou.",
     "apply": "Aplică",
     "cancel": "Renunță",
@@ -453,6 +457,7 @@ declare const messages: {
     "bodyMobile": "Configurarea se face direct în model, așa că nu putem continua fără 3D. Deschide configuratorul pe alt telefon sau pe calculator — sau lasă-ne datele și îl configurăm împreună.",
     "bodyDesktop": "Configurarea se face direct în model, așa că nu putem continua fără 3D. Încearcă alt browser sau activează accelerarea grafică — ori lasă-ne datele și îl configurăm împreună.",
     "contactLink": "Vreau să mă contactați",
+    "noFakePreviewWithoutPrice": "Nu afișăm o previzualizare statică falsă: fără 3D nu există configurare reală.",
     "noFakePreview": "Nu afișăm o previzualizare statică falsă: fără 3D nu există configurare reală, deci nici preț."
   },
   "designLoadError": {
@@ -484,6 +489,7 @@ declare const messages: {
     "topBarTitle": "Contact",
     "heading": "Unde îți trimitem oferta?",
     "subheading": "Design-ul tău se atașează automat. Un consultant îl verifică și revine cu prețul final.",
+    "subheadingWithoutPrice": "Design-ul tău se atașează automat. Un consultant îl verifică și revine la tine.",
     "headingNoDesign": "Cum te putem contacta?",
     "subheadingNoDesign": "Spune-ne cum putem să te contactăm, iar un consultant revine la tine ca să configurăm bucătăria împreună.",
     "nameLabel": "Nume",

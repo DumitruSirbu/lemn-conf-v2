@@ -1,4 +1,4 @@
-// M21 W5 S10, the editor's notice: a save the server refused for a cabinet type the account may not use says so in the
+// The editor's notice: a save the server refused for a cabinet type the account may not use says so in the
 // panel, in the notice's own kind and the catalogue's words, with nothing to press. The design stays editable: the status
 // is no read-only state, and a panel that is read-only for its own reason says that reason instead.
 import { describe, expect, it } from "vitest";

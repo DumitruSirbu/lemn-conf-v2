@@ -133,6 +133,7 @@ function openSheetMarkupFor(access: {
   readonly saveStatus: SaveStatus;
 }): string {
   const view = describeGlobalSettings({
+    display: "shown",
     deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
     content: content,
     pricing: priceDesign({

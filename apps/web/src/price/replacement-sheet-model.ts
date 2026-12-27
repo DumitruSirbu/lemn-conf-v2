@@ -193,8 +193,8 @@ export interface SheetVocabulary {
   readonly offer: TierOfferAnswer;
   /** Whether the customer is shown a price (`withActivePriceBook` decides it from the organization's kind). `"hidden"`
    *  words the sheet without a price in it: no "to see the updated price", and no line saying when the price appears.
-   *  Absent reads as `"shown"`. */
-  readonly display?: PriceDisplay | undefined;
+   *  Required: a caller that could leave it out would fail open. */
+  readonly display: PriceDisplay;
 }
 
 export interface ReplacementRowView {
@@ -797,8 +797,8 @@ export function describeConfirmationLines({
   readonly alsoUpdated: boolean;
   readonly copy: ReplacementSheetCopy;
   /** `"hidden"`: no line says the price was updated, so every line takes its form without that sentence and the
-   *  merged "prices also moved" sentence is left out. Absent reads as `"shown"`. */
-  readonly display?: PriceDisplay | undefined;
+   *  merged "prices also moved" sentence is left out. Required: a caller that could leave it out would fail open. */
+  readonly display: PriceDisplay;
 }): readonly string[] {
   const isPriceHidden = display === "hidden";
   const ordered = CHANGE_ORDER.flatMap((kind) =>

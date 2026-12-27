@@ -28,6 +28,7 @@ import {
 
 import { swatchOf } from "@lemnaria/three-adapter";
 
+import { NOTHING_LOCKED } from "@/entitlement/cabinet-locks";
 import { pausedUntilMs, type SaveStatus } from "@/persistence/save-coalescer";
 import { describeEditability, type Editability } from "@/store/editability";
 import type { WriteAccess } from "@/store/configurator-store";
@@ -59,9 +60,9 @@ export interface OfferRow {
   readonly isCurrent: boolean;
   /** Whether §9's row is clickable, resolved here rather than inferred from the copy downstream. */
   readonly isDisabled: boolean;
-  /** Present, and `true`, only for a premium cabinet the visitor may not add (the owner's 2026-12-27 ruling): the row is
-   *  shown, after the usable ones, `aria-disabled` and never `disabled`. Absent otherwise, so an organization that locks
-   *  nothing gets the rows it always did. The row of the cabinet in place is never locked. */
+  /** Present, and `true`, only for a premium cabinet the visitor may not add: the row is shown, after the usable ones,
+   * `aria-disabled` and never `disabled`. Absent otherwise, so an organization that locks nothing gets the rows it
+   * always did. The row of the cabinet in place is never locked. */
   readonly isLocked?: true;
   /** Mockup frame 2B's thumbnail URL, resolved here; absent when no drawing is vendored (see
    *  `findCabinetThumbnailUrl`). */
@@ -396,9 +397,9 @@ export interface DescribePanelInput {
    *  shows the row is not made to name it. */
   readonly positionActions?: PositionActions | undefined;
   readonly rejection: RejectionReason | null;
-  /** Whether the selected body is of a cabinet type the visitor may not add, resolved by the caller from the page's list
-   *  through the catalogue (`isBodyOfLockedType`). Optional: absent is "no", so a surface that locks nothing says
-   *  nothing. */
+  /** Whether the selected body is of a cabinet type the visitor may not add, resolved by the caller from the page's
+   * list through the catalogue (`isBodyOfLockedType`). Optional: absent is "no", so a surface that locks nothing says
+   * nothing. */
   readonly isSelectedBodyOfLockedType?: boolean;
   /** The cabinet types the visitor may not add, as the page's list names them. An offer row is a catalogue row, so its
    *  `buildId` is its type. Optional: absent is nothing locked. */
@@ -698,8 +699,8 @@ function collectOfferedSections(
   return sections;
 }
 
-/** Present only where the sentence is true: a body of a locked type, on a panel that can edit, that offers a remove or a
- *  swap. A read-only panel, a void and a structural body offer neither, so they are told nothing. */
+/** Present only where the sentence is true: a body of a locked type, on a panel that can edit, that offers a remove or
+ * a swap. A read-only panel, a void and a structural body offer neither, so they are told nothing. */
 function describeLockedBodySection(
   input: DescribePanelInput,
   meta: SelectionMeta,
@@ -777,10 +778,8 @@ interface OfferRowAvailability {
   readonly lockedTypes: readonly string[];
 }
 
-const NOTHING_LOCKED: readonly string[] = [];
-
-/** The owner's order (2026-12-27): usable rows in `offersFor`'s order, then the locked ones in `offersFor`'s order. A
- *  stable partition that adds and removes none, and leaves the list as it was when nothing is locked. */
+/** Usable rows in `offersFor`'s order, then the locked ones in `offersFor`'s order: a stable partition that adds and
+ *  removes none, and leaves the list as it was when nothing is locked. */
 function usableRowsFirst(rows: readonly OfferRow[]): readonly OfferRow[] {
   const usable = rows.filter((row) => row.isLocked !== true);
   return usable.length === rows.length

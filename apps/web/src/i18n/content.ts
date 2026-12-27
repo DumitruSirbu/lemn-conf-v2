@@ -2794,6 +2794,8 @@ export function resolveContent(translate: ContentTranslator) {
         NO_CABINET: translate("review.refusalReasons.NO_CABINET"),
         BODIES_PAST_WALL: translate("review.refusalReasons.BODIES_PAST_WALL"),
       },
+      /** The sentence for a kitchen that cannot be priced, for a customer who is shown no price. */
+      pricingFailedWithoutPrice: translate("review.pricingFailedWithoutPrice"),
     },
     reviewScreen: {
       callToAction: translate("reviewScreen.callToAction"),
@@ -2821,6 +2823,9 @@ export function resolveContent(translate: ContentTranslator) {
       tierDelta: (addedAmount: string) =>
         translate("globalSettings.tierDelta", { addedAmount }),
       materialWarning: translate("globalSettings.materialWarning"),
+      materialWarningWithoutPrice: translate(
+        "globalSettings.materialWarningWithoutPrice",
+      ),
       applyRefused: (settingName: string, reason: string) =>
         translate("globalSettings.applyRefused", { settingName, reason }),
       pillMaterial: (tierName: string) =>
@@ -2842,11 +2847,17 @@ export function resolveContent(translate: ContentTranslator) {
       kitchenHandleHint: translate("globalSettings.kitchenHandleHint"),
       colourHeading: translate("globalSettings.colourHeading"),
       colourNote: translate("globalSettings.colourNote"),
+      colourNoteWithoutPrice: translate(
+        "globalSettings.colourNoteWithoutPrice",
+      ),
       colourWarning: translate("globalSettings.colourWarning"),
       depthHeading: translate("globalSettings.depthHeading"),
       depthOption: (cabinetDepthMm: number) =>
         translate("globalSettings.depthOption", { cabinetDepthMm }),
       depthWarning: translate("globalSettings.depthWarning"),
+      depthWarningWithoutPrice: translate(
+        "globalSettings.depthWarningWithoutPrice",
+      ),
       /** A whole-kitchen group's one line when no book can be read. Carries no figure. */
       pricesUnavailable: translate("globalSettings.pricesUnavailable"),
       /** The same line for a consumer organization, whose customer is shown no price: it names options, not prices. */
@@ -2877,6 +2888,9 @@ export function resolveContent(translate: ContentTranslator) {
       bodyDesktop: translate("webglUnavailable.bodyDesktop"),
       contactLink: translate("webglUnavailable.contactLink"),
       noFakePreview: translate("webglUnavailable.noFakePreview"),
+      noFakePreviewWithoutPrice: translate(
+        "webglUnavailable.noFakePreviewWithoutPrice",
+      ),
     },
     designLoadError: {
       title: translate("designLoadError.title"),
@@ -2911,6 +2925,7 @@ export function resolveContent(translate: ContentTranslator) {
       topBarTitle: translate("contact.topBarTitle"),
       heading: translate("contact.heading"),
       subheading: translate("contact.subheading"),
+      subheadingWithoutPrice: translate("contact.subheadingWithoutPrice"),
       headingNoDesign: translate("contact.headingNoDesign"),
       subheadingNoDesign: translate("contact.subheadingNoDesign"),
       nameLabel: translate("contact.nameLabel"),

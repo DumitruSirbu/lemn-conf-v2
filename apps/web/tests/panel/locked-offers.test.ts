@@ -1,4 +1,4 @@
-// M21 W5 S7: the owner's ruling of 2026-12-27. A premium cabinet the visitor cannot add is shown locked, after the usable
+// A premium cabinet the visitor cannot add is shown locked, after the usable
 // rows; the row of the cabinet in place is never locked; and with nothing locked the list is what it always was.
 import { describe, expect, it } from "vitest";
 

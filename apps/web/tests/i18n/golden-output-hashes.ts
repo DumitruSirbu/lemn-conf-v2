@@ -674,6 +674,8 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "b4745e53a4cfe7eae3150e311d5cc8d28212fd5845b357ce94ebc9eb007def6d",
   "content.static.contact.subheadingNoDesign":
     "aadfc188c57cd771906fe6030b5799bc4fa9181f3b6554c0d066f6cef1e073c8",
+  "content.static.contact.subheadingWithoutPrice":
+    "24cdf7fa10ec5b61d2a9aa7065760d051fbec026f20d1bd26168dee903622368",
   "content.static.contact.topBarTitle":
     "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
   "content.static.contact.unavailable":
@@ -772,12 +774,16 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "8eeb45a4c1771758345a3fb7c4dd85c148f27cbbfa1bd41e24b99a3b7bcd2308",
   "content.static.globalSettings.colourNote":
     "b9fc1c4ff65e5166dd167cc39150d354b8f465018b4e00fe89cba30c2a48ad0c",
+  "content.static.globalSettings.colourNoteWithoutPrice":
+    "009c4f96f7f1297a30d09eaaabc156a5acbd6fed1d37fda7b1c18394bd99effe",
   "content.static.globalSettings.colourWarning":
     "ed9a12b4ab7d61f8bb77bcbab7b3cd7806471bb070a758e4fc610215400b0eab",
   "content.static.globalSettings.depthHeading":
     "a480381ded2d349e40b810313fdfb2deaec5f8e4b5463828973314f180700f94",
   "content.static.globalSettings.depthWarning":
     "0a5ca4d9a78dd5fc90ea1da9e6142580aa9c15cd3453a04c4e6d60898bddb6e6",
+  "content.static.globalSettings.depthWarningWithoutPrice":
+    "6e6899502fcb523a65a143b88b043ddff7a63a0d1c9557ee8cf4a35d18f9b8d4",
   "content.static.globalSettings.groupAnchors.hardware":
     "a9cceaafd786fed87dc1381f90324801d8fc865949a00adff1bb99d3580cbd54",
   "content.static.globalSettings.groupAnchors.material":
@@ -800,6 +806,8 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "91b2cef03e9ed80eed0de5c931f05406e8653b63801ae607e0b2e49ba8c939a1",
   "content.static.globalSettings.materialWarning":
     "18712dd7b2ebd6962c99b3b3299096fe0aa748111624a0c99212e0f175963d1b",
+  "content.static.globalSettings.materialWarningWithoutPrice":
+    "7a79950745b32c4f7c89bcf102a73c2238826086941bd25592dec5141445fbcb",
   "content.static.globalSettings.open":
     "55f2ecf1930c61cfb278ab7a31933dc339130211cd94d7ce5dd6a1b0709d1239",
   "content.static.globalSettings.optionsUnavailable":
@@ -1090,6 +1098,8 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "a35a3851d68320f92b07859891dabb14e750ef8b12af123ce0cafe4e532c9d20",
   "content.static.replacementSheet.headerMaterialToChoose":
     "e06bee50c020f7298f0ce90b62113efd21bc2f330e8cb592dfc6ad57b62282c1",
+  "content.static.review.pricingFailedWithoutPrice":
+    "55103218f59b516bff0242beca3d2f8b2ea875ae201bca686e974b73f32c87f7",
   "content.static.review.refusalReasons.BODIES_PAST_WALL":
     "1b6865c75b202076ee4b4ba7e5d4ab3d08765cb1956379c39c438559f06678ef",
   "content.static.review.refusalReasons.NO_CABINET":
@@ -1144,6 +1154,8 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "dbbc7640dd924d5ab0bd005c118025e9f2faf0521f5f2465b96639424d583801",
   "content.static.webglUnavailable.noFakePreview":
     "358955a8f9361496a737c8a2d27f779456beb516c2634bd484991650653d6b60",
+  "content.static.webglUnavailable.noFakePreviewWithoutPrice":
+    "0e68c44741237ba13b1c76fba3c6123dc68fd9771bdf696a19cc1709e3cc2b74",
   "content.static.webglUnavailable.titleDesktop":
     "05ad3dccbd3b466b2591175041951270cef2efc2bd60d710a4a1aa8ef0f40237",
   "content.static.webglUnavailable.titleMobile":

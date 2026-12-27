@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S4, the browser's half: a client render of `HydrateAndConfigure` hands the page's lock list to the session store
+// The browser's half: a client render of `HydrateAndConfigure` hands the page's lock list to the session store
 // before the editor reads it, every render, and a caller that names no list says nothing is locked.
 import { KITCHEN_L_DESIGN, type DesignId } from "@lemnaria/configurator-domain";
 import { createElement } from "react";

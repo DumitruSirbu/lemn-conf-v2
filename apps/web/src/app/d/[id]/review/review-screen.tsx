@@ -11,12 +11,14 @@ import { useContent } from "@/i18n/use-content";
 import { OpenEditorLink } from "@/review/open-editor-link";
 import { editorHref } from "@/review/design-hrefs";
 import { listWholeKitchenRows } from "@/price/price-breakdown-model";
+import { usePriceDisplay } from "@/price/price-book-provider";
 import { ReviewGroups, ReviewWholeKitchenRows } from "@/review/review-groups";
 import {
   type AvailableReview,
   type ReviewView,
   type PriceFreeReview,
   priceFreeWholeKitchenRows,
+  refusalSentenceOf,
   type RefusedSubmit,
 } from "@/review/review-model";
 import { ReviewScene } from "@/review/review-scene";
@@ -177,13 +179,15 @@ function AvailableBody({
       <div data-section="wholeKitchenRows">
         <ReviewWholeKitchenRows rows={wholeKitchenRows} />
       </div>
-      <NotIncluded lines={review.notIncluded.lines} />
-      <div className={styles.disclaimer} data-section="disclaimer">
-        {review.kind === "available" ? (
+      {review.kind === "available" ? (
+        <NotIncluded lines={review.notIncluded.lines} />
+      ) : null}
+      {review.kind === "available" ? (
+        <div className={styles.disclaimer} data-section="disclaimer">
           <p className={styles.disclaimerLine}>{review.disclaimer.rounding}</p>
-        ) : null}
-        <p className={styles.disclaimerLine}>{review.disclaimer.notice}</p>
-      </div>
+          <p className={styles.disclaimerLine}>{review.disclaimer.notice}</p>
+        </div>
+      ) : null}
       {review.submit.kind === "refused" ? (
         <NamedBodies
           designId={designId}
@@ -290,6 +294,7 @@ function BottomRegion({
   readonly designId: DesignId;
 }) {
   const content = useContent();
+  const display = usePriceDisplay();
   const submit = review.submit;
   const regionRef = useRef<HTMLDivElement>(null);
   useKeepFocusAbove(regionRef);
@@ -306,7 +311,7 @@ function BottomRegion({
           className={styles.refusal}
           data-section="refusal"
         >
-          {content.review.refusalReasons[submit.code]}
+          {refusalSentenceOf(content, submit.code, display)}
         </p>
       ) : null}
       {saveWait.kind === "waiting" ? (

@@ -92,7 +92,8 @@ export class DailyAllowanceReachedError extends MintLimitReachedError {
   }
 }
 
-/** The status and code of a mint that carries no live session. Both are read: a `401` from anything else is not this. */
+/** The status and code of a mint that carries no live session. Both are read: a `401` from anything else is not
+ * this. */
 export const SIGN_IN_REQUIRED_STATUS = 401;
 export const SIGN_IN_REQUIRED_CODE = "SIGN_IN_REQUIRED";
 

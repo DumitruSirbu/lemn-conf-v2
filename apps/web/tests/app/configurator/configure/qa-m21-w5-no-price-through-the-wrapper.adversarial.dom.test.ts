@@ -70,6 +70,7 @@ import {
   serveRequestsAsConsumerOrganization,
   serveRequestsFrom,
 } from "../../../support/request-world";
+import { priceWordsIn } from "../../../support/price-words";
 import { SAMPLE_PRICE_ROOT } from "../../../support/sample-price-root";
 
 const { withActivePriceBook } = await import(
@@ -339,6 +340,7 @@ describe.each(LOCALES)("in %s", (locale) => {
         figuresIn(page, locale).length > 0 ||
         priceTestIdsDrawnIn(page).length > 0;
       expect(hasAPrice).toBe(true);
+      expect(priceWordsIn(everythingSaidIn(page), locale)).not.toEqual([]);
     });
 
     it("is drawn with no price, no price element and no price sentence on the consumer organization's host", async () => {
@@ -347,6 +349,7 @@ describe.each(LOCALES)("in %s", (locale) => {
       expect(priceTestIdsDrawnIn(page)).toEqual([]);
       expect(figuresIn(page, locale)).toEqual([]);
       expect(pricedSentencesIn(page, locale)).toEqual([]);
+      expect(priceWordsIn(everythingSaidIn(page), locale)).toEqual([]);
       expect(page.innerHTML).not.toContain(currencySuffixOf(locale).trim());
     });
   });

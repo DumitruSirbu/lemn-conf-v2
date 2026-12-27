@@ -74,6 +74,18 @@ export interface ReviewDisclaimer {
  *  error. */
 export type SubmitRefusalCode = keyof Content["review"]["refusalReasons"];
 
+/** The sentence a refusal is told in. A kitchen that cannot be priced is refused in words that do not speak of a price
+ *  for a customer who is shown none. */
+export function refusalSentenceOf(
+  content: Content,
+  code: SubmitRefusalCode,
+  display: PriceDisplay,
+): string {
+  return code === "PRICING_FAILED" && display === "hidden"
+    ? content.review.pricingFailedWithoutPrice
+    : content.review.refusalReasons[code];
+}
+
 /** A body named by the words its row prints, so the refusal and the list read alike. */
 export interface NamedBody {
   readonly placementId: string;
@@ -134,8 +146,9 @@ export interface ReviewGroupFields {
 
 /**
  * The review of a customer who is shown no price (a consumer organization): everything `AvailableReview` says except
- * the figure, the flagged total's sentence, the rounding note, every row's amount and the depth line, whose label states
- * a percentage. The rows, their names and facts, the refusal and the way to the contact form are the same, and so is the
+ * the figure, the flagged total's sentence, every row's amount, the depth line, whose label states a percentage, and
+ * the two blocks of prose about the price (what it leaves out, and that it is an estimate): there is nothing to
+ * qualify. The rows, their names and facts, the refusal and the way to the contact form are the same, and so is the
  * eligibility: hiding a price decides nothing about whether a kitchen may be sent.
  */
 export interface PriceFreeReview {
@@ -146,8 +159,6 @@ export interface PriceFreeReview {
   readonly groups: readonly ReviewGroupFields[];
   readonly rowDetails: Readonly<Record<string, ReviewRowDetail>>;
   readonly wholeKitchenRows: readonly ReviewRowFields[];
-  readonly notIncluded: ReviewNotIncludedSlot;
-  readonly disclaimer: { readonly notice: string };
   readonly submit: SubmitEligibility;
 }
 
@@ -194,8 +205,8 @@ export interface DescribeReviewInput {
   readonly groups: readonly DisplayGroup[];
 }
 
-/** The same inputs and the display, which every caller names: a caller that could leave it out would fail open, and read
- *  the review a customer who is shown prices reads. */
+/** The same inputs and the display, which every caller names: a caller that could leave it out would fail open, and
+ * read the review a customer who is shown prices reads. */
 export interface DescribeDisplayedReviewInput extends DescribeReviewInput {
   readonly display: PriceDisplay;
 }
@@ -231,10 +242,10 @@ export class ReviewInputDivergenceError extends Error {
 }
 
 /**
- * The review under a display, which is required. `"shown"` is the
- * review a manufacturer's customer reads and the shop's notice prints; `"hidden"` is the same review without a price in
- * it (`PriceFreeReview`), decided here and never by the screen. The inputs are checked before the rule is asked, so a
- * mismatch is this module's error and not the rule's; a kitchen that cannot be shown is unavailable under either display.
+ * The review under a display, which is required. `"shown"` is the review a manufacturer's customer reads and the
+ * shop's notice prints; `"hidden"` is the same review without a price in it (`PriceFreeReview`), decided here and
+ * never by the screen. The inputs are checked before the rule is asked, so a mismatch is this module's error and not
+ * the rule's; a kitchen that cannot be shown is unavailable under either display.
  */
 export function describeReview(
   input: DescribeDisplayedReviewInput & { readonly display: "shown" },
@@ -341,8 +352,6 @@ function describePriceFreeReview(
     })),
     rowDetails: describeRowDetails(groups, content),
     wholeKitchenRows: rows.wholeKitchenRows.map(withoutAmount),
-    notIncluded: describeNotIncludedSlot(content),
-    disclaimer: { notice: content.priceBreakdown.note },
     submit:
       eligibility.kind === "refused"
         ? toRefusedSubmit(input, eligibility.refusal)

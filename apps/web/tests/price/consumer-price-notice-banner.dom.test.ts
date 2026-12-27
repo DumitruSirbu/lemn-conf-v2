@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S2 (W5-3, the price notice): the calm notice a saved kitchen's owner is shown after prices moved or an accessory
+// The price notice: the calm notice a saved kitchen's owner is shown after prices moved or an accessory
 // was taken out. Under a consumer organization's hidden price display its prices sentence is never said, its accessory
 // line is, and a notice whose only news was the prices is not drawn at all. Each state is first mounted under "shown",
 // so a notice that never arrived cannot pass.

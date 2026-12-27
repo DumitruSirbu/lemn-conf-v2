@@ -1,4 +1,4 @@
-// M21 W5 S7, the property (W5-1, as corrected 2026-12-27): over random openings of the real generator's rooms (straight,
+// Over random openings of the real generator's rooms (straight,
 // L, right-hand L, U), the rows offered with a list are the same set as without it; the usable rows come first in
 // `offersFor`'s order and the locked rows after them in `offersFor`'s order; and only a listed type that is not the body
 // in place is ever locked. With nothing locked the rows are `offersFor`'s own.

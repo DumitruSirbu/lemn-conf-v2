@@ -9,7 +9,7 @@ import {
   PriceBookProvider,
   type PriceDisplay,
 } from "@/price/price-book-provider";
-import type { PriceBookRoot } from "@/price/price-book-root";
+import { NO_PRICE_BOOK, type PriceBookRoot } from "@/price/price-book-root";
 import { withCreatedRowKeys } from "@/translations/created-row-keys";
 
 /**
@@ -33,6 +33,25 @@ export async function withActivePriceBook(
     <PriceBookProvider
       root={renderedRootOf(await readActivePriceBook())}
       display={display}
+    >
+      {screen}
+    </PriceBookProvider>
+  );
+}
+
+/**
+ * A page's screen, told only whether the request's customer is shown a price. For a page that holds no figure and so
+ * needs no book, but has prose that must not speak of one: the book is not read and nothing of it is sent to the
+ * browser, so the screen is handed the book a tree without one has (`NO_PRICE_BOOK`).
+ */
+export async function withPriceDisplay(
+  screen: ReactNode,
+): Promise<ReactElement> {
+  const organization = await resolveRequestOrganization();
+  return (
+    <PriceBookProvider
+      root={NO_PRICE_BOOK}
+      display={priceDisplayOf(organization.kind)}
     >
       {screen}
     </PriceBookProvider>

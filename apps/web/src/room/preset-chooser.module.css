@@ -240,7 +240,7 @@
   border-radius: 50%;
 }
 
-/* A preset that holds a cabinet the visitor may not add (the owner's 2026-12-27 ruling): a padlock and one line, in the
+/* A preset that holds a cabinet the visitor may not add: a padlock and one line, in the
  * muted ink of a disabled thing, but at full strength so the reason reads at 390 px. */
 .lockedLine {
   display: flex;

@@ -19,13 +19,13 @@ import {
   clearPositionOutcome,
   usePositionOutcome,
 } from "./position-actions";
+import { LockIcon } from "@/components/lock-icon";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import styles from "./editor-panel.module.css";
 import {
   DoneIcon,
   ExtendArrowIcon,
-  LockIcon,
   RemoveIcon,
   SectionIcon,
 } from "./panel-icons";
@@ -743,8 +743,9 @@ function OfferRowView({
 }
 
 /** A locked row stays focusable and `aria-disabled` (so Tab reaches it and its reason is read), and its handler does
- *  nothing; a row that is also read-only or probe-pending keeps the native `disabled` it always had, with its own reason,
- *  and is marked only so the stylesheet and a test can tell it is locked. Nothing is added to an unlocked row. */
+ * nothing; a row that is also read-only or probe-pending keeps the native `disabled` it always had, with its own
+ * reason, and is marked only so the stylesheet and a test can tell it is locked. Nothing is added to an unlocked
+ * row. */
 function lockedAttributesOf(row: OfferRow): {
   "aria-disabled"?: true;
   "data-locked"?: "true";

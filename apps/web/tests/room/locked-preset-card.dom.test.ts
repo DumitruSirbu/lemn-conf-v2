@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S8, the list: a preset whose ADAPTED design holds a cabinet type the visitor may not add shows a padlock and one
+// The list: a preset whose ADAPTED design holds a cabinet type the visitor may not add shows a padlock and one
 // line on its card. A preset whose adaptation dropped that body is not locked. The order of the presets never changes, and
 // a visitor who locks nothing sees the cards as they always were.
 import { act } from "react";

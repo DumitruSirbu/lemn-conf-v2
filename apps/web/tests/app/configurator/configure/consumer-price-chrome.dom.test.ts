@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S1 (W5-3, editor chrome): the whole editor screen, under a consumer organization's hidden price display and an
+// Editor chrome: the whole editor screen, under a consumer organization's hidden price display and an
 // ACTIVE book, draws no price row, no price bar, no breakdown and no flagged-total sentence in any state that carries a
 // price. Every state is first mounted under "shown" and must draw the price surface; without that control, "no price"
 // would pass for a screen that drew nothing at all.

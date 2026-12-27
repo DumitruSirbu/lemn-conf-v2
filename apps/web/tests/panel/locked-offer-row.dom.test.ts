@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S7, as the screen mounts it: the real `usePanelView` and `EditorPanel` over the real store, with the page's list in
+// As the screen mounts it: the real `usePanelView` and `EditorPanel` over the real store, with the page's list in
 // it. A locked row is shown, last, `aria-disabled` and never `disabled`, with its reason inside the button; a press
 // changes nothing; and with nothing locked the rows' markup is the markup there always was.
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";

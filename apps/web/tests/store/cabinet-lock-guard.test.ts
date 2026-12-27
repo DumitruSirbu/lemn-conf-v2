@@ -1,4 +1,4 @@
-// M21 W5 S5: the store refuses a command that would add a cabinet type the page's list locks, whichever command it is, and
+// The store refuses a command that would add a cabinet type the page's list locks, whichever command it is, and
 // leaves every other command, and every body the design already holds, as it was. The domain code is
 // `CABINET_TYPE_LOCKED`; the server judges a save again, so this guard is the courteous half.
 import {

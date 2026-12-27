@@ -94,16 +94,6 @@ export function RemoveIcon({ className }: IconProps) {
   );
 }
 
-/** A padlock: the mark on a cabinet row the visitor may not add. Beside the cabinet's name, which the row's text names. */
-export function LockIcon({ className }: IconProps) {
-  return (
-    <Glyph className={className}>
-      <rect x="5" y="11" width="14" height="9" rx="2" />
-      <path d="M8 11V8a4 4 0 018 0v3" />
-    </Glyph>
-  );
-}
-
 /** Frame C draws the ✓ heavier than the other glyphs: it is white on the one green fill, and reads as the button. */
 const DONE_STROKE_WIDTH = 2.4;
 

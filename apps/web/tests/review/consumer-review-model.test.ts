@@ -1,4 +1,4 @@
-// M21 W5 S3 (W5-3, the review model): `describeReview` under a consumer organization's hidden price display answers a
+// The review model: `describeReview` under a consumer organization's hidden price display answers a
 // review with no figure, no amount on any row, no rounding note, no flagged-total sentence and no depth line (whose label
 // states a percentage), and it decides eligibility exactly as the shown one does: hiding a price changes what is drawn,
 // never whether a kitchen may be sent. Every case sets the hidden review against the shown one of the same priced kitchen.
@@ -17,8 +17,10 @@ import {
 import type { PriceDisplay } from "@/price/price-display";
 import {
   describeReview,
+  refusalSentenceOf,
   type PriceFreeReview,
   type ReviewView,
+  type SubmitRefusalCode,
 } from "@/review/review-model";
 
 import roMessages from "../../src/messages/ro.json";
@@ -84,7 +86,8 @@ describe("a priced kitchen", () => {
     expect(free).not.toHaveProperty("figure");
     expect(free).not.toHaveProperty("overflowWarning");
     expect(free).not.toHaveProperty("depthLine");
-    expect(free.disclaimer).not.toHaveProperty("rounding");
+    expect(free).not.toHaveProperty("disclaimer");
+    expect(free).not.toHaveProperty("notIncluded");
     for (const row of [
       ...free.groups.flatMap((group) => group.rows),
       ...free.wholeKitchenRows,
@@ -103,7 +106,6 @@ describe("a priced kitchen", () => {
     expect(free.roomLine).toBe(shown.roomLine);
     expect(free.settingsRow).toEqual(shown.settingsRow);
     expect(free.rowDetails).toEqual(shown.rowDetails);
-    expect(free.notIncluded).toEqual(shown.notIncluded);
     expect(free.submit).toEqual(shown.submit);
     expect(
       free.groups.map(({ key, heading, rows }) => [
@@ -218,5 +220,29 @@ describe("the production callers of describeReview", () => {
         expect(call[1], path).toMatch(/\bdisplay\b/u);
       }
     }
+  });
+});
+
+describe("the sentence a refusal is told in", () => {
+  it("is the shared one for every code under a shown display", () => {
+    for (const code of Object.keys(
+      ro.review.refusalReasons,
+    ) as SubmitRefusalCode[]) {
+      expect(refusalSentenceOf(ro, code, "shown")).toBe(
+        ro.review.refusalReasons[code],
+      );
+    }
+  });
+
+  it("speaks of no price when the kitchen cannot be priced and the display is hidden, and changes no other code", () => {
+    expect(refusalSentenceOf(ro, "PRICING_FAILED", "hidden")).toBe(
+      ro.review.pricingFailedWithoutPrice,
+    );
+    expect(refusalSentenceOf(ro, "NO_CABINET", "hidden")).toBe(
+      ro.review.refusalReasons.NO_CABINET,
+    );
+    expect(refusalSentenceOf(ro, "BODIES_PAST_WALL", "hidden")).toBe(
+      ro.review.refusalReasons.BODIES_PAST_WALL,
+    );
   });
 });

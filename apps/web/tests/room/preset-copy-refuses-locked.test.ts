@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S8: the copy hook itself refuses a preset that holds a type the visitor may not add, before any attempt is made.
+// The copy hook itself refuses a preset that holds a type the visitor may not add, before any attempt is made.
 // A programmatic `select`, with no button in the way, mints nothing: that is the guard, and the disabled button is only
 // its courtesy.
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";

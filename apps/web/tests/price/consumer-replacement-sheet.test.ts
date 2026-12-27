@@ -1,4 +1,4 @@
-// M21 W5 S2 (W5-3, the replacement sheet): under a consumer organization's hidden price display the sheet is worded with
+// The replacement sheet: under a consumer organization's hidden price display the sheet is worded with
 // no price in it: the body names no updated price, a chooser says nothing of when the price appears, and the confirmation
 // closes no line with "the price was updated" and merges no "prices also moved". The sheet itself stays: it is about a
 // withdrawn option, not a price. Each case is read against the same kitchen under "shown", so a sheet that said nothing
@@ -227,7 +227,12 @@ describe("the confirmation after a choice", () => {
 
   it("is the same with no display named, which is what a tree with no provider reads", () => {
     expect(
-      describeConfirmationLines({ changes: CHANGES, alsoUpdated: true, copy }),
+      describeConfirmationLines({
+        display: "shown",
+        changes: CHANGES,
+        alsoUpdated: true,
+        copy,
+      }),
     ).toEqual(
       describeConfirmationLines({
         changes: CHANGES,

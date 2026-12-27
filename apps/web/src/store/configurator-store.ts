@@ -48,6 +48,7 @@ import type { DesignRevision } from "@lemnaria/persistence";
 import { useContext, useSyncExternalStore } from "react";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 
+import { NOTHING_LOCKED } from "@/entitlement/cabinet-locks";
 import { sessionConfigurationRepository } from "@/persistence/fetch-configuration-repository";
 import { reportOverwriteReadFailure } from "@/persistence/report-overwrite-read-failure";
 import {
@@ -261,8 +262,6 @@ export interface ConfiguratorState {
   readonly overwriteConflict: () => void;
 }
 
-const NO_LOCKED_CABINET_TYPES: readonly string[] = [];
-
 function hasSameTypes(
   held: readonly string[],
   offered: readonly string[],
@@ -329,6 +328,12 @@ export interface ConfiguratorStoreOptions {
    * Other store instances have no background writer and leave this unset.
    */
   readonly adoptWaitingWrite?: (id: DesignId) => WaitingWrite | undefined;
+  /**
+   * Told when a load has replaced the screen with the stored copy and no write is held for it: a refusal of an earlier
+   * document for a cabinet the account may not use no longer describes what is shown.
+   * Other store instances have no background writer and leave this unset.
+   */
+  readonly releasePremiumLock?: (id: DesignId) => void;
   /** The overwrite half of WEB-003's conflict choice, wired to the coalescer at the singleton seam.
    *  Other store instances have no background writer and leave this unset. */
   readonly onOverwriteRequested?: (design: Design) => void;
@@ -481,10 +486,19 @@ export function createConfiguratorStore(
     };
   };
 
+  /** A press the store's own guard refused after the preflight accepted it. */
+  const refusedPress = (
+    setting: WholeKitchenSetting,
+    reason: RejectionReason | null,
+  ): WholeKitchenApplyOutcome => {
+    if (reason === null) throw new Error("A refused press left no rejection.");
+    return { committed: false, setting, reason };
+  };
+
   return create<ConfiguratorState>((set, get) => {
     /** Apply and schedule in one `set()`; shared by the targeted commands and the whole-kitchen pair, which
      *  have no target. */
-    const applyResult = (commandResult: CommandResult) => {
+    const applyResult = (commandResult: CommandResult): boolean => {
       const state = get();
       // The catalogue comes from the result's own design: a depth change is the only command that moves it,
       // so it is never applied against the previous depth's map. A refusal needs no branch: it cannot change
@@ -506,7 +520,7 @@ export function createConfiguratorStore(
       });
       if (!application.applied) {
         set(application.state);
-        return;
+        return false;
       }
       // The catalogue follows the held depth; the probe does not (ADR 0076 decision 2).
       set({
@@ -517,6 +531,7 @@ export function createConfiguratorStore(
           !hasSameContent(state.design, application.state.design),
       });
       onDesignChanged(application.state.design);
+      return true;
     };
 
     /** Call, apply, schedule in one `set()`. With no selected target the domain is never reached: the store
@@ -777,7 +792,10 @@ export function createConfiguratorStore(
           };
         }
         // `"unchanged"` runs no command and schedules no save: an untouched sheet leaves `updatedAt` as found.
-        if (preflight.outcome === "ready") applyResult(preflight.result);
+        if (preflight.outcome === "ready" && !applyResult(preflight.result)) {
+          // The guard held the press to the locked types, so nothing was committed: say what the sheet must keep.
+          return refusedPress(preflight.setting, get().lastRejection);
+        }
         return { committed: true };
       },
       probeAt: options.probeAt,
@@ -802,7 +820,7 @@ export function createConfiguratorStore(
       canWrite: options.canWrite ?? true,
       hasPersistedSuccessfully: designId !== null,
       hasBeenEdited: false,
-      lockedCabinetTypes: NO_LOCKED_CABINET_TYPES,
+      lockedCabinetTypes: NOTHING_LOCKED,
       applyCabinetLocks: (lockedTypes) => {
         if (hasSameTypes(get().lockedCabinetTypes, lockedTypes)) return;
         set({ lockedCabinetTypes: [...lockedTypes] });
@@ -811,6 +829,8 @@ export function createConfiguratorStore(
         if (get().designId !== loaded.designId)
           options.onDesignIdentityChanged?.();
         const waiting = waitingWriteFor(loaded, options);
+        if (waiting === undefined && loaded.canWrite !== false)
+          options.releasePremiumLock?.(loaded.designId);
         set({
           ...derivedViewOf(waiting?.design ?? loaded.design),
           designId: loaded.designId,
@@ -947,6 +967,9 @@ const sessionStore = createConfiguratorStore({
   onDesignIdentityChanged: advanceSaveGeneration,
   onOverwriteRequested: overwriteConflictingDesign,
   adoptWaitingWrite: (id) => sessionSaveCoalescer().adoptWaitingWrite(id),
+  releasePremiumLock: (id) => {
+    sessionSaveCoalescer().releasePremiumLock(id);
+  },
 });
 
 function selectWholeState(state: ConfiguratorState): ConfiguratorState {

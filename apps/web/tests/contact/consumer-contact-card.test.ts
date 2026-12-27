@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S3 (W5-3, the contact page): under a consumer organization's hidden price display and an ACTIVE book, the card
+// The contact page: under a consumer organization's hidden price display and an ACTIVE book, the card
 // that says what is being sent carries the room and no figure, and nothing on the page states a currency, a tier delta or
 // a depth percentage. The form, the refusal and the review link are the same. Each case is first drawn under "shown", where
 // the card carries its figure, so a card that drew nothing cannot pass. What a person could read is swept in both locales.

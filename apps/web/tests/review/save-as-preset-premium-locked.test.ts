@@ -1,4 +1,4 @@
-// M21 W5 S10: Save as preset treats a premium-locked save as it treats a stopped one: blocked, never "waiting", since no
+// Save as preset treats a premium-locked save as it treats a stopped one: blocked, never "waiting", since no
 // save will land and a dialog that waits for one would wait for ever.
 import { KITCHEN_L_DESIGN, type DesignId } from "@lemnaria/configurator-domain";
 import { describe, expect, it } from "vitest";

@@ -77,6 +77,7 @@ function inputFor(
   overrides: Partial<DescribeGlobalSettingsInput> = {},
 ): DescribeGlobalSettingsInput {
   return {
+    display: "shown",
     deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
     content: overrides.content ?? content,
     pricing: pricingOf(KITCHEN_L_DESIGN),
@@ -509,6 +510,7 @@ describe("a stored tier the book no longer offers", () => {
 
   function withdrawnView(): GlobalSettingsView {
     return describeGlobalSettings({
+      display: "shown",
       deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
       content: content,
       pricing: pricingOf(withdrawn),

@@ -65,6 +65,19 @@
   text-wrap: pretty;
 }
 
+/* A finger's width tall, since it is the one way forward the sentence above it leaves. */
+.link {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: var(--touch-target);
+  margin: -11px -13px -11px 0;
+  padding: 0 13px 0 6px;
+  font: 700 12.5px/1.45 var(--font-ui);
+  color: var(--notice-ink);
+  text-decoration: underline;
+}
+
 .spinner {
   flex: 0 0 15px;
   width: 15px;

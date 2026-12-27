@@ -32,6 +32,7 @@ import DesignPage from "../../src/app/[locale]/d/[id]/page";
 import ReviewPage from "../../src/app/[locale]/d/[id]/review/page";
 import { DesignLoadError } from "../../src/app/d/[id]/design-load-error";
 import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
+import { withoutPriceDisplay } from "../support/without-price-display";
 import {
   contextResult,
   isContextQuery,
@@ -219,7 +220,7 @@ async function renderDoor(door: Door, id: string): Promise<unknown> {
     case "contact":
       return ContactPage({ params });
     case "done":
-      return DonePage({ params });
+      return withoutPriceDisplay(await DonePage({ params }));
   }
 }
 

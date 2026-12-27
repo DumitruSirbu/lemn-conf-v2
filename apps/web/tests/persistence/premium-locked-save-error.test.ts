@@ -1,4 +1,4 @@
-// M21 W5 S9: a save answered 422 with exactly PREMIUM_CABINET_LOCKED is its own terminal failure. The body is read once and
+// A save answered 422 with exactly PREMIUM_CABINET_LOCKED is its own terminal failure. The body is read once and
 // the code compared exactly; a 422 with another code, or none, is the terminal failure it always was, and the same code
 // under another status or on the mint is not this.
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";

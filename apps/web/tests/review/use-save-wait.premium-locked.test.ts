@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// M21 W5 S10, the review's unsaved-edit line: with a premium-locked save the review says the editor's own sentence, as a
+// The review's unsaved-edit line: with a premium-locked save the review says the editor's own sentence, as a
 // failure, and does not send the customer to settle it in the editor, since reloading is the only recovery.
 import { KITCHEN_L_DESIGN, type DesignId } from "@lemnaria/configurator-domain";
 import { NextIntlClientProvider } from "next-intl";

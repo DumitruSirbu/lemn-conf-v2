@@ -144,11 +144,11 @@ function roomDraftFor(room: DesignRoom): RoomDraft {
 /**
  * The footer's primary control in three positions. Working, and a finished hand-off (`handoff: "saved"`, see
  * `HandoffStatus`): a `<div>` announcing the run, the shape ADR 0104 decision 6 gives a control that performs
- * nothing. Write failed: a `<button>` that re-runs the composition's own attempt. A creation refused for good (the day's
- * limit, the spent allowance, no session, a session that may not make a design, a premium cabinet the account may not use): nothing, since an attempt would be
- * refused again and the way out is *Înapoi*. Composition failed: nothing, since
- * a busy control reading *Se compune…* under *Compunerea nu s-a putut finaliza* would promise an arrival that is
- * not coming; the way out is *Înapoi*.
+ * nothing. Write failed: a `<button>` that re-runs the composition's own attempt. A creation refused for good (the
+ * day's limit, the spent allowance, no session, a session that may not make a design, a premium cabinet the account
+ * may not use): nothing, since an attempt would be refused again and the way out is *Înapoi*. Composition failed:
+ * nothing, since a busy control reading *Se compune…* under *Compunerea nu s-a putut finaliza* would promise an
+ * arrival that is not coming; the way out is *Înapoi*.
  */
 function ComposeCta({
   run,

@@ -16,7 +16,12 @@ import { useContent } from "@/i18n/use-content";
 import { routing, type AppLocale } from "@/i18n/routing";
 import { ReviewLink } from "@/result/review-link";
 import { OpenEditorLink } from "@/review/open-editor-link";
-import type { ReviewView, RefusedSubmit } from "@/review/review-model";
+import { usePriceDisplay } from "@/price/price-book-provider";
+import {
+  refusalSentenceOf,
+  type ReviewView,
+  type RefusedSubmit,
+} from "@/review/review-model";
 import { useReview } from "@/review/use-review";
 import { useWebGLSupport } from "@/scene/webgl-support";
 import { CallShopLink } from "@/shop/call-shop-link";
@@ -198,6 +203,7 @@ function DesignContactBody({
 }) {
   const content = useContent();
   const review = useReview();
+  const isPriceShown = usePriceDisplay() === "shown";
   const refusal = refusalOf(review);
   if (refusal !== undefined && submission.phase.kind !== "sent") {
     return <RefusedDesign designId={designId} refusal={refusal} />;
@@ -213,7 +219,9 @@ function DesignContactBody({
       sendingLine={content.contact.sendingLine}
       intro={{
         heading: content.contact.heading,
-        subheading: content.contact.subheading,
+        subheading: isPriceShown
+          ? content.contact.subheading
+          : content.contact.subheadingWithoutPrice,
       }}
       whenSent={<LeaveForDone designId={designId} />}
       kept={{ sentence: content.submissionResult.failureKept, card }}
@@ -455,13 +463,14 @@ function RefusedDesign({
   readonly refusal: RefusedSubmit;
 }) {
   const content = useContent();
+  const display = usePriceDisplay();
   return (
     <div className={styles.body} data-testid="contact-refused">
       <div className={styles.head}>
         <h1 className={styles.heading}>{content.review.title}</h1>
       </div>
       <p className={styles.refusal} data-section="refusal">
-        {content.review.refusalReasons[refusal.code]}
+        {refusalSentenceOf(content, refusal.code, display)}
       </p>
       <ReviewLink
         designId={designId}

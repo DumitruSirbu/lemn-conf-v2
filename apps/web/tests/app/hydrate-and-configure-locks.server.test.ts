@@ -1,4 +1,4 @@
-// M21 W5 S4, the server's half (ADR 0133 decision 4): node environment, no `window`. A server render of
+// The server's half (ADR 0133 decision 4): node environment, no `window`. A server render of
 // `HydrateAndConfigure` writes no module store, the lock list included: the process-wide store is shared by every request.
 import { KITCHEN_L_DESIGN, type DesignId } from "@lemnaria/configurator-domain";
 import { createElement } from "react";
