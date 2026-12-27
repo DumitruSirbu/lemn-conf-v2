@@ -1,3 +1,7 @@
+import {
+  FakeOrganizationDirectory,
+  OrganizationDirectoryError,
+} from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TRUSTED_HOST_SOURCE_VARIABLE } from "@/lib/server/organization/host-source";
@@ -6,6 +10,8 @@ import {
   ACME,
   ACME_HOST,
   BETA_HOST,
+  LEMNARIA,
+  SUSPENDED_HOST,
   directoryWithFallback,
   directoryWithoutFallback,
 } from "./directory-for-tests";
@@ -76,9 +82,33 @@ describe("a route handler that calls the resolver directly (W3-5)", () => {
     expect(await statusOfRouteHandler()).toBe(200);
   });
 
-  it("answers 404 for a mapped host whose organization is not active", async () => {
+  it("throws OrganizationSuspendedError, and never answers the fallback, for a mapped host whose organization is suspended", async () => {
     request.directory = directoryWithFallback();
-    request.headers = new Headers({ host: "suspended.example" });
+    request.headers = new Headers({ host: SUSPENDED_HOST });
+    const { resolveRequestOrganization, OrganizationSuspendedError } =
+      await import("@/lib/server/organization/request-organization");
+
+    await expect(resolveRequestOrganization()).rejects.toBeInstanceOf(
+      OrganizationSuspendedError,
+    );
+  });
+
+  it("does not make the suspended error an OrganizationDirectoryError, so the messages' directory fallback cannot catch it", async () => {
+    const { OrganizationSuspendedError } = await import(
+      "@/lib/server/organization/request-organization"
+    );
+
+    expect(new OrganizationSuspendedError()).not.toBeInstanceOf(
+      OrganizationDirectoryError,
+    );
+  });
+
+  it("answers 404 for a mapped host whose status is neither active nor suspended", async () => {
+    request.directory = new FakeOrganizationDirectory({
+      organizations: [LEMNARIA, { ...ACME, status: "archived" }],
+      domains: [{ host: ACME_HOST, organizationId: ACME.id }],
+    });
+    request.headers = new Headers({ host: ACME_HOST });
 
     expect(await statusOfRouteHandler()).toBe(404);
   });

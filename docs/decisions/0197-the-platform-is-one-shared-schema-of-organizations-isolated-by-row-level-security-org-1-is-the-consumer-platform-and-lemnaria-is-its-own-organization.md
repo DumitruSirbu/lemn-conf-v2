@@ -638,6 +638,48 @@ Recorded from [`M18-W9-no-default-plan.md`](../milestones/done/M18-W9-no-default
   `organization_id` lands silently in organization 2 rather than failing. This is accepted because pre-M18 code may need
   to run. The runbook counts organization 2's rows per tenant table before the disable and again after the re-enable (`cc9241ac`); each table that grew, and by how much, goes in the record's reason, never the rows.
 
+## Dated note — 2026-12-23, M23 wave W1, on decision 6 (the scribe; the earlier text is not edited)
+
+**Built on M23's branch, not merged; database checks pending (migration `0056` applied nowhere, no live test run).**
+Recorded from [`M23-W1-host-gate-plan.md`](../milestones/M23-W1-host-gate-plan.md); figures [coord, relayed].
+
+- **The snapshot replaces `HOST_ANSWER_TTL_MS` and `host-resolution-cache.ts`.** The file is deleted [source-verified:
+  the TTL constant no longer appears under `apps/web/src`]. One snapshot of the host directory is refreshed after 30 s,
+  asked once at a time, with a **5,000 ms deadline** that rejects as `unavailable`; a failed refresh is not served stale.
+- **Suspension is its own outcome.** A suspended organization answers `503` (the proxy, and the code behind it), never
+  `404` and never the fallback. Any other status but `active` stays `not-found`.
+- **A bad organization row fails only its own hosts** (`unexpected-answer`); it is never the fallback.
+- **The caveat near line 508 (failure lines) is partly superseded.** The per-host 30 s cache it names no longer exists,
+  but the failure line still resolves late, now against the snapshot, so one request can still be judged under two
+  organizations if a refresh lands between its resolutions (backlog 412).
+- Not decided here: owner question Q14 (what other organizations' hosts show in a full directory outage), and the neutral
+  `503` page (M23 Q12).
+
+## Dated note — 2026-12-23, M23 wave W3, on decision 13 (the scribe; the earlier text is not edited)
+
+**Built on M23's branch, not merged; database checks pending (migration `0058` is not written yet, it is slice I's; no
+live test run).** Recorded from [`M23-W3-platform-ceiling-plan.md`](../milestones/M23-W3-platform-ceiling-plan.md)
+*As built*; figures are the plan's and the owner has not ruled on them (M18 Q7's yes covers the ceiling, not these
+numbers).
+
+- **The ceiling Q7 asked for now exists in code, for mail only.** One counter for the platform, with no organization in
+  its key, beside each organization's own bucket and never instead of it. A closed set `PLATFORM_CEILINGS` in
+  `limit-policy.ts`, apart from the policies; a key cannot carry an organization, because its digest purpose allows no
+  such field. The counter's table (`platform_rate_limit_counters`, no `organization_id`, no policy) is a platform
+  table in the sense of decision 9 and is **specified, not created**.
+- **Where it applies.** A decorator inside both mail-sender factories, so contact notices, the staff digest and account
+  mail are counted with no edit to their paths. A refusal answers the existing `quota-spent` outcome; no outcome kind is
+  added. The nightly prune gains a platform step.
+- **Figures [plan; proposed, not ruled].** `platform-mail-sent`: 400 a UTC day, 10,000 for the e2e twin
+  [source-verified: `limit-policy.ts:1158-1159`]. Six sign-up and directory-miss ceilings are defined with no production
+  caller until W4 and W5; four of their figures are proposed by the plan because Q7 gave none.
+- **A counter that cannot answer lets the mail through**, after at most 1,000 ms [source-verified for the constant:
+  `platform-mail-ceiling.ts:14`; the rule is the plan's D8]. Not owner-ruled.
+- **What this does not discharge.** Decision 13 requires the ceiling **before a second organization is reachable (gate
+  G2)**. It is not met until `0058` and its grant are applied and checked, and the six sign-up and miss ceilings are
+  wired (W4, W5). The ceiling counts attempts, not deliveries, so a flood of account mail spends the figure the shop's
+  own notices use.
+
 ## Dated note — 2026-12-24, M18 is live (decisions 5, 8, 11 and 12; the earlier text is not edited)
 
 Run by the owner with [`m18-deploy-order.md`](../runbooks/m18-deploy-order.md); the coordinator prepared the commands, read
@@ -662,3 +704,13 @@ each output the owner pasted, and at the owner's request made the merge [run, 20
 - **In use.** On production after `0055`, a sign-in, a new design, its save and a save as preset answered 200 or 201, with no
   error in the log.
 - **Kept until the owner retires them:** the Neon branches `before-m18-preview` and `before-m18-production`.
+
+## Dated note — 2026-12-25, M23 wave W5, on the platform's name (the earlier text is not edited)
+
+- **The platform's name is Furniture Builder.** Owner, 2026-12-25, relayed by the M18 session: *"Main name for white list
+  will be Furniture Builder and I accept textx"*, read as "white label" and "texts".
+- It stands wherever the platform speaks for itself, first on organization sign-up: the pages, their titles, and the sign-up
+  mail's subject, body and sender name. It is one constant in code, never a word in a message file.
+- Lemnaria (organization 2) keeps its own name on its site, in its mail and on its documents.
+- It decides no domain, sender address, logo or Russian text, and changes no row of any database. The name's trademark is
+  not checked. The rest of OD-4 in the [roadmap](../PLATFORM_ROADMAP.md) stays open.

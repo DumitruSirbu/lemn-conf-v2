@@ -87,6 +87,15 @@ function workingRowSource() {
       updated_at: "2026-11-01T00:00:00.000Z",
       updated_by_account_id: null,
     }),
+    fetchOrganizationSettings: vi.fn().mockResolvedValue({
+      locales: ["ro"],
+      default_locale: "ro",
+      display_name: "Acme",
+      notification_address: null,
+      uses_deployment_notification_address: false,
+      uses_deployment_shop_phone: false,
+      uses_deployment_origin: false,
+    }),
     findUnauditedTranslationVersions: vi.fn().mockResolvedValue([]),
   };
 }
@@ -378,7 +387,7 @@ describe("authorized run through the production wiring", () => {
       organizations: ORGANIZATIONS.map((organizationId) => ({
         organizationId,
         status: "rotation-failed",
-        rowCount: 3,
+        rowCount: 4,
       })),
     });
     for (const sentinel of SENTINELS) {
@@ -388,7 +397,7 @@ describe("authorized run through the production wiring", () => {
     }
   });
 
-  it("counts the three singleton records as each organization's rowCount of an empty database", async () => {
+  it("counts the four singleton records as each organization's rowCount of an empty database", async () => {
     const response = await routeModule.GET(authorized());
 
     expect(await response.json()).toMatchObject({
@@ -396,7 +405,7 @@ describe("authorized run through the production wiring", () => {
       organizations: ORGANIZATIONS.map((organizationId) => ({
         organizationId,
         status: "ok",
-        rowCount: 3,
+        rowCount: 4,
       })),
     });
   });

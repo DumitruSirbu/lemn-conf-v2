@@ -172,19 +172,21 @@ describe("the localized content resolver", () => {
   });
 
   it.each(CATALOGUES)(
-    "maps all 284 resolved strings through the %s catalogue",
+    "maps all 287 resolved strings through the %s catalogue",
     (locale, messages) => {
       const { content, translate } = contentAndOracleFor(locale, messages);
       const leaves = stringLeaves(content);
 
-      expect(leaves).toHaveLength(284);
+      expect(leaves).toHaveLength(287);
       for (const { path, value } of leaves) {
         // The step is stated twice — as a sentence and as the top bar's pill — from one pair of
         // numbers, so neither spelling can drift from the other.
         const expected =
           path === "configure.step" || path === "configure.stepPill"
             ? translate(path, { step: 2, totalSteps: 4 })
-            : translate(path);
+            : path === "leadNotice.noReply"
+              ? translate(path, { brand: translate("brand") })
+              : translate(path);
         expect(value, path).toBe(expected);
         expect(value, path).not.toBe("");
       }
@@ -363,6 +365,7 @@ describe("the localized content resolver", () => {
         translate("submissionResult.whatsappMessageToShop", {
           reference: "reference-token",
           link: "link-token",
+          brand: translate("brand"),
         }),
       );
       expect(content.submissionResult.alreadySentAdvice("phone-token")).toBe(

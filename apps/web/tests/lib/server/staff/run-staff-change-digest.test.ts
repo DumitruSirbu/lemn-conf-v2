@@ -9,8 +9,6 @@ import {
   type FakeMailSender,
 } from "@/lib/server/mail/fake-mail-sender";
 import type { MailOutcome } from "@/lib/server/mail/mail-sender";
-import { staffChangeDigestCopy } from "@/lib/server/mail/staff-change-digest";
-import type { PublicOrigin } from "@/lib/server/public-origin";
 import {
   runStaffChangeDigest,
   type StaffChangeDigestPorts,
@@ -22,6 +20,12 @@ import {
 } from "../../../support/account-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import {
+  DIGEST_TEST_ORIGIN,
+  digestPortsOf,
+  lemnariaIdentity,
+  resolvedOutcomeOf,
+} from "../../../support/staff-digest-ports";
+import {
   currentSeenWorld,
   freshSeenWorld,
   plantSeenKitchen,
@@ -29,7 +33,6 @@ import {
 
 const FIRST_RUN = new Date("2026-10-20T05:00:00.000Z");
 const NEXT_DAY_RUN = new Date("2026-10-21T05:00:00.000Z");
-const ORIGIN = "https://lemnaria.example" as PublicOrigin;
 const REFUSED: MailOutcome = { ok: false, kind: "refused" };
 
 let sender: FakeMailSender;
@@ -47,23 +50,30 @@ beforeEach(() => {
 });
 
 function portsOver(store: KitchenChangeStore): StaffChangeDigestPorts {
-  return {
-    organizationId: LEMNARIA_ORGANIZATION_ID,
-    openStore: () => store,
-    now: () => runAt,
-    createSender: () =>
-      isMailConfigured
-        ? { kind: "sender", sender }
-        : { kind: "unavailable", variables: ["GOOGLE_EMAIL"] },
-    readPublicOrigin: () =>
-      isOriginConfigured
-        ? { status: "configured", origin: ORIGIN }
-        : {
-            status: "unavailable",
-            variable: "NEXT_PUBLIC_SITE_ORIGIN" as never,
-          },
-    copy: () => staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID),
-  };
+  return digestPortsOf(
+    {
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      openStore: () => store,
+      now: () => runAt,
+      sender,
+    },
+    {
+      createSender: () =>
+        isMailConfigured
+          ? { kind: "sender", sender }
+          : { kind: "unavailable", variables: ["GOOGLE_EMAIL"] },
+      readIdentity: () =>
+        Promise.resolve(
+          resolvedOutcomeOf(
+            lemnariaIdentity({
+              origin: isOriginConfigured
+                ? { status: "origin", origin: DIGEST_TEST_ORIGIN }
+                : { status: "none", reason: "deployment-origin-unset" },
+            }),
+          ),
+        ),
+    },
+  );
 }
 
 function run(store: KitchenChangeStore = currentSeenWorld().port) {
@@ -215,11 +225,12 @@ describe("the staff change digest run", () => {
   it("claims nothing when the copy cannot be resolved, so a later run the same day still sends", async () => {
     plantChangedKitchen();
     let isCopyBroken = true;
+    const unbroken = portsOver(currentSeenWorld().port);
     const ports = {
-      ...portsOver(currentSeenWorld().port),
-      copy: () => {
+      ...unbroken,
+      copy: (request: Parameters<StaffChangeDigestPorts["copy"]>[0]) => {
         if (isCopyBroken) throw new Error(DRIVER_FAILURE_MARKER);
-        return staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID);
+        return unbroken.copy(request);
       },
     };
 

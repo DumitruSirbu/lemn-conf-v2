@@ -581,7 +581,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "M18 W8a S5: walks the price-dashboard backup's six-table read path over the job executor for two manufacturers it creates under its own marker (ids from 3, never organization 2), compares each table's count with the owner's count of that organization's rows only, removes its rows and organizations, asserts no whole-table figure",
+      "M18 W8a S5: walks the price-dashboard backup's seven-table read path over the job executor for two manufacturers it creates under its own marker (ids from 3, never organization 2), compares each table's count with the owner's count of that organization's rows only, removes its rows and organizations, asserts no whole-table figure",
   },
   "migration-0054-catalogue.live.test.ts": {
     gate: "live test database",
@@ -689,23 +689,11 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M23 W1 S1: applies 0036 and 0056 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of that schema, writes nothing to public and never touches public.schema_migrations",
   },
-  "migration-0057.live.test.ts": {
-    gate: "live test database",
-    lock: "exclusive",
-    reason:
-      "M23 W2 I (W2-6): applies 0036 and 0057 to private tables in a scratch schema inside one transaction it always rolls back, shows each check refusing its rows by constraint name, the two seeds, the catalogue and a second run changing nothing; reads the catalogue of the scratch schema, calls no runner and writes nothing in public",
-  },
-  "migration-0060.provisioning-role.live.test.ts": {
-    gate: "DATABASE_URL",
-    lock: "none",
-    reason:
-      "M23 W4 (probe P7): as the provisioning role (PROVISIONING_DATABASE_URL, beside the owner's and the application role's URLs, one test database), reads the role's exact grants as itself and shows every read, update and delete of a tenant table refused for lack of a grant; once 0060 is applied shows the guard refusing every guarded table for an existing organization, in transactions it always rolls back; the owner commits only organizations of the marker m23guard and removes them before and after; calls no runner and creates no role",
-  },
   "neon-organization-directory.live.test.ts": {
     gate: "live test database",
     lock: "shared",
     reason:
-      "lists organizations through the directory over two organizations it creates (ids from 3) and asserts on those and on ids 1 and 2 alone, never a whole-table figure, removes the two when it finishes and needs the schema intact (M18 wave W1b)",
+      "lists organizations and reads the host directory and one host entry over the organizations it creates (two under one marker, one mapped to three hosts; two under the marker w4b-entry-live-, mapped to three hosts, one suspended; ids from 3) and asserts on those and on ids 1 and 2 alone, never a whole-table figure, removes them and their hosts when it finishes and needs the schema intact (M18 wave W1b, M23 W1 S1, M23 W4b S2)",
   },
   "neon-rate-limit-totals.live.test.ts": {
     gate: "live test database",
@@ -779,6 +767,102 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "shared",
     reason:
       "plants one organization's share link under another organization's design id, with designs it mints under two organizations it creates (ids from 3, never organization 2), deletes them by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4a QA)",
+  },
+  "migration-0057.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W2 I (W2-6): applies 0036 and 0057 to private tables in a scratch schema inside one transaction it always rolls back, shows each check refusing its rows by constraint name, the two seeds, the catalogue and a second run changing nothing, with a role it creates inside that transaction; reads the catalogue of the scratch schema, calls no runner and writes nothing in public",
+  },
+  "migration-0058.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W3 I (W3-1): applies 0007 and 0058 to private tables in a scratch schema inside one transaction it always rolls back, compares the two tables, shows each check refusing its rows by constraint name and the store's three statements, built by its builders, running on the table, the window check firing through do update; reads the catalogue of the scratch schema, calls no runner and writes nothing in public",
+  },
+  "migration-0059.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W4 (the sign-up table): applies 0036 and 0059 to private tables in a scratch schema inside one transaction it always rolls back, shows each check refusing a row that breaks only it by constraint name, the two-way rule of a consumed row, the plain organization key and the refused deletion of an organization whose consumed row remains, the partial index, an expired row deleted so that its name is held again by the store's own hold statements, and the prune; reads the catalogue of the scratch schema, calls no runner, needs no role and writes nothing in public",
+  },
+  "neon-organization-settings-store.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M23 W2 I: runs the settings store contract over three organizations it creates (ids from 3, never organization 2), plants and replaces their settings rows by the owner in each one's context, reads the seeded rows of organizations 1 and 2 without writing them, asserts on those five and never a whole-table figure, and removes its organizations and rows by its marker",
+  },
+  "organization-settings-backup.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M23 W2 I (W2-7): reads the settings backup row through the job executor for three organizations it creates (ids from 3) and for organization 2 without writing it, and runs the restore step of design-db-restore.md as the owner on its own organizations, each script rolled back; asserts on those rows only and removes its organizations and rows by its marker",
+  },
+  "neon-platform-rate-limit-store.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W3 I (W3-2): runs the single-counter contract on platform_rate_limit_counters, whose prunes reach every row of an era; shows the window check through do update, a refused request counting nothing, concurrent counts, opposite lock orders beside a prune, and the platform bucket beside two organizations' own; writes under random digests and sweeps its two eras and its keys, so no other file of that table runs beside it",
+  },
+  "migration-0060.provisioning-role.live.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M23 W4 (probe P7): as the provisioning role (PROVISIONING_DATABASE_URL, beside the owner's and the application role's URLs, one test database), reads the role's exact grants as itself and shows every read, update and delete of a tenant table refused for lack of a grant; once 0060 is applied shows the guard refusing every guarded table for an existing organization, in transactions it always rolls back; the owner commits only organizations of the marker m23guard and removes them before and after; calls no runner and creates no role",
+  },
+  "qa-m23-w4-0060.provisioning-role.live.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "adversarial QA of M23 W4's migration 0060 as the provisioning role (PROVISIONING_DATABASE_URL, beside the owner's and the application role's URLs, one test database): makes an organization in the role's own transaction and attacks another with multi-row, merge, view, DO-block and prepared inserts, shows the guard answering before row security, reads the row counts a silently skipped seed would hide, and, as the owner switched to the role in a rolled-back transaction, an old created_at beside this transaction's xmin and a sign-up pointed at Lemnaria; commits only one organization of its own marker and removes it; skips until the owner has applied 0060",
+  },
+  "platform-organization.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W6 S1 (platform:org): as the owner, suspends and reactivates three organizations it creates (ids from 3), refuses the fallback, organization 1 and an unknown status by only reading them, holds a suspend uncommitted so a reactivate waits on its row lock, runs the real command line against the database, and runs expire-signups, whose prune deletes every expired row of a table that is not organization-scoped, so no other file that writes organization_signups runs beside it; asserts on its own rows by id and removes its sign-up rows by id prefix and its organizations by their marker",
+  },
+  "qa-m23-w6-s1-races.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M23 W6 S1 (platform:org): as the owner, makes organizations of its own marker m23w6qa- (ids from 3) and suspends and reactivates only those, behind a holder session whose uncommitted edit, rename, delete or lock the commands are proven to wait on (pg_blocking_pids), compares whole rows with xmin and ctid, sends names that differ from the database reached, runs the real command line over display names of escape codes, and reads organizations 1 and 2 without ever naming them in a command; never runs expire-signups, so it needs no exclusive lock; removes its organizations by marker",
+  },
+  "neon-public-sign-up-store.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W4 early: runs the public side of the sign-up contract on organization_signups over the owner credential, with a stand-in for the provisioning batch's consume (an organization of its own marker, ids from 3), shifts only its own rows' times by id, and reads what a hold stores; its prune deletes every expired row of a table no other file may write beside it, so it runs alone, and it removes its rows by id and its organizations by their marker",
+  },
+  "qa-m23-w4-signup-store.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "adversarial QA of M23 W4 early: builds the races of the sign-up store on organization_signups on purpose (an owner transaction that changes a row and sleeps in pg_sleep while the store holds, takes over and prunes), stores only rows of random ids and token hashes of its own and removes them by id, makes stand-in organizations of its own marker (ids from 3) and removes them by it, creates no role; its prunes delete every expired row of a table no other file may write beside it, so it runs alone",
+  },
+  "neon-provisioning-store.provisioning-role.live.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M23 W4: as the provisioning role (PROVISIONING_DATABASE_URL, with the application role and the owner beside it, all three for one test database), runs the provisioning half of the sign-up contract and probes P6 and P8 on the real tables; commits rows under slugs of its own marker m23pv- and a tag of the run, plants other organizations as the owner by running the real batch (ids from 3), makes only its own sign-up rows older by id, and removes sign-up rows, tenant rows, domains and organizations by that marker after the file and after each check; calls no runner and creates no role; its public-side prune deletes every expired row of the sign-up table whoever made it, so it is run alone, as the application-role file beside it is",
+  },
+  "qa-m23-w4-provisioning-store.provisioning-role.live.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "adversarial QA of M23 W4's Neon provisioning store as the provisioning role (PROVISIONING_DATABASE_URL, with the application role and the owner beside it, all three for one test database): draws ids from the sequence, ages a link out and takes a slug or a host between the store's read and its batch, provisions five submits of one link at once, and hands a store the application role's connection string; commits rows under slugs of its own marker m23qa- and a tag of the run (ids from 3), runs no prune, ages only its own sign-up rows by token hash, and removes sign-up rows, tenant rows, domains and organizations by that marker before and after, counting what is left; calls no runner and creates no role",
+  },
+  "neon-public-sign-up-store.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M23 W4 early: as the application role, the sign-up store's hold, name check, takeover of an expired name and prune on organization_signups with the grants of ADR 0201 decision 6; the owner (MIGRATION_DATABASE_URL) ages and removes only this file's own rows by id; calls no runner, and the prune deletes every expired row of the table, so it is run alone",
+  },
+  "platform-rate-limit-prune.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M23 W3 I (W3-5): plants platform and organization counter rows in its own era, counts them as the owner before and after, and prunes at an instant later than every era another file of the table writes in, which removes every expired row of the platform table whoever wrote it; so it runs alone, and counts the rows it did not write before it asserts a number",
   },
 };
 

@@ -5,10 +5,7 @@ import {
   sendableBodyCopyOf,
   type MailOutcome,
 } from "@/lib/server/mail/mail-sender";
-import { asciiDomainOfPlainMailbox } from "@/lib/server/mail/plain-mailbox";
-
-/** The longest address SMTP carries (RFC 5321 section 4.5.3.1.3, with the angle brackets left out). */
-const MAX_MAILBOX_LENGTH = 254;
+import { asciiMailboxOf } from "@/lib/server/mail/plain-mailbox";
 
 /**
  * One fixed message addressed to one customer. It is a type of its own, beside the shop's `MailMessage`, which has no
@@ -34,19 +31,6 @@ export const CUSTOMER_AUDIENCE = "customer";
 export interface CustomerMailSender {
   readonly audience: typeof CUSTOMER_AUDIENCE;
   readonly send: (message: CustomerMailMessage) => Promise<MailOutcome>;
-}
-
-/**
- * The recipient as the transport writes it (local part as given, ASCII domain), or `undefined` when it is not exactly
- * one plain mailbox: none, several, a display name, or any comma, semicolon, angle bracket, quote or control character.
- */
-export function asciiMailboxOf(recipient: unknown): string | undefined {
-  if (typeof recipient !== "string") return undefined;
-  const asciiDomain = asciiDomainOfPlainMailbox(recipient);
-  if (asciiDomain === undefined) return undefined;
-  const localPart = recipient.slice(0, recipient.indexOf("@"));
-  const mailbox = `${localPart}@${asciiDomain}`;
-  return mailbox.length <= MAX_MAILBOX_LENGTH ? mailbox : undefined;
 }
 
 /** One plain mailbox as recipient, and otherwise the shop message's rules for key, subject, text and html. */

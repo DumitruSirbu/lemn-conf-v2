@@ -4,6 +4,7 @@ import {
   availabilityHeadStatement,
   changePageStatement,
   kitchenDefaultsExportStatement,
+  organizationSettingsExportStatement,
   translationDraftStatement,
   translationVersionPageStatement,
   unauditedTranslationVersionsStatement,
@@ -106,6 +107,22 @@ export interface TranslationDraftBackupRow {
   readonly updated_by_account_id: string | null;
 }
 
+/**
+ * The one `organization_settings` row, every column of `0057`. `locales` is the parsed list; the three flags are
+ * booleans and `notification_address` is `null` until one is set. The address is an e-mail that may name a person, so a
+ * file holding it is handled as the rest of the export is.
+ */
+export interface OrganizationSettingsBackupRow {
+  readonly organization_id: string;
+  readonly locales: readonly string[];
+  readonly default_locale: string;
+  readonly display_name: string;
+  readonly notification_address: string | null;
+  readonly uses_deployment_notification_address: boolean;
+  readonly uses_deployment_shop_phone: boolean;
+  readonly uses_deployment_origin: boolean;
+}
+
 /** One page of a keyset walk over `translation_versions`, ordered by `sequence_number`. */
 export type TranslationVersionPageQuery = VersionPageStatementInput;
 
@@ -130,6 +147,12 @@ export interface PriceDashboardRowSource {
   ): Promise<TranslationVersionBackupRow[]>;
   fetchTranslationDraft(): Promise<TranslationDraftBackupRow>;
   /**
+   * The organization's settings row. Exactly one: no row, or a second, is a plain `Error` naming the table, and a
+   * database without `0057` or its `select` grant fails as the store error of any other read of this source. Neither
+   * is skipped: the export fails with them.
+   */
+  fetchOrganizationSettings(): Promise<OrganizationSettingsBackupRow>;
+  /**
    * The cross-check of the translation versions (a cross-check), **the one statement of this source that is not a
    * plain one-table read**: it joins the versions to the staff audit log, because what it finds is a version that no
    * `translation-published` row accounts for, and the export file never carries it. It answers the sequence numbers (text,
@@ -143,19 +166,24 @@ export interface PriceDashboardRowSource {
 const READ_EXPORT = "read the price dashboard export";
 
 /**
- * Reads the price dashboard's tables of **one organization** for a scheduled backup (ADR 0012; ADR 0197
- * decisions 7 and 11): its price-book versions, its availability log with its head, its kitchen defaults and its
- * translations. Each statement names the organization's rows of one table (`price-dashboard-row-statements.ts`), and none names
- * `designs` or a contact table: those are exported, or deliberately not, by their own scoped exports
+ * Reads the price dashboard's tables of **one organization** for a scheduled backup (ADR 0012; ADR 0197 decisions 7 and
+ * 11): its price-book versions, its availability log with its head, its kitchen defaults, its translations and its
+ * settings row. Each statement names the organization's rows of one table (`price-dashboard-row-statements.ts`), and
+ * none names `designs` or a contact table: those are exported, or deliberately not, by their own scoped exports
  * (`docs/decisions/0012-scheduled-export-is-a-scoped-sql-select.md`). `price_book_draft` is not here: it is working
  * state, and a lost draft costs a re-edit, not history.
+ *
+ * **The settings are the last table**, `organization_settings`, read last. A singleton like the head, the
+ * defaults and the draft: a missing row is a failure, never an empty export.
  *
  * **The translations add two tables to the same export**, `translation_versions` and `translation_draft`. The draft
  * is exported (unlike `price_book_draft`), and one method, `findUnauditedTranslationVersions`, is the named exception
  * to "one table": it is the cross-check of security note S5 and its answer never enters the file.
  *
- * The files these rows make are personal data: five of the six tables carry the account id of the staff member who
- * published, switched an item or saved the defaults, and they are handled as the designs export is.
+ * The files these rows make are personal data: five of the tables carry the account id of the staff member who
+ * published, switched an item or saved the defaults, and `organization_settings` carries the notification address, an
+ * e-mail that may name a person (provisioning sets it to the administrator's own). They are
+ * handled as the designs export is.
  *
  * **Page size.** A version's `book` can be 4 MiB, so a caller must not reuse the designs export's page size of 200; it
  * would hold hundreds of megabytes of one page in memory.
@@ -210,6 +238,14 @@ export function createNeonPriceDashboardRowSource(
       return onlyRowOf(
         rows as unknown as TranslationDraftBackupRow[],
         "translation_draft",
+      );
+    },
+
+    async fetchOrganizationSettings() {
+      const rows = await read(organizationSettingsExportStatement);
+      return onlyRowOf(
+        rows as unknown as OrganizationSettingsBackupRow[],
+        "organization_settings",
       );
     },
 

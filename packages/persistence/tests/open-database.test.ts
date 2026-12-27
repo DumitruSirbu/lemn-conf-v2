@@ -25,6 +25,7 @@ import {
 const CONNECTION_VARIABLES: readonly ConnectionVariableName[] = [
   "DATABASE_URL",
   "MIGRATION_DATABASE_URL",
+  "PROVISIONING_DATABASE_URL",
   "TEST_DATABASE_URL",
 ];
 

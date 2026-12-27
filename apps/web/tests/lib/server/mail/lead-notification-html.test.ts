@@ -10,10 +10,7 @@ import {
   renderLeadNoticeHtml,
   type LeadNoticeView,
 } from "@/lib/server/mail/lead-notification-html";
-import {
-  composeLeadNotice,
-  NOTICE_LOCALE,
-} from "@/lib/server/mail/lead-notification";
+import { composeLeadNotice } from "@/lib/server/mail/lead-notification";
 
 import { ro } from "../../../support/romanian-content";
 import {
@@ -83,7 +80,12 @@ describe("escapeHtml", () => {
   });
 });
 
-const FIXTURE_SCOPE = { origin: FIXTURE_ORIGIN, lang: NOTICE_LOCALE } as const;
+/** The language the fixtures are written in: the notice takes its language from its input, and these are Romanian. */
+const FIXTURE_LANGUAGE = "ro";
+const FIXTURE_SCOPE = {
+  origin: FIXTURE_ORIGIN,
+  lang: FIXTURE_LANGUAGE,
+} as const;
 
 describe("the href allow-list", () => {
   it.each([
@@ -91,7 +93,7 @@ describe("the href allow-list", () => {
     [
       "the kitchen link under a loopback origin it was configured with",
       "http://localhost:4320/ro/s/AbCdEf012345",
-      { origin: "http://localhost:4320", lang: NOTICE_LOCALE },
+      { origin: "http://localhost:4320", lang: FIXTURE_LANGUAGE },
     ],
     ["a call", "tel:+37369000123", FIXTURE_SCOPE],
     ["a WhatsApp chat", "https://wa.me/37369000123", FIXTURE_SCOPE],
@@ -238,7 +240,7 @@ function viewWithKitchenLink(link: {
 
 function viewWithAction(href: string): LeadNoticeView {
   return {
-    lang: NOTICE_LOCALE,
+    lang: FIXTURE_LANGUAGE,
     title: "title",
     preheader: "preheader",
     wordmark: "wordmark",
@@ -262,7 +264,9 @@ describe("the document", () => {
     ({ input }) => {
       const { document } = parseNotice(composeLeadNotice(input).html ?? "");
 
-      expect(document.documentElement.getAttribute("lang")).toBe(NOTICE_LOCALE);
+      expect(document.documentElement.getAttribute("lang")).toBe(
+        FIXTURE_LANGUAGE,
+      );
       expect(
         document
           .querySelector('meta[name="color-scheme"]')

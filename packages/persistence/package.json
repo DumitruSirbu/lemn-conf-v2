@@ -21,6 +21,7 @@
     "migrate:attended-pending-check": "tsx src/attended-pending-check.ts",
     "migrate:status": "tsx src/migrate-status.ts",
     "migrate:unattended-check": "tsx src/migration-safety.ts",
+    "platform-org": "tsx src/platform-org.ts",
     "seed-price-book": "tsx src/seed-price-book.ts",
     "test": "pnpm run build:deps && vitest run --config vitest.config.ts",
     "test:exclusive-lock": "pnpm run build:deps && tsx tests/support/run-lock-partition.ts exclusive",

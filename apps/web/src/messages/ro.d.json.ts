@@ -449,7 +449,9 @@ declare const messages: {
     "bodyClient": "Bucătăria nu este disponibilă. Poate a fost ștearsă sau ascunsă, sau a fost creată în alt browser fără cont.",
     "startOver": "Începe o configurare nouă",
     "tooManyRequests": "Prea multe cereri într-un timp scurt. Încearcă din nou peste puțin timp.",
-    "tryAgain": "Încearcă din nou"
+    "tryAgain": "Încearcă din nou",
+    "suspendedTitle": "Această pagină nu este disponibilă momentan",
+    "suspendedBody": "Te rugăm să revii mai târziu."
   },
   "share": {
     "title": "Link de vizualizare",
@@ -537,11 +539,12 @@ declare const messages: {
     "reviewLink": "Verifică designul",
     "sendOnWhatsapp": "Trimite design-ul pe WhatsApp",
     "openWhatsapp": "Deschide WhatsApp",
-    "whatsappMessageToShop": "Bună ziua! Designul bucătăriei mele din configuratorul Lemnaria, cererea {reference}: {link}",
+    "whatsappMessageToShop": "Bună ziua! Designul bucătăriei mele din configuratorul {brand}, cererea {reference}: {link}",
     "noRequest": "Nu avem nicio cerere trimisă pentru acest design, în forma lui de acum.",
     "notShown": "Nu putem arăta acum starea cererii tale. Încearcă din nou puțin mai târziu.",
     "alreadySentHeading": "Cererea pentru această bucătărie a fost deja trimisă",
     "alreadySentAdvice": "Ai greșit ceva în cerere? Sună-ne la {phone} — găsim cererea după numărul tău de telefon.",
+    "alreadySentAdviceWithoutPhone": "Ai greșit ceva în cerere? Spune-ne când te contactăm.",
     "alreadySentChangedKitchen": "Dacă schimbi bucătăria, poți trimite o cerere nouă pentru ea.",
     "callShop": "Sună direct la noi",
     "failureHeading": "Nu am putut trimite cererea",
@@ -594,7 +597,7 @@ declare const messages: {
     "groupCount": "{heading} — {count, plural, one {# corp} few {# corpuri} other {# corpuri}}",
     "appendixHeading": "Lista corpurilor (pentru verificare)",
     "revisionLabel": "Revizia",
-    "noReply": "Trimis din configuratorul Lemnaria. Nu răspunde la acest e-mail — contactează clientul direct.",
+    "noReply": "Trimis din configuratorul {brand}. Nu răspunde la acest e-mail — contactează clientul direct.",
     "preheader": "{lead} · {name}",
     "preheaderWithLocality": "{lead} · {name} · {locality}"
   },
@@ -752,57 +755,57 @@ declare const messages: {
     "DEPENDENT_MEMBER_NOT_REBUILDABLE": "„{label}” nu poate fi adăugat aici: „{memberLabel}”, care stă deasupra, nu poate fi reconstruit la adâncimea coloanei."
   },
   "accountMail": {
-    "noReply": "Trimis din configuratorul Lemnaria. Nu răspunde la acest e-mail.",
+    "noReply": "Trimis din configuratorul {brand}. Nu răspunde la acest e-mail.",
     "linkFallback": "Dacă butonul nu se deschide, copiază această adresă în browser:",
     "confirmEmail": {
-      "subject": "Confirmă adresa de e-mail pentru contul Lemnaria",
-      "intro": "Ai creat un cont Lemnaria. Deschide link-ul de mai jos și introdu parola contului ca să confirmi adresa de e-mail.",
+      "subject": "Confirmă adresa de e-mail pentru contul {brand}",
+      "intro": "Ai creat un cont {brand}. Deschide link-ul de mai jos și introdu parola contului ca să confirmi adresa de e-mail.",
       "action": "Confirmă adresa",
       "note": "Link-ul se poate folosi o singură dată. Dacă nu ai creat tu contul, ignoră acest mesaj."
     },
     "alreadyRegistered": {
-      "subject": "Ai deja un cont Lemnaria",
-      "intro": "Cineva a încercat să creeze un cont Lemnaria cu această adresă, dar ea are deja un cont. Poți intra în cont; dacă ai uitat parola, o poți reseta de acolo.",
+      "subject": "Ai deja un cont {brand}",
+      "intro": "Cineva a încercat să creeze un cont {brand} cu această adresă, dar ea are deja un cont. Poți intra în cont; dacă ai uitat parola, o poți reseta de acolo.",
       "action": "Intră în cont",
       "note": "Dacă nu ai încercat tu, nu trebuie să faci nimic."
     },
     "resetPassword": {
-      "subject": "Resetează parola contului Lemnaria",
+      "subject": "Resetează parola contului {brand}",
       "intro": "Am primit o cerere de resetare a parolei. Deschide link-ul de mai jos și alege o parolă nouă.",
       "action": "Alege o parolă nouă",
       "note": "Link-ul se poate folosi o singură dată. Dacă nu ai cerut tu resetarea, ignoră acest mesaj: parola ta nu s-a schimbat."
     },
     "passwordChanged": {
-      "subject": "Parola contului Lemnaria a fost schimbată",
+      "subject": "Parola contului {brand} a fost schimbată",
       "intro": "Parola contului tău a fost schimbată, iar sesiunile deschise au fost închise.",
       "note": "Dacă nu ai făcut tu schimbarea, resetează imediat parola din pagina de autentificare."
     },
     "emailChange": {
-      "subject": "Confirmă noua adresă de e-mail a contului Lemnaria",
-      "intro": "Ai cerut ca această adresă să devină adresa contului tău Lemnaria. Deschide link-ul de mai jos ca să confirmi schimbarea.",
+      "subject": "Confirmă noua adresă de e-mail a contului {brand}",
+      "intro": "Ai cerut ca această adresă să devină adresa contului tău {brand}. Deschide link-ul de mai jos ca să confirmi schimbarea.",
       "action": "Confirmă adresa nouă",
       "note": "Link-ul se poate folosi o singură dată. După confirmare vei intra în cont cu noua adresă, iar sesiunile deschise pe toate dispozitivele se închid. Dacă nu ai cerut tu schimbarea, ignoră acest mesaj: adresa contului nu se schimbă."
     },
     "emailChangeAddressInUse": {
-      "subject": "Această adresă are deja un cont Lemnaria",
-      "intro": "Cineva a cerut ca un alt cont Lemnaria să folosească această adresă, dar ea are deja un cont. Poți intra în cont; dacă ai uitat parola, o poți reseta de acolo.",
+      "subject": "Această adresă are deja un cont {brand}",
+      "intro": "Cineva a cerut ca un alt cont {brand} să folosească această adresă, dar ea are deja un cont. Poți intra în cont; dacă ai uitat parola, o poți reseta de acolo.",
       "action": "Intră în cont",
       "note": "Dacă nu ai nicio legătură cu această cerere, nu trebuie să faci nimic: contul tău nu s-a schimbat."
     },
     "emailChanged": {
-      "subject": "Adresa contului Lemnaria s-a schimbat",
-      "intro": "Adresa de e-mail a contului tău Lemnaria a fost schimbată, iar sesiunile deschise au fost închise. De acum contul nu mai folosește această adresă. Dacă nu ai făcut tu schimbarea, o poți anula cu link-ul de mai jos, alegând o parolă nouă.",
+      "subject": "Adresa contului {brand} s-a schimbat",
+      "intro": "Adresa de e-mail a contului tău {brand} a fost schimbată, iar sesiunile deschise au fost închise. De acum contul nu mai folosește această adresă. Dacă nu ai făcut tu schimbarea, o poți anula cu link-ul de mai jos, alegând o parolă nouă.",
       "action": "Anulează schimbarea",
       "note": "Link-ul se poate folosi o singură dată și expiră. După anulare, adresa contului redevine aceasta, parola se schimbă, iar sesiunile deschise se închid. Dacă schimbarea e a ta, nu trebuie să faci nimic."
     },
     "emailChangeReverted": {
-      "subject": "Contul Lemnaria a revenit la adresa anterioară",
-      "intro": "Adresa unui cont Lemnaria, care folosea această adresă, a fost schimbată înapoi la cea anterioară, la cererea proprietarului contului, prin link-ul de anulare.",
+      "subject": "Contul {brand} a revenit la adresa anterioară",
+      "intro": "Adresa unui cont {brand}, care folosea această adresă, a fost schimbată înapoi la cea anterioară, la cererea proprietarului contului, prin link-ul de anulare.",
       "note": "Contul nu mai folosește această adresă. Nu trebuie să faci nimic."
     },
     "emailChangeRequested": {
-      "subject": "Cineva a cerut schimbarea adresei contului Lemnaria",
-      "intro": "Cineva a cerut ca adresa contului tău Lemnaria să devină {address}. Dacă ai fost tu, nu trebuie să faci nimic.",
+      "subject": "Cineva a cerut schimbarea adresei contului {brand}",
+      "intro": "Cineva a cerut ca adresa contului tău {brand} să devină {address}. Dacă ai fost tu, nu trebuie să faci nimic.",
       "action": "Resetează parola",
       "note": "Dacă nu ai fost tu, resetează parola cu link-ul de mai sus: o resetare anulează schimbarea cât timp ea nu a fost confirmată. Dacă schimbarea a fost deja confirmată, îți trimitem un al doilea mesaj, cu un link prin care o poți anula."
     }
@@ -898,7 +901,7 @@ declare const messages: {
     "phoneLabel": "Telefon (opțional, neverificat)",
     "phonePlaceholder": "069 123 456",
     "phoneHint": "Îl folosim doar ca să te putem suna despre oferta ta. Nu îl verificăm prin SMS.",
-    "legal": "Contul este un contract pentru serviciu; vezi cum folosim datele în <notice>Nota de confidențialitate</notice>. Personalul Lemnaria poate vedea bucătăriile salvate în cont.",
+    "legal": "Contul este un contract pentru serviciu; vezi cum folosim datele în <notice>Nota de confidențialitate</notice>. Personalul {brand} poate vedea bucătăriile salvate în cont.",
     "noticeNewTab": "(se deschide într-o filă nouă)",
     "submit": "Creează contul",
     "submitting": "Se creează…",
@@ -1047,7 +1050,7 @@ declare const messages: {
     "deleteBusy": "Se șterge…",
     "deleted": "Bucătăria a fost ștearsă.",
     "hideTitle": "Ascunzi o bucătărie trimisă?",
-    "hideBody": "Ai trimis-o deja magazinului. Dacă o ascunzi, dispare din lista ta și <strong>nu o vei mai putea deschide sau edita</strong>. Nu este o ștergere: echipa Lemnaria o vede în continuare. <strong>Doar personalul magazinului o poate face din nou vizibilă.</strong> Dacă ai un link de partajare activ, se oprește.",
+    "hideBody": "Ai trimis-o deja magazinului. Dacă o ascunzi, dispare din lista ta și <strong>nu o vei mai putea deschide sau edita</strong>. Nu este o ștergere: echipa {brand} o vede în continuare. <strong>Doar personalul magazinului o poate face din nou vizibilă.</strong> Dacă ai un link de partajare activ, se oprește.",
     "hideConfirm": "Ascunde",
     "hideBusy": "Se ascunde…",
     "hidden": "Bucătăria a fost ascunsă.",
@@ -2121,6 +2124,7 @@ declare const messages: {
   },
   "sentKitchenNote": {
     "body": "Ai trimis deja această bucătărie. Modificările se văd și la noi, dar spune-ne la telefon dacă e ceva important.",
+    "bodyWithoutPhone": "Ai trimis deja această bucătărie. Modificările se văd și la noi, dar spune-ne când te contactăm dacă e ceva important.",
     "close": "Închide nota"
   },
   "staffTranslations": {
@@ -2372,6 +2376,91 @@ declare const messages: {
       "staffPresets": "Presetele",
       "staffChanges": "Modificările bucătăriilor",
       "staffTranslations": "Traduceri"
+    }
+  },
+  "signUp": {
+    "title": "Creează-ți configuratorul de bucătării",
+    "companyName": {
+      "label": "Numele companiei",
+      "hint": "Așa va apărea în mesajele trimise clienților tăi."
+    },
+    "subdomain": {
+      "label": "Adresa configuratorului",
+      "hint": "Litere mici, cifre și cratime, între {least} și {most} de caractere. Cratima poate sta doar între litere sau cifre."
+    },
+    "email": {
+      "label": "Adresa de e-mail"
+    },
+    "languages": {
+      "legend": "Limbile configuratorului"
+    },
+    "defaultLanguage": {
+      "label": "Limba implicită"
+    },
+    "submit": "Creează contul",
+    "submitting": "Se creează contul…",
+    "startAgain": "Începe din nou",
+    "outcomeUnknown": {
+      "title": "Nu știm dacă cererea a ajuns.",
+      "body": "Verifică-ți e-mailul înainte să încerci din nou."
+    },
+    "errors": {
+      "companyNameRequired": "Introdu numele companiei.",
+      "companyNameNotUsable": "Numele conține caractere care nu pot fi folosite.",
+      "companyNameTooLong": "Numele poate avea cel mult {most} de caractere.",
+      "subdomainRequired": "Alege o adresă pentru configurator.",
+      "subdomainReserved": "Această adresă este rezervată. Adaugă un cuvânt la adresă.",
+      "subdomainInvalid": "Folosește litere mici, cifre și cratime, între {least} și {most} de caractere. Cratima poate sta doar între litere sau cifre.",
+      "languagesNoneChosen": "Alege cel puțin o limbă.",
+      "languagesNotServed": "Alege dintre limbile disponibile.",
+      "defaultLanguageNotAmongLanguages": "Limba implicită trebuie să fie una dintre limbile alese."
+    },
+    "availability": {
+      "checking": "Se verifică adresa…",
+      "available": "Adresa este liberă.",
+      "taken": "Adresa este deja folosită.",
+      "reserved": "Această adresă este rezervată. Adaugă un cuvânt la adresă.",
+      "invalid": "Folosește litere mici, cifre și cratime, între {least} și {most} de caractere. Cratima poate sta doar între litere sau cifre.",
+      "unanswerable": "Nu am putut verifica adresa acum. Încearcă din nou."
+    },
+    "inbox": {
+      "body": "Dacă datele sunt corecte, ți-am trimis un e-mail la <strong>{email}</strong>. Deschide link-ul din el ca să alegi parola și să creezi configuratorul."
+    },
+    "confirmation": {
+      "metaTitle": "Confirmă crearea configuratorului",
+      "title": "Confirmă crearea configuratorului",
+      "lead": "Alege parola contului de administrator. Cu ea vei intra în configuratorul tău.",
+      "reading": "Se verifică link-ul…",
+      "password": {
+        "label": "Parola",
+        "hint": "Cel puțin {minimum} caractere."
+      },
+      "consent": {
+        "label": "Sunt de acord cu termenii și cu acordul de prelucrare a datelor."
+      },
+      "submit": "Creează configuratorul",
+      "submitting": "Se creează configuratorul…",
+      "errors": {
+        "consentNotGiven": "Trebuie să fii de acord pentru a continua.",
+        "termsChanged": "Termenii s-au schimbat. Citește-i din nou și bifează acordul."
+      },
+      "unsettledTitle": "Nu știm încă dacă s-a terminat",
+      "unsettledBody": "Așteaptă un minut și deschide din nou link-ul din e-mail. Dacă configuratorul a fost creat, vei ajunge la pagina de intrare.",
+      "tryAgainTitle": "Nu am putut termina",
+      "tryAgainBody": "Încearcă din nou cu același link.",
+      "takenTitle": "Adresa a fost luată între timp",
+      "takenBody": "Altcineva folosește deja această adresă. Începe din nou și alege alta.",
+      "expiredBody": "A expirat sau nu este complet. Începe din nou ca să primești altul.",
+      "reopenBody": "Deschide din nou link-ul din e-mail."
+    },
+    "notFound": {
+      "body": "Adresa nu duce la nicio pagină de înregistrare."
+    },
+    "mail": {
+      "subject": "Confirmă adresa de e-mail pentru configuratorul tău {brand}",
+      "intro": "S-a cerut crearea unui configurator {brand} cu această adresă de e-mail. Deschide link-ul de mai jos și confirmă pe pagina care se deschide: doar deschiderea link-ului nu creează nimic.",
+      "action": "Deschide pagina de confirmare",
+      "note": "Link-ul este valabil {hours, plural, one {o oră} few {# ore} other {# de ore}}. Dacă nu ai cerut tu acest configurator, ignoră acest mesaj."
     }
   }
 };

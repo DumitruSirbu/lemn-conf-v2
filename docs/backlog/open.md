@@ -33,6 +33,88 @@ carries: production had no stored price-book version (`price_book_versions` 0 ro
 "Drafted" comments were still to be flipped after the owner approved the texts. Neither was re-checked on 2026-12-25.
 Numbers 410 to 429 are left free for M23's branch. **Owner:** unassigned.
 
+## 424. A mail's link opened again in the same tab does nothing on the four account token pages — RECORDED 2026-12-26 (M23 W5-S5 QA)
+
+The browser then changes only the fragment, `useFragmentToken` (`apps/web/src/account/fragment-token.ts`) reads once at
+mount, so nothing is read and the token stays in the address bar until the page is loaded again. Reproduced on the
+sign-up confirmation page, which now uses the opt-in `useReopenableFragmentToken`; reset password, verify e-mail, confirm
+e-mail and revert e-mail share the reading hook and were not tried in a browser (inference from the source). The fix is
+to move them to the opt-in, each with its own rule for a request that is still out.
+
+## 423. The live registration form judges the password against the typed address, and the server against the validated one — RECORDED 2026-12-23 (M23 W2b close)
+
+**What.** [source-verified] `apps/web/src/account/judge-registration.ts:75-78` passes `fields.email`, which its own header says is "not trimmed or changed" (`:16`). The server passes `validation.registration.email` (`apps/web/src/lib/server/account/register-account.ts:137-140,173`). `judgePassword` compares the password with the address after NFKC and lower-casing, with no trim (`password-policy.ts:76-80`). [source-verified] The two can differ: `validateRegistration` takes the address through `judgeEmailAddress`, whose `readTypedText` cleans what was typed (`contact-fields.ts:223-224`). [inference, not run on this form; QA ran it on the sign-up form, which had the same call] So with a stray space around the address the form accepts a password equal to it, the server refuses it as `PASSWORD_IS_EMAIL`, and the visitor learns it only after sending.
+
+**Fix direction.** Judge the form against the address `validateRegistration` returns. **Owner:** unassigned; low.
+
+## 422. The staff-change digest starts its organizations in the same order every night — RECORDED 2026-12-23 (M23 W2b close; remainder of plan D12)
+
+**What.** [source-verified] `runStaffChangeDigestForEveryManufacturer` loops over the directory's list in its order (`run-staff-change-digest-for-manufacturers.ts:91-95`), and that order is fixed ([doc-quoted: `BACKLOG.md`'s note on `listOrganizations` says it orders by `organizations.id`; the statement was not re-read]). An organization is started only while 45,000 ms plus a 10,000 ms margin remain of the route's 300 s (`:50,134-136`), and one that is not is `DIGEST_NOT_REACHED`. When organizations are slow enough to use their budgets, the last ones in the order are the ones left out, every night.
+
+**Fix direction.** Rotate the start order, for example by the day, so every organization is first in turn; or run organizations in parallel or resume them (backlog 348). **Owner:** unassigned; before the manufacturer count approaches what one invocation holds.
+
+## 421. A published `brand` override can carry `=?` into a mail subject — RECORDED 2026-12-23 (M23 W2b close)
+
+**What.** [source-verified] A display name holding `=?` is refused as a sender's name (`mail-identity.ts:56`, the encoded-word opener). `{brand}` in a mail subject reads the catalogue's `brand`, and a published override of `brand` wins over the organization's name (`effective-messages.ts:684-698`). The mail port refuses a line-breaking subject (`mail-sender.ts:80-92`) and nothing more. [inference, not run] So an override of `brand` that holds `=?` reaches a subject unchecked; the refused-name rule does not see it. The override is written by the organization's own staff, and ADR 0202 d5 is why it wins.
+
+**Fix direction.** Judge the effective `brand` by the same name rule when the mail's words are loaded, or refuse such an override when it is published. **Owner:** unassigned; low; decide before M20 lets an organization publish its own texts.
+
+## 420. The sign-in resend spends the mail allowance before it checks that mail can be sent — RECORDED 2026-12-23 (M23 W2b close)
+
+**What.** [source-verified] `resendConfirmation` in `apps/web/src/lib/server/account/sign-in.ts:305-320` judges the `mail` limit for the address first (`judgeAccountSubject`, `:312-318`) and only then calls `prepareAccountMail` (`:319`), which answers `unavailable` when the organization's identity has no origin or an unusable name (`:320`). A sign-in on an organization that cannot send mail therefore spends the address's mail allowance for a mail that is never made. Other callers call `prepareAccountMail` before any row changes (W2b plan D11).
+
+**Fix direction.** Prepare the mail first, then count. Check the timing guarantee of plan D11 when reordering. **Owner:** unassigned; low.
+
+## 419. The shared `limiterLedger` test helper watches organization 2's store only — RECORDED 2026-12-23 (M23 W2b close)
+
+**What.** [source-verified] `watchTheLimiter()` in `apps/web/tests/support/account-world.ts:343-364` wraps `getRateLimitStore(LEMNARIA_ORGANIZATION_ID)`, which is `2` (`tests/support/lemnaria-organization.ts:7`). The ledger can name a bucket made under organizations 2, 3 or 4 (`:315`), but only counts of organization 2's store reach it. A test of another organization that asserts "this bucket was not counted" passes for the wrong reason. The helper is used in 124 test files (count of files naming it).
+
+**Fix direction.** Wrap the store of every organization a test uses, or take the organization as an argument. **Owner:** unassigned; before a test asserts a negative on another organization's limiter.
+
+## 418. `makeContactProductionPorts` is a test seam that production does not call — RECORDED 2026-12-23 (M23 W2b close)
+
+**What.** [source-verified] `apps/web/src/lib/server/contact/contact-production-ports.ts:63` exports it with the comment "A seam for tests: no module of `src` calls it". Nine test files under `apps/web/tests` use it (`app/price-book-surfaces`, `app/qa-m10-w1-no-published-version-surfaces`, `app/qa-r1-one-root`, and six under `lib/server/contact` and `lib/server/translations`; counted by file). It is a second path to the ports that the route does not take, so it can drift from `admitContactRequest`.
+
+**Fix direction.** Move the tests to the route's own entry and delete the function. **Owner:** unassigned; low.
+
+## 417. While an organization's settings cannot be read, every request asks again and waits — RECORDED 2026-12-23 (M23 W2 S3 QA)
+
+**What.** The settings reader keeps no failure (M23 W2 plan D2). [QA agent, ran on fakes] With a store that hangs, 3 requests in 4 wait the proxy's whole 300 ms and the fourth waits 100 ms; with a missing row each request costs one query. The page is always served. [inference] The store repeats a transient failure, and the reader's 1,000 ms deadline does not stop those repeats, so an outage costs about three queries a second for each organization and server instance. It applies only where a host source is set, so not to Lemnaria's site today.
+
+**Fix direction.** Remember a failure for about 5 s, which changes D2 and keeps the shop phone hidden up to 5 s longer after a recovery; and hand the reader's deadline to the store as an abort signal. Related, accepted: after an organization swaps one single language for another, two servers with different readings can redirect a visitor back and forth for at most about 30 s. **Owner:** unassigned; decide before the second organization.
+
+## 416. The organization executor drops the context statement's result unread — RECORDED 2026-12-23 (M23 W2 S2 QA)
+
+**What.** [ran, against a mocked driver] `resultsOf` in `packages/persistence/src/scoped-executor.ts` discards the first result, `set_config`'s, without looking at it. A reply whose context statement answered nothing is taken as a real answer, so an empty second result reads as "no row". Postgres always answers one row there, so no real reply is known to do this. Row security still protects the data: with no context a tenant table shows no rows.
+
+**Fix direction.** Require one row that echoes the organization. Many mocked drivers answer `[]` for every statement and need updating first, so it is a change of its own. Three `it.fails` tests in `qa-m23-w2-s2-store-and-fake.adversarial.test.ts` go red when it is done. **Owner:** unassigned; low to medium.
+
+## 415. `qa-m14-c1-admission-and-merge.adversarial.test.ts` failed once in three full runs — RECORDED 2026-12-23 (M23 W2 S6 QA)
+
+**What.** [QA agent, relayed] Seed `-171631228`, counterexample `ru` `staffAudit.detailRows` with `@` inserted at 0. It passes alone; which assertion failed was not captured. S6 did not touch the code under test. **Next step.** Rerun with that seed. **Owner:** unassigned.
+
+**Dated note, 2026-12-23 (M23 W2b close; the scribe): cause known.** [coord, relayed] A second failure, seed `-1351768275`, key `catalog.bodyLabelWithDoors`, gave the cause. [source-verified, mechanism only; the seed was not replayed] The oracle `shapeEntriesOf` in `apps/web/tests/translations/qa-m14-c1-admission-and-merge.adversarial.test.ts:142-182` names each branch and each `#` by the element's index (`here = path/index`, `:147`, `:160`, `:173`). A character inserted before a placeholder adds a literal element in front of it and moves every later index, so the shape of the edited text differs from the original's with no change in what the message says. `bodyLabelWithDoors` is `{name} {doors, plural, …}` (`ro.json:660`), so the plural sits after the argument. **Fix direction.** Name branches by their key and the `#` by its branch, not by position. The test is not fixed.
+
+## 414. The pseudo-locale breaks on an organization name with a letter before a brace — RECORDED 2026-12-23 (M23 W2 S6 QA)
+
+**What.** [QA agent, ran] With `LEMNARIA_ENABLE_PSEUDO_LOCALE=1` a display name such as `A{b}c` shows the key `brand` and logs a formatting error: the transform does not understand a quoted literal. The flag is refused in production, so no visitor can see it. Ruled a known limit. **Fix direction.** Teach `pseudo-locale.ts` to skip quoted literals. **Owner:** unassigned; low.
+
+## 413. A forged `x-forwarded-host` reaches the alternates `Link` header on main today — RECORDED 2026-12-23 (M23 W1 close)
+
+**What.** [source-verified on M23's branch: `proxy.ts` now deletes the header in the copy of the request it forwards; the unfixed behaviour on main is from W1 plan D12, [inf] for the exact path] A client's `x-forwarded-host` can write the host of the `Link` alternates header. M23's W1 deletes it (`x-forwarded-proto` stays, because it is probably what makes those links `https`). **Fix direction.** The one-line delete could land on main earlier, alone, without waiting for M23's merge. **Owner:** unassigned; the coordinator decides whether to cherry-pick.
+
+## 412. One request resolves its organization several times and can straddle a remap at a snapshot refresh — RECORDED 2026-12-23 (M23 W1 close)
+
+**What.** [coord, relayed; the scribe did not trace each call] The proxy's checks, the page, the route and the failure line each resolve the host again. If the snapshot refreshes between two of those calls and a host was remapped, one request can be judged under two organizations. **Fix direction (undecided).** Resolve once and pass the answer down (also closes the shape of 396). **Owner:** unassigned; before a second organization is reachable.
+
+## 411. While the proxy fails open, a refused contact request on a suspended host keeps its own status — RECORDED 2026-12-23 (M23 W1 close)
+
+**What.** [coord, relayed] With the proxy failing open (its 300 ms deadline passed or the directory down), a contact request on a suspended organization's host that the route refuses for another reason answers that reason's status (`415`, `403` or `413`), not `503`, and its failure line names `"unresolved"`. Nothing is stored. **Fix direction (undecided).** Accept, or resolve before the shape checks in the route. **Owner:** unassigned.
+
+## 410. Stored hosts the request normalizer cannot reach get the fallback organization — RECORDED 2026-12-23 (M23 W1 close)
+
+**What.** [coord, relayed; `normalizedHostOrUndefined` exists in `organization-of-request.ts:94`] A stored host such as `127`, `shop.1` or `xn--a.example` passes `0056`'s alphabet check, yet the request's normalizer never produces it, so no request matches it and the request gets the fallback. **Fix, before any self-service host write:** the insert must require `normalizedHostOrUndefined(host) === host`. The same sentence goes in [`runbooks/mapping-an-organizations-hosts.md`](../runbooks/mapping-an-organizations-hosts.md). **Owner:** W4 (the first self-service host writer).
+
 ## 409. The M18 test audit was partial: about 390 web and several persistence test files were only searched — RECORDED 2026-12-23 (M18 close)
 
 **What.** The three reports in `docs/test-audits/2026-12-22-m18-close-*.md` cover the riskiest files. Not covered: about 390 of 438 changed web test files beyond their titles, the persistence files listed under *Not covered* in the "remaining" report, every live arm (read, never mutated), and 34 isolation-titled fake tests left unsettled. **Consequence:** the next audit must not take `3021a3a8` as a full baseline. Also left by the reports: the near-duplicates, `update only` / `delete from only`, and an `enable` or `force` on another table counting toward a new table (L7, L20, L21). **Owner:** unassigned.
@@ -68,6 +150,8 @@ Numbers 410 to 429 are left free for M23's branch. **Owner:** unassigned.
 ## 401. The staff census covers only `[locale]/staff` pages, not `api/staff/**/route.ts` — RECORDED 2026-12-16 (M18 W9 close; security SF-2)
 
 **What.** [coord, relayed] W9-5's census compares `BUILT_STAFF_PAGES` with the `page.tsx` files under `apps/web/src/app/[locale]/staff` both ways. The API routes under `apps/web/src/app/api/staff/**/route.ts` are not enumerated, and there is **no foreign-session arm per route** (the `staff-*-per-organization.test.ts` files cover some by hand). **Fix direction (undecided).** Enumerate the routes against a hand-written list both ways and add the foreign-session arm per route. Plan: [`M18-W9-no-default-plan.md`](../milestones/done/M18-W9-no-default-plan.md) §13.
+
+**Dated note, 2026-12-23 (M23 W1; the scribe; still open):** [source-verified: files exist] M23's local branch adds `apps/web/tests/app/organization-census*.test.ts` (entry files, routes, text pages). The W1 plan (S5) scoped the staff-route part to the **enumeration half only**; the scribe did not open the census to confirm that it enumerates `api/staff/**/route.ts`, and the foreign-session arm per route is not built. Not merged.
 
 ## 400. About 90 lines over 120 characters remain in W8b's touched test files — RECORDED 2026-12-15 (M18 W8b close)
 
@@ -111,9 +195,13 @@ Numbers 410 to 429 are left free for M23's branch. **Owner:** unassigned.
 
 **What.** [source-verified] `apps/web/src/app/api/cron/staff-change-digest/route.ts` sets no `maxDuration`, and no route or `vercel.json` does (ADR 0142:77: the platform default applies; `effective-messages.ts:111-113` says so and states no figure). Each organization's words are bounded at `JOB_WORDS_READ_DEADLINE_MS = 3_000` (`effective-messages.ts:115`) and are read three times (the newest version's id, the created rows, the texts), so **a hung organization costs at most 9 s** before it fails alone. Production has one manufacturer today, so the worst case is about 9 s. **Before the manufacturer count grows,** set `maxDuration` on the digest route or bound the run per organization. **Owner:** unassigned; before the second manufacturer (backlog 388's fourth gate).
 
+**Dated note, 2026-12-23 (M23 W2b close; the scribe): built on M23's local branch, the wording above is out of date.** [source-verified] The route now sets `export const maxDuration = 300` (`route.ts:51`), and each organization's run is bounded at 45,000 ms (`DIGEST_ORGANIZATION_BUDGET_MS`), with an organization started only while that and a 10,000 ms margin remain of the 300 s (`run-staff-change-digest-for-manufacturers.ts:50,134-136`). The "9 s" worst case above is superseded. **Closable at M23's merge, not before:** nothing is merged or deployed, no live or production-build check has run, and the 300 is not yet quoted from Vercel's documentation (owed checks, step 10). What remains of the problem is entry 422. Left open on purpose.
+
 ## 391. One bad `kind` row fails `listOrganizations`, and with it the whole prune night — RECORDED 2026-12-12 (M18 W1b review; P2; low priority)
 
 **What.** [doc-quoted: coordinator's brief; not re-read in code by the scribe] One organization row with an unrecognised `kind` makes `listOrganizations` fail, so the prune answers failure for every organization that night. **Fix, in P2:** skip and report the bad row, or fail only that organization. **Owner:** P2.
+
+**Dated note, 2026-12-23 (M23 W1; the scribe; still open):** [source-verified: `readHostDirectory` exists on the Neon, fake and interface files] on M23's local branch the host snapshot marks a bad organization row as unreadable and fails only that organization's hosts (W1 plan D6). That is the request path only. `listOrganizations` passes straight through, and the scribe did not read whether it now tolerates a bad `kind`, so the prune night is not recorded as fixed. Not merged; no live test run.
 
 ## 390. Five `apps/web` test files block the vitest worker for 10 to 17 s — RECORDED 2026-12-12 (M18 W1b QA)
 
@@ -126,6 +214,7 @@ Numbers 410 to 429 are left free for M23's branch. **Owner:** unassigned.
 ## 388. The host resolver needs an in-memory snapshot of the directory before `TRUSTED_HOST_SOURCE` is set — RECORDED 2026-12-12 (M18 W3 security review S1, S3)
 
 **What.** Under the `host` source each distinct `Host` costs one directory query before the page limiter, and the 500-entry FIFO cache can be flushed by client-chosen hosts. **Fix:** the resolver answers from an in-memory snapshot of `organization_domains`, or otherwise bounds directory queries independent of client-chosen hosts. A suspended organization keeps resolving for up to 30 s (TTL). `/api/cron/*` passes the proxy's host check; W7 exempts it or maps the deployment host. **Gate:** no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off before this and the every-route census. **Where.** [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §2. **Owner:** P2, before the gate.
+
 
 **Second gate, 2026-12-12 (M18 W1b security review F2; coordinator ruling; also recorded at 349):** no second organization may become reachable (`TRUSTED_HOST_SOURCE=host` with two or more active mapped organizations) while accounts are still global, that is before W4b and W8a (migration `0048`). The login, register and reset lockouts count per organization, so N hosts give N times the guesses against one global account. Mirrored in `best-practices/environments-and-resources.md`, *`TRUSTED_HOST_SOURCE`*.
 
@@ -140,6 +229,10 @@ Numbers 410 to 429 are left free for M23's branch. **Owner:** unassigned.
 - **O17 pointer carried.** The W6a plan (`:668`) requires that a request-entry reader that resolves internally counts as "calls the resolver" in W3's gate census. W7 does not build that census: it is this entry's every-route census (P2) [doc: W7 plan §3, O17].
 - **A new instance of the unbounded pre-check, from the W7 security review** [coord: the review's note, relayed; the scribe did not re-run its finding]. The failure-path organization resolution (`apps/web/src/lib/server/organization/organization-of-failed-request.ts`) resolves the host when a failure line is about to be written, so a cross-site, media-type or body-size refusal now **waits on the directory when it is degraded**. `host-resolution-cache.ts` sets no deadline on the ask (it has a 30 s TTL and a 500-entry bound and no timeout) [src]. That is the same class as the third gate's unbounded pre-check and **closes with its bound**.
 
+**Dated note, 2026-12-23 (M23 W2b close; the scribe): the fourth gate is met in code, not proven.** [source-verified] The digest now mails each manufacturer at its own address, with its own origin, language and name, and an organization with none of them is `unaddressed` and mailed nothing (`run-staff-change-digest.ts:194-228`; plan W2b §4.2, §18). [coord, relayed] reviewed and QA'd. Not run: any live test, the owed production-build check with two mapped hosts (`M23-owed-database-checks.md`, step 9), or the owner's one real send from a non-deployment identity (step 10). So the gate is **built, not proven**, and stays open; the fifth gate and the first three are not touched by this.
+
+**Dated note, 2026-12-23 (M23 W1; the scribe; nothing here is closed):** [coord, relayed] built on M23's local branch, **not merged, not pushed, database checks pending**: the snapshot of the host directory replaces the per-host cache (`host-resolution-cache.ts` is deleted), a 5,000 ms deadline on its ask, a 300 ms deadline on the proxy's pre-check (the third gate's wait), and the every-route census. Gates one and three are therefore **built, not proven**: no live test, no production-build check was run. Gates two, four and five stand. See [`M23-W1-host-gate-plan.md`](../milestones/M23-W1-host-gate-plan.md) *As built*; new follow-ups 410 to 413.
+
 ## 386. M18's databases are separated from the shared test database by name, not by credential — RECORDED 2026-12-11 (M18 W1 security review S5)
 
 **What.** The M18 databases were created by the staging branch's owner role, and Postgres grants `CONNECT` to `PUBLIC` by default, so the M18 owner string can probably reach `lemn-conf-v2-staging` by changing its path [inf]. Only the name guards (ADR 0006) separate them. **Options (owner, a resource change):** a dedicated owner role for the M18 databases plus `revoke connect on database "lemn-conf-v2-staging" from public`, or accept and record. **Owner:** the owner.
@@ -151,6 +244,8 @@ Numbers 410 to 429 are left free for M23's branch. **Owner:** unassigned.
 ## 384. Organization hosts and ids need the checks the directory assumes before any writer exists — RECORDED 2026-12-11 (M18 W1 logic review L1, L2; P2)
 
 **What.** `organization_domains` admits hosts `isStoredHostShape` refuses (non-ASCII lower case, spaces, `/`, `@`, a trailing newline), so such a row is stored but never matched; `organizations.id` admits 0 and negatives, which `parseOrganizationId` refuses (a fallback row with such an id would make every unmapped host throw). `0036` is applied and cannot change. **Fix, before P2's first writer of either table:** an unattended guarded-`DO` migration adding `check (host ~ '^[a-z0-9_.-]+$' and host !~ '[.]$')` and `check (id >= 1)`, and the writer validates with `isStoredHostShape`. **Where.** [M18 plan](../milestones/done/M18-multi-tenant-foundation.md) §5.1. **Owner:** P2.
+
+**Dated note, 2026-12-23 (M23 W1; the scribe; still open):** [source-verified: the file exists] migration `0056_organization_host_and_id_checks.sql` is written on M23's local branch. **It has been applied to no database and no live refusal test has run**, so the checks are not in force anywhere. The writer's half stays open and is stricter than this entry asked: backlog 410 (the insert must require `normalizedHostOrUndefined(host) === host`).
 
 ## 383. A mock payment adapter behind the payment port — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L5)
 
@@ -320,7 +415,7 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
 ## 344. Tenant subdomains — RECORDED 2026-12-11 (platform roadmap, P2)
 
-**What.** `*.<tenant-apex>` wildcard with its certificate, a Public Suffix List entry for the tenant apex, `*.localhost` for tests; M18's fallback organization turned off on production (ADR 0197 d6), which needs `TRUSTED_HOST_SOURCE` set on every deployment (absent resolves everything to the fallback). If an edge rewrites `Host` (report 07 §3.6), a forwarded-header source is added only with proof that the origin is reachable solely through that edge (shared secret, IP allowlist or private network). **Blocked by.** OD-4, OD-5, OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** unassigned.
+**What.** `*.<tenant-apex>` wildcard with its certificate, a Public Suffix List entry for the tenant apex, `*.localhost` for tests; M18's fallback organization turned off on production (ADR 0197 d6), which needs `TRUSTED_HOST_SOURCE` set on every deployment (absent resolves everything to the fallback). **Dated note, 2026-12-23 (M23; the scribe):** a one-label apex is now refused: `readTenantApex` wants at least two labels and at most 189 characters (`apps/web/src/lib/server/organization/platform-host-variables.ts:27-28,42-45`, [src]), so `*.localhost` cannot be the tenant apex in tests. Use `lemnaria.localhost` (hosts `<slug>.lemnaria.localhost`). The mail origin maker still refuses `localhost` and `*.localhost` hosts, so a mail link on such a host is not built. If an edge rewrites `Host` (report 07 §3.6), a forwarded-header source is added only with proof that the origin is reachable solely through that edge (shared secret, IP allowlist or private network). **Blocked by.** OD-4, OD-5, OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** unassigned.
 
 ## 343. Organization sign-up and onboarding — RECORDED 2026-12-11 (platform roadmap, P2)
 
@@ -3716,3 +3811,35 @@ remains** for the account. **Owner:** the account-erasure wave (not scheduled).
 **Observed (coordinator's relay of the `pnpm ci:local` run on M12; the scribe ran nothing).** The shared test database (`.env.test.local`) had migration 0031 (`presets.sort_position`, from the parallel M13 branch `claude/presets-admin-panel-54e212`, commit `f022213f`) applied, so M12's migration guard refused (44 live persistence tests). The `designs` table also lacked `write_token_hash`, likely the M13 session's tests rebuilding the schema concurrently. Result: 52 persistence live tests and 621 of 1385 e2e tests failed; format, lint, typecheck and the domain suite passed. Not caused by M12 code. Related: entry 69 (two gate runs against one test database corrupt its migration ledger).
 
 **Wanted.** Give each active branch its own test database, or serialise the gates. **Owner:** owner.
+
+## 441. A landing page on the platform's main domain — RECORDED 2026-12-26 (owner, relayed by the M18 session)
+
+**Owner's words (relayed).** "on main domain will be the the landing page that will describe the app , what it can do with mini videos and
+clear ui, from it will be for manufacturers and for simple users 2 types of registrsation. There will be published pricing and other
+details, but now lets focus on app not on landing"
+
+**What.** A page on the bare platform domain that describes the app with short videos, publishes the pricing, and leads to two kinds of
+registration: manufacturers and ordinary users. **Not now:** no work starts on it until the owner asks. M23's sign-up covers manufacturers
+only. **Until then** the bare domain is owner question Q-H-1 in `docs/milestones/M23-blocked-and-owner-questions.md`. Numbered 441
+because M21's branch uses the numbers up to 440. **Owner:** owner.
+
+## 427. The M23 test audit was partial, and three of its findings are open — RECORDED 2026-12-26 (M23 W6)
+
+**What.** Read: 50 of 148 persistence files and 35 of 454 web files; the rest are named in the two reports
+(`docs/test-audits/2026-12-26-m23-close-persistence.md`, `-web.md`), and all 361 web unit files ran under some mutation. Open: a mail factory passed by
+reference escapes the sender censuses (P5x); a sweep with no floor on its accepted rows (U3); deadline tests that hang instead of failing (T1).
+The journey's step 5 proves nothing about Lemnaria's prices until it runs on a database whose Lemnaria price book can be read. **Consequence:** the
+next audit must not take M23's tip as a full baseline. **Owner:** unassigned.
+
+## 426. Five command-line scripts do nothing, with exit 0, when started through a symlink; and a mismatch refusal always advises `migrate` — RECORDED 2026-12-26 (M23 W6 QA and security review)
+
+**What.** (1) `isDirectCliInvocation` in `migrate.ts`, `migrate-status.ts`, `migration-safety.ts`, `attended-pending-check.ts` and
+`seed-price-book.ts` compares `argv[1]` with the module's path without resolving links, so a symlinked path runs nothing and exits 0
+[measured on `platform-org.ts`, which is fixed; source-read for the five]. The `pnpm` scripts are not affected. **Wanted:** `realpathSync` on
+both sides, as `platform-org.ts` does. (2) `migration-target.ts`'s retry guidance ends with a `migrate <environment>` example whatever
+command was refused; `platform:org` adds a sentence that says not to run it. **Wanted:** the command's name as a parameter, once M23
+has taken `main` (the file is frozen here until then). **Severity.** Low. **Owner:** unassigned.
+
+## 425. A page that fails in an organization-directory outage does so after about 10 s, not 5 — RECORDED 2026-12-26 (M23)
+
+**Measured (production build, each directory ask slowed to 60 s).** The contact, login and privacy pages answered `200` after 10.3 s, and the room page `500` after 20.4 s: the request config, the layout and the page each asked, one after another. **Fixed the same day** by keeping one answer per render (`resolveRequestOrganization` in `request-organization.ts`): 5.3 s for the three. **What is left:** the room page, which cannot render without an organization, answers `500` after 10.4 s. **Cause [inference]:** the error page is a second render, which asks again. M23 W1's D7 promises 5 s. **Wanted.** Decide whether a failing page may take two waits, or keep the failure for the request. **Owner:** unassigned.

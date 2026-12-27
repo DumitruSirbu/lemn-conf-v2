@@ -141,15 +141,20 @@ export function cspResponseHeaderName(mode: ContentSecurityPolicyMode): string {
  * browser. `upgrade-insecure-requests` is ignored in report-only, and under enforcement a `next start` reached by a
  * LAN address is upgraded to HTTPS and cannot be viewed over plain HTTP. `frame-src` is `'none'` unless the caller
  * names `frameSources`; nothing else in the policy varies with them, so omitting them reproduces the site policy.
+ * `reportPaths` is the report sink, the application's own unless the caller names none: the sign-up host has no
+ * organization to keep a report for, so its pages pass `[]` and no browser posts to an address that answers `404`
+ * (M23 W5 plan, section 3a, A8).
  */
 export function buildContentSecurityPolicy({
   nonce,
   isDevelopment,
   frameSources = [],
+  reportPaths = [CSP_REPORT_PATH],
 }: {
   nonce: string;
   isDevelopment: boolean;
   frameSources?: readonly string[];
+  reportPaths?: readonly string[];
 }): string {
   return [
     "default-src 'self'",
@@ -169,6 +174,8 @@ export function buildContentSecurityPolicy({
     "frame-ancestors 'none'",
     `frame-src ${frameSources.length === 0 ? "'none'" : frameSources.join(" ")}`,
     ...(isDevelopment ? [] : ["upgrade-insecure-requests"]),
-    `report-uri ${CSP_REPORT_PATH}`,
+    ...(reportPaths.length === 0
+      ? []
+      : [`report-uri ${reportPaths.join(" ")}`]),
   ].join("; ");
 }

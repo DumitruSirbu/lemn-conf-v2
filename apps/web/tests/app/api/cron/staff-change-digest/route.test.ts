@@ -12,6 +12,7 @@ import {
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 
 import { directoryOfLemnariaAlone } from "../../../../lib/server/organization/directory-for-tests";
+import { settingsStoreOfTest } from "../../../../support/organization-settings-world";
 import {
   DRIVER_FAILURE_MARKER,
   freshAccountWorld,
@@ -46,6 +47,7 @@ vi.mock("@lemnaria/persistence", async (importOriginal) =>
             : port.claimDigestDay(dayKey),
       };
     },
+    (organization: OrganizationId) => settingsStoreOfTest(organization),
   ),
 );
 

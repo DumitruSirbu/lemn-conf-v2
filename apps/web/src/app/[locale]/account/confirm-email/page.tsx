@@ -8,6 +8,7 @@ import { ConfirmEmailForm } from "@/account/profile/confirm-email-form";
 import { EMAIL_CHANGE_ENABLED } from "@/account/profile/email-change-enabled";
 import { resolveAccountEmailChangeCopy } from "@/i18n/content";
 import { routing } from "@/i18n/routing";
+import { requireOrganizationOrOutage } from "@/lib/server/organization/require-organization-or-outage";
 
 interface ConfirmEmailPageProps {
   readonly params: Promise<{ locale: string }>;
@@ -36,5 +37,6 @@ export default async function ConfirmEmailPage({
   await connection();
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale) || !EMAIL_CHANGE_ENABLED) notFound();
+  await requireOrganizationOrOutage();
   return <ConfirmEmailForm locale={locale} />;
 }

@@ -23,7 +23,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (body.kind === "refused") return body.response;
   const requested = await readRouteOrganization("export");
   if (requested.kind === "refused") return requested.response;
-  const { organization } = requested;
+  const { organization, slug } = requested;
   return answerUnavailableOnFailure(
     { organization, event: "export" },
     async () => {
@@ -35,6 +35,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (own.kind === "refused") return own.response;
       return exportOwnAccount({
         organization,
+        organizationSlug: slug,
         session: own.session,
         request,
       });

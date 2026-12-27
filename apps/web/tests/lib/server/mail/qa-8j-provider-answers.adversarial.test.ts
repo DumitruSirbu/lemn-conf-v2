@@ -13,6 +13,7 @@ import {
   type MailFailureKind,
   type MailOutcome,
 } from "@/lib/server/mail/mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import {
   forbidFetch,
@@ -37,7 +38,11 @@ import {
 } from "./qa-8j-support";
 
 function sendThrough(make: MakeMailTransport): Promise<MailOutcome> {
-  return createGmailMailSender(QA_CONFIGURATION, make).send(QA_MESSAGE);
+  return createGmailMailSender(
+    QA_CONFIGURATION,
+    DEPLOYMENT_SHOP_ADDRESSING,
+    make,
+  ).send(QA_MESSAGE);
 }
 
 /** One send whose transport rejects with `thrown`, and the single `sendMail` it made. */

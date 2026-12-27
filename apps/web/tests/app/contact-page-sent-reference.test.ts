@@ -166,16 +166,16 @@ describe("where the read sits", () => {
     ]);
   });
 
-  it("reads source: the first read follows the refused-return, and no parallel form of work is named", () => {
+  it("reads source: every read, and the one place that starts two together, follows the refused-return", () => {
     const page = readSource("app/[locale]/d/[id]/contact/page.tsx");
 
     const refusedReturn = page.indexOf("return <DesignLoadError");
     const firstRead = page.indexOf("readSentReference(");
     expect(refusedReturn).toBeGreaterThan(-1);
     expect(firstRead).toBeGreaterThan(refusedReturn);
-    expect(page).not.toMatch(
-      /Promise\.all|allSettled|Promise\.race|searchParams/,
-    );
+    expect(page.match(/Promise\.\w+/g)).toEqual(["Promise.all"]);
+    expect(page.indexOf("Promise.all")).toBeGreaterThan(refusedReturn);
+    expect(page).not.toContain("searchParams");
   });
 });
 

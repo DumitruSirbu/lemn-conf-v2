@@ -1,3 +1,6 @@
+import { ORGANIZATION_SETTINGS_LOG_CLASSIFICATIONS } from "./organization-settings-log-entries";
+import { PLATFORM_CEILING_LOG_CLASSIFICATIONS } from "./platform-ceiling-log-entries";
+
 /**
  * What every server module that writes to `console` says about the organization on its lines. A module is one of two
  * things, and a module that is neither fails the census.
@@ -61,7 +64,7 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       test: "proxy-log-organization.test.ts",
       title: "names the organization it was written for",
       runLevelLines:
-        "the host resolver's line is written because no organization is held yet, so it names none",
+        "the host resolver's line and the sign-up page count's line are written where no organization is held, so they name none",
     },
     "app/api/cron/staff-change-digest/route.ts": {
       kind: "carries",
@@ -144,4 +147,11 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       reason:
         "One constant warning that the fake sender is in use: the process.",
     },
+    "lib/server/signup/signup-log.ts": {
+      kind: "allowlisted",
+      reason:
+        "The platform's sign-up lines under `[signup]`: a closed set of an event with a count, a closed word (a stage, an operation, a setting's name, why a mail did not go out) or an error's type name and SQLSTATE, written for a night, a deployment's configuration or a visitor of the platform's own sign-up host, where no organization exists yet or is the visitor's. A line holds no address, name, slug, token, host or error text, and the writer copies the typed fields alone.",
+    },
+    ...ORGANIZATION_SETTINGS_LOG_CLASSIFICATIONS,
+    ...PLATFORM_CEILING_LOG_CLASSIFICATIONS,
   };

@@ -5,6 +5,7 @@ import { readPublicOrigin } from "@/lib/server/public-origin";
 
 import { serveRequestsFrom } from "../../../support/request-world";
 import { SAMPLE_PRICE_ROOT } from "../../../support/sample-price-root";
+import { LEMNARIA_READINESS_WORDING } from "../../../support/mail-ready-organizations";
 import {
   ACME,
   ACME_HOST,
@@ -24,6 +25,10 @@ vi.mock("@/lib/server/translations/effective-messages", async () => {
   const messages = (await import("@/messages/ro.json")).default;
   return {
     loadEffectiveMessages: (overlayOrganization: unknown) => {
+      messagesLoadedFor.push(overlayOrganization);
+      return Promise.resolve(messages);
+    },
+    loadMailMessages: (overlayOrganization: unknown) => {
       messagesLoadedFor.push(overlayOrganization);
       return Promise.resolve(messages);
     },
@@ -54,8 +59,11 @@ describe("the staff change digest's copy", () => {
     const { staffChangeDigestCopy } = await import(
       "@/lib/server/mail/staff-change-digest"
     );
+    const { loadEffectiveMessages } = await import(
+      "@/lib/server/translations/effective-messages"
+    );
 
-    await staffChangeDigestCopy(ACME.id);
+    await staffChangeDigestCopy(ACME.id, "ro", loadEffectiveMessages);
 
     expect(messagesLoadedFor).toEqual([ACME.id]);
   });
@@ -78,6 +86,7 @@ describe("the account mail", () => {
         sender: { audience: "customer", send } as never,
         origin: ORIGIN_OUTCOME.origin,
         organization: ACME.id,
+        ...LEMNARIA_READINESS_WORDING,
       },
       { kind: "password-changed", recipient: "ana@example.test", locale: "ro" },
     );

@@ -254,35 +254,38 @@ describe("POST /api/csp-reports: a host that resolves to nothing (T-5, T-6)", ()
     consoleLines();
   });
 
-  it.each([
-    ["an unmapped host with no fallback", () => undefined, "other.example"],
-    [
-      "a host whose organization is not active",
-      () => {
-        useOrganizationDirectory(directoryWithFallback());
-      },
-      SUSPENDED_HOST,
-    ],
-  ])(
-    "is the framework's 404 for %s, with nothing counted and no ring touched",
-    async (_label, arrange, host) => {
-      useOrganizationDirectory(directoryWithoutFallback());
-      arrange();
-      serveRequestsFrom(host);
-      const counted = ORGANIZATIONS.map(({ id }) =>
-        vi.spyOn(rateLimitStoreOf(id), "recordHits"),
-      );
-      const before = stateOfEveryRing();
+  it("is the framework's 404 for an unmapped host with no fallback, with nothing counted and no ring touched", async () => {
+    useOrganizationDirectory(directoryWithoutFallback());
+    serveRequestsFrom("other.example");
+    const counted = ORGANIZATIONS.map(({ id }) =>
+      vi.spyOn(rateLimitStoreOf(id), "recordHits"),
+    );
+    const before = stateOfEveryRing();
 
-      const failure: unknown = await POST(reportRequest()).catch(
-        (thrown: unknown) => thrown,
-      );
+    const failure: unknown = await POST(reportRequest()).catch(
+      (thrown: unknown) => thrown,
+    );
 
-      expect(hasDigest(failure, NOT_FOUND_DIGEST)).toBe(true);
-      for (const spy of counted) expect(spy).not.toHaveBeenCalled();
-      expect(stateOfEveryRing()).toEqual(before);
-    },
-  );
+    expect(hasDigest(failure, NOT_FOUND_DIGEST)).toBe(true);
+    for (const spy of counted) expect(spy).not.toHaveBeenCalled();
+    expect(stateOfEveryRing()).toEqual(before);
+  });
+
+  it("is a 503 with no body for a host whose organization is suspended, with nothing counted and no ring touched (M23 W1 D9)", async () => {
+    useOrganizationDirectory(directoryWithFallback());
+    serveRequestsFrom(SUSPENDED_HOST);
+    const counted = ORGANIZATIONS.map(({ id }) =>
+      vi.spyOn(rateLimitStoreOf(id), "recordHits"),
+    );
+    const before = stateOfEveryRing();
+
+    const response = await POST(reportRequest());
+
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("");
+    for (const spy of counted) expect(spy).not.toHaveBeenCalled();
+    expect(stateOfEveryRing()).toEqual(before);
+  });
 
   it("answers 503 with no body, counting and storing nothing, when the directory cannot be asked", async () => {
     useOrganizationDirectory({

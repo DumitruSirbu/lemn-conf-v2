@@ -297,6 +297,22 @@ describe.each(CATALOGUES)(
       ).toContain("{phone}");
     });
 
+    it("has an advice for an organization whose phone is not shown, naming no number and no placeholder (M23 W2 S6)", () => {
+      const advice = content.submissionResult.alreadySentAdviceWithoutPhone;
+
+      expect(advice).not.toContain("{");
+      expect(advice).not.toMatch(/\d/);
+      expect(advice).not.toBe(
+        content.submissionResult.alreadySentAdvice(shopPhoneDisplay()),
+      );
+      expect(advice).toBe(
+        requireLeafAt(
+          messages,
+          "submissionResult.alreadySentAdviceWithoutPhone",
+        ),
+      );
+    });
+
     it("says the design is saved in this browser and never on the phone (criteria 3, 8)", () => {
       expect(content.submissionResult.savedSentence).toMatch(
         locale === "ro" ? /browser/ : /браузер/,

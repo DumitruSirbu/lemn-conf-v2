@@ -14,13 +14,15 @@ import {
   useSignOutHere,
 } from "@/account/session/use-logout";
 import { endonymOf } from "@/i18n/locale-endonyms";
-import { routing, type AppLocale } from "@/i18n/routing";
+import { otherLocalesThan } from "@/i18n/locale-offer";
+import type { AppLocale } from "@/i18n/routing";
 import {
   useAccountControlCopy,
   useAccountForbiddenCopy,
   useAccountShellCopy,
   useStaffShellCopy,
 } from "@/i18n/use-content";
+import { useOrganizationPresentation } from "@/organization/organization-presentation";
 
 import styles from "./staff.module.css";
 import { NavGroup } from "./staff-nav-group";
@@ -96,6 +98,8 @@ export function StaffShell({
   const navNote = useTranslations()("priceDashboard.nav.note");
   const accountShell = useAccountShellCopy();
   const accountControl = useAccountControlCopy();
+  const { offeredLocales } = useOrganizationPresentation();
+  const otherLocales = otherLocalesThan(locale, offeredLocales);
   const [open, setOpen] = useState<OpenSurface>("none");
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const signOutHere = useSignOutHere();
@@ -146,20 +150,25 @@ export function StaffShell({
           afterSignOut="leave-for-start"
           staffAreaEntry="omitted"
         />
-        <nav className={styles.localeNav} aria-label={accountShell.localeMenu}>
-          {otherLocalesThan(locale).map((other) => (
-            <LocaleLink
-              key={other}
-              locale={other}
-              href={languageLinkOf({
-                locale: other,
-                page,
-                kitchenId,
-                kitchen3d,
-              })}
-            />
-          ))}
-        </nav>
+        {otherLocales.length === 0 ? null : (
+          <nav
+            className={styles.localeNav}
+            aria-label={accountShell.localeMenu}
+          >
+            {otherLocales.map((other) => (
+              <LocaleLink
+                key={other}
+                locale={other}
+                href={languageLinkOf({
+                  locale: other,
+                  page,
+                  kitchenId,
+                  kitchen3d,
+                })}
+              />
+            ))}
+          </nav>
+        )}
         {pendingPricesLink === undefined ? null : (
           <a
             className={styles.pendingChip}
@@ -228,10 +237,6 @@ export function StaffShell({
       )}
     </main>
   );
-}
-
-function otherLocalesThan(locale: AppLocale): readonly AppLocale[] {
-  return routing.locales.filter((candidate) => candidate !== locale);
 }
 
 /** This page in another language: a full load, so nothing typed travels. */

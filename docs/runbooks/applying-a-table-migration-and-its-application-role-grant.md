@@ -2705,7 +2705,12 @@ missing data. Its rows belong to organization 2, and once the M18 code deploys, 
 
 ## `0056` to `0060`, merged ahead of M23: the order for this merge (added 2026-12-25)
 
-**Not run on preview or production.** The five files reached `main` before the M23 code that uses them
+**Applied on preview and production on 2026-12-26**, after the merge of pull request 39 (`b36547b3`), on the owner's word
+[relayed by the session that ran it; not re-checked here]: both ledgers level at 60, the grants of `0057` and `0059` issued
+and read back, the ten guard triggers of `0060` enabled, no `app_provisioning` role. The privilege test gave
+104 passed and 1 failed on each: the e-mail-change confirm, whose `UPDATE (email, email_normal_form)` on `accounts` is
+withheld on purpose (step 4b, ADR 0172; ADR 0197's note of 2026-12-24 names the same failure).
+**The steps below are kept as the record; do not run them again.** The five files reached `main` before the M23 code that uses them
 ([ADR 0203](../decisions/0203-m23s-five-migrations-land-on-main-before-the-code-that-reads-them-and-the-merge-comes-before-the-apply.md)).
 No code on `main` reads the new tables, so **the merge comes first and the apply after it**, which reverses the order the
 four sections below were written for. Where they differ, this section wins until M23's code is merged:
@@ -2781,7 +2786,8 @@ If a file fails, it is rolled back alone and the files before it stay applied. D
 
 ## For `0057_create_organization_settings.sql` and `0058_create_platform_rate_limit_counters.sql` (M23 waves W2 and W3, added 2026-12-23)
 
-**Run on the test database `lemn_conf_m23_test` only (2026-12-23), and not on preview or production.** The migrations,
+**Applied on preview and production on 2026-12-26 by the section above, which replaces steps 0 to 3 there** (relayed).
+Run first on the test database `lemn_conf_m23_test` (2026-12-23). The migrations,
 both grants and the live files (the list at the end) ran there; the results are in
 `docs/milestones/M23-owed-database-checks.md`.
 Every statement here is for the owner, in one attended session per environment, **preview first, then production**:
@@ -3139,7 +3145,8 @@ The files are `migration-0057.live.test.ts`, `neon-organization-settings-store.l
 
 ## For `0059_create_organization_signups.sql` (M23 wave W4, added 2026-12-23)
 
-**Run on the test database `lemn_conf_m23_test` only (2026-12-24), and not on preview or production.** The migration, its
+**Applied on preview and production on 2026-12-26 with its three grants** (relayed; section *`0056` to `0060`, merged ahead
+of M23*). Run first on the test database `lemn_conf_m23_test` (2026-12-24). The migration, its
 three grants and the tests that check it ran there; the results are in `docs/milestones/M23-owed-database-checks.md`.
 The decision is ADR 0201
 decisions 2, 4 and 6 with its note that the password is chosen at confirmation, and the owner's ruling that the terms
@@ -3167,9 +3174,11 @@ table of the same name without a word, so a table that is already there is stopp
 over. `0059` is unattended: it is not one of the files the attended-pending check waits for.
 
 **Nothing blocks a deploy that lacks it.** As for `0057` and `0058`, no check anywhere refuses a merge that arrives
-before `0059` is applied. The code that holds a sign-up is not wired yet; once it is, on a database without the table
-every request of the sign-up form fails, and nothing else reads the table [inf: from the statements, which are the
-only code that names it]. Every live test suite that removes test organizations deletes from the table, so those need
+before `0059` is applied. **So apply it, with its grants, before the code that prunes sign-ups is deployed (M23 W4b-S4,
+2026-12-25):** without them the nightly `/api/cron/prune-rate-limits` answers `503` with `SIGNUP_PRUNE_FAILED` and
+writes `[signup] signup-prune-failed`, every night, though every counter is still pruned. The code that holds a sign-up
+is not wired yet; once it is, every request of the sign-up form fails there too [inf: from the statements, which are
+the only code that names the table]. Every live test suite that removes test organizations deletes from the table, so those need
 it applied.
 
 **The foreign key and its lock.** The key to `organizations` makes the table's creation take a lock on `organizations`

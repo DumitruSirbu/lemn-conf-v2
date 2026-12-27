@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { fc } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
@@ -11,9 +13,15 @@ import type {
   RateLimitWindow,
 } from "../../src/rate-limit-store.js";
 
-const HOUR_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
 /** Far in the past, so a prune at these instants can reach nothing a real run wrote. */
 const FIRST_WINDOW_START_MS = Date.UTC(2001, 0, 1);
+
+/** A new lowercase SHA-256 digest, which is all a bucket key is: no two calls give the same one. */
+export function randomBucketKey(): string {
+  return randomBytes(32).toString("hex");
+}
+
 /** The right length and alphabet but for the case: the table's check admits lowercase only. */
 const UPPERCASE_DIGEST = "A".repeat(64);
 
@@ -42,9 +50,27 @@ function hourWindowNumber(index: number): RateLimitWindow {
   return hourWindowContaining(FIRST_WINDOW_START_MS + index * HOUR_MS);
 }
 
-/** What a `RateLimitStore` promises, asserted once and run against the fake and against the Neon store. */
+/** What a `RateLimitStore` promises for the organizations, asserted once and run against the fake and the Neon store. */
 export function describeRateLimitStoreContract(
   subject: RateLimitStoreContractSubject,
+): void {
+  describeSingleStoreRateLimitContract(subject);
+  describeTwoOrganizations(subject);
+}
+
+/** What a store needs to run the promises that name no organization. */
+export type SingleStoreRateLimitSubject = Pick<
+  RateLimitStoreContractSubject,
+  "createStore" | "newKey"
+>;
+
+/**
+ * The half of the contract that holds for any one counter, whoever it counts for: the organizations' stores run it with
+ * `describeRateLimitStoreContract`, and the platform's store runs it alone. Its prunes run at instants of the contract's
+ * own era, so it reaches no row a later era or a real window holds.
+ */
+export function describeSingleStoreRateLimitContract(
+  subject: SingleStoreRateLimitSubject,
 ): void {
   const { createStore, newKey } = subject;
   const bucket = (window: RateLimitWindow): RateLimitBucket => ({
@@ -340,8 +366,6 @@ export function describeRateLimitStoreContract(
       ).rejects.toThrow(/Refusing/);
     });
   });
-
-  describeTwoOrganizations(subject);
 }
 
 /** The window the two-organization cases use, in the same fixed era as the others. */

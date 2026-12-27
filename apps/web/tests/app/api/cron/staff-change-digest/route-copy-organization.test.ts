@@ -12,6 +12,11 @@ import {
   SUSPENDED,
   directoryWithFallback,
 } from "../../../../lib/server/organization/directory-for-tests";
+import {
+  LEMNARIA_SETTINGS,
+  seedSettings,
+  settingsStoreOfTest,
+} from "../../../../support/organization-settings-world";
 import { freshAccountWorld } from "../../../../support/account-world";
 import { useOrganizationDirectory } from "../../../../support/request-world";
 import {
@@ -35,6 +40,7 @@ vi.mock("@lemnaria/persistence", async (importOriginal) =>
     await importOriginal<typeof import("@lemnaria/persistence")>(),
     (organization: OrganizationId): KitchenChangeStore =>
       seenWorldOf(organization).port,
+    (organization: OrganizationId) => settingsStoreOfTest(organization),
   ),
 );
 vi.mock("@/lib/server/translations/effective-messages", async () => {
@@ -43,8 +49,8 @@ vi.mock("@/lib/server/translations/effective-messages", async () => {
     // The request path's loader: a job never reads the words through it (M18 W7 C1.5).
     loadEffectiveMessages: () =>
       Promise.reject(new Error("the digest used the request path's loader")),
-    loadEffectiveMessagesOverJobExecutor: (overlayOrganization: unknown) => {
-      messagesLoadedFor.push(overlayOrganization);
+    loadJobMailMessages: (request: { overlayOrganization: unknown }) => {
+      messagesLoadedFor.push(request.overlayOrganization);
       return Promise.resolve(messages);
     },
   };
@@ -62,7 +68,10 @@ const EVERY_LISTED = [LEMNARIA, ACME, BETA, SUSPENDED];
 beforeEach(() => {
   freshAccountWorld();
   freshSeenWorld();
-  for (const { id } of EVERY_LISTED.slice(1)) freshSeenWorldOfOrganization(id);
+  for (const { id } of EVERY_LISTED.slice(1)) {
+    freshSeenWorldOfOrganization(id);
+    seedSettings(id, LEMNARIA_SETTINGS);
+  }
   mail.sender = createFakeMailSender();
   messagesLoadedFor.length = 0;
   vi.stubEnv("CRON_SECRET", CRON_SECRET);

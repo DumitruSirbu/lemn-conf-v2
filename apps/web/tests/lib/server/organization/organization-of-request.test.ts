@@ -1,5 +1,6 @@
 import fc from "fast-check";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeOrganizationDirectory } from "@lemnaria/persistence";
+import { describe, expect, it } from "vitest";
 
 import {
   normalizedHostOrUndefined,
@@ -25,10 +26,19 @@ import {
 
 const SWEEP_SEED = 20_261_212;
 const SWEEP_RUNS = 300;
-const TTL_MS = 30_000;
+const STATUS_HOST = "status.example";
 
 const UNDER_HOST_SOURCE = { [TRUSTED_HOST_SOURCE_VARIABLE]: "host" };
 const UNDER_NO_SOURCE = {};
+
+function directoryWithOrganizationOfStatus(
+  status: string,
+): FakeOrganizationDirectory {
+  return new FakeOrganizationDirectory({
+    organizations: [LEMNARIA, { ...ACME, status }],
+    domains: [{ host: STATUS_HOST, organizationId: ACME.id }],
+  });
+}
 
 function headersOf(record: Record<string, string>): Headers {
   return new Headers(record);
@@ -261,46 +271,58 @@ describe("host normalization", () => {
   });
 });
 
-describe("the organization's status", () => {
-  it("resolves only an active organization", async () => {
-    expect(await idOfHost(SUSPENDED_HOST)).toBe("not-found");
+describe("the organization's status (D9)", () => {
+  it("resolves an active organization", async () => {
     expect(await idOfHost(ACME_HOST)).toBe(ACME.id);
+  });
+
+  it("answers a mapped suspended host as suspended, never as the fallback that is present", async () => {
+    const outcome = await resolveOrganizationOfRequest(
+      readerOf(SUSPENDED_HOST),
+      contextOf(UNDER_HOST_SOURCE, directoryWithFallback()),
+    );
+
+    expect(outcome).toEqual({ status: "suspended" });
+  });
+
+  it.each([["archived"], ["Suspended"], ["SUSPENDED"], [" suspended"], [""]])(
+    "answers status %j as not found: only the exact names `active` and `suspended` are told apart",
+    async (status) => {
+      const directory = directoryWithOrganizationOfStatus(status);
+
+      expect(
+        await idOfHost(STATUS_HOST, contextOf(UNDER_HOST_SOURCE, directory)),
+      ).toBe("not-found");
+    },
+  );
+
+  it("answers a suspended fallback as suspended for an unmapped host", async () => {
+    const directory = new FakeOrganizationDirectory({
+      organizations: [{ ...LEMNARIA, status: "suspended" }],
+      domains: [],
+    });
+
+    expect(
+      await idOfHost(
+        "unmapped.example",
+        contextOf(UNDER_HOST_SOURCE, directory),
+      ),
+    ).toBe("suspended");
   });
 });
 
-describe("the in-process cache", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("asks the directory once for every spelling of one host, keyed by the normalized host", async () => {
+describe("the answer is the caller's to keep", () => {
+  it("asks the directory once for each request, remembering nothing itself", async () => {
     const directory = countingDirectory(directoryWithFallback());
     const context = contextOf(UNDER_HOST_SOURCE, directory);
 
     await idOfHost(ACME_HOST, context);
     await idOfHost(`${ACME_HOST.toUpperCase()}.:443`, context);
-    await idOfHost(`${ACME_HOST}.`, context);
 
-    expect(directory.askedHosts).toEqual([ACME_HOST]);
+    expect(directory.askedHosts).toEqual([ACME_HOST, ACME_HOST]);
   });
 
-  it("asks the directory once for a burst of requests that arrive before the first answer", async () => {
-    const directory = countingDirectory(directoryWithFallback());
-    const context = contextOf(UNDER_HOST_SOURCE, directory);
-
-    const ids = await Promise.all(
-      Array.from({ length: 10 }, () => idOfHost(ACME_HOST, context)),
-    );
-
-    expect(directory.askedHosts).toEqual([ACME_HOST]);
-    expect(ids).toEqual(Array.from({ length: 10 }, () => ACME.id));
-  });
-
-  it("does not keep a failed in-flight ask for the next request", async () => {
+  it("lets a failure of the directory through, and keeps none for the next request", async () => {
     const answers = directoryWithFallback();
     let isFailing = true;
     const directory = {
@@ -312,91 +334,93 @@ describe("the in-process cache", () => {
     };
     const context = contextOf(UNDER_HOST_SOURCE, directory);
 
-    const burst = await Promise.allSettled([
-      idOfHost(ACME_HOST, context),
-      idOfHost(ACME_HOST, context),
-    ]);
-    isFailing = false;
-
-    expect(burst.map((outcome) => outcome.status)).toEqual([
-      "rejected",
-      "rejected",
-    ]);
-    expect(await idOfHost(ACME_HOST, context)).toBe(ACME.id);
-  });
-
-  it("keeps two hosts apart", async () => {
-    const directory = countingDirectory(directoryWithFallback());
-    const context = contextOf(UNDER_HOST_SOURCE, directory);
-
-    expect(await idOfHost(ACME_HOST, context)).toBe(ACME.id);
-    expect(await idOfHost(BETA_HOST, context)).toBe(BETA.id);
-    expect(await idOfHost(ACME_HOST, context)).toBe(ACME.id);
-
-    expect(directory.askedHosts).toEqual([ACME_HOST, BETA_HOST]);
-  });
-
-  it("asks again once the answer is older than its lifetime", async () => {
-    const directory = countingDirectory(directoryWithFallback());
-    const context = contextOf(UNDER_HOST_SOURCE, directory);
-
-    await idOfHost(ACME_HOST, context);
-    vi.advanceTimersByTime(TTL_MS - 1);
-    await idOfHost(ACME_HOST, context);
-    vi.advanceTimersByTime(2);
-    await idOfHost(ACME_HOST, context);
-
-    expect(directory.askedHosts).toEqual([ACME_HOST, ACME_HOST]);
-  });
-
-  it("does not keep a failure of the directory", async () => {
-    const answers = directoryWithFallback();
-    let isFailing = true;
-    const asked: string[] = [];
-    const directory = {
-      resolveHost: (host: string) => {
-        asked.push(host);
-        return isFailing
-          ? Promise.reject(new Error("the directory is down"))
-          : answers.resolveHost(host);
-      },
-      listOrganizations: answers.listOrganizations.bind(answers),
-    };
-    const context = contextOf(UNDER_HOST_SOURCE, directory);
-
     await expect(idOfHost(ACME_HOST, context)).rejects.toThrow("down");
     isFailing = false;
 
     expect(await idOfHost(ACME_HOST, context)).toBe(ACME.id);
-    expect(asked).toEqual([ACME_HOST, ACME_HOST]);
   });
 
-  it("keeps one cache per directory, so another world never sees this one's answers", async () => {
-    const first = contextOf(UNDER_HOST_SOURCE, directoryWithFallback());
-    const second = contextOf(UNDER_HOST_SOURCE, directoryWithoutFallback());
-
-    expect(await idOfHost("unmapped.example", first)).toBe(LEMNARIA.id);
-    expect(await idOfHost("unmapped.example", second)).toBe("not-found");
-  });
-
-  it("is bounded however many hosts a client invents", async () => {
-    const directory = countingDirectory(directoryWithFallback());
+  it("hands the next caller an organization unchanged by what the last one tried to write, though the directory shares one object", async () => {
+    const shared = publicFieldsOf(ACME);
+    const directory = {
+      resolveHost: () => Promise.resolve(shared),
+      listOrganizations: () => Promise.resolve([]),
+    };
     const context = contextOf(UNDER_HOST_SOURCE, directory);
-    const bound = 500;
-
-    for (let n = 0; n < bound + 10; n += 1) {
-      await idOfHost(`host-${String(n)}.example`, context);
-    }
-    await idOfHost("host-0.example", context);
-    await idOfHost(`host-${String(bound + 9)}.example`, context);
-
-    const askedAboutFirst = directory.askedHosts.filter(
-      (host) => host === "host-0.example",
+    const first = await resolveOrganizationOfRequest(
+      readerOf(ACME_HOST),
+      context,
     );
-    const askedAboutLast = directory.askedHosts.filter(
-      (host) => host === `host-${String(bound + 9)}.example`,
+    if (first.status !== "resolved")
+      throw new Error("expected a resolved outcome");
+
+    expect(() => {
+      (first.organization as { slug: string }).slug = "edited";
+    }).toThrow(TypeError);
+    const second = await resolveOrganizationOfRequest(
+      readerOf(ACME_HOST),
+      context,
     );
-    expect(askedAboutFirst).toHaveLength(2);
-    expect(askedAboutLast).toHaveLength(1);
+
+    expect(second).toEqual({
+      status: "resolved",
+      organization: publicFieldsOf(ACME),
+    });
+    expect(shared).toEqual(publicFieldsOf(ACME));
+  });
+
+  it("answers not found and suspended with objects no caller can edit", async () => {
+    const notFound = await resolveOrganizationOfRequest(
+      readerOf("unmapped.example"),
+      contextOf(UNDER_HOST_SOURCE, directoryWithoutFallback()),
+    );
+    const suspended = await resolveOrganizationOfRequest(
+      readerOf(SUSPENDED_HOST),
+      contextOf(UNDER_HOST_SOURCE, directoryWithFallback()),
+    );
+
+    expect(Object.isFrozen(notFound)).toBe(true);
+    expect(Object.isFrozen(suspended)).toBe(true);
+  });
+});
+
+describe("the sign-up host (M23 W5-S2)", () => {
+  const SIGN_UP_HOST = "signup.platform.example";
+  const SURFACE_VARIABLES = {
+    ...UNDER_HOST_SOURCE,
+    PLATFORM_SIGNUP_HOST: SIGN_UP_HOST,
+  };
+
+  it.each([
+    ["as configured", SIGN_UP_HOST],
+    ["in upper case with a port", "SIGNUP.Platform.example:4330"],
+    ["with a trailing dot", `${SIGN_UP_HOST}.`],
+  ])(
+    "written %s belongs to no organization, though a fallback exists, and asks no directory",
+    async (_spelling, host) => {
+      const directory = countingDirectory(directoryWithFallback());
+
+      const outcome = await resolveOrganizationOfRequest(readerOf(host), {
+        environment: SURFACE_VARIABLES,
+        directory,
+      });
+
+      expect(outcome).toEqual({ status: "not-found" });
+      expect(directory.askedHosts).toEqual([]);
+    },
+  );
+
+  it("being configured changes nothing for a mapped host, an unmapped host or a host under the sign-up host", async () => {
+    const context = contextOf(SURFACE_VARIABLES);
+
+    expect(await idOfHost(ACME_HOST, context)).toBe(ACME.id);
+    expect(await idOfHost("unmapped.example", context)).toBe(LEMNARIA.id);
+    expect(await idOfHost(`x.${SIGN_UP_HOST}`, context)).toBe(LEMNARIA.id);
+  });
+
+  it("is not looked for with no host source: the fallback answers and no header is read", async () => {
+    const context = contextOf({ PLATFORM_SIGNUP_HOST: SIGN_UP_HOST });
+
+    expect(await idOfHost(SIGN_UP_HOST, context)).toBe(LEMNARIA.id);
   });
 });

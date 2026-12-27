@@ -1,9 +1,12 @@
 // **Which group of the panel's „Grup" filter each namespace of the catalogue belongs to**, and which keys make one
 // e-mail row. The group labels are the panel's own copy (a later wave's catalogue leaves); here they are ids.
 //
-// Typed against `ro.json`'s namespaces, so a namespace added to the catalogue without a group fails the compiler, and
-// `groupOfNamespace` throws naming it for the cases the compiler cannot see.
+// Typed against `ro.json`'s namespaces less the sign-up one, which only the sign-up host serves and the panel never lists,
+// so a namespace added to the catalogue without a group fails the compiler, and `groupOfNamespace` throws naming it for
+// the cases the compiler cannot see.
 import ro from "@/messages/ro.json";
+
+import type { SIGN_UP_NAMESPACE } from "./text-admission";
 
 export const GROUP_IDS = [
   "configurator",
@@ -18,7 +21,7 @@ export const GROUP_IDS = [
 
 export type GroupId = (typeof GROUP_IDS)[number];
 
-type Namespace = keyof typeof ro;
+type Namespace = Exclude<keyof typeof ro, typeof SIGN_UP_NAMESPACE>;
 
 const GROUP_OF_NAMESPACE = {
   brand: "configurator",

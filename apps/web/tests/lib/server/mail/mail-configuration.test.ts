@@ -17,6 +17,7 @@ import {
   type MailEnvironment,
   type MailVariableName,
 } from "@/lib/server/mail/mail-configuration";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import {
   forbidFetch,
@@ -334,6 +335,7 @@ function canBuildWithSender(senderAddress: string): boolean {
         appPassword: FAKE_PASSWORD,
         notificationAddress: FAKE_INBOX,
       },
+      DEPLOYMENT_SHOP_ADDRESSING,
     );
     return true;
   } catch (thrown) {

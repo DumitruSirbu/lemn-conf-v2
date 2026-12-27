@@ -1,7 +1,7 @@
 # M20 — Organization admin (launch step L3)
 
 > **STATUS: PLANNED — written 2026-12-12, re-checked 2026-12-27.** W0 built on local branch `m20-organization-admin`, unwired, not pushed.
-> W1 and W3 to W7 wait for [M23](M23-organization-sign-up.md) to merge (draft PR 40). **W2 (platform translations) merges
+> W1 and W3 to W7 not started; their gate is [M23](M23-organization-sign-up.md) (merged, PR 40). **W2 (platform translations) merges
 > by itself, after M20's close**, when production serves by host (§5.2).
 > Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0, row L3; backlog 381, 346 (name and logo only), 347.
 > Governing records: ADR 0197, 0172, 0173, 0178, 0186, 0188, 0201, 0202 (Proposed). Every wave follows

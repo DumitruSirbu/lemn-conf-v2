@@ -85,6 +85,20 @@ const TRANSLATION_DRAFT: TranslationDraftBackupRow = {
   updated_by_account_id: null,
 };
 
+/** The settings row, the seventh table, is one row here too: M10's walk is what these tests attack. */
+const SETTINGS: Awaited<
+  ReturnType<PriceDashboardRowSource["fetchOrganizationSettings"]>
+> = {
+  organization_id: ORGANIZATION_ID,
+  locales: ["ro"],
+  default_locale: "ro",
+  display_name: "Acme",
+  notification_address: null,
+  uses_deployment_notification_address: false,
+  uses_deployment_shop_phone: false,
+  uses_deployment_origin: false,
+};
+
 interface ScriptedSource {
   versions?: PriceBookVersionBackupRow[];
   changes?: AvailabilityChangeBackupRow[];
@@ -151,6 +165,10 @@ class RecordingRowSource implements PriceDashboardRowSource {
 
   fetchTranslationVersionPage(): Promise<TranslationVersionBackupRow[]> {
     return Promise.resolve([]);
+  }
+
+  fetchOrganizationSettings(): Promise<typeof SETTINGS> {
+    return Promise.resolve(SETTINGS);
   }
 
   findUnauditedTranslationVersions(): Promise<string[]> {
@@ -427,8 +445,9 @@ describe("page-size boundaries", () => {
             "catalogue_availability_head",
             "kitchen_defaults",
             "translation_draft",
+            "organization_settings",
           ]);
-          expect(result.rowCount).toBe(versionCount + changeCount + 3);
+          expect(result.rowCount).toBe(versionCount + changeCount + 4);
           expect(result.rowCount).toBe(records.length);
         },
       ),
@@ -496,7 +515,7 @@ describe("page-size boundaries", () => {
     });
 
     expect(rowSource.versionQueries).toHaveLength(1);
-    expect(result).toMatchObject({ status: "ok", rowCount: 1 + 3 });
+    expect(result).toMatchObject({ status: "ok", rowCount: 1 + 4 });
   });
 });
 
@@ -919,9 +938,9 @@ describe("one record per line", () => {
     const body = lastUploadBody(blobClient);
     const lines = body.split("\n");
     expect(lines.at(-1)).toBe("");
-    expect(lines.slice(0, -1)).toHaveLength(3 + 1 + 3);
+    expect(lines.slice(0, -1)).toHaveLength(3 + 1 + 4);
     expect(body).not.toContain("\r");
-    expect(result.rowCount).toBe(7);
+    expect(result.rowCount).toBe(8);
     const records = parseNdjson(body);
     for (const [index, record] of records.slice(0, 3).entries()) {
       expect(record.row).toEqual(versions[index]);
@@ -951,7 +970,7 @@ describe("one record per line", () => {
         .slice(0, 2)
         .map((line) => (JSON.parse(line) as ParsedRecord).row.book),
     ).toEqual([{ bigText }, { bigText }]);
-    expect(result.rowCount).toBe(5);
+    expect(result.rowCount).toBe(6);
   }, 60_000);
 });
 

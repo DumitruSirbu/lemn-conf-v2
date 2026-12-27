@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import { RevertEmailForm } from "@/account/profile/revert-email-form";
 import { resolveAccountRevertEmailCopy } from "@/i18n/content";
 import { routing } from "@/i18n/routing";
+import { requireOrganizationOrOutage } from "@/lib/server/organization/require-organization-or-outage";
 
 interface RevertEmailPageProps {
   readonly params: Promise<{ locale: string }>;
@@ -35,5 +36,6 @@ export default async function RevertEmailPage({
   await connection();
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
+  await requireOrganizationOrOutage();
   return <RevertEmailForm locale={locale} />;
 }

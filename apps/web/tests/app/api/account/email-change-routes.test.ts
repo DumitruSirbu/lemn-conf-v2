@@ -39,6 +39,7 @@ import {
   expectAWaitWithinTheWindowOf,
 } from "../../../support/account-world";
 import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
+import { useMailReadyOrganizations } from "../../../support/mail-ready-organizations";
 
 const flag = vi.hoisted(() => ({ on: false }));
 
@@ -98,6 +99,7 @@ beforeEach(async () => {
   flag.on = true;
   world = freshAccountWorld();
   captureConsole();
+  useMailReadyOrganizations();
   vi.stubEnv("LEMNARIA_PUBLIC_ORIGIN", PUBLIC_ORIGIN);
   client = await seedVerifiedAccount({
     email: "client@example.test",

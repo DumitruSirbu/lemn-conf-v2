@@ -554,3 +554,4 @@ export * from "./kitchen-handle/index.js";
 export * from "./entitlement/index.js";
 export * from "./billing/index.js";
 export * from "./organization-admin/index.js";
+export * from "./organization/index.js";

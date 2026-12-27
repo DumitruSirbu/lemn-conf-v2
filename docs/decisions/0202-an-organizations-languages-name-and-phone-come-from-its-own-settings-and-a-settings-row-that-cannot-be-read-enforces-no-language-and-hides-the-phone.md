@@ -177,3 +177,11 @@ published texts), and S6 is already committed on the branch.
 
 Nothing while Proposed. On acceptance it would add pointers on ADR 0095 (languages per organization), ADR 0188
 (brand and stale overrides) and ADR 0163 d1 (the phone is the organization's), each as a dated note, not an edit.
+
+## Note of 2026-12-26: the name shown while the directory cannot be read
+
+Owner's answer to Q-S6-1, relayed by the M18 session ("rest go with recommentation"): while the directory cannot say
+which organization a host names, `brand` is the platform's name, "Furniture Builder" (`PLATFORM_NAME`), and no longer
+the files' "Lemnaria". It applies to every host, Lemnaria's own included, because during the outage no host can be told
+from another. Everything else is still the files' text, so decision 1 stands but for that one word. This answers one
+question and does not accept this record, which stays Proposed.

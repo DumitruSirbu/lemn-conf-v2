@@ -1,13 +1,18 @@
 import { readFileSync } from "node:fs";
 
+import { FakeOrganizationDirectory } from "@lemnaria/persistence";
 import { createTranslator, useTranslations } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { shopCatalogueOf } from "../support/catalogues";
 
 import { createI18nRequestConfig } from "../../src/i18n/request";
 import { pseudoLocalizeMessage } from "../../src/i18n/pseudo-locale";
 import { routing } from "../../src/i18n/routing";
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
+import { LEMNARIA } from "../lib/server/organization/directory-for-tests";
+import { useOrganizationDirectory } from "../support/request-world";
 
 const getRootLocale = vi.hoisted(() => vi.fn());
 const connection = vi.hoisted(() => vi.fn(() => Promise.resolve()));
@@ -28,6 +33,20 @@ vi.mock("@/lib/server/translations/translation-stores", () => ({
 }));
 
 const translator = createTranslator({ locale: "ro", messages: roMessages });
+
+/**
+ * Organization 2 as the database holds it (migration `0036` names it "Lemnaria"; the test world's own fixture is only its
+ * slug). `brand` is the name of the request's organization (M23 W2 D8), so these tests, which read Lemnaria's catalogue
+ * word for word, are asked as Lemnaria is.
+ */
+function serveAsLemnariaIsSeeded(): void {
+  useOrganizationDirectory(
+    new FakeOrganizationDirectory({
+      organizations: [{ ...LEMNARIA, displayName: "Lemnaria" }],
+      domains: [],
+    }),
+  );
+}
 
 // This function is intentionally never called: `tsc` checks both assertions, and the
 // `@ts-expect-error` becomes an error itself if next-intl stops requiring the ICU arguments.
@@ -84,13 +103,14 @@ describe("request-scoped messages", () => {
   beforeEach(() => {
     getRootLocale.mockReset();
     getRootLocale.mockResolvedValue("ro");
+    serveAsLemnariaIsSeeded();
   });
 
   it("loads the root locale when no explicit server override exists", async () => {
     const config = await createI18nRequestConfig(undefined);
 
     expect(config.locale).toBe("ro");
-    expect(config.messages).toEqual(roMessages);
+    expect(config.messages).toEqual(shopCatalogueOf(roMessages));
     expect(getRootLocale).toHaveBeenCalledOnce();
   });
 
@@ -98,7 +118,7 @@ describe("request-scoped messages", () => {
     const config = await createI18nRequestConfig("ru");
 
     expect(config.locale).toBe("ru");
-    expect(config.messages).toEqual(ruMessages);
+    expect(config.messages).toEqual(shopCatalogueOf(ruMessages));
     expect(getRootLocale).not.toHaveBeenCalled();
   });
 
@@ -145,6 +165,7 @@ describe("the request config over the published texts (M14 W3)", () => {
   beforeEach(() => {
     getRootLocale.mockReset();
     getRootLocale.mockResolvedValue("ro");
+    serveAsLemnariaIsSeeded();
     connection.mockClear();
     translationStore.readNewestVersionId.mockReset();
     translationStore.readTexts.mockReset();
@@ -203,7 +224,7 @@ describe("the request config over the published texts (M14 W3)", () => {
 
     const config = await createI18nRequestConfig("ro");
 
-    expect(config.messages).toBe(roMessages);
+    expect(config.messages).toEqual(shopCatalogueOf(roMessages));
     expect(translationStore.readNewestVersionId).not.toHaveBeenCalled();
   });
 });
