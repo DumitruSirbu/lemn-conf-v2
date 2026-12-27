@@ -17,6 +17,7 @@ export const CAPABILITIES = [
   "price.edit",
   "translation.edit",
   "user.manage",
+  "organization.manage",
   "audit.read",
   "account.manage.own",
   "rate-limit.exempt",

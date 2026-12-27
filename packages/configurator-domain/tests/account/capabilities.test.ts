@@ -94,6 +94,7 @@ describe("the capabilities of each role", () => {
           "design.read.any",
           "design.unhide",
           "note.write",
+          "organization.manage",
           "preset.create",
           "preset.manage",
           "price.edit",
