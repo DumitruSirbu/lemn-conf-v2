@@ -60,6 +60,8 @@ export function mountContactScreen(options: ScreenOptions = {}): MountedScreen {
   act(() => {
     root.render(
       createElement(PriceBookProvider, {
+        reviewMode: "quote",
+        catalogue: undefined,
         root: SAMPLE_PRICE_ROOT,
         display,
         children: createElement(NextIntlClientProvider, {

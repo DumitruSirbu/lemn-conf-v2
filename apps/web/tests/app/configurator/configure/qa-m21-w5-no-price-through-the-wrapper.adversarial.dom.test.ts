@@ -401,9 +401,11 @@ describe("what the consumer's page keeps", () => {
   });
 });
 
+const CONSUMER_TIER_COUNT = 6;
+
 describe("a consumer organization with no book at all", () => {
   it.each(LOCALES)(
-    "opens its settings sheet in %s with the options-unavailable line and never the prices-unavailable one",
+    "opens its settings sheet in %s with the catalogue's tiers and neither unavailable line",
     async (locale) => {
       const state: State = {
         name: "no book",
@@ -416,12 +418,15 @@ describe("a consumer organization with no book at all", () => {
 
       const page = await mountThroughTheWrapper(state, "consumer", locale);
 
-      expect(page.textContent).toContain(
+      expect(page.textContent).not.toContain(
         MESSAGES[locale].globalSettings.optionsUnavailable,
       );
       expect(page.textContent).not.toContain(
         MESSAGES[locale].globalSettings.pricesUnavailable,
       );
+      expect(
+        page.querySelectorAll('[data-testid="global-settings-option"]'),
+      ).toHaveLength(CONSUMER_TIER_COUNT);
       expect(priceTestIdsDrawnIn(page)).toEqual([]);
     },
   );

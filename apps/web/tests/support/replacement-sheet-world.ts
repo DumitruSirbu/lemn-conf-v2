@@ -323,6 +323,8 @@ function editorTree(
   display: PriceDisplay,
 ) {
   return createElement(PriceBookProvider, {
+    reviewMode: "quote",
+    catalogue: undefined,
     root,
     display,
     children: createElement(NextIntlClientProvider, {

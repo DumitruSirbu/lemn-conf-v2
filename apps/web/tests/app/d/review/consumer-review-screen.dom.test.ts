@@ -100,6 +100,8 @@ function render(
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(
     createElement(PriceBookProvider, {
+      reviewMode: "quote",
+      catalogue: undefined,
       root: SAMPLE_PRICE_ROOT,
       display,
       children: createElement(NextIntlClientProvider, {

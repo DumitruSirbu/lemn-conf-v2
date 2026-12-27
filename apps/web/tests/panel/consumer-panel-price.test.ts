@@ -77,6 +77,8 @@ function openThePanelOn(design: Design, display: PriceDisplay): void {
   act(() => {
     root.render(
       createElement(PriceBookProvider, {
+        reviewMode: "quote",
+        catalogue: undefined,
         root: SAMPLE_PRICE_ROOT,
         display,
         children: createElement(PanelAsTheScreenMountsIt),

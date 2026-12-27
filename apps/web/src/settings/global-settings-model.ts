@@ -62,12 +62,12 @@ export interface TierGroupView {
   /** What this group's deltas are measured against, said in the product's own words. Present
    *  whenever any of its options states one. */
   readonly anchor?: string;
-  /** Every id the book offers and has not switched off — handed to the 6E command as `availableTierIds` when apply
-   *  runs. Empty when no book can be read. */
+  /** Every id on offer (the book's, not switched off, or a consumer organization's catalogue) — handed to the 6E
+   *  command as `availableTierIds` when apply runs. Empty when there is neither book nor catalogue. */
   readonly tierIds: readonly string[];
   readonly options: readonly TierOption[];
-  /** The one line this group shows instead of options when no book can be read. Absent, never empty, when the
-   *  group is offered. It carries no figure: the group shows no option, no delta and no default. */
+  /** The one line this group shows instead of options when there is neither a book nor a catalogue. Absent, never
+   *  empty, when the group is offered. It carries no figure: the group shows no option, no delta and no default. */
   readonly unavailableText?: string;
 }
 

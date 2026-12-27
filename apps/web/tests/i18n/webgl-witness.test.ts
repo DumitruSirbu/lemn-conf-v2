@@ -19,6 +19,8 @@ function renderClient(
 ) {
   return renderToStaticMarkup(
     createElement(PriceBookProvider, {
+      reviewMode: "quote",
+      catalogue: undefined,
       root: NO_PRICE_BOOK,
       display,
       children: createElement(NextIntlClientProvider, {

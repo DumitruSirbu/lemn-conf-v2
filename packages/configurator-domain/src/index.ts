@@ -432,6 +432,7 @@ export * from "./generation/generate-kitchen.js";
 export * from "./generation/index.js";
 export * from "./commands/reconcile-command-result.js";
 export * from "./contact/index.js";
+export * from "./consumer/whole-kitchen-catalogue.js";
 export * from "./account/index.js";
 export {
   INITIAL_REQUEST_STATUS,

@@ -1,5 +1,9 @@
 import "server-only";
 
+import {
+  CONSUMER_WHOLE_KITCHEN_CATALOGUE,
+  type WholeKitchenCatalogue,
+} from "@lemnaria/configurator-domain";
 import type { OrganizationKind } from "@lemnaria/persistence";
 import type { ReactElement, ReactNode } from "react";
 
@@ -10,6 +14,7 @@ import {
   type PriceDisplay,
 } from "@/price/price-book-provider";
 import { NO_PRICE_BOOK, type PriceBookRoot } from "@/price/price-book-root";
+import type { ReviewMode } from "@/price/review-mode";
 import { withCreatedRowKeys } from "@/translations/created-row-keys";
 
 /**
@@ -21,18 +26,21 @@ import { withCreatedRowKeys } from "@/translations/created-row-keys";
  * one a contact request is priced under are read without it.
  *
  * It also decides, from the kind of the organization the request's host names, whether the customer is shown a price
- * (ADR 0197 decision 3: the consumer platform serves end users without prices). The book still ships: hiding is a
+ * (ADR 0197 decision 3: the consumer platform serves end users without prices), what the review's call to action does,
+ * and which whole-kitchen catalogue is offered in place of the book's tiers. The book still ships: hiding is a
  * rendering decision, and pricing, the review and the contact request keep running on it.
  */
 export async function withActivePriceBook(
   screen: ReactNode,
 ): Promise<ReactElement> {
   const organization = await resolveRequestOrganization();
-  const display = priceDisplayOf(organization.kind);
+  const { display, reviewMode, catalogue } = presentationOf(organization.kind);
   return (
     <PriceBookProvider
       root={renderedRootOf(await readActivePriceBook())}
       display={display}
+      reviewMode={reviewMode}
+      catalogue={catalogue}
     >
       {screen}
     </PriceBookProvider>
@@ -48,22 +56,45 @@ export async function withPriceDisplay(
   screen: ReactNode,
 ): Promise<ReactElement> {
   const organization = await resolveRequestOrganization();
+  const { display, reviewMode, catalogue } = presentationOf(organization.kind);
   return (
     <PriceBookProvider
       root={NO_PRICE_BOOK}
-      display={priceDisplayOf(organization.kind)}
+      display={display}
+      reviewMode={reviewMode}
+      catalogue={catalogue}
     >
       {screen}
     </PriceBookProvider>
   );
 }
 
-function priceDisplayOf(kind: OrganizationKind): PriceDisplay {
+/** What an organization's kind decides about the pages it serves, all in one place so no wrapper can decide one of the
+ *  three and forget the others. */
+interface OrganizationPresentation {
+  readonly display: PriceDisplay;
+  readonly reviewMode: ReviewMode;
+  readonly catalogue: WholeKitchenCatalogue | undefined;
+}
+
+const MANUFACTURER_PRESENTATION: OrganizationPresentation = {
+  display: "shown",
+  reviewMode: "quote",
+  catalogue: undefined,
+};
+
+const CONSUMER_PRESENTATION: OrganizationPresentation = {
+  display: "hidden",
+  reviewMode: "pdf",
+  catalogue: CONSUMER_WHOLE_KITCHEN_CATALOGUE,
+};
+
+function presentationOf(kind: OrganizationKind): OrganizationPresentation {
   switch (kind) {
     case "manufacturer":
-      return "shown";
+      return MANUFACTURER_PRESENTATION;
     case "consumer":
-      return "hidden";
+      return CONSUMER_PRESENTATION;
     default:
       throw new Error(
         `No price display is defined for organization kind "${String(kind)}".`,

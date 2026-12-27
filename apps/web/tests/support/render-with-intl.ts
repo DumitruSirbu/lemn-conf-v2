@@ -1,8 +1,14 @@
 // Mounts a React element in a real root inside the shipped catalogue, the way the DOM tests of this project mount a
 // screen: `react-dom/client` through `act`, no testing library. The catalogue is the real `ro.json` or `ru.json`, so a
 // test reads the words a person reads.
+import { CONSUMER_WHOLE_KITCHEN_CATALOGUE } from "@lemnaria/configurator-domain";
 import { NextIntlClientProvider } from "next-intl";
-import { act, createElement, type ReactElement } from "react";
+import {
+  act,
+  createElement,
+  type ComponentProps,
+  type ReactElement,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import {
@@ -36,14 +42,42 @@ export function mountInCatalogue(
   priceBook: PriceBookRoot = SAMPLE_PRICE_ROOT,
   display: PriceDisplay = "shown",
 ): MountedScreen {
+  return mountUnder(element, locale, {
+    root: priceBook,
+    display,
+    reviewMode: "quote",
+    catalogue: undefined,
+  });
+}
+
+/** What a consumer organization's page hands its screen: prices hidden, a PDF in place of a quote, and the catalogue
+ *  the wrapper derives from the organization's kind. `priceBook` is a test's choice, `NO_PRICE_BOOK` production's. */
+export function mountAsConsumerOrganization(
+  element: ReactElement,
+  priceBook: PriceBookRoot,
+): MountedScreen {
+  return mountUnder(element, "ro", {
+    root: priceBook,
+    display: "hidden",
+    reviewMode: "pdf",
+    catalogue: CONSUMER_WHOLE_KITCHEN_CATALOGUE,
+  });
+}
+
+type ProviderProps = Omit<ComponentProps<typeof PriceBookProvider>, "children">;
+
+function mountUnder(
+  element: ReactElement,
+  locale: TestLocale,
+  provider: ProviderProps,
+): MountedScreen {
   const container = document.createElement("div");
   document.body.append(container);
   const root: Root = createRoot(container);
   act(() => {
     root.render(
       createElement(PriceBookProvider, {
-        root: priceBook,
-        display,
+        ...provider,
         children: createElement(NextIntlClientProvider, {
           locale,
           messages: CATALOGUE_OF[locale],

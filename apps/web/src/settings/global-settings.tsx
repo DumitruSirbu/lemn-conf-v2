@@ -377,7 +377,7 @@ export function GlobalSettings({ visibleCount }: GlobalSettingsProps) {
   );
 }
 
-/** What a command may take for this group: the sheet's own offer, which is none when no book can be read. */
+/** What a command may take for this group: the sheet's own offer, which is none with neither a book nor a catalogue. */
 function tierIdsOffered(
   view: GlobalSettingsView,
   key: WholeKitchenGroupKey,

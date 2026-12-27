@@ -43,7 +43,8 @@ export type AppearanceReplacement =
   | { readonly kind: "handle"; readonly from: Handle; readonly to: Handle };
 
 /**
- * What one press asks for: the settings a customer chose and the ids the caller's price book offers. An absent
+ * What one press asks for: the settings a customer chose and the ids on offer (the book's, or a consumer organization's
+ * catalogue). An absent
  * field means "leave this setting alone", never "reset it to the default" (`global-settings.tsx`: apply writes
  * only what changed). A field naming what the design already carries is dropped too, so an untouched sheet
  * runs no command.

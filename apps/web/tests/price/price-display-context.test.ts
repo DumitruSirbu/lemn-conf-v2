@@ -21,6 +21,8 @@ function displayUnder(
 ): string | null | undefined {
   const markup = renderToStaticMarkup(
     createElement(PriceBookProvider, {
+      reviewMode: "quote",
+      catalogue: undefined,
       root: SAMPLE_PRICE_ROOT,
       ...(display === undefined ? {} : { display }),
       children: createElement(Probe),
@@ -46,9 +48,13 @@ describe("usePriceDisplay", () => {
   it("answers the nearest provider's display", () => {
     const markup = renderToStaticMarkup(
       createElement(PriceBookProvider, {
+        reviewMode: "quote",
+        catalogue: undefined,
         root: SAMPLE_PRICE_ROOT,
         display: "hidden",
         children: createElement(PriceBookProvider, {
+          reviewMode: "quote",
+          catalogue: undefined,
           root: SAMPLE_PRICE_ROOT,
           display: "shown",
           children: createElement(Probe),
