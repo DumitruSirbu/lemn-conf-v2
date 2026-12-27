@@ -2835,6 +2835,8 @@ export function resolveContent(translate: ContentTranslator) {
       depthWarning: translate("globalSettings.depthWarning"),
       /** A whole-kitchen group's one line when no book can be read. Carries no figure. */
       pricesUnavailable: translate("globalSettings.pricesUnavailable"),
+      /** The same line for a consumer organization, whose customer is shown no price: it names options, not prices. */
+      optionsUnavailable: translate("globalSettings.optionsUnavailable"),
       /** A zero `percent` reads as "the depth does not change the price", not as a surcharge of 0 %. */
       depthNotePriced: (cabinetDepthMm: number, percent: number) =>
         translate("globalSettings.depthNotePriced", {

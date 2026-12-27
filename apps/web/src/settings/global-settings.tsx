@@ -35,6 +35,7 @@ import {
 } from "@/components/use-modal-focus";
 import { FinishSectionView } from "@/panel/editor-panel";
 import { describeFinishSection } from "@/panel/panel-model";
+import { usePriceDisplay } from "@/price/price-book-provider";
 import {
   useCatalogueAvailability,
   usePricedDesign,
@@ -85,6 +86,7 @@ interface GlobalSettingsProps {
 export function GlobalSettings({ visibleCount }: GlobalSettingsProps) {
   const content = useContent();
   const pricing = usePricedDesign();
+  const display = usePriceDisplay();
   const offer = useWholeKitchenTierOffer();
   const availability = useCatalogueAvailability();
   const deepCabinetPercent = usePublishedDeepCabinetPercent();
@@ -147,6 +149,7 @@ export function GlobalSettings({ visibleCount }: GlobalSettingsProps) {
     pending,
     chosenColourCount,
     globalFinishWouldBeLost,
+    display,
   });
   const rung = describePillRung(view.pill, visibleCount);
 
@@ -768,13 +771,15 @@ function DepthGroupSection({
           }}
         />
       ))}
-      {/* What choosing the deep depth adds, worded from the published rule. */}
-      <p
-        className={styles.groupAnchor}
-        data-testid="global-settings-depth-note"
-      >
-        {group.note}
-      </p>
+      {/* What choosing the deep depth adds, worded from the published rule. Absent where no price is shown. */}
+      {group.note === "" ? null : (
+        <p
+          className={styles.groupAnchor}
+          data-testid="global-settings-depth-note"
+        >
+          {group.note}
+        </p>
+      )}
       <p className={styles.warning} data-testid="global-settings-depth-warning">
         <span className={styles.warningMark} aria-hidden="true">
           {NOTE_GLYPH}

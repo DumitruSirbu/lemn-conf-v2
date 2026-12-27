@@ -10,7 +10,10 @@ import { vi } from "vitest";
 import { ContactScreen } from "@/contact/contact-screen";
 import { CONTACT_SUBMISSIONS_ENDPOINT } from "@/contact/send-contact-request";
 import type { SentReferenceAnswer } from "@/done/result-to-show";
-import { PriceBookProvider } from "@/price/price-book-provider";
+import {
+  PriceBookProvider,
+  type PriceDisplay,
+} from "@/price/price-book-provider";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import { SAMPLE_PRICE_ROOT } from "../support/sample-price-root";
@@ -32,6 +35,8 @@ export interface ScreenOptions {
   readonly isSendable?: boolean;
   /** The server's answer for the page's revision; the page was loaded at `FIRST_REVISION`. */
   readonly sentReference?: SentReferenceAnswer;
+  /** What the page's wrapper decides for the organization's kind; a manufacturer's page shows prices. */
+  readonly display?: PriceDisplay;
 }
 
 export function mountContactScreen(options: ScreenOptions = {}): MountedScreen {
@@ -40,6 +45,7 @@ export function mountContactScreen(options: ScreenOptions = {}): MountedScreen {
     locale = "ro",
     isSendable = true,
     sentReference = { kind: "none" },
+    display = "shown",
   } = options;
   useConfiguratorStore.setState(useConfiguratorStore.getInitialState());
   useConfiguratorStore.getState().hydrate({
@@ -55,6 +61,7 @@ export function mountContactScreen(options: ScreenOptions = {}): MountedScreen {
     root.render(
       createElement(PriceBookProvider, {
         root: SAMPLE_PRICE_ROOT,
+        display,
         children: createElement(NextIntlClientProvider, {
           locale,
           messages: MESSAGES[locale] as typeof roMessages,

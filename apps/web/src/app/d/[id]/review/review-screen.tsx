@@ -14,8 +14,10 @@ import { listWholeKitchenRows } from "@/price/price-breakdown-model";
 import { ReviewGroups, ReviewWholeKitchenRows } from "@/review/review-groups";
 import {
   type AvailableReview,
-  type RefusedSubmit,
   type ReviewView,
+  type PriceFreeReview,
+  priceFreeWholeKitchenRows,
+  type RefusedSubmit,
 } from "@/review/review-model";
 import { ReviewScene } from "@/review/review-scene";
 import { useReview } from "@/review/use-review";
@@ -54,16 +56,16 @@ function ReviewPage({ designId }: { designId: DesignId }) {
     <main className={styles.screen}>
       <TopBar designId={designId} />
       <div className={styles.body}>
-        {review.kind === "available" ? (
-          <AvailableBody
-            designId={designId}
-            review={review}
-            refusalSentenceId={refusalSentenceId}
-          />
-        ) : (
+        {review.kind === "unavailable" ? (
           <UnavailableBody
             designId={designId}
             submit={review.submit}
+            refusalSentenceId={refusalSentenceId}
+          />
+        ) : (
+          <AvailableBody
+            designId={designId}
+            review={review}
             refusalSentenceId={refusalSentenceId}
           />
         )}
@@ -114,9 +116,12 @@ function AvailableBody({
   designId,
   review,
   refusalSentenceId,
-}: BodyProps & { readonly review: AvailableReview }) {
+}: BodyProps & { readonly review: AvailableReview | PriceFreeReview }) {
   const content = useContent();
-  const wholeKitchenRows = listWholeKitchenRows(review);
+  const wholeKitchenRows =
+    review.kind === "available"
+      ? listWholeKitchenRows(review)
+      : priceFreeWholeKitchenRows(review);
   const markedPlacementIds = new Set(
     review.submit.kind === "refused"
       ? review.submit.bodies.map((body) => body.placementId)
@@ -174,7 +179,9 @@ function AvailableBody({
       </div>
       <NotIncluded lines={review.notIncluded.lines} />
       <div className={styles.disclaimer} data-section="disclaimer">
-        <p className={styles.disclaimerLine}>{review.disclaimer.rounding}</p>
+        {review.kind === "available" ? (
+          <p className={styles.disclaimerLine}>{review.disclaimer.rounding}</p>
+        ) : null}
         <p className={styles.disclaimerLine}>{review.disclaimer.notice}</p>
       </div>
       {review.submit.kind === "refused" ? (

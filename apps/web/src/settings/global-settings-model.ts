@@ -25,6 +25,7 @@ import {
 import { swatchOf } from "@lemnaria/three-adapter";
 
 import type { Content } from "@/i18n/content";
+import type { PriceDisplay } from "@/price/price-display";
 import type { WholeKitchenSetting } from "@/store/whole-kitchen-apply";
 import {
   describeAddedAmount,
@@ -89,7 +90,9 @@ export interface DepthGroupView {
   readonly shape: "toggle" | "list";
   readonly options: readonly DepthOption[];
   /** Why this group shows no price. Stated so its absence does not read as a line that is missing. With no book it is
-   *  the sheet's "prices unavailable" line: the percentage is the book's, and no figure stands in for it. */
+   *  the sheet's "prices unavailable" line: the percentage is the book's, and no figure stands in for it. Empty exactly
+   *  where the customer is shown no price at all, since the note is about what the deep depth costs; the screen draws
+   *  no line for it. */
   readonly note: string;
   readonly warning: string;
 }
@@ -256,6 +259,10 @@ export interface DescribeGlobalSettingsInput {
    *  all follow one global colour has `chosenColourCount === 0`, yet a material change still discards it.
    *  Optional: only a design carrying `settings.finish` can make it true; absent is `false`. */
   readonly globalFinishWouldBeLost?: boolean;
+  /** Whether the customer is shown a price (`withActivePriceBook` decides it from the organization's kind). `"hidden"`
+   *  leaves the sheet no delta, anchor, figure, flagged-total sentence or depth percentage, and with no book it says
+   *  the options cannot be shown rather than the prices. Absent reads as `"shown"`, as an unwrapped tree always has. */
+  readonly display?: PriceDisplay | undefined;
 }
 
 /** The material half of the press. Both ids are optional because `design.settings` is. */
@@ -282,8 +289,9 @@ function chipCategories(
 export function describeGlobalSettings(
   input: DescribeGlobalSettingsInput,
 ): GlobalSettingsView {
-  const figure = describeFigure(input);
-  const overflowWarning = describeOverflow(input);
+  const isPriceHidden = input.display === "hidden";
+  const figure = isPriceHidden ? undefined : describeFigure(input);
+  const overflowWarning = isPriceHidden ? undefined : describeOverflow(input);
   const materialResetConfirm = toMaterialResetConfirm(
     {
       chosenColourCount: input.chosenColourCount,
@@ -312,6 +320,7 @@ export function describeGlobalSettings(
       pendingDepthMm: input.pending.cabinetDepthMm,
       content: input.content,
       deepCabinetPercent: input.deepCabinetPercent,
+      isPriceHidden,
     }),
     ...(colourGroup === undefined ? {} : { colourGroup }),
     ...(handleGroup === undefined ? {} : { handleGroup }),
@@ -608,12 +617,14 @@ interface DepthGroupInput {
   readonly pendingDepthMm: number | undefined;
   readonly content: Content;
   readonly deepCabinetPercent: number | undefined;
+  readonly isPriceHidden: boolean;
 }
 
 function toDepthGroupView({
   pendingDepthMm,
   content,
   deepCabinetPercent,
+  isPriceHidden,
 }: DepthGroupInput): DepthGroupView {
   const offered = offeredCabinetDepthsMm();
   const selected = offered.includes(pendingDepthMm ?? Number.NaN)
@@ -627,16 +638,22 @@ function toDepthGroupView({
       label: content.globalSettings.depthOption(cabinetDepthMm),
       isSelected: cabinetDepthMm === selected,
     })),
-    // The deep depth, whichever is selected: the note says what choosing it costs.
-    note:
-      deepCabinetPercent === undefined
-        ? content.globalSettings.pricesUnavailable
-        : content.globalSettings.depthNotePriced(
-            DEEP_CABINET_DEPTH_MM,
-            deepCabinetPercent,
-          ),
+    note: isPriceHidden ? "" : depthNoteOf(deepCabinetPercent, content),
     warning: content.globalSettings.depthWarning,
   };
+}
+
+/** The deep depth, whichever is selected: the note says what choosing it costs. */
+function depthNoteOf(
+  deepCabinetPercent: number | undefined,
+  content: Content,
+): string {
+  return deepCabinetPercent === undefined
+    ? content.globalSettings.pricesUnavailable
+    : content.globalSettings.depthNotePriced(
+        DEEP_CABINET_DEPTH_MM,
+        deepCabinetPercent,
+      );
 }
 
 /** The running total, or nothing at all where the design could not be priced — never a zero, which
@@ -858,14 +875,27 @@ function toTierGroupViews(
   input: DescribeGlobalSettingsInput,
 ): readonly TierGroupView[] {
   const { offer, pending, content } = input;
+  const isPriceHidden = input.display === "hidden";
   if (!isTierOffered(offer))
     return [
-      toUnavailableGroupView("material", content),
-      toUnavailableGroupView("hardware", content),
+      toUnavailableGroupView("material", content, isPriceHidden),
+      toUnavailableGroupView("hardware", content, isPriceHidden),
     ];
   return [
-    toGroupView("material", offer.material, pending.materialTierId, content),
-    toGroupView("hardware", offer.hardware, pending.hardwareTierId, content),
+    toGroupView({
+      key: "material",
+      group: offer.material,
+      pendingTierId: pending.materialTierId,
+      content,
+      isPriceHidden,
+    }),
+    toGroupView({
+      key: "hardware",
+      group: offer.hardware,
+      pendingTierId: pending.hardwareTierId,
+      content,
+      isPriceHidden,
+    }),
   ];
 }
 
@@ -873,28 +903,42 @@ function toTierGroupViews(
 function toUnavailableGroupView(
   key: WholeKitchenGroupKey,
   content: Content,
+  isPriceHidden: boolean,
 ): TierGroupView {
   return {
     key,
     heading: content.globalSettings.groupHeadings[key],
     tierIds: [],
     options: [],
-    unavailableText: content.globalSettings.pricesUnavailable,
+    unavailableText: isPriceHidden
+      ? content.globalSettings.optionsUnavailable
+      : content.globalSettings.pricesUnavailable,
   };
 }
 
-function toGroupView(
-  key: WholeKitchenGroupKey,
-  group: OfferedTierGroup,
-  pendingTierId: string | undefined,
-  content: Content,
-): TierGroupView {
+interface GroupViewInput {
+  readonly key: WholeKitchenGroupKey;
+  readonly group: OfferedTierGroup;
+  readonly pendingTierId: string | undefined;
+  readonly content: Content;
+  readonly isPriceHidden: boolean;
+}
+
+function toGroupView({
+  key,
+  group,
+  pendingTierId,
+  content,
+  isPriceHidden,
+}: GroupViewInput): TierGroupView {
   const selected = selectedTierIn(group, pendingTierId);
+  const isAnAmountShown =
+    !isPriceHidden && group.tiers.some((tier) => tier.deltaMinor !== undefined);
   return {
     key,
     heading: content.globalSettings.groupHeadings[key],
     // Stated only where an amount exists for it to be about.
-    ...(group.tiers.some((tier) => tier.deltaMinor !== undefined)
+    ...(isAnAmountShown
       ? { anchor: content.globalSettings.groupAnchors[key] }
       : {}),
     tierIds: group.tierIds,
@@ -902,7 +946,7 @@ function toGroupView(
       tierId: tier.tierId,
       name: resolvedTierName(tier, content),
       description: content.bookText(tier.description, tier.descriptionKey),
-      ...(tier.deltaMinor === undefined
+      ...(tier.deltaMinor === undefined || isPriceHidden
         ? {}
         : { deltaText: describeDelta(tier.deltaMinor, content) }),
       isSelected: tier.tierId === selected.tierId,

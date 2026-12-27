@@ -16,7 +16,7 @@ import { useContent } from "@/i18n/use-content";
 import { routing, type AppLocale } from "@/i18n/routing";
 import { ReviewLink } from "@/result/review-link";
 import { OpenEditorLink } from "@/review/open-editor-link";
-import type { RefusedSubmit, ReviewView } from "@/review/review-model";
+import type { ReviewView, RefusedSubmit } from "@/review/review-model";
 import { useReview } from "@/review/use-review";
 import { useWebGLSupport } from "@/scene/webgl-support";
 import { CallShopLink } from "@/shop/call-shop-link";
@@ -203,7 +203,9 @@ function DesignContactBody({
     return <RefusedDesign designId={designId} refusal={refusal} />;
   }
   const card =
-    review.kind === "available" ? <ContactDesignCard review={review} /> : null;
+    review.kind === "unavailable" ? null : (
+      <ContactDesignCard review={review} />
+    );
   return (
     <FormOrResult
       submission={submission}

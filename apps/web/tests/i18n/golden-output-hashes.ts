@@ -788,6 +788,8 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "18712dd7b2ebd6962c99b3b3299096fe0aa748111624a0c99212e0f175963d1b",
   "content.static.globalSettings.open":
     "55f2ecf1930c61cfb278ab7a31933dc339130211cd94d7ce5dd6a1b0709d1239",
+  "content.static.globalSettings.optionsUnavailable":
+    "3c8f512c5ae676f389a83da39f68aa6f2e5e340db7dd4c3e5f9b795ee24969d9",
   "content.static.globalSettings.pricesUnavailable":
     "8a6d98dda545f1155a66807085086c2597af283945a636d347e37f2d5c9cabee",
   "content.static.globalSettings.title":
