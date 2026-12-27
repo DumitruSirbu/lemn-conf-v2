@@ -2,7 +2,8 @@
 //
 // The live cutaway never cuts an L. A fitted wall view of a narrow L can put its eye inside the other wall's bodies
 // (wall A's view of an L 900 mm wide with a 6 m wall B), and a picture offers no orbit to step out of them, so
-// `cutawayWallsForShot` additionally cuts that wall, while `cutawayWallsFor` keeps answering as it did.
+// `cutawayWallsForShot` additionally cuts that wall wherever along it the eye stands (the run bound ADR 0132 A8.1 withdrew
+// for the U is withdrawn here too), while `cutawayWallsFor` keeps answering as it did.
 import { fc, test as propertyTest } from "@fast-check/vitest";
 import {
   buildKitchenLBodyCatalog,
@@ -111,15 +112,12 @@ describe("an L loses the other wall when the eye stands inside it", () => {
     expect(shotCut([3.5, 3, 4], NARROW_L)).toEqual([]);
   });
 
-  it("keeps wall B when the eye has only passed the end of its run", () => {
+  it("cuts wall B for wall A's shot when the eye stands past the end of B's run, inside its body zone (ADR 0132 A8.1)", () => {
     const runEndM = NARROW_L.depthMm / 1000;
 
-    expect(
-      shotCut([0.5, 1.8, runEndM + EYE_CLEARANCE_M - 0.001], NARROW_L, "A"),
-    ).toEqual(["B"]);
-    expect(
-      shotCut([0.5, 1.8, runEndM + EYE_CLEARANCE_M + 0.001], NARROW_L, "A"),
-    ).toEqual([]);
+    expect(shotCut([0.5, 1.8, runEndM + 0.3], NARROW_L, "A")).toEqual(["B"]);
+    expect(shotCut([0.5, 1.8, runEndM + 3], NARROW_L, "A")).toEqual(["B"]);
+    expect(shotCut([0.5, 1.8, -2], NARROW_L, "A")).toEqual(["B"]);
   });
 
   it("holds the zone's edge: 748 mm and the clearance at a cabinet depth of 700", () => {

@@ -71,14 +71,48 @@ describe("the state a button reads", () => {
     expect(documentCaptureState()).toBe("absent");
   });
 
-  it("keeps a settle that arrives before the canvas registers, and loses it when the canvas goes", () => {
+  it("drops a settle that arrives while no canvas is mounted, so the next canvas starts unsettled", () => {
     markDocumentSceneSettled();
-    mount();
-    expect(hasDocumentSceneSettled()).toBe(true);
 
-    withdraw?.();
+    mount();
 
     expect(hasDocumentSceneSettled()).toBe(false);
+  });
+
+  it("does not hand the next canvas what the one before it settled and was ready for", () => {
+    mount();
+    markDocumentSceneSettled();
+    markDocumentCaptureReady();
+    withdraw?.();
+
+    mount();
+
+    expect(hasDocumentSceneSettled()).toBe(false);
+    expect(documentCaptureState()).toBe("settling");
+  });
+
+  it("does not hand a canvas mounted while another is still registered the other's settle or readiness", () => {
+    mount();
+    markDocumentSceneSettled();
+    markDocumentCaptureReady();
+
+    mount();
+
+    expect(hasDocumentSceneSettled()).toBe(false);
+    expect(documentCaptureState()).toBe("settling");
+  });
+
+  it("leaves a registered canvas's settle and readiness alone when an earlier canvas withdraws late", () => {
+    mount();
+    const staleWithdraw = withdraw;
+    withdraw = registerDocumentSnapshotter({ ...SNAPSHOTTER });
+    markDocumentSceneSettled();
+    markDocumentCaptureReady();
+
+    staleWithdraw?.();
+
+    expect(hasDocumentSceneSettled()).toBe(true);
+    expect(documentCaptureState()).toBe("ready");
   });
 
   it("is a different canvas's to withdraw: a stale withdrawal leaves the registered one", () => {

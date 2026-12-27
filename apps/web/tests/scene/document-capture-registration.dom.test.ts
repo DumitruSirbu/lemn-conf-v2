@@ -122,6 +122,50 @@ describe("the registration of a capturable canvas", () => {
     expect(documentCaptureState()).toBe("ready");
   });
 
+  it("is not stuck when its registration is made again part-way through the count", () => {
+    mount();
+    markDocumentSceneSettled();
+    drawFrames(2);
+    expect(documentCaptureState()).toBe("settling");
+
+    // A new renderer is a new registration; the stage will not land its camera again.
+    fiber.state = {
+      ...fiber.state,
+      gl: { getContext: () => ({ isContextLost }) },
+    };
+    mount();
+    expect(documentCaptureState()).toBe("settling");
+    drawFrames(FRAMES_BEFORE_READY - 3);
+    expect(documentCaptureState()).toBe("settling");
+    drawFrames(1);
+
+    expect(documentCaptureState()).toBe("ready");
+  });
+
+  it("is ready again at once when its registration is made again after the count was done", () => {
+    mount();
+    markDocumentSceneSettled();
+    drawFrames(FRAMES_BEFORE_READY);
+
+    fiber.state = {
+      ...fiber.state,
+      gl: { getContext: () => ({ isContextLost }) },
+    };
+    mount();
+
+    expect(documentCaptureState()).toBe("ready");
+  });
+
+  it("does not inherit a landing that came while no canvas was mounted", () => {
+    markDocumentSceneSettled();
+    mount();
+
+    drawFrames(FRAMES_BEFORE_READY * 2);
+
+    expect(documentCaptureState()).toBe("settling");
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
   it("stays ready through further frames, and asks for none", () => {
     mount();
     markDocumentSceneSettled();

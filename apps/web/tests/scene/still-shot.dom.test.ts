@@ -30,11 +30,16 @@ function taggedGroup(name: string, wall: string): THREE.Group {
   return group;
 }
 
-function buildRig(options?: { readonly failOnShot?: boolean }) {
+function buildRig(options?: {
+  readonly failOnShot?: boolean;
+  /** The 1-based numbers of the `setSize` calls that throw. */
+  readonly setSizeThrowsAt?: readonly number[];
+}) {
   const scene = new THREE.Scene();
   const solids = new THREE.Group();
   solids.name = "solids";
-  solids.add(taggedGroup("body-a", "A"), taggedGroup("body-b", "B"));
+  const bodyB = taggedGroup("body-b", "B");
+  solids.add(taggedGroup("body-a", "A"), bodyB);
   const voids = new THREE.Group();
   voids.name = "voids";
   const outline = new THREE.Group();
@@ -49,16 +54,38 @@ function buildRig(options?: { readonly failOnShot?: boolean }) {
 
   const live = { ...LIVE_SIZE, pixelRatio: LIVE_PIXEL_RATIO };
   const drawn: DrawnFrame[] = [];
+  // What three's renderer does: the canvas is its size times its pixel ratio, and a change of the ratio resizes it at the
+  // size it holds (`setPixelRatio` calls `setSize(width, height, false)`). Every buffer the canvas takes is kept.
+  const buffers: { width: number; height: number }[] = [];
+  const calls: { name: string; isBodyBVisible: boolean }[] = [];
+  const takeBuffer = (): void => {
+    buffers.push({
+      width: Math.floor(live.width * live.pixelRatio),
+      height: Math.floor(live.height * live.pixelRatio),
+    });
+  };
+  const note = (name: string): void => {
+    calls.push({ name, isBodyBVisible: bodyB.visible });
+  };
+  let setSizeCalls = 0;
   const gl = {
     domElement: document.createElement("canvas"),
     getSize: (target: THREE.Vector2) => target.set(live.width, live.height),
     getPixelRatio: () => live.pixelRatio,
     setPixelRatio: (ratio: number) => {
+      note("setPixelRatio");
       live.pixelRatio = ratio;
+      takeBuffer();
     },
     setSize: (width: number, height: number) => {
+      note("setSize");
+      setSizeCalls += 1;
+      if (options?.setSizeThrowsAt?.includes(setSizeCalls) === true) {
+        throw new Error("setSize failed");
+      }
       live.width = width;
       live.height = height;
+      takeBuffer();
     },
     render: (_scene: THREE.Scene, shotCamera: THREE.Camera) => {
       const visibleNames: string[] = [];
@@ -85,7 +112,7 @@ function buildRig(options?: { readonly failOnShot?: boolean }) {
     cabinetDepthMm: 600,
     invalidate,
   } satisfies SnapshotRig;
-  return { rig, drawn, live, camera, scene, invalidate };
+  return { rig, drawn, live, camera, scene, invalidate, buffers, calls };
 }
 
 const SHOT_PRESET = {
@@ -200,5 +227,75 @@ describe("takeStillShot", () => {
       /cannot be captured/,
     );
     expect(live).toEqual({ ...LIVE_SIZE, pixelRatio: LIVE_PIXEL_RATIO });
+  });
+});
+
+describe("restoring the live frame", () => {
+  it("never gives the canvas a buffer larger than the live one or the shot's: the size goes back before the pixel ratio", () => {
+    stubTwoDimensionalContext();
+    const { rig, buffers } = buildRig();
+
+    takeStillShot(rig, shotCutting([]));
+
+    const largestAllowed = Math.max(
+      LIVE_SIZE.width * LIVE_PIXEL_RATIO * LIVE_SIZE.height * LIVE_PIXEL_RATIO,
+      1280 * 960,
+    );
+    const largestTaken = Math.max(
+      ...buffers.map((buffer) => buffer.width * buffer.height),
+    );
+    expect(largestTaken).toBeLessThanOrEqual(largestAllowed);
+    expect(buffers.at(-1)).toEqual({
+      width: LIVE_SIZE.width * LIVE_PIXEL_RATIO,
+      height: LIVE_SIZE.height * LIVE_PIXEL_RATIO,
+    });
+  });
+
+  it("puts the size and the pixel ratio back before the cutaway, and the cutaway before the last frame", () => {
+    stubTwoDimensionalContext();
+    const { rig, calls, drawn } = buildRig();
+
+    takeStillShot(rig, shotCutting(["B"]));
+
+    const restoring = calls.slice(-2);
+    expect(restoring.map((call) => call.name)).toEqual([
+      "setSize",
+      "setPixelRatio",
+    ]);
+    expect(
+      restoring.map((call) => call.isBodyBVisible),
+      "wall B is still cut while the size and ratio go back",
+    ).toEqual([false, false]);
+    expect(drawn.at(-1)?.visibleNames).toContain("body-b");
+  });
+
+  it("goes on with the other steps when one throws, and throws that failure", () => {
+    stubTwoDimensionalContext();
+    const { rig, live, drawn, invalidate } = buildRig({
+      setSizeThrowsAt: [2],
+    });
+
+    expect(() => takeStillShot(rig, shotCutting(["B"]))).toThrow(
+      "setSize failed",
+    );
+
+    expect(live.pixelRatio).toBe(LIVE_PIXEL_RATIO);
+    expect(drawn.at(-1)?.visibleNames, "wall B is back").toContain("body-b");
+    expect(drawn).toHaveLength(2);
+    expect(invalidate).toHaveBeenCalled();
+  });
+
+  it("throws the draw's own failure when a restore step fails after it", () => {
+    stubTwoDimensionalContext();
+    const { rig, invalidate } = buildRig({
+      failOnShot: true,
+      setSizeThrowsAt: [2],
+    });
+
+    expect(() => takeStillShot(rig, shotCutting([]))).toThrow(
+      "the context was lost mid-frame",
+    );
+
+    expect(invalidate).toHaveBeenCalled();
   });
 });

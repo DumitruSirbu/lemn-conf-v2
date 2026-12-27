@@ -14,46 +14,56 @@ export interface DocumentSnapshotter {
  *  that follow. `ready`: its frames can be read. */
 export type DocumentCaptureState = "absent" | "settling" | "ready";
 
-let snapshotter: DocumentSnapshotter | null = null;
-let isSceneSettled = false;
-let isReady = false;
+/** One mounted canvas's offer. Its state is its own, so a canvas that comes after cannot inherit what an earlier one
+ *  settled, and a withdrawal of one cannot clear another's. */
+interface Registration {
+  readonly snapshotter: DocumentSnapshotter;
+  isSettled: boolean;
+  isReady: boolean;
+}
+
+let current: Registration | null = null;
 const listeners = new Set<() => void>();
 
-/** Registered by the mounted capturable canvas and withdrawn when it unmounts, which also clears what it settled. */
+/** Registered by the mounted capturable canvas and withdrawn when it unmounts. A new registration starts unsettled and
+ *  not ready, whatever came before; a withdrawal only ever takes down its own. */
 export function registerDocumentSnapshotter(
   next: DocumentSnapshotter,
 ): () => void {
-  snapshotter = next;
-  isReady = false;
+  const registration: Registration = {
+    snapshotter: next,
+    isSettled: false,
+    isReady: false,
+  };
+  current = registration;
   notify();
   return () => {
-    if (snapshotter !== next) return;
-    snapshotter = null;
-    isSceneSettled = false;
-    isReady = false;
+    if (current !== registration) return;
+    current = null;
     notify();
   };
 }
 
-/** The scene's camera has landed. Kept even if it arrives before the canvas registers, and only a withdrawal clears it. */
+/** The mounted canvas's camera has landed. A canvas mounts its registration before its first frame, so a landing with
+ *  none mounted belongs to no canvas that could be asked, and is dropped rather than kept for the next one. */
 export function markDocumentSceneSettled(): void {
-  isSceneSettled = true;
+  if (current !== null) current.isSettled = true;
 }
 
 export function hasDocumentSceneSettled(): boolean {
-  return isSceneSettled;
+  return current?.isSettled ?? false;
 }
 
 /** The frames after the settle have been drawn: the registered canvas can be read. */
 export function markDocumentCaptureReady(): void {
-  if (snapshotter === null) return;
-  isReady = true;
+  if (current === null) return;
+  current.isReady = true;
   notify();
 }
 
 export function documentCaptureState(): DocumentCaptureState {
-  if (snapshotter === null) return "absent";
-  return isReady ? "ready" : "settling";
+  if (current === null) return "absent";
+  return current.isReady ? "ready" : "settling";
 }
 
 export function subscribeDocumentCapture(listener: () => void): () => void {
@@ -69,7 +79,7 @@ function notify(): void {
 
 /** The registered canvas, whether or not it is ready. */
 export function currentDocumentSnapshotter(): DocumentSnapshotter | null {
-  return snapshotter;
+  return current?.snapshotter ?? null;
 }
 
 export interface ReadyWait {
@@ -98,7 +108,7 @@ export function waitForReadySnapshotter(
     };
     const check = (): void => {
       const state = documentCaptureState();
-      if (state === "ready") finish(snapshotter);
+      if (state === "ready") finish(currentDocumentSnapshotter());
       else if (state === "absent") finish(null);
     };
     const unsubscribe = subscribeDocumentCapture(check);

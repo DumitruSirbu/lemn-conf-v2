@@ -8,7 +8,6 @@ import {
   cornerDirectionOf,
   occupiedDepthOfEntryM,
   toMetres,
-  wallLengthMm,
   wallsOf,
   type Band,
   type DesignRoom,
@@ -65,9 +64,11 @@ export interface ShotCutawayInput {
 /**
  * The walls to hide for a still picture taken from `eye`, where the customer cannot orbit away from what stands in
  * front of the lens. A U answers as `cutawayWallsFor` does. An L, which the live view never cuts, additionally loses
- * the **other** wall when the eye stands in that wall's body zone and within its run (`EYE_CLEARANCE_M` past either
- * end), so a wall the eye has merely passed the end of is kept. A straight room cuts nothing. The wall the shot is of
- * is never cut. The live rule and its behaviour (ADR 0132 Amendment A2) are unchanged.
+ * the **other** wall whenever the eye stands in or behind that wall's body zone, **wherever along it**: the run bound
+ * is withdrawn here as it was for the U (ADR 0132 A8.1). A still's eye often stands past the end of the other wall's
+ * run, looking back along its body zone, and what hides the picture is what its sight line crosses, not where the eye
+ * is, so a tall body at that wall's free end would stand in front of the lens. A straight room cuts nothing. The wall
+ * the shot is of is never cut. The live rule and its behaviour (ADR 0132 Amendment A2) are unchanged.
  */
 export function cutawayWallsForShot(
   input: ShotCutawayInput,
@@ -75,13 +76,13 @@ export function cutawayWallsForShot(
   const { eye, room, cabinetDepthMm, ownWall } = input;
   const cut =
     room.shape === "L"
-      ? wallsOfAnLTheEyeIsInside(eye, room, cabinetDepthMm)
+      ? wallsOfAnLTheEyeIsBeside(eye, room, cabinetDepthMm)
       : cutawayWallsFor(eye, room, cabinetDepthMm);
   return cut.filter((wall) => wall !== ownWall);
 }
 
 /** The eye is read in the room's canonical (left-hand) frame, as the walls' planes are. */
-function wallsOfAnLTheEyeIsInside(
+function wallsOfAnLTheEyeIsBeside(
   eye: Vector3Tuple,
   room: DesignRoom,
   cabinetDepthMm: number,
@@ -93,21 +94,8 @@ function wallsOfAnLTheEyeIsInside(
     eye[2],
   ];
   return wallsOf("L").filter(
-    (wall) =>
-      distanceFromPlaneM(wall, canonicalEye, room) < zoneDepthM &&
-      isWithinRun(wall, canonicalEye, room),
+    (wall) => distanceFromPlaneM(wall, canonicalEye, room) < zoneDepthM,
   );
-}
-
-/** Whether the eye's position along the wall lies within its entered length, less and plus the eye's clearance. */
-function isWithinRun(
-  wall: DesignWall,
-  [x, , z]: Vector3Tuple,
-  room: DesignRoom,
-): boolean {
-  const alongM = wall === "A" ? x : z;
-  const lengthM = toMetres(wallLengthMm(wall, room));
-  return alongM >= -EYE_CLEARANCE_M && alongM <= lengthM + EYE_CLEARANCE_M;
 }
 
 /**

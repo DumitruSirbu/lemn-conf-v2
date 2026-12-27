@@ -68,15 +68,63 @@ export function takeStillShot(
     rig.cabinetDepthMm,
   );
   const liveFrame = frameOf(rig.gl);
+  let still: HTMLCanvasElement;
   try {
-    return drawShot({ rig, roots, shot });
-  } finally {
-    applyCutaway(roots.solids, roots.voids, liveWalls);
-    rig.gl.setPixelRatio(liveFrame.pixelRatio);
-    rig.gl.setSize(liveFrame.width, liveFrame.height, false);
-    rig.gl.render(rig.scene, rig.camera);
-    rig.invalidate();
+    still = drawShot({ rig, roots, shot });
+  } catch (error) {
+    restoreLiveFrame({ rig, roots, liveFrame, liveWalls });
+    throw error;
   }
+  const [firstFailure] = restoreLiveFrame({ rig, roots, liveFrame, liveWalls });
+  if (firstFailure !== undefined) throw firstFailure;
+  return still;
+}
+
+interface LiveFrame {
+  readonly pixelRatio: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Puts the live frame back, every step whatever the one before it did, and answers what failed (never throws, so it
+ * cannot hide the error of the draw it follows). The size goes back **before** the pixel ratio: three's
+ * `setPixelRatio` resizes the canvas at the size it holds, which is still the shot's, so the other order allocates the
+ * shot's 1280 by 960 at the live ratio (2560 by 1920 at 2) for one frame, per shot. The cutaway follows, so the frame
+ * drawn last is the customer's own.
+ */
+function restoreLiveFrame(input: {
+  readonly rig: SnapshotRig;
+  readonly roots: SceneRoots;
+  readonly liveFrame: LiveFrame;
+  readonly liveWalls: readonly DesignWall[];
+}): readonly Error[] {
+  const { rig, roots, liveFrame, liveWalls } = input;
+  const steps: readonly (() => void)[] = [
+    () => {
+      rig.gl.setSize(liveFrame.width, liveFrame.height, false);
+    },
+    () => {
+      rig.gl.setPixelRatio(liveFrame.pixelRatio);
+    },
+    () => {
+      applyCutaway(roots.solids, roots.voids, liveWalls);
+    },
+    () => {
+      rig.gl.render(rig.scene, rig.camera);
+    },
+    () => {
+      rig.invalidate();
+    },
+  ];
+  return steps.flatMap((step) => {
+    try {
+      step();
+      return [];
+    } catch (error) {
+      return [error instanceof Error ? error : new Error(String(error))];
+    }
+  });
 }
 
 function drawShot(input: {
@@ -153,11 +201,7 @@ function copyOnBackground(
   return copy;
 }
 
-function frameOf(gl: THREE.WebGLRenderer): {
-  readonly pixelRatio: number;
-  readonly width: number;
-  readonly height: number;
-} {
+function frameOf(gl: THREE.WebGLRenderer): LiveFrame {
   const size = gl.getSize(new THREE.Vector2());
   return { pixelRatio: gl.getPixelRatio(), width: size.x, height: size.y };
 }
