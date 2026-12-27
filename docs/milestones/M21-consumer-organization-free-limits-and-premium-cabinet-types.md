@@ -1,5 +1,31 @@
 # M21 — Consumer organization 1: free limits and premium cabinet types (roadmap §0, L4)
 
+> **Dated 2026-12-28 (the scribe): W7 is built on the branch; M21 is prepared for its close and is NOT closed, NOT merged, NOT
+> archived.** `main` is at `f6c8bd60` (M23's pull request 40) and is merged into the branch as `7f5d59da`; HEAD was `058f7fad`
+> [git, coordinator]. W7 (the consumer PDF): [`M21-consumer-pdf-plan.md`](M21-consumer-pdf-plan.md) §13; decisions in ADR 0207.
+> **W6 (English) leaves M21's close criteria** and becomes its own follow-up after M23 (now on `main`), decided under the owner's
+> 12-hour delegation, relayed by the coordinating session on 2026-12-27 and valid to 2026-12-28 10:56 EET; it is not an owner
+> ruling typed in a repository session. M21 merges with the PDF and without English. Everywhere below that lists W6 as remaining
+> work for M21 (the scope paragraph, §5, the W6 row of §7, and W6-1 and W6-2 of §8) is read with this note: W6 is not part of M21.
+> The plan: [`M21-W6-english-plan.md`](M21-W6-english-plan.md). Organization 1's switch to English is a production data change
+> for the owner.
+>
+> **Before the merge, in this order (none is done at the time of writing unless a hash is filled in):**
+>
+> 1. The fix round's commit: `57b7a313`.
+> 2. The test audit's "cannot fail" row C-1 fixed (ADR 0152 Amendment A: it keeps the milestone open): fixed in `57b7a313`.
+> 3. Gates: ______ (`pnpm check`; `pnpm ci:local`'s database part is stood in for by CI, recorded; e2e is CI's). The results are not
+>    written here until read.
+> 4. `0061` and `0062` and their grants applied on preview, then on production, and read back (ADR 0204 d1): relayed that the owner
+>    approved and the coordinating session runs them from the named commit, the branch's last. **Not run yet.** Who runs
+>    them: ADR 0204, note of 2026-12-28.
+> 5. The test-database guard undone, as the last commit before the merge (§11; not a plain `git revert`): the branch's last commit, so that the pull request's
+>    head, the commit the migrations are applied from and the checked commit are one.
+> 6. The merge the same day as the apply (ADR 0204 d3).
+>
+> After the merge: archive this plan and its wave plans to `milestones/done/` with its row (WORKFLOW step 7). **Not archived now.**
+> Not run in the whole milestone: Safari or an iPhone.
+
 > **W5 done on the branch, 2026-12-27** (`51225d86`, `29baf991`, `b26460bf`, `4ce9ae7e`, `59509d2c`, `84169a43`,
 > `92831032`; the owner's locked-row ruling is `4eb933fb`; not pushed, not merged, no migration applied). Results, deviations
 > and what was not run: [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md) §12. **Remaining for M21:** W6 (English); **W7, a

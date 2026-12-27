@@ -1,5 +1,14 @@
 # M21 W7 — A free PDF of the kitchen for consumer organizations: dispatch plan
 
+> **STATUS (2026-12-28): BUILT ON THE BRANCH `claude/m21-free-limits-aef6a8`, NOT CLOSED, NOT MERGED.** Slices S1 to S7 are
+> committed (commits and evidence: §13). A fix round was in progress when this was written (three defects found by hostile tests,
+> and one test the audit found could not fail); its commit and the final gate results are blank in §13.2 and §13.3. **No
+> criterion C-1 to C-18 is ticked as met here.** Owner answers of 2026-12-27 (typed in the M21 session): Q0 yes, Q1 yes, Q2 yes;
+> Q3 to Q7 stay defaults; the PDF's look and the new Romanian are **not approved** (§13.4). The decisions are recorded in
+> [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md).
+> Two deviations from §4: no organization name in the PDF, and the title is *"Bucătăria ta"*. The older banners below are
+> history.
+>
 > **STATUS (2026-12-27): W7 STARTED, nothing built yet. Q1 is ANSWERED by the owner** (§10; ADR 0197's dated note). Q0 and
 > Q2 to Q7 are still recommended defaults, **not** owner approvals. The "planned" and "Q1 is still open" wording below is
 > the text as written earlier the same day and is kept for traceability.
@@ -57,7 +66,7 @@ In an organization of kind `consumer` (organization 1, ADR 0197 d3):
   Keywords, Creator) and the file name. It also covers prose that names a price, an offer or a quote (owner: consumer
   organizations show no price in v1, and their pages do not mention one).
 - **The customer's design, an image of it, or any part of the PDF sent to anyone.** That includes our own server: the
-  PDF is made in the browser. The only request a build makes is the same-origin font file.
+  PDF is made in the browser. A build requests only the same-origin font file and the writer's own code.
 - **A standard PDF font used for any text.** It would drop ă, ș, ț and every Cyrillic letter.
 - **A blank or half-drawn image printed.** A frame that fails is left out, and the PDF says that images are missing.
 - **A hardware tier, accessory or material named that the customer was never offered.** The same goes for a stored tier
@@ -228,7 +237,9 @@ falsified by a 6 m wall whose end cabinets project inside the frame], so a longe
   - along the wall, its entered length;
   - vertically, from the floor to `max(room height, KITCHEN_TOP_M)`;
   - out from the wall plane, the **deepest extent any placement on that wall reaches**, worktop included. That is the
-    design bounds' depth for the wall (`design-bounds.ts`), never a literal.
+    design bounds' depth for the wall (`design-bounds.ts`), never a literal. **Corrected 2026-12-28 [src]:** the helper is
+    `occupiedDepthM` (imported in `packages/three-adapter/src/stage.ts`, used by `wallViewFittedToFrame`), the deepest body filed
+    on the wall, worktop included; `design-bounds.ts` is not the source.
 
   The implementer names the exact helper. If none answers per wall, it is added beside `roomBoundsM`.
 - **Scaling rule.** The distance is the least that puts all 8 corners inside the frame less `FRAME_FIT_MARGIN`, by the
@@ -455,7 +466,7 @@ Each criterion names its falsifier: the change that must turn it red.
 | **C-4** (property) | No string of the document model, no metadata field and no file name holds any of these, for ro and ru: a price word by W5's sweep helper `priceWordsIn` (`tests/support/price-words.ts`, uncommitted W5 fix-round work at the time of writing; reuse it, do not fork it); an offer word (`ofert…` / `предложени…`, which that helper leaves to this wave, matched at a word start); `₽`, `€` or `$`; or any amount `priceDesign` computes for that design under `SAMPLE_PRICE_BOOK`, formatted as the app formats it | Adding `describeStartingPrice`'s text, or `review.refusalReasons.NO_CABINET` (*"…ceri oferta"*), to the model |
 | **C-5** | Every code point of every string the model can emit is in the committed font's cmap, for each locale and every catalogue, finish, handle and caption key. At every `text` call the writer makes, `doc.getFont().fontName` is the embedded font. The bytes' standard-font dictionaries, which jsPDF always writes (§3.2), are not the test | A test string holding U+4E2D; a `setFont("helvetica")` in the writer |
 | **C-6** | `jspdf` is imported by `document/write-kitchen-pdf.ts` alone, and that module is reached only by `import()`. No page's initial chunks contain jsPDF (§8) | A static `import` of the writer in `review-screen.tsx` |
-| **C-7** | During a build, every request is same-origin, and the only one is `GET /fonts/NotoSans-Regular.ttf`. No request body carries the design | The font URL pointed at a CDN; an upload added |
+| **C-7** | During a build, every request is same-origin and is a static file: `GET /fonts/NotoSans-Regular.ttf` and, on the first press, the writer's code. No request body carries the design | The font URL pointed at a CDN; an upload added |
 | **C-8** (property, adapter) | For every room shape and corner direction, over each wall's length from `APPROVED_ROOM_POLICY`'s minimum to its maximum (6,000 mm, ADR 0120 B2) and up to `MAX_ROOM_WIDTH_MM` for a stored document, all 8 corners of each wall's run box project inside the 4:3 frame less `FRAME_FIT_MARGIN`. The views are ordered overview, A, B, C, as the room has them. `cameraPresetsForRoom`'s output is unchanged (its existing tests pass unedited) | Using `findCameraPresetForRoom` for the shot: a 6 m wall's ends fall outside |
 | **C-9** | Each of these omits its image and never draws an empty one: no snapshotter, a lost context, a throw, a `null` blob, a uniform frame, or an unsettled scene after 5 s. A PDF is still produced. With no image at all it carries the one *"images could not be generated"* sentence | Removing the uniform-frame check, with a test snapshotter returning a background-only canvas |
 | **C-10** | After capture, the live renderer's size, pixel ratio, camera, cutaway and outline visibility equal their values before it. `captureSceneImage`'s preset tests pass unedited | Skipping the `finally` that restores the live frame |
@@ -568,3 +579,127 @@ are derived by the configurator and never chosen by a customer, so the row's phr
 | Q5 | The file name and title: `bucatarie-2026-12-27.pdf`, titled *"Bucătăria mea"* with the platform's name? | Yes. Russian: `kuhnya-…`, *"Моя кухня"* (draft) |
 | Q6 | How should the PDF look? It is shown **with a picture** of page 1 and the list page. One font weight, or two (adds about 300 KB)? | A4 portrait as §4. Regular weight only |
 | Q7 | Should a person viewing a shared link get the PDF too? | Not in v1 |
+
+**Answers, 2026-12-28.** Q0, Q1 and Q2: **yes**, typed by the owner in the M21 session on 2026-12-27 and relayed to the scribe (Q0:
+jsPDF with its helper packages, and Noto Sans; Q2: a consumer's device without 3D gets the summary and a PDF without pictures).
+Lemnaria unchanged. Q3 to Q7: the defaults above, built on, **not ruled**. The PDF's look (Q6) and the new Romanian are not
+approved.
+
+## 13. Close-out, 2026-12-28 (the scribe; HEAD `058f7fad` plus the fix round's uncommitted edits)
+
+**Evidence tiers.** **[git]** the commit list, from the coordinator's `git log`. **[coordinator]** run by the M21 session and
+relayed; **the scribe ran nothing (no test, no format check) and copied each figure as relayed.** **[src]** read in the tree.
+**[doc]** a repository document.
+
+### 13.1 Shipped scope, by commit [git, coordinator]
+
+| Commit | Slice |
+| --- | --- |
+| `7ccde98d` | S1 and S2a, the catalogue and the settings sheet |
+| `a7399cb3` | S2b, the fitted wall view |
+| `0d2b6271` | S3, the price-free review |
+| `54e38f4b` | the still cutaway |
+| `cff7ea9e` | S4, capture |
+| `3ca37f48` | S5, the words, the file name and the font |
+| `253cb618` | S6, the PDF, the button, jspdf 4.2.1 |
+| `08b60307` | fixes: a narrow L's picture hides the wall beside its camera, and a still restores the live view step by step |
+| `f362a3d0` | "S7": the PDF waits for the 3D, can be made again, and carries no internal name (security fixes, browser captures) |
+| `7f5d59da` | merge of `main` (M23, pull request 40, `f6c8bd60`) |
+| `058f7fad` | the censuses of M21 and M23 know each other's tables, pages and jobs |
+
+Built decisions: [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md).
+`core-js`'s install script is blocked by `pnpm.neverBuiltDependencies` in the root `package.json` [src].
+
+### 13.2 Fix round [coordinator]
+
+Commit `57b7a313` [git]. It fixes the three defects the 273 hostile tests found (a refusal during or after a build still
+offered the file; a copy canvas kept after a failed draw; a build that ends after a language change), gives the font request a 30 s
+limit, takes six clean-ups from the code-quality review, and closes the test audit's rows C-1 and U-1 and its abort survivor.
+
+### 13.3 Verification [coordinator, relayed]
+
+- **Unit, on `7f5d59da`, before the fixes:** 20 failures where M21 and M23 meet. All were fixed in `058f7fad` **but the two caused
+  by the temporary test-database guard.**
+- **Live tests on `lemn_conf_m21_test`, at `058f7fad`:** exclusive, 41 files, 1,546 passed, 1 skipped; shared, 16,269 passed, 408
+  skipped, 2 failed (the guard pair); application role, 305 passed.
+- **Browser captures:** 18 of 18 in Chromium at 390 and 1440.
+- **Security review:** approve, its fixes made. **Code quality review:** no blocker. **Hostile tests (QA):** 273, three defects
+  found, fixed in `57b7a313`.
+- **Logic review:** no blocker; C-1 to C-16 and C-18 match the code. It corrected C-7's wording (the writer's code is also
+  fetched) and gave backlog 455 and 456. **Visual review:** the coordinator read the captures and the sample PDFs. **PDFKit text extraction of a ro and a
+  ru sample (§6, owed outside CI):** **not reported to the scribe.** Sample PDFs exist in the shared notes folder (not opened).
+- **Test audit:** [`../test-audits/2026-12-28-m21-close.md`](../test-audits/2026-12-28-m21-close.md): one "cannot fail" row, **C-1**
+  (`jspdf-import-census.test.ts`, "is pinned to 4.2.1 exactly, in the web package alone" reads only `apps/web/package.json`); by ADR
+  0152 Amendment A it kept the milestone open; **fixed in `57b7a313`** (every workspace manifest is read, seen red). **U-1**
+  (`download-pdf-button-census.test.ts`, a regex stops at `=>`): fixed there too (read through the TypeScript parser, seen red). The
+  second `stopIfAborted` in `build-kitchen-pdf.ts` survived removal; `build-kitchen-pdf-abort-after-capture.test.ts` now catches it. The audit's own limits (a sample, not 336 files; the uncommitted edits
+  not audited; no whole-web-suite result) stand. Its question whether the two census tests have a licence is answered by ADR 0207
+  decision 7.
+- **Gates on `57b7a313`, 2026-12-28, the parts of `pnpm check` run side by side:** format, boundary, lint and typecheck of the four
+  packages exit 0. Domain 16,654 passed, 1 skipped; three-adapter 4,720 passed; web 52,262 passed, 2 skipped; persistence 14,762
+  passed, 3,462 skipped (live), **2 failed: the test-database guard's pair**, which its removal ends. `pnpm check` on the
+  branch's last commit is reported with the pull request, since no commit can quote its own run.
+- **Not run:** Safari or an iPhone; the e2e suite (CI); `ci:local`'s database part (CI stands in for it, recorded here);
+  [scribe] any command at all.
+
+### 13.4 Romanian sentences that wait for the owner
+
+Copied from `apps/web/src/messages/ro.json` as read in the worktree on 2026-12-28 (the fix round may change them). **None is
+approved**; the Russian is a draft (ADR 0095 d2) and was not read. Which wave a key belongs to is the scribe's inference from the plans.
+
+W7 (`review.*`):
+
+- `document.title`: "Bucătăria ta"
+- `document.cabinetsHeading`: "Dulapurile bucătăriei"
+- `document.imagesNone`: "Imaginile bucătăriei nu au putut fi generate."
+- `document.imagesSome`: "Unele imagini ale bucătăriei nu au putut fi generate."
+- `document.download`: "Descarcă PDF"
+- `document.preparing`: "Se pregătește…"
+- `document.open`: "Deschide PDF-ul"
+- `document.failed`: "Nu am putut crea PDF-ul. Apasă din nou ca să încerci încă o dată."
+- `documentRefusalReasons.NO_CABINET`: "Adaugă cel puțin un dulap în bucătărie înainte să descarci PDF-ul."
+- `documentRefusalReasons.BODIES_PAST_WALL`: "Unele dulapuri depășesc lungimea peretelui. Modifică lățimile sau elimină un dulap înainte să descarci PDF-ul."
+- `tierUnavailable`: "Indisponibil"
+- `hardwareCountHeading`: "Mecanisme de feronerie"
+- `hardwareCounts.hinges`: "{count, plural, one {# balama} few {# balamale} other {# de balamale}}"
+- `hardwareCounts.drawers`: "{count, plural, one {# pereche de glisiere} few {# perechi de glisiere} other {# de perechi de glisiere}}"
+- `hardwareCounts.pushRunners`: "{count, plural, one {# glisieră push-to-open} few {# glisiere push-to-open} other {# de glisiere push-to-open}}"
+- `hardwareCounts.pushToOpen`: "{count, plural, one {# mecanism push-to-open} few {# mecanisme push-to-open} other {# de mecanisme push-to-open}}"
+- `hardwareCounts.lifts`: "{count, plural, one {# mecanism rabatabil} few {# mecanisme rabatabile} other {# de mecanisme rabatabile}}"
+
+W5, still unapproved ([`M21-W5-editor-plan.md`](M21-W5-editor-plan.md) §12.5; keys beside them in `ro.json`; plan §3.e has the rest):
+
+- `lockedBodyNote`: "Dacă elimini sau înlocuiești acest dulap premium, nu îl vei mai putea adăuga la loc."
+- `premiumLockedNotice`: "Modificările nu se mai salvează: un dulap premium adăugat nu este disponibil în contul tău. Reîncarcă pagina ca să revii la ultima versiune salvată."
+- `offerLocked`: "Dulap premium, indisponibil în contul tău"
+- `review.pricingFailedWithoutPrice`: "Bucătăria nu poate fi trimisă acum. Încearcă din nou mai târziu." (plan §5(c) said to delete it if no live caller remained; `review/review-model.ts` still reads it [src], so it was not deleted)
+
+Two existing texts that look wrong are backlog 454, not a request for approval.
+
+### 13.5 Deviations, with rationale
+
+- **No organization name in the PDF** (plan §4 had it): the stored name is internal. **Title "Bucătăria ta"** against Q5's "Bucătăria
+  mea".
+- **`PriceFreeReview` deletion (§5(c))**: not confirmed by the scribe; `pricingFailedWithoutPrice` is still used (above).
+- **W6 left M21's close criteria** (see the parent plan), by the owner's 12-hour delegation, relayed.
+
+### 13.6 Deferred, with an owner or a wave
+
+| Item | Where |
+| --- | --- |
+| Live narrow-L wall-A view hidden by B's cabinets | backlog 447 |
+| A painted kitchen's colour printed as a code | backlog 448 |
+| Neighbouring cabinets cropped at a wall picture's edge | backlog 449 |
+| An overflowing kitchen's 3D box still loading when captured (not investigated) | backlog 450 |
+| The deploy job exposes the production migration credential to the install step | backlog 451, owner decides |
+| A price word typed into a translation override reaches the PDF | backlog 452 |
+| A real iPhone check of the PDF | backlog 453 |
+| Two Romanian texts that look wrong | backlog 454 |
+| Contact and done pages of a consumer (Q4, S8) | not built; no wave |
+| Font pre-subsetting, server-side rendering | triggers in §9 |
+
+### 13.7 Documentation updated
+
+ADR 0207 and its index row; dated notes on ADR 0132, 0148, 0150 and 0202; `decisions/SUPERSESSIONS.md`; this plan; the parent M21
+plan; the W5 plan (pointer); the W6 plan (header); `BACKLOG.md` and `backlog/open.md` (447 to 456; 441 to `resolved.md`; a
+dated line on 89); `docs/STATUS.md`.

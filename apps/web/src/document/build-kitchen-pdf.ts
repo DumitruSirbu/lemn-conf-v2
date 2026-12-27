@@ -1,6 +1,6 @@
 // One press of the download button, start to finish: the font and the writer are fetched, the kitchen's pictures are drawn,
-// the document's words are made from the design as it was read at the press, and the writer lays them out. The only
-// request it makes is the static font, from this origin; nothing of the design leaves the browser.
+// the document's words are made from the design as it was read at the press, and the writer lays them out. It
+// requests only static files of this origin, the font and the writer's code; nothing of the design leaves the browser.
 import {
   projectDesignForDisplay,
   type BodyCatalog,

@@ -796,6 +796,11 @@ lines each [coordinator, relayed: "accepted as is"; who accepted it was not stat
 | The simple consumer PDF and the book-free consumer review | W7, planned: [`M21-consumer-pdf-plan.md`](M21-consumer-pdf-plan.md) |
 | English | W6 |
 
+**Dated 2026-12-28 (pointers only; the table above is as written on 2026-12-27):** backlog 441 is fixed on the branch by W7 and
+moved to `resolved.md` (not merged); W7 is built on the branch, not closed: [`M21-consumer-pdf-plan.md`](M21-consumer-pdf-plan.md)
+§13, [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md);
+W6 (English) is no longer part of M21, see [`M21-W6-english-plan.md`](M21-W6-english-plan.md).
+
 ### 12.8 Documentation updated
 
 ADR 0197 (dated amendment, with the owner's words and provenance); `decisions/SUPERSESSIONS.md` (one line, N2's default);

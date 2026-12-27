@@ -185,3 +185,16 @@ which organization a host names, `brand` is the platform's name, "Furniture Buil
 the files' "Lemnaria". It applies to every host, Lemnaria's own included, because during the outage no host can be told
 from another. Everything else is still the files' text, so decision 1 stands but for that one word. This answers one
 question and does not accept this record, which stays Proposed.
+
+## Proposed dated note — 2026-12-28, a fixed Romanian and Russian offer when settings cannot be read (draft; for the English pull request)
+
+**Status: Proposed. This record is itself unruled** (the note of 2026-12-26 above says it was not accepted), so this is a draft
+note and not an amendment; nothing here changes decision 1 until the owner rules. Origin: the owner's 12-hour delegation,
+relayed 2026-12-27 (valid to 2026-12-28 10:56 EET), which moved English (M21 W6) out of M21.
+
+Decision 1 says unreadable settings offer `routing.locales` and enforce nothing. Once English is a platform locale that list holds
+three languages, so a settings outage, or a host with no host source, would offer `/en` on Lemnaria's own `/`. **Proposed:** when
+settings cannot be read, or there is no host source, the offer is the fixed pair Romanian and Russian, and an English browser on
+Lemnaria's `/` still gets Romanian, its menu is unchanged and `/en` is not offered. The English pull request must prove it with
+settings readable, unreadable and with no host source. Drafts are outside the repository, in the shared notes folder (not read by
+the scribe for this note).

@@ -1,5 +1,15 @@
 # M21 W6 — English as the third platform locale: dispatch plan
 
+> **Dated 2026-12-28: A FOLLOW-UP, NOT STARTED, AND NOT PART OF M21.** Decided under the owner's 12-hour delegation (relayed by the
+> coordinating session on 2026-12-27, valid to 2026-12-28 10:56 EET): M21 merges with the PDF and without English, and W6 becomes its
+> own follow-up after M23, which is now on `main` (`f6c8bd60`). The M21 plan's close criteria no longer include W6-1 and W6-2.
+> **The English pull request must prove,** with organization settings readable, unreadable and with no host source: an English
+> browser on Lemnaria's `/` gets Romanian, its language menu is unchanged, and `/en` is not offered. That needs a fixed Romanian and
+> Russian offer when settings cannot be read, which is a **Proposed** dated note on ADR 0202 (itself unruled). **Switching
+> organization 1 to English is a production data change, and the owner's.** Drafts of the English file are outside the repository, in
+> the shared notes folder. The text below is as written on 2026-12-27; it counts W7's four `review.document.*` keys as uncommitted,
+> and W7 has since added more (W7 plan §13.4), so every count in it is stale.
+
 > **STATUS: PLANNED, 2026-12-27. Nothing built.** Written at `3ca37f48` on `claude/m21-free-limits-aef6a8` while W7 S6
 > (the PDF button) had `apps/web` files uncommitted, among them `messages/ro.json`, `ru.json`, `ro.d.json.ts`,
 > `i18n/content.ts` and three `tests/translations/*` files. So this plan cites **symbols**, and line numbers only as

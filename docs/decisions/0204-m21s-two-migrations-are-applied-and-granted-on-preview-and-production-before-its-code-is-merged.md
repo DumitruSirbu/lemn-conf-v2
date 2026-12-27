@@ -45,3 +45,13 @@ section for `0061` and `0062`.
 - **Merge first, as ADR 0203.** Production would run code whose tables do not exist yet.
 - **An early pull request with only the schema.** It would let the merge come first safely, but it adds a second merge
   and a second period in which other branches' live tests fail, and nothing else waits for these two tables.
+
+## Dated note — 2026-12-28, the coordinating session may run these two migrations and their grants
+
+Decision 1 says the owner applies `0061` and `0062` and issues their grants. The owner approved the coordinating session
+running them instead. Their words to it on 2026-12-27, quoting its own note back: "Migrations and grants on preview or
+production, which also means M21 can't merge until you apply 0061/0062. - i aaprove this run them" [owner, relayed by the
+coordinating session; not typed in M21's session].
+
+The note covers `0061`, `0062` and their grants, on preview and production, and no later migration. The order, the
+read-back and decisions 2 to 4 are unchanged. Neither had been run when this was written.

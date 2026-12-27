@@ -475,6 +475,15 @@ replaced it — nothing is deleted or rewritten silently.
   ADR 0161 Amendment D are ratified, not superseded. Its own Q-L4 default (customer mail from the shop's Gmail) is
   superseded within the record by the owner's later domain-mail ruling (Amendment E item 1); ADR 0164 is not yet
   amended for it because nothing is built.
+- **ADR 0207** (2026-12-28, M21 W7; owner answers Q0, Q1, Q2 relayed, the rest not ruled): for **consumer organizations
+  only**, **ADR 0148 A3 item 4** (*"without WebGL the review is the editor's exit … deci nici preț"*) is **narrowed** (the review
+  opens without the scene and the PDF has no pictures); ADR 0148's refusals and its *"Cere oferta"* call to action, and **ADR 0150**'s
+  contact request, are **replaced by the PDF** there and **stand** for manufacturers. **ADR 0132 A2**'s *"An L and a straight room
+  never cut anything away"* is **narrowed for stills** (an L hides the other wall by A8.1's rule) and is **false for the live
+  wall-A view in L rooms of 900 to 1000 by 6000 mm** (pre-existing; backlog 447). Each is a dated note on that record, and the
+  old text stays. **W5 plan §3.a** (organization 1's review is `PRICING_FAILED`, `PriceFreeReview`) is **replaced** on the consumer
+  path by the book-free review. **M21 W6** (English) **leaves M21's close criteria** and is its own follow-up after M23, under
+  the owner's 12-hour delegation (relayed 2026-12-27, valid to 2026-12-28 10:56 EET); it is not an owner ruling in the repository.
 
 ## Moved from the index Status column
 
