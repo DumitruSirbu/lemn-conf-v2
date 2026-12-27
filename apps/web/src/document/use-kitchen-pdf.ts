@@ -18,6 +18,8 @@ export type KitchenPdfState =
       readonly kind: "ready";
       readonly url: string;
       readonly fileName: string;
+      /** A second build, with the 3D ready, could make the pictures this file lacks. */
+      readonly isMissingPictures: boolean;
     }
   | { readonly kind: "failed" };
 
@@ -35,7 +37,7 @@ const IDLE: KitchenPdfState = { kind: "idle" };
  * returns, so an old file never passes for the new kitchen. The link's address is revoked when it is withdrawn, when a
  * build starts again and when the page is left, and a build that finishes after the page is left makes no address.
  */
-export function useKitchenPdf(organizationName: string): KitchenPdf {
+export function useKitchenPdf(): KitchenPdf {
   const content = useContent();
   const catalogue = useWholeKitchenCatalogue();
   const locale = useLocale();
@@ -68,21 +70,28 @@ export function useKitchenPdf(organizationName: string): KitchenPdf {
       catalogue,
       content,
       locale,
-      organizationName,
       signal,
     })
-      .then(({ blob, fileName }) => {
+      .then(({ blob, fileName, isMissingPictures }) => {
         if (signal.aborted) return;
         const isStale = useConfiguratorStore.getState().design !== pressed;
         setState(
-          isStale ? IDLE : session.publish({ blob, fileName, pressed, locale }),
+          isStale
+            ? IDLE
+            : session.publish({
+                blob,
+                fileName,
+                isMissingPictures,
+                pressed,
+                locale,
+              }),
         );
       })
       .catch(() => {
         if (!signal.aborted) setState({ kind: "failed" });
       })
       .finally(session.end);
-  }, [catalogue, content, locale, organizationName, session]);
+  }, [catalogue, content, locale, session]);
 
   return { state, build };
 }
@@ -90,6 +99,7 @@ export function useKitchenPdf(organizationName: string): KitchenPdf {
 interface PublishedLink {
   readonly blob: Blob;
   readonly fileName: string;
+  readonly isMissingPictures: boolean;
   readonly pressed: object;
   readonly locale: string;
 }
@@ -139,10 +149,10 @@ function usePdfSession(): PdfSession {
     end: () => {
       isBuilding.current = false;
     },
-    publish: ({ blob, fileName, pressed, locale }) => {
+    publish: ({ blob, fileName, isMissingPictures, pressed, locale }) => {
       const url = URL.createObjectURL(blob);
       link.current = { url, design: pressed, locale };
-      return { kind: "ready", url, fileName };
+      return { kind: "ready", url, fileName, isMissingPictures };
     },
     revokeLink,
     isLinkFor: (design, locale) =>

@@ -516,6 +516,15 @@
   color: var(--ink-muted);
 }
 
+/* The mechanisms under the settings: their heading reads at the settings' own size, set apart from the last of them. */
+.hardwareCounts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-block: 8px;
+  font: 400 13px/1.3 var(--font-ui);
+}
+
 .specValue {
   font-weight: 700;
 }
@@ -539,4 +548,17 @@
   white-space: nowrap;
   clip-path: inset(50%);
   border: 0;
+}
+
+/* The second press, beside the link to a file that lacks a picture: the same size as the call to action, quieter. */
+.ctaSecondary {
+  composes: cta;
+  color: var(--accent);
+  background: transparent;
+  border: 1.5px solid var(--accent);
+}
+
+.ctaSecondary[aria-disabled="true"] {
+  color: var(--ink-faint);
+  border-color: var(--line-soft);
 }

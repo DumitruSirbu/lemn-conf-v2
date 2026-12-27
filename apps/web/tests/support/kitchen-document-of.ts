@@ -44,7 +44,6 @@ export function specificationOf(
 export interface DocumentOptions {
   readonly expectedViews?: readonly DocumentViewId[];
   readonly capturedViews?: readonly DocumentViewId[];
-  readonly organizationName?: string;
 }
 
 export function documentOf(
@@ -58,7 +57,6 @@ export function documentOf(
     specification: specificationOf(design, locale),
     expectedViews,
     capturedViews: options.capturedViews ?? expectedViews,
-    organizationName: options.organizationName ?? "Lemnaria",
   });
 }
 

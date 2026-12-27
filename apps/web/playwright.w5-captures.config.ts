@@ -106,6 +106,7 @@ export default defineConfig({
       [TRANSLATIONS_FILES_ONLY_FLAG]: TRANSLATIONS_FILES_ONLY_ENABLED,
       ...FAKE_MAIL_SERVER_ENVIRONMENT,
       ...publicOriginEnvironmentOf(BASE_URL),
+      ...trustedHostSourceOfTheRun(),
     },
     timeout: 120_000,
   },
@@ -121,4 +122,13 @@ function testDatabaseUrl(): string {
   }
   assertSafeTestDatabaseUrl(url);
   return url;
+}
+
+/**
+ * M21 W7's `consumer-pdf.capture.ts` reaches a consumer organization through a mapped host, so its server reads the host
+ * (`TRUSTED_HOST_SOURCE=host`). Set only for a run that names that spec's manifest, so W5's runs are as they were; the
+ * host `localhost` stays unmapped and answers with the fallback organization either way.
+ */
+function trustedHostSourceOfTheRun(): Record<string, string> {
+  return process.env.W7_MANIFEST?.trim() ? { TRUSTED_HOST_SOURCE: "host" } : {};
 }

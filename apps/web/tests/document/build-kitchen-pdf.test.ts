@@ -63,7 +63,6 @@ function inputFor(signal: AbortSignal): BuildKitchenPdfInput {
     catalogue: CONSUMER_WHOLE_KITCHEN_CATALOGUE,
     content: contentIn("ro"),
     locale: "ro",
-    organizationName: "Lemnaria",
     signal,
   };
 }
@@ -156,6 +155,7 @@ describe("a build", () => {
     const built = await buildKitchenPdf(inputFor(new AbortController().signal));
 
     expect(built.blob.size).toBeGreaterThan(20_000);
+    expect(built.isMissingPictures).toBe(true);
     expect(written.inputs[0]?.pictures).toEqual([]);
     expect(written.inputs[0]?.document.imagesNotice).toBe(
       contentIn("ro").review.document.imagesNone,
@@ -163,9 +163,10 @@ describe("a build", () => {
   });
 
   it("says only some are missing when a wall's picture was not made, and hands the writer the ones that were", async () => {
-    await buildKitchenPdf(inputFor(new AbortController().signal));
+    const built = await buildKitchenPdf(inputFor(new AbortController().signal));
 
     const [input] = written.inputs;
+    expect(built.isMissingPictures).toBe(true);
     expect(input?.pictures.map(({ viewId }) => viewId)).toEqual([
       "overview",
       "wallA",
@@ -177,6 +178,17 @@ describe("a build", () => {
     expect(input?.document.imagesNotice).toBe(
       contentIn("ro").review.document.imagesSome,
     );
+  });
+
+  it("reports no missing picture when every view was made", async () => {
+    capture.answer = {
+      requested: ["overview", "wallA"],
+      images: [image("overview"), image("wallA")],
+    };
+
+    const built = await buildKitchenPdf(inputFor(new AbortController().signal));
+
+    expect(built.isMissingPictures).toBe(false);
   });
 
   it("writes the rows of the design it was given", async () => {

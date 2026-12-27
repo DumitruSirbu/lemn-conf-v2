@@ -121,7 +121,6 @@ function documentStringsOfKitchens(locale: ContentLocale): readonly string[] {
             specification,
             expectedViews: ALL_VIEWS,
             capturedViews,
-            organizationName: "",
           }),
         ),
       );

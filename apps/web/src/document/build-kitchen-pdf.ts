@@ -34,13 +34,14 @@ export interface BuildKitchenPdfInput {
   readonly catalogue: WholeKitchenCatalogue;
   readonly content: Content;
   readonly locale: AppLocale;
-  readonly organizationName: string;
   readonly signal: AbortSignal;
 }
 
 export interface BuiltKitchenPdf {
   readonly blob: Blob;
   readonly fileName: string;
+  /** At least one of the room's views has no picture in the file. */
+  readonly isMissingPictures: boolean;
 }
 
 export async function buildKitchenPdf(
@@ -65,7 +66,6 @@ export async function buildKitchenPdf(
     }),
     expectedViews: images.requested,
     capturedViews: images.images.map(({ view }) => view),
-    organizationName: input.organizationName,
   });
   const pictures = images.images.map(({ view, bytes, widthPx, heightPx }) => ({
     viewId: view,
@@ -76,6 +76,7 @@ export async function buildKitchenPdf(
   return {
     blob: writer.writeKitchenPdf({ document, pictures, fontBytes }),
     fileName: documentFileName(input.locale, new Date()),
+    isMissingPictures: images.images.length < images.requested.length,
   };
 }
 

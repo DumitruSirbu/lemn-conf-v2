@@ -32,14 +32,7 @@ import styles from "./review.module.css";
  * It does not need WebGL to be useful, so a device that cannot show 3D gets the same summary without the scene, and the
  * scene is drawn only where it can be.
  */
-export function DocumentReviewScreen({
-  designId,
-  organizationName,
-}: {
-  readonly designId: DesignId;
-  /** The organization's own name, for the file's title property. Blank where the page gave none. */
-  readonly organizationName: string;
-}) {
+export function DocumentReviewScreen({ designId }: { designId: DesignId }) {
   const review = useDocumentReview();
   const support = useWebGLSupport();
   const refusalSentenceId = useId();
@@ -64,12 +57,7 @@ export function DocumentReviewScreen({
         refusal={review.refusal}
         refusalSentenceId={refusalSentenceId}
       >
-        {(reasonIds) => (
-          <DownloadPdfButton
-            reasonIds={reasonIds}
-            organizationName={organizationName}
-          />
-        )}
+        {(reasonIds) => <DownloadPdfButton reasonIds={reasonIds} />}
       </DocumentBottomRegion>
     </main>
   );
@@ -177,7 +165,7 @@ function HardwareCounts({
   const lines = content.hardwareCountLines(specification.hardware);
   if (lines.length === 0) return null;
   return (
-    <div data-testid="review-hardware">
+    <div className={styles.hardwareCounts} data-testid="review-hardware">
       <span className={styles.specLabel}>
         {content.review.hardwareCountHeading}
       </span>

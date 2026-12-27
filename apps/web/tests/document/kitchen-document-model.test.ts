@@ -136,37 +136,19 @@ describe.each(LOCALES)("a stored tier nobody declares, in %s", (locale) => {
   });
 });
 
-describe("the title property", () => {
-  const content = contentIn("ro");
-  const specification = specificationOf(KITCHEN_L_DESIGN, "ro");
-  const metadataTitleFor = (organizationName: string) =>
-    describeKitchenDocument({
+describe("the document", () => {
+  it("carries no organization name: the file's title property is the title alone, whoever the organization is", () => {
+    const content = contentIn("ro");
+    const document = describeKitchenDocument({
       content,
-      specification,
+      specification: specificationOf(KITCHEN_L_DESIGN, "ro"),
       expectedViews: ALL_VIEWS,
       capturedViews: ALL_VIEWS,
-      organizationName,
-    }).metadataTitle;
+    });
 
-  it("is the title, then the organization's own name", () => {
-    const title = content.review.document.title;
-
-    expect(metadataTitleFor("Mobila Nord")).toBe(`${title} · Mobila Nord`);
-  });
-
-  it.each(["", "   "])(
-    "is the title alone for an organization whose name is %j",
-    (organizationName) => {
-      expect(metadataTitleFor(organizationName)).toBe(
-        content.review.document.title,
-      );
-    },
-  );
-
-  it("does not carry the name the way a stored name is padded", () => {
-    expect(metadataTitleFor("  Mobila Nord  ")).toBe(
-      metadataTitleFor("Mobila Nord"),
-    );
+    expect(document.title).toBe(content.review.document.title);
+    expect(Object.keys(document)).not.toContain("metadataTitle");
+    expect(Object.keys(document)).not.toContain("organizationName");
   });
 });
 
@@ -294,7 +276,6 @@ describe.each(LOCALES)("the pictures, in %s", (locale) => {
       specification: specificationOf(KITCHEN_L_DESIGN, locale),
       expectedViews,
       capturedViews,
-      organizationName: "Lemnaria",
     });
 
   it("captions each picture that was made with its view's name, and says nothing more when none is missing", () => {

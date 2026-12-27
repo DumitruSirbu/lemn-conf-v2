@@ -1,7 +1,8 @@
 # Fonts
 
 `NotoSans-Regular.ttf` is the one font the consumer PDF embeds, so that ă, â, î, ș, ț and the Cyrillic letters print. It
-is fetched by the browser from this origin and by nothing else (`font-src 'self'`). A test pins its SHA-256.
+is fetched by the browser from this origin and by nothing else: the page reads it with `fetch()`, which the policy's `connect-src 'self'`
+governs (`font-src` governs `@font-face`, which this is not). A test pins its SHA-256.
 
 | File                   | What it is                                      | SHA-256                                                            |
 | ---------------------- | ----------------------------------------------- | ------------------------------------------------------------------ |

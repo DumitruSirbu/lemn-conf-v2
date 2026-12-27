@@ -79,7 +79,6 @@ function documentUnder(book: (typeof BOOKS)[number], design: Design) {
     specification: review.specification,
     expectedViews: ALL_VIEWS,
     capturedViews: ALL_VIEWS,
-    organizationName: "Lemnaria",
   });
 }
 

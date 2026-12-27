@@ -33,6 +33,8 @@ const FONT_FILE_NAME = "NotoSans-Regular.ttf";
 const FONT_FAMILY = "NotoSans";
 const FONT_STYLE = "normal";
 const BINARY_CHUNK_SIZE = 8192;
+/** The glyph number a font answers for a character it does not hold. */
+const NO_GLYPH = 0;
 
 const PAGE_WIDTH_MM = 210;
 const PAGE_HEIGHT_MM = 297;
@@ -73,9 +75,51 @@ export function writeKitchenPdf(input: WriteKitchenPdfInput): Blob {
     compress: input.isCompressed ?? true,
   });
   embedFont(pdf, input.fontBytes);
-  pdf.setProperties({ title: input.document.metadataTitle });
-  new Layout(pdf, input).draw();
+  const document = withOnlyDrawableCharacters(input.document, pdf);
+  pdf.setProperties({ title: document.title });
+  new Layout(pdf, { ...input, document }).draw();
   return pdf.output("blob");
+}
+
+/**
+ * The document with every character the embedded font has no glyph for taken out of every string, in this one place.
+ * jsPDF stops a line at the first such character below 256 (a control character or a tab, which a published translation
+ * may hold) and drops the rest of it unseen, so the rest of the line is kept by leaving only that character out.
+ */
+function withOnlyDrawableCharacters(
+  document: KitchenDocument,
+  pdf: jsPDF,
+): KitchenDocument {
+  const font = pdf.getFont().metadata as FontGlyphs;
+  const isDrawable = (character: string): boolean =>
+    font.characterToGlyph(character.charCodeAt(0)) !== NO_GLYPH;
+  return withEveryString(document, (text) =>
+    Array.from(text).filter(isDrawable).join(""),
+  ) as KitchenDocument;
+}
+
+interface FontGlyphs {
+  readonly characterToGlyph: (codeUnit: number) => number;
+}
+
+/** The same value with each string in it, however deeply it nests, replaced by what `change` makes of it. */
+function withEveryString(
+  value: unknown,
+  change: (text: string) => string,
+): unknown {
+  if (typeof value === "string") return change(value);
+  if (Array.isArray(value)) {
+    return (value as unknown[]).map((member) =>
+      withEveryString(member, change),
+    );
+  }
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, member]): [string, unknown] => [
+      key,
+      withEveryString(member, change),
+    ]),
+  );
 }
 
 /** The font reaches jsPDF as a binary string, built in chunks so no call spreads the whole file onto the stack. */

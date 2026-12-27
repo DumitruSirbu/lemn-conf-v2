@@ -14,9 +14,6 @@ import type {
 /** A view the document can picture: the fitted overview or one of the room's walls. */
 export type DocumentViewId = keyof Content["configure"]["cameraPresets"];
 
-/** Between the document's title and the organization's name in the file's title property. */
-const METADATA_TITLE_SEPARATOR = " · ";
-
 export interface DescribeKitchenDocumentInput {
   readonly content: Content;
   readonly specification: KitchenSpecification;
@@ -25,9 +22,6 @@ export interface DescribeKitchenDocumentInput {
   readonly expectedViews: readonly DocumentViewId[];
   /** The views whose picture was made, in any order. */
   readonly capturedViews: readonly DocumentViewId[];
-  /** The organization's own name (ADR 0202). It reaches the file's title property and no visible line, so it cannot
-   *  put a letter the font lacks on a page. */
-  readonly organizationName: string;
 }
 
 export interface DocumentSetting {
@@ -56,8 +50,6 @@ export interface DocumentImage {
 
 export interface KitchenDocument {
   readonly title: string;
-  /** The file's title property: the title, then the organization's name when it has one. */
-  readonly metadataTitle: string;
   readonly roomLine: string;
   readonly settingsHeading: string;
   readonly settings: readonly DocumentSetting[];
@@ -82,7 +74,6 @@ export function describeKitchenDocument(
   const imagesNotice = describeImagesNotice(input, images.length);
   return {
     title,
-    metadataTitle: describeMetadataTitle(title, input.organizationName),
     roomLine: specification.roomLine,
     settingsHeading: content.globalSettings.title,
     settings: specification.settings.map(({ label, value }) => ({
@@ -96,11 +87,6 @@ export function describeKitchenDocument(
     images,
     ...(imagesNotice === undefined ? {} : { imagesNotice }),
   };
-}
-
-function describeMetadataTitle(title: string, organizationName: string) {
-  const name = organizationName.trim();
-  return name === "" ? title : `${title}${METADATA_TITLE_SEPARATOR}${name}`;
 }
 
 function describeGroup(group: SpecificationGroup): DocumentGroup {

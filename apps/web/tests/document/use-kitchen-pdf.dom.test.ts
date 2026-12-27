@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface Pending {
   readonly input: import("@/document/build-kitchen-pdf").BuildKitchenPdfInput;
-  readonly succeed: (fileName?: string) => void;
+  readonly succeed: (isMissingPictures?: boolean) => void;
   readonly fail: () => void;
 }
 
@@ -31,8 +31,12 @@ vi.mock("@/document/build-kitchen-pdf", () => ({
     new Promise((resolve, reject) => {
       builds.pending.push({
         input,
-        succeed: (fileName = "bucatarie-2026-12-27.pdf") => {
-          resolve({ blob: new Blob(["%PDF"]), fileName });
+        succeed: (isMissingPictures = false) => {
+          resolve({
+            blob: new Blob(["%PDF"]),
+            fileName: "bucatarie-2026-12-27.pdf",
+            isMissingPictures,
+          });
         },
         fail: () => {
           reject(new Error("the build failed"));
@@ -79,12 +83,7 @@ function inIntl(children: ReactNode): ReactNode {
 }
 
 function mount(catalogue = CONSUMER_WHOLE_KITCHEN_CATALOGUE) {
-  return renderHook(
-    () => useKitchenPdf("Lemnaria"),
-    inIntl,
-    undefined,
-    catalogue,
-  );
+  return renderHook(() => useKitchenPdf(), inIntl, undefined, catalogue);
 }
 
 function press(rendered: ReturnType<typeof mount>): void {
@@ -93,9 +92,14 @@ function press(rendered: ReturnType<typeof mount>): void {
   });
 }
 
-async function finish(index: number, how: "succeed" | "fail" = "succeed") {
+async function finish(
+  index: number,
+  how: "succeed" | "fail" = "succeed",
+  isMissingPictures = false,
+) {
   await act(async () => {
-    builds.pending[index]?.[how]();
+    if (how === "succeed") builds.pending[index]?.succeed(isMissingPictures);
+    else builds.pending[index]?.fail();
     await Promise.resolve();
   });
   await flushPromises();
@@ -132,6 +136,18 @@ describe("useKitchenPdf", () => {
       fileName: "bucatarie-2026-12-27.pdf",
     });
     expect(created).toHaveBeenCalledTimes(1);
+    rendered.unmount();
+  });
+
+  it("says whether the file lacks a picture, as the build reported it", async () => {
+    const rendered = mount();
+    press(rendered);
+    await finish(0, "succeed", true);
+
+    expect(rendered.result.current.state).toMatchObject({
+      kind: "ready",
+      isMissingPictures: true,
+    });
     rendered.unmount();
   });
 
@@ -249,7 +265,7 @@ describe("useKitchenPdf", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {
       // React reports the error it rethrows; the expectation below is what is under test.
     });
-    const rendered = renderHook(() => useKitchenPdf("Lemnaria"), inIntl);
+    const rendered = renderHook(() => useKitchenPdf(), inIntl);
 
     expect(() => {
       act(() => {

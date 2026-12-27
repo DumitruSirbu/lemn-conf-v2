@@ -85,7 +85,6 @@ function documentStringsOf(
           specification,
           expectedViews: ALL_VIEWS,
           capturedViews,
-          organizationName: "Lemnaria",
         }),
       ),
     ),

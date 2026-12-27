@@ -106,7 +106,6 @@ function documentWith(
 ): KitchenDocument {
   return {
     title: "Your kitchen",
-    metadataTitle: "Your kitchen · Lemnaria",
     roomLine: "L · 3600 × 2400 mm",
     settingsHeading: "Settings",
     settings: [
@@ -181,12 +180,50 @@ describe("the PDF's properties", () => {
   it("carries the document's title property, and holds no address and no author", async () => {
     const bytes = await write(documentWith());
 
-    expect(bytes).toContain("/Title");
+    expect(bytes).toMatch(/\/Title \(Your kitchen\)/u);
     expect(bytes).toMatch(/\/Producer \(jsPDF 4\.2\.1\)/u);
     expect(bytes).not.toMatch(/\/Author \([^)]/u);
     expect(bytes).not.toContain("/d/");
     expect(bytes).not.toContain("http");
   });
+});
+
+describe("a character the font lacks, as a published translation may hold", () => {
+  // jsPDF stops a line at the first character below 256 that the font has no glyph for (a control character, a tab);
+  // an emoji it already skips. Both must leave the rest of the line standing.
+  const LACKED = ["\u{1F600}", "\u0001", "\t", "\u0085"];
+
+  it.each(LACKED)(
+    "%j is left out alone, so the rest of its line, and of every other line, is still drawn",
+    async (lacked) => {
+      const bytes = await write(
+        documentWith({
+          title: `Your kitchen ${lacked}`,
+          roomLine: `L ${lacked} 3600 × 2400 mm`,
+          settings: [
+            { label: "Material", value: `Melamine ${lacked}and steel` },
+          ],
+          hardwareLines: [`${lacked}12 hinges`],
+          groups: [
+            {
+              heading: `Wall ${lacked}A`,
+              rows: [{ name: `Sink ${lacked} double`, size: "800 × 720 mm" }],
+            },
+          ],
+        }),
+      );
+
+      const shown = textShownIn(bytes);
+
+      expect(shown).toContain("Your kitchen ");
+      expect(shown).toContain("L  3600 × 2400 mm");
+      expect(shown).toContain("Melamine and steel");
+      expect(shown).toContain("12 hinges");
+      expect(shown).toContain("Wall A");
+      expect(shown).toContain("Sink  double");
+      expect(shown.join("")).not.toContain("\uFFFD");
+    },
+  );
 });
 
 describe("a kitchen long enough for several pages", () => {

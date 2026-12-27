@@ -13,20 +13,19 @@ export default async function ReviewPage({
   params: Promise<{ locale: string; id: string }>;
 }) {
   const { locale, id } = await params;
-  const organization = await resolveRequestOrganization();
-  const load = await loadOwnedDesign(organization.id, id);
+  const { id: organization } = await resolveRequestOrganization();
+  const load = await loadOwnedDesign(organization, id);
   if (load.kind === "refused") return <DesignLoadError reason={load.reason} />;
   await redirectUpdateCandidateToEditor({
     locale,
     designId: id,
-    organization: organization.id,
+    organization,
   });
   return withActivePriceBook(
     <HydrateAndReview
       design={load.design}
       designId={id}
       revision={load.revision}
-      organizationName={organization.displayName}
     />,
   );
 }

@@ -11,12 +11,10 @@ export function HydrateAndReview({
   design,
   designId,
   revision,
-  organizationName,
 }: {
   design: Design;
   designId: DesignId;
   revision: DesignRevision;
-  organizationName?: string | undefined;
 }) {
   return (
     <HydrateStoredDesign
@@ -24,7 +22,7 @@ export function HydrateAndReview({
       designId={designId}
       revision={revision}
     >
-      <ReviewScreen designId={designId} organizationName={organizationName} />
+      <ReviewScreen designId={designId} />
     </HydrateStoredDesign>
   );
 }

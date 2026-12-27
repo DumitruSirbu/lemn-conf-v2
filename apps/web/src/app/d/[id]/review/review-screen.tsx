@@ -35,19 +35,9 @@ import styles from "./review.module.css";
  * (`QuoteReviewScreen`) or a PDF of the kitchen (`DocumentReviewScreen`). The two are separate components so each calls
  * its own hooks unconditionally, and the PDF one never prices the design.
  */
-export function ReviewScreen({
-  designId,
-  organizationName,
-}: {
-  designId: DesignId;
-  /** Given only for a consumer organization, whose document carries it; a quote screen has no use for it. */
-  organizationName?: string | undefined;
-}) {
+export function ReviewScreen({ designId }: { designId: DesignId }) {
   return useReviewMode() === "pdf" ? (
-    <DocumentReviewScreen
-      designId={designId}
-      organizationName={organizationName ?? ""}
-    />
+    <DocumentReviewScreen designId={designId} />
   ) : (
     <QuoteReviewScreen designId={designId} />
   );
