@@ -68,6 +68,16 @@ export function useReviewMode(): ReviewMode {
   return useContext(ReviewModeContext);
 }
 
+/** A consumer organization's page was mounted without the catalogue its wrapper hands down: a defect, never a state. */
+export class MissingConsumerCatalogueError extends Error {
+  constructor() {
+    super(
+      "A review in PDF mode needs the consumer catalogue, and the page's wrapper supplied none",
+    );
+    this.name = "MissingConsumerCatalogueError";
+  }
+}
+
 /** The catalogue a consumer organization offers, or nothing under a manufacturer: its tiers come from the book. */
 export function useWholeKitchenCatalogue(): WholeKitchenCatalogue | undefined {
   return useContext(CatalogueContext);

@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_CABINET_DEPTH_MM } from "@lemnaria/configurator-domain";
+import { cabinetDepthMmOf } from "@lemnaria/configurator-domain";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useLayoutEffect, useRef } from "react";
 
@@ -61,6 +61,6 @@ function liveRoom(): Pick<SnapshotRig, "room" | "cabinetDepthMm"> {
   const { design } = useConfiguratorStore.getState();
   return {
     room: design.room,
-    cabinetDepthMm: design.settings?.cabinetDepthMm ?? DEFAULT_CABINET_DEPTH_MM,
+    cabinetDepthMm: cabinetDepthMmOf(design),
   };
 }

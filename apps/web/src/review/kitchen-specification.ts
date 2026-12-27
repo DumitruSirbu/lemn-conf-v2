@@ -65,8 +65,9 @@ export interface KitchenSpecification {
   readonly bodyCount: number;
   readonly settings: readonly SpecificationSetting[];
   readonly groups: readonly SpecificationGroup[];
-  /** Counts, not words: the document words them. */
   readonly hardware: HardwareMechanismCounts;
+  /** The counts as lines, worded here once: the screen and the document both read these. */
+  readonly hardwareLines: readonly string[];
 }
 
 export interface DescribeKitchenSpecificationInput {
@@ -84,16 +85,18 @@ export function describeKitchenSpecification(
 ): KitchenSpecification {
   const { content, design, groups, catalog } = input;
   const bodyCount = countDisplayedBodies(groups);
+  const hardware = countHardwareMechanisms(
+    groups.flatMap((group) => group.entries),
+    catalog,
+  );
   return {
     title: content.review.title,
     roomLine: content.reviewRoomLine(describeRoomLine(design, bodyCount)),
     bodyCount,
     settings: describeSettings(input),
     groups: groups.map((group) => describeGroup(group, content)),
-    hardware: countHardwareMechanisms(
-      groups.flatMap((group) => group.entries),
-      catalog,
-    ),
+    hardware,
+    hardwareLines: content.hardwareCountLines(hardware),
   };
 }
 

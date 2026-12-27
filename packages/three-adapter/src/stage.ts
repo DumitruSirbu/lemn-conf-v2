@@ -423,7 +423,8 @@ export function wallViewFittedToFrame(input: WallViewInput): CameraPreset {
   });
 }
 
-function wallOfView(id: WallViewId): DesignWall {
+/** The wall a wall view looks at. */
+export function wallOfView(id: WallViewId): DesignWall {
   switch (id) {
     case "wallA":
       return "A";

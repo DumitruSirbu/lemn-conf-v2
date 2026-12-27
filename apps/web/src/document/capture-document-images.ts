@@ -5,18 +5,17 @@ import {
   buildKitchenLBodyCatalog,
   cabinetDepthMmOf,
   derivePlacementRecords,
+  type BodyCatalog,
   type Design,
   type DesignRoom,
-  type DesignWall,
   type PlacementRecord,
 } from "@lemnaria/configurator-domain";
 import {
   cameraPresetsForRoom,
   cutawayWallsForShot,
   overviewFittedToFrame,
+  wallOfView,
   wallViewFittedToFrame,
-  type CameraPresetId,
-  type WallViewId,
 } from "@lemnaria/three-adapter";
 
 import { isBlankFrame } from "@/scene/blank-frame";
@@ -25,8 +24,10 @@ import {
   waitForReadySnapshotter,
   type DocumentSnapshotter,
 } from "@/scene/document-capture-registry";
-import type { StillShot } from "@/scene/still-shot";
+import { releaseCanvas, type StillShot } from "@/scene/still-shot";
 import { useConfiguratorStore } from "@/store/configurator-store";
+
+import type { DocumentViewId } from "./kitchen-document-model";
 
 /** Every image is drawn at this size, at a pixel ratio of 1 (C-11's memory bound: one 1280 by 960 copy). */
 export const DOCUMENT_IMAGE_WIDTH_PX = 1280;
@@ -41,8 +42,8 @@ const JPEG_TYPE = "image/jpeg";
 /** How long the scene has to settle, and an encoder has to answer, before the image is left out. */
 export const DOCUMENT_CAPTURE_TIMEOUT_MS = 5_000;
 
-export interface DocumentImage {
-  readonly view: CameraPresetId;
+export interface CapturedImage {
+  readonly view: DocumentViewId;
   readonly contentType: typeof JPEG_TYPE;
   readonly widthPx: number;
   readonly heightPx: number;
@@ -52,15 +53,18 @@ export interface DocumentImage {
 
 export interface DocumentImages {
   /** The views the room has, in order: overview, then wall A, B and C as it has them. Whether or not each was made. */
-  readonly requested: readonly CameraPresetId[];
+  readonly requested: readonly DocumentViewId[];
   /** The ones that were made, in that order. */
-  readonly images: readonly DocumentImage[];
+  readonly images: readonly CapturedImage[];
 }
 
 export interface CaptureDocumentImagesInput {
   /** The design as the caller read it once, which the document's own rows are made from. The images are of this
    *  design or of none: if the live scene's design stops being it, the views not yet drawn are left out. */
   readonly design: Design;
+  /** The body catalogue the document's rows are made from, so the pictures and the rows stand on one. Built from the
+   *  design where the caller has none. */
+  readonly catalog?: BodyCatalog | undefined;
   /** Ends the wait and the loop early, as a page that is left does. */
   readonly signal?: AbortSignal | undefined;
 }
@@ -76,14 +80,20 @@ export async function captureDocumentImages(
 ): Promise<DocumentImages> {
   const { design, signal } = input;
   const requested = viewIdsOf(design.room);
-  const images: DocumentImage[] = [];
+  const images: CapturedImage[] = [];
   try {
     const snapshotter = await waitForReadySnapshotter({
       timeoutMs: DOCUMENT_CAPTURE_TIMEOUT_MS,
       signal,
     });
     if (snapshotter !== null) {
-      await captureEach({ design, snapshotter, signal, images });
+      await captureEach({
+        design,
+        catalog: input.catalog,
+        snapshotter,
+        signal,
+        images,
+      });
     }
   } catch {
     // What was made stands; whatever failed outside a single view is one more reason to leave the rest out.
@@ -91,19 +101,20 @@ export async function captureDocumentImages(
   return { requested, images };
 }
 
-function viewIdsOf(room: DesignRoom): readonly CameraPresetId[] {
+function viewIdsOf(room: DesignRoom): readonly DocumentViewId[] {
   return cameraPresetsForRoom(room).map((preset) => preset.id);
 }
 
 interface CaptureRun {
   readonly design: Design;
+  readonly catalog: BodyCatalog | undefined;
   readonly snapshotter: DocumentSnapshotter;
   readonly signal: AbortSignal | undefined;
-  readonly images: DocumentImage[];
+  readonly images: CapturedImage[];
 }
 
 async function captureEach(run: CaptureRun): Promise<void> {
-  const kitchen = kitchenOf(run.design);
+  const kitchen = kitchenOf(run.design, run.catalog);
   for (const view of viewIdsOf(kitchen.room)) {
     if (!isStillTheSameKitchen(run)) return;
     const image = await captureOne(run.snapshotter, view, kitchen);
@@ -118,14 +129,14 @@ interface Kitchen {
   readonly records: readonly PlacementRecord[];
 }
 
-function kitchenOf(design: Design): Kitchen {
+function kitchenOf(design: Design, catalog: BodyCatalog | undefined): Kitchen {
   const cabinetDepthMm = cabinetDepthMmOf(design);
   return {
     room: design.room,
     cabinetDepthMm,
     records: derivePlacementRecords(
       design,
-      buildKitchenLBodyCatalog(cabinetDepthMm),
+      catalog ?? buildKitchenLBodyCatalog(cabinetDepthMm),
     ),
   };
 }
@@ -141,9 +152,9 @@ function isStillTheSameKitchen(run: CaptureRun): boolean {
 
 async function captureOne(
   snapshotter: DocumentSnapshotter,
-  view: CameraPresetId,
+  view: DocumentViewId,
   kitchen: Kitchen,
-): Promise<DocumentImage | null> {
+): Promise<CapturedImage | null> {
   let frame: HTMLCanvasElement | null = null;
   try {
     if (snapshotter.isContextLost()) return null;
@@ -166,15 +177,10 @@ async function captureOne(
   }
 }
 
-function releaseCanvas(canvas: HTMLCanvasElement): void {
-  canvas.width = 0;
-  canvas.height = 0;
-}
-
-function stillShotOf(view: CameraPresetId, kitchen: Kitchen): StillShot {
+function stillShotOf(view: DocumentViewId, kitchen: Kitchen): StillShot {
   const { room, cabinetDepthMm, records } = kitchen;
   const aspect = DOCUMENT_IMAGE_WIDTH_PX / DOCUMENT_IMAGE_HEIGHT_PX;
-  const ownWall = wallOfView(view);
+  const ownWall = view === "overview" ? undefined : wallOfView(view);
   return {
     preset:
       view === "overview"
@@ -185,15 +191,6 @@ function stillShotOf(view: CameraPresetId, kitchen: Kitchen): StillShot {
     wallsToCut: (eye) =>
       cutawayWallsForShot({ eye, room, cabinetDepthMm, ownWall }),
   };
-}
-
-function wallOfView(view: CameraPresetId): DesignWall | undefined {
-  const walls: Readonly<Record<WallViewId, DesignWall>> = {
-    wallA: "A",
-    wallB: "B",
-    wallC: "C",
-  };
-  return view === "overview" ? undefined : walls[view];
 }
 
 async function encodeWithinBudget(

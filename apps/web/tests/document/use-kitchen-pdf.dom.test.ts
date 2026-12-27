@@ -46,7 +46,6 @@ vi.mock("@/document/build-kitchen-pdf", () => ({
 }));
 
 import { useKitchenPdf } from "@/document/use-kitchen-pdf";
-import { MissingConsumerCatalogueError } from "@/review/use-document-review";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import { createFakeProbeFactory } from "../support/fake-body-probe";
@@ -83,7 +82,12 @@ function inIntl(children: ReactNode): ReactNode {
 }
 
 function mount(catalogue = CONSUMER_WHOLE_KITCHEN_CATALOGUE) {
-  return renderHook(() => useKitchenPdf(), inIntl, undefined, catalogue);
+  return renderHook(
+    () => useKitchenPdf({ isRefused: false }),
+    inIntl,
+    undefined,
+    catalogue,
+  );
 }
 
 function press(rendered: ReturnType<typeof mount>): void {
@@ -261,18 +265,18 @@ describe("useKitchenPdf", () => {
     rendered.unmount();
   });
 
-  it("refuses loudly where the page gave it no catalogue", () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {
-      // React reports the error it rethrows; the expectation below is what is under test.
-    });
-    const rendered = renderHook(() => useKitchenPdf(), inIntl);
+  it("does nothing where the page gave it no catalogue: a press has no boundary to catch a throw", () => {
+    const rendered = renderHook(
+      () => useKitchenPdf({ isRefused: false }),
+      inIntl,
+    );
 
     expect(() => {
       act(() => {
         rendered.result.current.build();
       });
-    }).toThrow(MissingConsumerCatalogueError);
+    }).not.toThrow();
     expect(builds.pending).toHaveLength(0);
-    logged.mockRestore();
+    expect(rendered.result.current.state).toEqual({ kind: "idle" });
   });
 });

@@ -4,23 +4,16 @@ import { projectDesignForDisplay } from "@lemnaria/configurator-domain";
 import { useMemo } from "react";
 
 import { useContent } from "@/i18n/use-content";
-import { useWholeKitchenCatalogue } from "@/price/price-book-provider";
+import {
+  MissingConsumerCatalogueError,
+  useWholeKitchenCatalogue,
+} from "@/price/price-book-provider";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import {
   describeDocumentReview,
   type DocumentReview,
 } from "./document-review-model";
-
-/** A consumer organization's page was mounted without the catalogue its wrapper hands down: a defect, never a state. */
-export class MissingConsumerCatalogueError extends Error {
-  constructor() {
-    super(
-      "A review in PDF mode needs the consumer catalogue, and the page's wrapper supplied none",
-    );
-    this.name = "MissingConsumerCatalogueError";
-  }
-}
 
 /**
  * The review of a customer who is shown no price, from one render's read of the store. It is the other half of

@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useContent } from "@/i18n/use-content";
 import { routing } from "@/i18n/routing";
 import { useWholeKitchenCatalogue } from "@/price/price-book-provider";
-import { MissingConsumerCatalogueError } from "@/review/use-document-review";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import { buildKitchenPdf } from "./build-kitchen-pdf";
@@ -31,19 +30,26 @@ export interface KitchenPdf {
 
 const IDLE: KitchenPdfState = { kind: "idle" };
 
+export interface KitchenPdfOptions {
+  /** The review refuses the kitchen as it stands, so no file of it may be offered. */
+  readonly isRefused: boolean;
+}
+
 /**
  * The PDF of the kitchen on screen, one build at a time. A build reads the store's design once, at the press. Its link
- * stands for that design alone: if the design (or the language) changes afterwards, the link is withdrawn and the button
- * returns, so an old file never passes for the new kitchen. The link's address is revoked when it is withdrawn, when a
- * build starts again and when the page is left, and a build that finishes after the page is left makes no address.
+ * stands for that design alone: if the design, the language or the review's verdict changes afterwards, the link is
+ * withdrawn and the button returns, so an old file never passes for the new kitchen. A build that finishes under any of
+ * those changes is discarded and makes no address. The link's address is revoked when it is withdrawn, when a build
+ * starts again and when the page is left, and a build that finishes after the page is left makes no address.
  */
-export function useKitchenPdf(): KitchenPdf {
+export function useKitchenPdf({ isRefused }: KitchenPdfOptions): KitchenPdf {
   const content = useContent();
   const catalogue = useWholeKitchenCatalogue();
   const locale = useLocale();
   const design = useConfiguratorStore((store) => store.design);
   const [state, setState] = useState<KitchenPdfState>(IDLE);
   const session = usePdfSession();
+  const latest = useLatest({ locale, isRefused });
 
   const withdraw = useCallback(() => {
     session.revokeLink();
@@ -51,14 +57,17 @@ export function useKitchenPdf(): KitchenPdf {
   }, [session]);
 
   useEffect(() => {
-    if (state.kind === "ready" && !session.isLinkFor(design, locale)) {
+    if (
+      state.kind === "ready" &&
+      (isRefused || !session.isLinkFor(design, locale))
+    ) {
       withdraw();
     }
-  }, [state, design, locale, session, withdraw]);
+  }, [state, design, locale, isRefused, session, withdraw]);
 
   const build = useCallback(() => {
-    if (catalogue === undefined) throw new MissingConsumerCatalogueError();
-    if (!hasLocale(routing.locales, locale)) return;
+    // A press has no boundary to catch a throw; the screen that mounts the button has already thrown for a missing catalogue.
+    if (catalogue === undefined || !hasLocale(routing.locales, locale)) return;
     const signal = session.begin();
     if (signal === undefined) return;
     session.revokeLink();
@@ -74,7 +83,10 @@ export function useKitchenPdf(): KitchenPdf {
     })
       .then(({ blob, fileName, isMissingPictures }) => {
         if (signal.aborted) return;
-        const isStale = useConfiguratorStore.getState().design !== pressed;
+        const isStale =
+          useConfiguratorStore.getState().design !== pressed ||
+          latest.current.locale !== locale ||
+          latest.current.isRefused;
         setState(
           isStale
             ? IDLE
@@ -91,9 +103,18 @@ export function useKitchenPdf(): KitchenPdf {
         if (!signal.aborted) setState({ kind: "failed" });
       })
       .finally(session.end);
-  }, [catalogue, content, locale, session]);
+  }, [catalogue, content, locale, session, latest]);
 
   return { state, build };
+}
+
+/** The newest value a build that outlives its render must judge by, kept after each commit. */
+function useLatest<Value>(value: Value): { readonly current: Value } {
+  const held = useRef(value);
+  useEffect(() => {
+    held.current = value;
+  });
+  return held;
 }
 
 interface PublishedLink {

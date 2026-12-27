@@ -76,7 +76,10 @@ export function takeStillShot(
     throw error;
   }
   const [firstFailure] = restoreLiveFrame({ rig, roots, liveFrame, liveWalls });
-  if (firstFailure !== undefined) throw firstFailure;
+  if (firstFailure !== undefined) {
+    releaseCanvas(still);
+    throw firstFailure;
+  }
   return still;
 }
 
@@ -192,13 +195,28 @@ function copyOnBackground(
   const copy = document.createElement("canvas");
   copy.width = size.widthPx;
   copy.height = size.heightPx;
+  try {
+    paintOnBackground(copy, source);
+  } catch (error) {
+    releaseCanvas(copy);
+    throw error;
+  }
+  return copy;
+}
+
+function paintOnBackground(copy: HTMLCanvasElement, source: HTMLCanvasElement) {
   const context = copy.getContext("2d");
   if (context === null) throw new SceneCaptureUnavailableError("no 2d context");
   // The renderer is transparent over the page's colour, and a JPEG has no transparency.
   context.fillStyle = STAGE_BACKGROUND;
-  context.fillRect(0, 0, size.widthPx, size.heightPx);
+  context.fillRect(0, 0, copy.width, copy.height);
   context.drawImage(source, 0, 0);
-  return copy;
+}
+
+/** A canvas nobody will read again gives its buffer back at once, not when the collector gets to it. */
+export function releaseCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
 }
 
 function frameOf(gl: THREE.WebGLRenderer): LiveFrame {

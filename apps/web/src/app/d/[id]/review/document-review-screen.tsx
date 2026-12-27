@@ -162,7 +162,7 @@ function HardwareCounts({
   readonly specification: KitchenSpecification;
 }) {
   const content = useContent();
-  const lines = content.hardwareCountLines(specification.hardware);
+  const lines = specification.hardwareLines;
   if (lines.length === 0) return null;
   return (
     <div className={styles.hardwareCounts} data-testid="review-hardware">

@@ -178,6 +178,7 @@ export {
   seatObjectOnStage,
   STAGE_BACKGROUND,
   TONE_MAPPING_EXPOSURE,
+  wallOfView,
   wallViewFittedToFrame,
   type CameraPreset,
   type CameraPresetId,

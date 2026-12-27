@@ -1,7 +1,7 @@
 // jsPDF is heavy and is wanted only on the press of one button, so exactly one module imports it, and that module is
 // itself reached only by `import()` (C-6): no page's first load can carry the library. The dependency is pinned exactly,
 // as the owner approved it.
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -72,16 +72,93 @@ describe("who reaches the writer", () => {
   });
 });
 
-describe("the dependency", () => {
-  it("is pinned to 4.2.1 exactly, in the web package alone", () => {
-    const manifest = JSON.parse(
-      readFileSync(join(WEB_ROOT, "package.json"), "utf8"),
-    ) as {
-      dependencies: Record<string, string>;
-      devDependencies: Record<string, string>;
-    };
+/** The dependency sections of a manifest, and the root's override table, that could pull a package in. */
+const DEPENDENCY_SECTIONS = [
+  "dependencies",
+  "devDependencies",
+  "peerDependencies",
+  "optionalDependencies",
+] as const;
 
-    expect(manifest.dependencies.jspdf).toBe("4.2.1");
-    expect(manifest.devDependencies.jspdf).toBeUndefined();
+interface Manifest {
+  readonly name?: string;
+  readonly pnpm?: { readonly overrides?: Record<string, string> };
+  readonly [section: string]: unknown;
+}
+
+interface NamedManifest {
+  readonly path: string;
+  readonly manifest: Manifest;
+}
+
+/** Every `package.json` of the workspace: the root and each directory `pnpm-workspace.yaml` globs (`apps/*`, `packages/*`). */
+function workspaceManifests(): NamedManifest[] {
+  const repoRoot = join(WEB_ROOT, "../..");
+  const directories = [
+    repoRoot,
+    ...["apps", "packages"].flatMap((group) =>
+      readdirSync(join(repoRoot, group), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(repoRoot, group, entry.name)),
+    ),
+  ].filter((directory) => existsSync(join(directory, "package.json")));
+  return directories.map((directory) => ({
+    path: relative(repoRoot, join(directory, "package.json")),
+    manifest: JSON.parse(
+      readFileSync(join(directory, "package.json"), "utf8"),
+    ) as Manifest,
+  }));
+}
+
+/** Where each manifest names jspdf: `"<manifest>: <section> <range>"`, one line per mention. */
+function jspdfDeclarations(manifests: readonly NamedManifest[]): string[] {
+  return manifests.flatMap(({ path, manifest }) => [
+    ...DEPENDENCY_SECTIONS.flatMap((section) => {
+      const range = (manifest[section] as Record<string, string> | undefined)
+        ?.jspdf;
+      return range === undefined ? [] : [`${path}: ${section} ${range}`];
+    }),
+    ...Object.entries(manifest.pnpm?.overrides ?? {})
+      .filter(([target]) => /(^|>)jspdf(@|$)/u.test(target))
+      .map(([target, range]) => `${path}: override ${target} ${range}`),
+  ]);
+}
+
+describe("the dependency", () => {
+  it("is pinned to 4.2.1 exactly, in the web package alone, of every package.json of the workspace", () => {
+    const manifests = workspaceManifests();
+
+    expect(manifests.length).toBeGreaterThan(4);
+    expect(jspdfDeclarations(manifests)).toEqual([
+      "apps/web/package.json: dependencies 4.2.1",
+    ]);
+  });
+
+  it("counts a second package's declaration, wherever it stands: shown on a fixture of three-adapter's manifest naming it", () => {
+    const real = workspaceManifests();
+    const adapter = real.find(
+      ({ path }) => path === "packages/three-adapter/package.json",
+    );
+    if (adapter === undefined)
+      throw new Error("the workspace has no three-adapter manifest");
+    const withTheLibraryAdded = real.map((entry) =>
+      entry === adapter
+        ? {
+            ...entry,
+            manifest: {
+              ...entry.manifest,
+              devDependencies: {
+                ...(entry.manifest.devDependencies as Record<string, string>),
+                jspdf: "4.2.1",
+              },
+            },
+          }
+        : entry,
+    );
+
+    expect(jspdfDeclarations(withTheLibraryAdded)).toEqual([
+      "apps/web/package.json: dependencies 4.2.1",
+      "packages/three-adapter/package.json: devDependencies 4.2.1",
+    ]);
   });
 });

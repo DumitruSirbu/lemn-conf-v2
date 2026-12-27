@@ -15,8 +15,9 @@ import { useWebGLSupport } from "@/scene/webgl-support";
 /**
  * The consumer review's one action: make the kitchen's PDF and hand it over. It is off, with the sentences that say why
  * standing beside it, when the review refuses the document. It is also off while the picture is still being prepared,
- * because the pictures are drawn from it, but never for longer than the capture's own limit: after that the PDF is made
- * without them. A device with no 3D has no picture to wait for.
+ * because the pictures are drawn from it. The wait is bounded: up to `SCENE_WAIT_BEFORE_IT_APPEARS_MS` (20 s) from the
+ * mount while no canvas has appeared yet (a slow phone still loading the 3D), then the capture's own limit (5 s) from the
+ * moment one begins settling; after that the PDF is made without the pictures. A device with no 3D has no picture to wait for.
  *
  * When the file is made, a visible link to it appears, which is the one thing a phone's browser will always follow; the
  * file is also offered once on its own. A file that lacks a picture, on a device that can show 3D, keeps the button beside
@@ -27,10 +28,10 @@ export function DownloadPdfButton({
 }: {
   readonly reasonIds: readonly string[];
 }) {
-  const { state, build } = useKitchenPdf();
+  const isRefused = reasonIds.length > 0;
+  const { state, build } = useKitchenPdf({ isRefused });
   const support = useWebGLSupport();
   const isSceneReady = useIsSceneReady();
-  const isRefused = reasonIds.length > 0;
   const isWorking = state.kind === "preparing" || !isSceneReady;
   const isButtonOffered =
     state.kind !== "ready" ||

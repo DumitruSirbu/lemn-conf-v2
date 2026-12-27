@@ -19,6 +19,9 @@ import { describeKitchenDocument } from "./kitchen-document-model";
 /** The one file a build fetches. Same origin, so the page's policy needs no new source. */
 export const DOCUMENT_FONT_URL = "/fonts/NotoSans-Regular.ttf";
 
+/** How long the font may take before the build fails and the press can be tried again. */
+export const DOCUMENT_FONT_TIMEOUT_MS = 30_000;
+
 /** The build was stopped because the page that asked for it is gone. */
 export class KitchenPdfAbortedError extends Error {
   constructor() {
@@ -53,7 +56,11 @@ export async function buildKitchenPdf(
     fetchFontBytes(signal),
   ]);
   stopIfAborted(signal);
-  const images = await captureDocumentImages({ design, signal });
+  const images = await captureDocumentImages({
+    design,
+    catalog: input.catalog,
+    signal,
+  });
   stopIfAborted(signal);
   const document = describeKitchenDocument({
     content: input.content,
@@ -85,7 +92,36 @@ function loadWriter(): Promise<typeof import("./write-kitchen-pdf")> {
   return import("./write-kitchen-pdf");
 }
 
-async function fetchFontBytes(signal: AbortSignal): Promise<Uint8Array> {
+/**
+ * The font, from this origin, within `DOCUMENT_FONT_TIMEOUT_MS`: a connection that stalls ends the build as a failure the
+ * customer can retry, instead of leaving the button on "preparing" for as long as the page stays. The page's own abort
+ * still ends it at once, and either one cancels the request.
+ */
+function fetchFontBytes(signal: AbortSignal): Promise<Uint8Array> {
+  const request = new AbortController();
+  const cancelRequest = () => {
+    request.abort();
+  };
+  signal.addEventListener("abort", cancelRequest, { once: true });
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      request.abort();
+      reject(
+        new Error(
+          `The PDF's font did not arrive within ${String(DOCUMENT_FONT_TIMEOUT_MS)} ms.`,
+        ),
+      );
+    }, DOCUMENT_FONT_TIMEOUT_MS);
+    readFontBytes(request.signal)
+      .then(resolve, reject)
+      .finally(() => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancelRequest);
+      });
+  });
+}
+
+async function readFontBytes(signal: AbortSignal): Promise<Uint8Array> {
   const response = await fetch(DOCUMENT_FONT_URL, { signal });
   if (!response.ok) {
     throw new Error(

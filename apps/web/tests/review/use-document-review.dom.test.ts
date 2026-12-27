@@ -29,10 +29,8 @@ vi.mock("@/i18n/use-content", async () => {
 
 import { NO_PRICE_BOOK } from "@/price/price-book-root";
 import { useConfiguratorStore } from "@/store/configurator-store";
-import {
-  MissingConsumerCatalogueError,
-  useDocumentReview,
-} from "@/review/use-document-review";
+import { MissingConsumerCatalogueError } from "@/price/price-book-provider";
+import { useDocumentReview } from "@/review/use-document-review";
 
 import { createFakeProbeFactory } from "../support/fake-body-probe";
 import { renderHook } from "../support/render-hook";

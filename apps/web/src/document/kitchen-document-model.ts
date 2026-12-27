@@ -4,6 +4,8 @@
 // price, an offer and a letter the embedded font lacks.
 //
 // The pictures arrive as view ids only. The bytes stay with the writer, which matches them to `images` by `viewId`.
+import type { CameraPresetId } from "@lemnaria/three-adapter";
+
 import type { Content } from "@/i18n/content";
 import type {
   KitchenSpecification,
@@ -12,7 +14,7 @@ import type {
 } from "@/review/kitchen-specification";
 
 /** A view the document can picture: the fitted overview or one of the room's walls. */
-export type DocumentViewId = keyof Content["configure"]["cameraPresets"];
+export type DocumentViewId = CameraPresetId;
 
 export interface DescribeKitchenDocumentInput {
   readonly content: Content;
@@ -81,7 +83,7 @@ export function describeKitchenDocument(
       value,
     })),
     hardwareHeading: content.review.hardwareCountHeading,
-    hardwareLines: content.hardwareCountLines(specification.hardware),
+    hardwareLines: specification.hardwareLines,
     cabinetsHeading: content.review.document.cabinetsHeading,
     groups: specification.groups.map(describeGroup),
     images,

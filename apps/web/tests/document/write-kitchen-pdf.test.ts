@@ -213,6 +213,7 @@ describe("a character the font lacks, as a published translation may hold", () =
         }),
       );
 
+      expect(bytes).toMatch(/\/Title \(Your kitchen \)/u);
       const shown = textShownIn(bytes);
 
       expect(shown).toContain("Your kitchen ");
