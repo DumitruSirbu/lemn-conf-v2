@@ -1098,6 +1098,12 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "a35a3851d68320f92b07859891dabb14e750ef8b12af123ce0cafe4e532c9d20",
   "content.static.replacementSheet.headerMaterialToChoose":
     "e06bee50c020f7298f0ce90b62113efd21bc2f330e8cb592dfc6ad57b62282c1",
+  "content.static.review.documentRefusalReasons.BODIES_PAST_WALL":
+    "ba87b4d74bff508c214e936d33c057d4ab4d2e4d43038c431225edea88cbe551",
+  "content.static.review.documentRefusalReasons.NO_CABINET":
+    "2bdcc5c822e0e364547edfcba1e340ee0e300635cdce3d0a65741d1d78df81e4",
+  "content.static.review.tierUnavailable":
+    "14786fcbd16388b1aa118869ad34c17ae36a1f76252913a0e0749411354ab0d0",
   "content.static.review.pricingFailedWithoutPrice":
     "55103218f59b516bff0242beca3d2f8b2ea875ae201bca686e974b73f32c87f7",
   "content.static.review.refusalReasons.BODIES_PAST_WALL":

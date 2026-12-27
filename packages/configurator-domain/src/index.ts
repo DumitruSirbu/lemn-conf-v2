@@ -196,6 +196,7 @@ export * from "./commands/set-cabinet-depth.js";
 export * from "./commands/set-width.js";
 export * from "./commands/move-column.js";
 export * from "./queries/describe-selection.js";
+export * from "./queries/document-eligibility.js";
 export {
   compareDisplayOrder,
   countDisplayedBodies,

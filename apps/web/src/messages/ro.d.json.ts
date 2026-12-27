@@ -394,6 +394,11 @@ declare const messages: {
       "NO_CABINET": "Adaugă cel puțin un dulap în bucătărie înainte să ceri oferta.",
       "BODIES_PAST_WALL": "Unele dulapuri depășesc lungimea peretelui. Modifică lățimile sau elimină un dulap înainte să ceri oferta."
     },
+    "documentRefusalReasons": {
+      "NO_CABINET": "Adaugă cel puțin un dulap în bucătărie înainte să descarci PDF-ul.",
+      "BODIES_PAST_WALL": "Unele dulapuri depășesc lungimea peretelui. Modifică lățimile sau elimină un dulap înainte să descarci PDF-ul."
+    },
+    "tierUnavailable": "Indisponibil",
     "pricingFailedWithoutPrice": "Bucătăria nu poate fi trimisă acum. Încearcă din nou mai târziu."
   },
   "reviewScreen": {

@@ -3,7 +3,6 @@
 import type { DesignId } from "@lemnaria/configurator-domain";
 import { useId, useRef } from "react";
 
-import { LocaleMenu } from "@/app/configurator/configure/locale-menu";
 import { useKeepFocusAbove } from "@/components/use-keep-focus-above";
 import { WebGLUnavailable } from "@/components/webgl-unavailable";
 import { Link } from "@/i18n/navigation";
@@ -11,7 +10,7 @@ import { useContent } from "@/i18n/use-content";
 import { OpenEditorLink } from "@/review/open-editor-link";
 import { editorHref } from "@/review/design-hrefs";
 import { listWholeKitchenRows } from "@/price/price-breakdown-model";
-import { usePriceDisplay } from "@/price/price-book-provider";
+import { usePriceDisplay, useReviewMode } from "@/price/price-book-provider";
 import { ReviewGroups, ReviewWholeKitchenRows } from "@/review/review-groups";
 import {
   type AvailableReview,
@@ -26,14 +25,30 @@ import { useReview } from "@/review/use-review";
 import { useSaveWait, type SaveWait } from "@/review/use-save-wait";
 import { useWebGLSupport } from "@/scene/webgl-support";
 
+import { DocumentReviewScreen } from "./document-review-screen";
+import { NamedBodies, TopBar } from "./review-chrome";
+
 import styles from "./review.module.css";
 
 /**
- * The review of the design the store holds (frames 3A and 3B). On a device that cannot show the kitchen it is the
+ * The review of the design the store holds, by what the organization's page decided it is for: a quote
+ * (`QuoteReviewScreen`) or a PDF of the kitchen (`DocumentReviewScreen`). The two are separate components so each calls
+ * its own hooks unconditionally, and the PDF one never prices the design.
+ */
+export function ReviewScreen({ designId }: { designId: DesignId }) {
+  return useReviewMode() === "pdf" ? (
+    <DocumentReviewScreen designId={designId} />
+  ) : (
+    <QuoteReviewScreen designId={designId} />
+  );
+}
+
+/**
+ * The review of a manufacturer's customer (frames 3A and 3B). On a device that cannot show the kitchen it is the
  * editor's own exit and nothing of the review, since a price would be offered for a configuration that cannot be
  * seen; while that is still being asked it is the editor's loading line and no figure.
  */
-export function ReviewScreen({ designId }: { designId: DesignId }) {
+function QuoteReviewScreen({ designId }: { designId: DesignId }) {
   const content = useContent();
   const support = useWebGLSupport();
 
@@ -80,30 +95,6 @@ function ReviewPage({ designId }: { designId: DesignId }) {
         designId={designId}
       />
     </main>
-  );
-}
-
-function TopBar({ designId }: { designId: DesignId }) {
-  const content = useContent();
-  return (
-    <header className={styles.nav}>
-      <Link
-        prefetch={false}
-        className={styles.back}
-        href={editorHref(designId)}
-        aria-label={content.configure.backAction}
-        data-testid="review-back"
-      >
-        <span aria-hidden="true">‹</span>
-      </Link>
-      <span className={styles.navTitle} data-testid="review-top-bar-title">
-        {content.reviewScreen.topBarTitle}
-      </span>
-      {/* The menu's cell carries the editor's rule under it, which the review's taller bar would show floating. */}
-      <div className={styles.localeSlot}>
-        <LocaleMenu />
-      </div>
-    </header>
   );
 }
 
@@ -191,7 +182,7 @@ function AvailableBody({
       {review.submit.kind === "refused" ? (
         <NamedBodies
           designId={designId}
-          submit={review.submit}
+          refusal={review.submit}
           refusalSentenceId={refusalSentenceId}
         />
       ) : null}
@@ -222,7 +213,7 @@ function UnavailableBody({
       </Link>
       <NamedBodies
         designId={designId}
-        submit={submit}
+        refusal={submit}
         refusalSentenceId={refusalSentenceId}
       />
     </>
@@ -247,34 +238,6 @@ function NotIncluded({ lines }: { readonly lines: readonly string[] }) {
         </p>
       ))}
     </section>
-  );
-}
-
-/** The bodies a refusal names, each a way to the editor with that body selected. The labels are the model's. */
-function NamedBodies({
-  designId,
-  submit,
-  refusalSentenceId,
-}: BodyProps & { readonly submit: RefusedSubmit }) {
-  if (submit.bodies.length === 0) return null;
-  return (
-    <ul
-      className={styles.named}
-      aria-describedby={refusalSentenceId}
-      data-testid="review-named-bodies"
-    >
-      {submit.bodies.map((body) => (
-        <li key={body.placementId}>
-          <Link
-            prefetch={false}
-            className={styles.namedLink}
-            href={editorHref(designId, { select: body.placementId })}
-          >
-            {body.label}
-          </Link>
-        </li>
-      ))}
-    </ul>
   );
 }
 

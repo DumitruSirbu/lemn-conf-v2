@@ -48,6 +48,8 @@ const IMPORTERS = filesUnder(SRC)
 describe("every class the review's files name is one its stylesheet defines", () => {
   it("is read from the files that really import the stylesheet", () => {
     expect(IMPORTERS.map(({ name }) => name).sort()).toEqual([
+      "app/d/[id]/review/document-review-screen.tsx",
+      "app/d/[id]/review/review-chrome.tsx",
       "app/d/[id]/review/review-screen.tsx",
       "review/review-groups.tsx",
       "review/review-scene.tsx",

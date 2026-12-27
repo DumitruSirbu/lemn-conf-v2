@@ -416,7 +416,7 @@ function describeRowDetail(
 
 /** A palette finish by its approved name; a free colour has no name, so by its value, as the settings pill speaks
  *  it. */
-function describeFinish(finish: Finish, content: Content): string {
+export function describeFinish(finish: Finish, content: Content): string {
   return finish.kind === "palette-entry"
     ? content.finishName(finish.entryId)
     : content.globalSettings.pillColourValue(finish.value);
@@ -535,7 +535,10 @@ function describeDisclaimer(content: Content): ReviewDisclaimer {
   };
 }
 
-function describeRoomLine(design: Design, bodyCount: number): ReviewRoomLine {
+export function describeRoomLine(
+  design: Design,
+  bodyCount: number,
+): ReviewRoomLine {
   const { room } = design;
   const wallAMm = wallLengthMm(design, "wallA");
   switch (room.shape) {

@@ -499,3 +499,23 @@
     flex: 0 0 auto;
   }
 }
+
+/* A consumer organization's settings, one to a line: the whole kitchen's material, colour, handle, hardware and
+ * depth, each with its name above its value's weight. */
+.specSettings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 400 13px/1.3 var(--font-ui);
+}
+
+.specLabel {
+  color: var(--ink-muted);
+}
+
+.specValue {
+  font-weight: 700;
+}

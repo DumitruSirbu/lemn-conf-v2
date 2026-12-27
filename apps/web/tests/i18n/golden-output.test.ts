@@ -274,7 +274,8 @@ describe("golden-output fixture coverage", () => {
     // M21 W5 S7 and S8: +3 for `panel.offerLocked`, `presetChooser.lockedCard` and `presetChooser.selectLocked`.
     // M21 W5 S9 and S10: +4 for `panel.premiumLockedNotice` and three `presetChooser.select*` refusals.
     // Price-free prose: +6 for the six `...WithoutPrice` leaves a consumer organization's customer reads.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(299);
+    // M21 W7 S3: +3 for `review.documentRefusalReasons.*` and `review.tierUnavailable`, a consumer organization's review.
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(302);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -352,7 +353,8 @@ describe("golden-output fixture coverage", () => {
     // M21 W5 S7 and S8: +3 static fixtures for the same three keys.
     // M21 W5 S9 and S10: +8 in all: the four static ones above and the four `room.compose` ones below.
     // Price-free prose: +6 static fixtures for the same six leaves.
-    expect(GOLDEN_FIXTURES).toHaveLength(655);
+    // M21 W7 S3: +3 static fixtures for the same three leaves.
+    expect(GOLDEN_FIXTURES).toHaveLength(658);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

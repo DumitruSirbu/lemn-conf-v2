@@ -2796,6 +2796,15 @@ export function resolveContent(translate: ContentTranslator) {
       },
       /** The sentence for a kitchen that cannot be priced, for a customer who is shown no price. */
       pricingFailedWithoutPrice: translate("review.pricingFailedWithoutPrice"),
+      /** Why a consumer organization's kitchen cannot be downloaded as a document; none speaks of a price or an offer. */
+      documentRefusalReasons: {
+        NO_CABINET: translate("review.documentRefusalReasons.NO_CABINET"),
+        BODIES_PAST_WALL: translate(
+          "review.documentRefusalReasons.BODIES_PAST_WALL",
+        ),
+      },
+      /** What a stored tier the consumer catalogue does not declare is called, in place of any tier's name. */
+      tierUnavailable: translate("review.tierUnavailable"),
     },
     reviewScreen: {
       callToAction: translate("reviewScreen.callToAction"),
