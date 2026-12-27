@@ -94,8 +94,8 @@ export interface RoomScreenProps {
   /** The six settings a kitchen created from this screen starts with, as of the page's load (A-9). They go to the
    *  generated kitchen and to the copy of a preset; a saved kitchen never reads them. Absent: the reference kitchen's. */
   readonly newKitchenSettings?: NewKitchenSettings;
-  /** The cabinet types the visitor may not add, as of the page's load: empty when nothing is locked. Only the page
-   *  fills it; nothing in this screen reads it yet. */
+  /** The cabinet types the visitor may not add, as of the page's load: empty when nothing is locked. The presets that
+   *  hold one are shown locked and cannot be chosen. */
   readonly cabinetLocks?: readonly string[];
 }
 
@@ -105,6 +105,7 @@ const STEP_ONE_OF_FOUR = { step: 1, totalSteps: 4 } as const;
 export function RoomScreen({
   policy = APPROVED_ROOM_POLICY,
   newKitchenSettings,
+  cabinetLocks,
 }: RoomScreenProps) {
   const liveQuery = queryFromSearchParams(useSearchParams());
   const liveState = parseRoomUrlState(liveQuery, policy);
@@ -118,7 +119,7 @@ export function RoomScreen({
   // ADR 0139), and so does the copy of one the customer chose: every way out of Step 1's presets ends all three, so
   // they go through this one `leave`.
   const presets = usePresets();
-  const presetCopy = usePresetCopy(newKitchenSettings);
+  const presetCopy = usePresetCopy(newKitchenSettings, cabinetLocks);
   const { leave: leaveGeneration } = generation;
   const { clear: clearPresets } = presets;
   const { reset: resetPresetCopy } = presetCopy;
@@ -168,6 +169,7 @@ export function RoomScreen({
         run={run}
         presets={presets}
         presetCopy={presetCopy}
+        {...(cabinetLocks === undefined ? {} : { cabinetLocks })}
       />
       {/* Fixed over Step 1's foot and out of the layout; it keeps to the form, where the foot is the one it clears, and
           not to the presets and the composition, which have their own. */}
@@ -227,6 +229,8 @@ interface DimensionsStepProps {
   readonly run: GenerationRun;
   readonly presets: PresetOffers;
   readonly presetCopy: PresetCopy;
+  /** The cabinet types the visitor may not add: the presets that hold one are shown locked. */
+  readonly cabinetLocks?: readonly string[];
 }
 
 /**
@@ -244,6 +248,7 @@ function DimensionsStep({
   run,
   presets,
   presetCopy,
+  cabinetLocks,
 }: DimensionsStepProps) {
   const translate = useTranslations();
   const { draft, setDraft, departTo } = useRoomQuerySync(seedShape);
@@ -371,6 +376,7 @@ function DimensionsStep({
         room={presetRoom}
         offers={presets.state.offers}
         copy={presetCopy}
+        {...(cabinetLocks === undefined ? {} : { cabinetLocks })}
         onBack={run.leave}
         onSkip={generateInstead}
       />

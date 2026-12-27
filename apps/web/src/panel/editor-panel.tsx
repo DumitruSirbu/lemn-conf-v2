@@ -25,6 +25,7 @@ import styles from "./editor-panel.module.css";
 import {
   DoneIcon,
   ExtendArrowIcon,
+  LockIcon,
   RemoveIcon,
   SectionIcon,
 } from "./panel-icons";
@@ -720,8 +721,10 @@ function OfferRowView({
         className={styles.row}
         data-testid={`offer-${row.buildId}`}
         data-current={row.isCurrent ? "true" : "false"}
+        {...lockedAttributesOf(row)}
         disabled={row.isDisabled}
         onClick={() => {
+          if (row.isLocked) return;
           onPick(row.buildId);
         }}
       >
@@ -730,12 +733,26 @@ function OfferRowView({
           <span className={styles.rowName}>{row.label}</span>
           <span className={styles.rowMeta}>{row.secondaryLine}</span>
         </span>
+        {row.isLocked ? <LockIcon className={styles.rowLockIcon} /> : null}
         {row.isCurrent ? (
           <span className={styles.badge}>{content.panel.currentBadge}</span>
         ) : null}
       </button>
     </li>
   );
+}
+
+/** A locked row stays focusable and `aria-disabled` (so Tab reaches it and its reason is read), and its handler does
+ *  nothing; a row that is also read-only or probe-pending keeps the native `disabled` it always had, with its own reason,
+ *  and is marked only so the stylesheet and a test can tell it is locked. Nothing is added to an unlocked row. */
+function lockedAttributesOf(row: OfferRow): {
+  "aria-disabled"?: true;
+  "data-locked"?: "true";
+} {
+  if (!row.isLocked) return {};
+  return row.isDisabled
+    ? { "data-locked": "true" }
+    : { "aria-disabled": true, "data-locked": "true" };
 }
 
 /** §13.4 requires a CSS `background-image`, not an `<img>`: an unresolved value paints an empty tile,

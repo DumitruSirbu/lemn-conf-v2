@@ -59,6 +59,8 @@ export interface PresetSlide {
   readonly name: string;
   readonly imageUrl: string;
   readonly isAdjusted: boolean;
+  /** Present, and `true`, only when the preset holds a cabinet the visitor may not add: Select is then inert. */
+  readonly isLocked?: true;
 }
 
 interface PresetCarouselBaseProps {
@@ -113,7 +115,8 @@ export function PresetCarouselDialog(props: PresetCarouselDialogProps) {
   const isWriting = copyStatus === "saving";
   // The day's limit and a write in flight both leave Select unable to act. It stays focusable (`aria-disabled`, not
   // `disabled`) so that the focus the press left on it is not dropped to the page, outside the Tab ring.
-  const isSelectInert = isWriting || copyStatus === "limited";
+  const isSelectInert =
+    isWriting || copyStatus === "limited" || slide?.isLocked === true;
   // A request in flight cannot be taken back, so nothing leaves the pop-up until it is answered.
   const dismiss = isWriting ? ignore : onClose;
 
@@ -227,7 +230,7 @@ export function PresetCarouselDialog(props: PresetCarouselDialogProps) {
           ) : null}
         </div>
         <PresetStatusNotice
-          status={statusOf(copyStatus, content)}
+          status={statusOf(copyStatus, slide.isLocked === true, content)}
           testId="preset-carousel-status"
         />
         <div className={styles.dialogActions}>
@@ -328,8 +331,13 @@ function useCurrentSlide(
 /** What the status area says for the copy's progress: nothing while idle. */
 function statusOf(
   copyStatus: PresetCopyStatus,
+  isSlideLocked: boolean,
   content: ReturnType<typeof useContent>,
 ): PresetStatus | undefined {
+  // A locked slide cannot be chosen, and says why whatever was said about another.
+  if (isSlideLocked) {
+    return { tone: "warn", sentence: content.presetChooser.selectLocked };
+  }
   switch (copyStatus) {
     case "saving":
       return { tone: "progress", sentence: content.presetChooser.selecting };

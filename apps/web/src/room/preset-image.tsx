@@ -97,6 +97,26 @@ function FailedImage({ name }: { readonly name: string }) {
   );
 }
 
+/** A padlock, decorative: the card's line beside it says what it means. */
+export function LockMark() {
+  return (
+    <svg
+      className={styles.lockMark}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 018 0v3" />
+    </svg>
+  );
+}
+
 /** The declared change (ADR 0109 Amendment A3.3): the adaptation made this kitchen fit, and the card says so. */
 export function AdjustedNote({ testId }: { readonly testId: string }) {
   const content = useContent();

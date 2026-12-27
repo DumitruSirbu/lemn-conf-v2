@@ -119,6 +119,8 @@ declare const messages: {
     "selecting": "Se creează bucătăria ta…",
     "selectFailed": "Nu am putut crea bucătăria din acest preset. Încearcă din nou.",
     "selectLimitReached": "Astăzi nu se mai pot crea alte bucătării. Încearcă mâine.",
+    "lockedCard": "Conține dulapuri premium",
+    "selectLocked": "Acest preset are dulapuri premium, indisponibile în contul tău, așa că nu îl poți alege.",
     "composingNotice": "Compunem o bucătărie pe măsura camerei tale — durează puțin mai mult."
   },
   "room": {
@@ -335,6 +337,7 @@ declare const messages: {
       "corner": "Dulapul din colț nu poate fi înlocuit, șters sau redimensionat. Alege un dulap de lângă el."
     },
     "lockedBodyNote": "Dacă elimini sau înlocuiești acest dulap premium, nu îl vei mai putea adăuga la loc.",
+    "offerLocked": "Dulap premium, indisponibil în contul tău",
     "finishFollowsKitchen": "Preia culoarea bucătăriei"
   },
   "price": {

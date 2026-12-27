@@ -2611,6 +2611,8 @@ export function resolveContent(translate: ContentTranslator) {
       selecting: translate("presetChooser.selecting"),
       selectFailed: translate("presetChooser.selectFailed"),
       selectLimitReached: translate("presetChooser.selectLimitReached"),
+      lockedCard: translate("presetChooser.lockedCard"),
+      selectLocked: translate("presetChooser.selectLocked"),
       composingNotice: translate("presetChooser.composingNotice"),
     },
     panel: {
@@ -2740,6 +2742,7 @@ export function resolveContent(translate: ContentTranslator) {
         corner: translate("panel.structuralReasons.corner"),
       },
       lockedBodyNote: translate("panel.lockedBodyNote"),
+      offerLocked: translate("panel.offerLocked"),
     },
     price: resolvePriceCopy(translate),
     priceBreakdown: {

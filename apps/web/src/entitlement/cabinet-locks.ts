@@ -1,5 +1,7 @@
 import {
   addedGatedPlacements,
+  buildKitchenLBodyCatalog,
+  cabinetDepthMmOf,
   freeConsumerEntitlements,
   lockedAdditionsOf,
   placementTierOf,
@@ -63,4 +65,19 @@ export function isBodyOfLockedType(
     tierOf: tierWhereListedIsPremium(lockedTypes),
   });
   return answer.kind === "tiered" && answer.tier === "premium";
+}
+
+/**
+ * The locked type a whole design holds, or `undefined`: what a preset's adapted design would add to a kitchen that
+ * starts empty. Presets are judged on that design, since it is exactly what Select writes (ADR 0109 decision 4).
+ */
+export function lockedTypeHeldBy(
+  design: Design,
+  lockedTypes: readonly string[],
+): string | undefined {
+  return lockedTypeAddedBy(
+    { before: { ...design, placements: [] }, after: design },
+    lockedTypes,
+    buildKitchenLBodyCatalog(cabinetDepthMmOf(design)),
+  );
 }

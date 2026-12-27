@@ -271,7 +271,8 @@ describe("golden-output fixture coverage", () => {
     // M19 W1b: +1 for `panel.position.moveWord`, the word between the phone's two move arrows.
     // M21 W5 S2: +1 for `globalSettings.optionsUnavailable`, the sheet's line for a consumer when no book can be read.
     // M21 W5 S6: +1 for `panel.lockedBodyNote`, the note before a premium body is removed or swapped out.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(286);
+    // M21 W5 S7 and S8: +3 for `panel.offerLocked`, `presetChooser.lockedCard` and `presetChooser.selectLocked`.
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(289);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -345,7 +346,8 @@ describe("golden-output fixture coverage", () => {
     // M21 W5 S2: +1 static fixture for `globalSettings.optionsUnavailable`.
     // M21 W5 S5: +1 rejection fixture for `CABINET_TYPE_LOCKED`.
     // M21 W5 S6: +1 static fixture for `panel.lockedBodyNote`.
-    expect(GOLDEN_FIXTURES).toHaveLength(637);
+    // M21 W5 S7 and S8: +3 static fixtures for the same three keys.
+    expect(GOLDEN_FIXTURES).toHaveLength(640);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

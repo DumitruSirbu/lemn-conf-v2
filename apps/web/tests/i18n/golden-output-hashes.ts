@@ -670,6 +670,12 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
   "content.static.contact.unavailable":
     "40a9c65b913f23cc94923080aaebeed5a11260237a6148eeca45c637a1b10005",
+  "content.static.panel.offerLocked":
+    "71d4be94d88d1ad7eeaab9c21ac3c98fb2b79be12c1f9d4d7f52e9c0393e61eb",
+  "content.static.presetChooser.lockedCard":
+    "fb2c1b1ee2c3cd64999a9204d64485147895bb56c5de55e0372e98f632b459bc",
+  "content.static.presetChooser.selectLocked":
+    "c9a0a18e2ac849e4400291206ff3098f98a0102e60f1de3e90161a08ff9b681b",
   "content.static.submissionResult.topBarTitle":
     "e54fe1fc0b5a0169dc0cb12e19c74d2f4dc066721330275205567ed863e2e81e",
   "content.static.submissionResult.sentHeading":

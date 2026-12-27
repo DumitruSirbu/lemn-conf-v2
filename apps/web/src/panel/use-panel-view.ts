@@ -50,6 +50,9 @@ export function usePanelView(): PanelView {
   const material = useSelectionMaterial();
   const rejection = useConfiguratorStore((state) => state.lastRejection);
   const isSelectedBodyOfLockedType = useSelectedBodyOfLockedType();
+  const lockedCabinetTypes = useConfiguratorStore(
+    (state) => state.lockedCabinetTypes,
+  );
   // §9 item 7's footer price, from the one hook both price surfaces read, so footer and bar cannot differ.
   // A hidden display hands the panel no pricing at all: its model reads an absent one as "no price", so neither the
   // figure nor the flagged-total line is drawn (ADR 0199 decision 3). Eligibility is not decided here.
@@ -79,6 +82,7 @@ export function usePanelView(): PanelView {
         positionActions,
         rejection,
         isSelectedBodyOfLockedType,
+        lockedCabinetTypes,
         material,
         ...(pricing ? { pricing } : {}),
         isBodyProbeAttached,
@@ -98,6 +102,7 @@ export function usePanelView(): PanelView {
       positionActions,
       rejection,
       isSelectedBodyOfLockedType,
+      lockedCabinetTypes,
       material,
       pricing,
       isBodyProbeAttached,

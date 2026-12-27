@@ -14,12 +14,14 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { useContent } from "@/i18n/use-content";
 
+import { lockedTypeHeldBy } from "@/entitlement/cabinet-locks";
+
 import { RoomSummary } from "./generation-steps";
 import {
   PresetCarouselDialog,
   type PresetSlide,
 } from "./preset-carousel-dialog";
-import { AdjustedNote, PresetImage } from "./preset-image";
+import { AdjustedNote, LockMark, PresetImage } from "./preset-image";
 import type { ListedPresetOffer } from "./preset-offers";
 import styles from "./preset-chooser.module.css";
 import roomStyles from "./room.module.css";
@@ -27,6 +29,8 @@ import type { PresetCopy } from "./use-generation";
 
 /** The wait shows two placeholder cards, as frame 1D does: a stand-in for the list, not a count of what will be found. */
 const SKELETON_CARD_COUNT = 2;
+
+const NOTHING_LOCKED: readonly string[] = [];
 
 /** How long the wait stays unpainted: an empty or failed listing answers well inside it, and a flash of skeletons
  *  before composition starts would read as a glitch. Only the wait's content is held back: the answer is never. */
@@ -113,6 +117,8 @@ export interface PresetChooserProps {
   readonly room: DesignRoom;
   readonly offers: readonly ListedPresetOffer[];
   readonly copy: PresetCopy;
+  /** The cabinet types the visitor may not add. Absent is none: no card is locked. */
+  readonly cabinetLocks?: readonly string[];
   /** Leaves Step 1's presets for the form, as *Înapoi* does everywhere. */
   readonly onBack: () => void;
   /** Leaves the list for composition (1F): the customer would rather have a kitchen generated for the room. */
@@ -124,13 +130,14 @@ export function PresetChooser({
   room,
   offers,
   copy,
+  cabinetLocks = NOTHING_LOCKED,
   onBack,
   onSkip,
 }: PresetChooserProps) {
   const content = useContent();
   const translate = useTranslations();
   const headingId = useId();
-  const slides = offers.map((offer) => slideOf(offer, content));
+  const slides = offers.map((offer) => slideOf(offer, content, cabinetLocks));
   const preview = usePreviewFocus();
 
   const { select: copySelect, dismissFailure } = copy;
@@ -215,6 +222,7 @@ export function PresetChooser({
 function slideOf(
   offer: ListedPresetOffer,
   content: ReturnType<typeof useContent>,
+  cabinetLocks: readonly string[],
 ): PresetSlide {
   const { preset, changes } = offer;
   return {
@@ -222,6 +230,10 @@ function slideOf(
     name: preset.typedName ?? content.presetName(preset.nameFacts),
     imageUrl: preset.imageUrl,
     isAdjusted: !changes.isUnchanged,
+    // Judged on the adapted design, which is what Select writes: a body the adaptation dropped locks nothing.
+    ...(lockedTypeHeldBy(offer.design, cabinetLocks) === undefined
+      ? {}
+      : { isLocked: true as const }),
   };
 }
 
@@ -253,6 +265,12 @@ function PresetCard({
         </h3>
         {slide.isAdjusted ? (
           <AdjustedNote testId="room-preset-adjusted" />
+        ) : null}
+        {slide.isLocked ? (
+          <p className={styles.lockedLine} data-testid="room-preset-locked">
+            <LockMark />
+            {content.presetChooser.lockedCard}
+          </p>
         ) : null}
         {/* Named by the word and the preset together, so that a screen reader's list of buttons is not a column of
             identical ones. */}

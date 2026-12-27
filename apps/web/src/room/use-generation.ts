@@ -31,6 +31,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { recordEditorOpenedFromStepOne } from "@/app/configurator/configure/back-guard";
 import { useRouter } from "@/i18n/navigation";
+import { lockedTypeHeldBy } from "@/entitlement/cabinet-locks";
 import { MintLimitReachedError } from "@/persistence/design-request-errors";
 
 import {
@@ -286,6 +287,8 @@ export interface PresetCopy {
 
 const COPY_IDLE: PresetCopyStatus = "idle";
 
+const NOTHING_LOCKED: readonly string[] = [];
+
 /**
  * Copy-on-use (ADR 0131 decision 4, ADR 0112 Amendment A): a chosen preset becomes a new private design for this
  * visitor, through the same mint-then-save as a composition (ADR 0111), and the editor opens on it. The preset's row
@@ -303,6 +306,7 @@ const COPY_IDLE: PresetCopyStatus = "idle";
  */
 export function usePresetCopy(
   newKitchenSettings?: NewKitchenSettings,
+  cabinetLocks: readonly string[] = NOTHING_LOCKED,
 ): PresetCopy {
   const [status, setStatus] = useState<PresetCopyStatus>(COPY_IDLE);
   // Read from the handler, which must not close over a stale status: the first tap and a fast second tap are two calls
@@ -357,6 +361,10 @@ export function usePresetCopy(
     (selection: PresetSelection) => {
       if (currentStatus.current === "saving") return;
       if (currentStatus.current === "limited") return;
+      // Before any attempt is made, so nothing is minted: a preset that holds a type the visitor may not add is not theirs
+      // to copy, whatever button called this.
+      if (lockedTypeHeldBy(selection.design, cabinetLocks) !== undefined)
+        return;
       const copyVisit = visit.current;
       show("saving");
       void attemptFor(selection)
@@ -373,7 +381,7 @@ export function usePresetCopy(
           },
         );
     },
-    [attemptFor, isStillCurrent, show],
+    [attemptFor, cabinetLocks, isStillCurrent, show],
   );
 
   const dismissFailure = useCallback(() => {
