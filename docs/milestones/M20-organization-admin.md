@@ -1,7 +1,8 @@
 # M20 — Organization admin (launch step L3)
 
 > **STATUS: PLANNED — written 2026-12-12, re-checked 2026-12-27.** Nothing built. W0 can start from `main` now;
-> W1 to W7 wait for [M23](M23-organization-sign-up.md) to merge (draft PR 40).
+> W1 and W3 to W7 wait for [M23](M23-organization-sign-up.md) to merge (draft PR 40). **W2 (platform translations) merges
+> by itself, after M20's close**, when production serves by host (§5.2).
 > Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0, row L3; backlog 381, 346 (name and logo only), 347.
 > Governing records: ADR 0197, 0172, 0173, 0178, 0186, 0188, 0201, 0202 (Proposed). Every wave follows
 > [`../WORKFLOW.md`](../WORKFLOW.md); QA gates review.
@@ -19,8 +20,9 @@ An organization's administrator gets the staff dashboard Lemnaria has, showing o
 kitchens, their price book, availability and defaults, presets, audit log, a settings page (name, logo, languages,
 request address, shop phone) and a team page (invite operators and administrators).
 
-- Translations are the platform's (owner, backlog 380, 381): the screen leaves every organization's dashboard and moves
-  to the platform organization's staff. **This is Lemnaria's one visible change** (§5.2, §9 Q1).
+- Translations are the platform's (owner, backlog 380, 381): editing the interface texts moves to the platform
+  organization's staff. A manufacturer keeps the screen only for the names of its own price-book items. **This is
+  Lemnaria's one visible change, and it arrives with W2** (§5.2, §9 Q1).
 - **Consumer organizations show no prices; manufacturers set and show their own** (owner, 2026-12-27; ADR 0197's
   dated amendment on M21's branch). So the consumer organization's dashboard has no price dashboard and no shop phone.
 
@@ -34,8 +36,8 @@ MFA (342), per-organization limit overrides (377), per-organization translations
 
 **Must not happen.**
 - A staff page or API of organization A that reads, counts, links or writes B's rows.
-- The translations screen or API reachable by staff of a non-platform organization **after the W2 cutover**, or
-  Lemnaria left with nowhere to edit translations.
+- A non-platform organization's staff editing or reading an interface text on the translations screen or API **after
+  the W2 cutover**, or Lemnaria left with nowhere to edit translations or its item names.
 - An organization's created-row texts or its name appearing under another organization.
 - A role written by `app_designs`. An `UPDATE` or `DELETE` on a tenant table granted to `app_provisioning`.
 - A logo stored or served without re-encoding, or an SVG accepted.
@@ -63,6 +65,10 @@ MFA (342), per-organization limit overrides (377), per-organization translations
 | Translation rows | New organizations get a draft and version 1 from M23's seed. Organization 1 predates it: **[inf]** it has none; check before the copy step |
 | Provisioning guard | `0060` refuses every insert into an existing organization. Its frozen header names **M20 W6** as the one that extends it, by a new migration |
 | Sessions | `revokeAllForAccount` exists |
+| Item names | The price dashboard writes one authored (Romanian) name and description per created row. **A Russian one exists only through the translations screen** (`created-row-overlay.ts`) |
+| Empty states | Kitchens, audit, presets and the publish page already have them on `main` (`staff-kitchens-empty`, `staff-audit-empty`, `staff-presets-empty`, `publish-empty`) |
+| Audit actions | A shape check only (`0020`); the closed list is in code. A new action needs no migration |
+| Image library | `sharp` 0.35.5 is in `pnpm-lock.yaml`, only as `next`'s dependency; importing it adds a direct dependency |
 | Ceiling | M23 W3 built `platform_rate_limit_counters` |
 
 ## 4. Entry gates and owner actions
@@ -71,8 +77,8 @@ MFA (342), per-organization limit overrides (377), per-organization translations
 | --- | --- | --- | --- |
 | E1 | M23 merged. (M18's waves and ADR 0201 are met) | W1 to W7 | Coordinator |
 | E2 | §9 Q1, Q2 (translations home, copy rule) | W2 | Owner |
-| E3 | At least one administrator of organization 1, seeded per the grants runbook | W2 cutover | Owner |
-| E5 | **Organization 1 reachable on production**: `TRUSTED_HOST_SOURCE=host`, every Lemnaria host mapped first, a canonical host row for organization 1. A mapped row alone is **not** enough (§3). Needs the M18 gate (census, bounded resolver) closed, which M23 W1 is expected to do; verify at dispatch. A second plan adds a host row, never replaces one | W2 cutover | Owner |
+| E3 | At least one administrator of organization 1, seeded per the grants runbook | W2 | Owner |
+| E5 | **Organization 1 reachable on production**: `TRUSTED_HOST_SOURCE=host`, every Lemnaria host mapped first, a canonical host row for organization 1. A mapped row alone is **not** enough (§3). Needs the M18 gate (census, bounded resolver) closed, which M23 W1 is expected to do; verify at dispatch. A second plan adds a host row, never replaces one | W2 (not M20's close) | Owner |
 | E6 | `app_provisioning`, its grants and `PROVISIONING_DATABASE_URL` on preview and production | W6 deploy | Owner |
 | E7 | ADR for platform translations (amends 0188) accepted | W2 | Owner |
 | E8 | Grants and new migrations applied before the code merges (the ADR 0203/0204 pattern) | W4, W5, W6 merges | Owner |
@@ -83,11 +89,11 @@ MFA (342), per-organization limit overrides (377), per-organization translations
 
 | Record | Settled how |
 | --- | --- |
-| ADR 0188 | Amended (new ADR): one platform overlay; each organization keeps `createdRow.*` and `brand` |
+| ADR 0188 | Amended (new ADR): one platform overlay; each organization keeps `createdRow.*` and `brand`, and edits only its item names |
 | ADR 0197 d3, d9 | Kept: the platform organization is found by kind, never a literal; translation tables stay tenant tables |
 | ADR 0198 d1, d7 | Note: the platform overlay is a second named cross-organization read (platform text, not organization data) |
 | ADR 0172 | Note: `organization.manage`; `disabled_at`; invitations. Promoting an account stays the owner's |
-| ADR 0201 | Amended at W6: the guard admits an invited account. The role stays insert-only on tenant tables |
+| ADR 0201 | Amended at W6: the guard admits an invited account, and d2 gains one exception, column `SELECT` on `staff_invitations`. Still no `UPDATE` or `DELETE` |
 | ADR 0202 / M23 Qa | Settled at W4: which display name is authoritative (§5.4) |
 | ADR 0163 d1 | Superseded at W4: the phone is per organization |
 | ADR 0181 | Pattern reused for the logo, served publicly |
@@ -100,39 +106,42 @@ One function, `staffPagesFor(capabilities, kind)`, decides the navigation:
 | --- | --- | --- | --- |
 | kitchens, audit, presets | yes | yes | as today |
 | catalog (6), shop-phone field, getting-started panel | yes | **no** (owner's price ruling; M21 gives it no price book) | `price.edit` |
-| translations | **no, from the W2 cutover** | yes | `translation.edit` |
+| translations | from the W2 cutover, **own item names only** | yes, everything but item names and `brand` | `translation.edit` |
 | settings | yes | yes | `organization.manage` (new, administrator) |
 | team | yes | yes | `user.manage` |
 
 A page or API a kind does not have answers `404`, like an unknown path.
 
-### 5.2 Platform translations (W2, one cutover)
+### 5.2 Platform translations (W2, merged after M20's close)
+
+**Why apart.** Organization 1 is reachable on production only with `TRUSTED_HOST_SOURCE` set (E5), and M23 Q4 keeps the
+fallback until G2. A milestone merges as one pull request (`WORKFLOW.md`), so keeping W2 inside M20 would either hold
+the whole milestone until then or leave Lemnaria with nowhere to edit. W2 is therefore its own branch and pull request.
 
 - **Lookup:** for every key **except `createdRow.*` and `brand`**, the published overlay of the organization of kind
-  `consumer`; those two from the requesting organization's own overlay. So Lemnaria's name can never travel in the copy,
-  and Lemnaria keeps any `brand` override it has. The platform editor refuses both namespaces.
+  `consumer`; those two from the requesting organization's own overlay. So the copy cannot carry Lemnaria's `brand`
+  override to others, and Lemnaria keeps it.
 - **All three read paths** (request, mail, job). The job path holds only the job organization's executor, so the platform
   read gets its own, minted from a directory answer by kind, read-only, cached once per process.
+- **Screen and routes:** on the platform host they refuse `createdRow.*` and `brand`; for a manufacturer they list and
+  accept **only its own `createdRow.*` entries**. No new editor is built.
 - **Copy step** (owner-run SQL, runbook, once per environment): seed organization 1's translation rows if absent, copy
-  organization 2's latest published version without `createdRow.*` and `brand`. It **stops** if any remaining text
-  contains an organization's display name, for the owner to resolve; prints counts; a second run copies nothing; deletes
-  nothing.
-- **The refusal of the screen ships in this wave, not W1**, and only deploys once E3 and E5 are true. Until then
-  Lemnaria edits where it does today.
+  organization 2's latest published version without `createdRow.*` and `brand`. It first lists every override of M23's 22
+  brand keys for the owner to read (a Russian text may spell the name in Cyrillic), and **stops** if any remaining text
+  contains an organization's display name. It prints counts, a second run copies nothing, and it deletes nothing.
 
 ### 5.3 Empty states and first run (W3)
 
-A brand-new organization renders a deliberate state on every staff and customer page: kitchens ("no requests yet", with
-its link), audit, presets (create from a kitchen), publish history with version 1 only, step 1 without presets (already
-handled, `preset-offers.ts`), review and contact priced from version 1, the privacy-notice placeholder (M23 Q8).
+A brand-new organization renders a deliberate state on every staff and customer page. The staff empty states exist (§3)
+and step 1 without presets is handled (`preset-offers.ts`); W3 checks them on a freshly provisioned organization, with
+review and contact priced from version 1 and the privacy-notice placeholder (M23 Q8).
 A stateless "getting started" panel (manufacturers only): review prices, set phone and address, share the link.
 The price criteria apply to manufacturers only; the consumer organization's customer side is M21's.
 
 ### 5.4 Settings (W4) and logo (W5)
 
 - `/[locale]/staff/settings`: display name, languages, notification address, shop phone (manufacturers). Each save is a
-  compare-and-set on a new `revision` with an audit row (ADR 0178; if the audit action set is closed by a table check,
-  the same migration extends it).
+  compare-and-set on a new `revision` with an audit row (ADR 0178; the new action is a code change only, §3).
 - **Migration:** `shop_phone_e164` (nullable) and `revision`. **Grant:** `UPDATE (locales, default_locale,
   display_name, notification_address, shop_phone_e164, revision)` to `app_designs`, never the flags. New columns also
   join the settings reader, its checks, the fake, the price-dashboard export and its restore runbook.
@@ -146,8 +155,8 @@ The price criteria apply to manufacturers only; the consumer organization's cust
 - **Phone empty:** no call or WhatsApp control; never Lemnaria's.
 - **Logo (W5):** PNG, JPEG or WebP up to 1 MiB, decoded and re-encoded to WebP ≤512 px, metadata stripped, SVG and
   undecodable refused. Tenant table `organization_logos` (enabled, forced). `/api/organization/logo?r=<revision>` serves
-  the request's organization. Shown in the staff frame and customer header; Lemnaria unchanged. `sharp` only if already
-  in the lockfile, else a security-reviewed dependency. Backup: record whether the table joins the export.
+  the request's organization. Shown in the staff frame and customer header; Lemnaria unchanged. `sharp` becomes a
+  direct dependency at the lockfile's version (security review). Backup: record whether the table joins the export.
 
 ### 5.5 Team (W6; backlog 347)
 
@@ -160,8 +169,9 @@ The price criteria apply to manufacturers only; the consumer organization's cust
   when organization, address and role match a live invitation. The function is `SECURITY INVOKER`, so the role also
   gets column `SELECT` on `staff_invitations`. This path skips the id draw, so it **needs its own role check** (M23's
   W4 conditions).
-- **Stays insert-only:** `accepted_at` is written by `app_designs` afterwards; reuse is already blocked by the unique
-  account address.
+- **One exception to ADR 0201 d2** ("No `SELECT`, `UPDATE` or `DELETE` on any tenant table"): that column `SELECT` on
+  invitations. There is still **no `UPDATE` or `DELETE`**: `accepted_at` is written by `app_designs` afterwards, and
+  reuse is already blocked by the unique account address.
 - **What this does not protect:** a compromised app process can create an invitation and accept it. It can already
   forge an administrator's session (`0060`'s header), so this adds persistence, not reach. The security reviewer
   judges it and the ADR amendment states it.
@@ -183,30 +193,40 @@ a wave over about five production files is sliced in its dispatch plan with a mi
 
 | Wave | Items | Tier | Needs |
 | --- | --- | --- | --- |
-| **W0 Ahead of M23** | (1) domain: `organization.manage` and pure `staffPagesFor`; (2) domain: invitation, last-administrator and settings validation rules; (3) `sharp` lockfile check and an unwired logo re-encoder with its tests; (4) kitchens, audit, presets, publish-history empty states; (5) ADR drafts and the owner pictures (settings, team, logo header) | (1)–(3) Full; (4) Light + visual; (5) none | **Nothing.** `main` only |
-| **W1 Navigation** | (1) navigation from `staffPagesFor` with the kind; (2) catalog pages and APIs `404` for the consumer organization; (3) `settings` and `team` page names, `settings` in the proxy list; (4) capability judgement added to M23's organization census | Full | E1, W0 |
-| **W2 Platform translations** | (1) organization of kind `consumer` from the directory; (2) the split lookup on all three paths, cached once, census entry; (3) copy-step runbook and SQL; (4) editor refuses `createdRow.*` and `brand`; (5) translation page and handlers `404` for manufacturers | Full + security | W1, E2, E7; deploy: E3, E5 |
-| **W3 First run** | (1) getting-started panel; (2) empty states left over from W0 on screens M23 changed; (3) customer-side pass on a fresh organization | Light + visual | W1 |
+| **W0 Ahead of M23** | (1) domain: `organization.manage` and pure `staffPagesFor`; (2) domain: invitation, last-administrator and settings validation rules; (3) an unwired logo re-encoder with its tests (`sharp`); (4) ADR drafts and the owner pictures (settings, team, logo header) | (1)–(3) Full; (4) none | **Nothing.** `main` only |
+| **W1 Navigation** | (1) navigation from `staffPagesFor` with the kind (translations unchanged until W2); (2) catalog pages and APIs `404` for the consumer organization; (3) `settings` and `team` page names, `settings` in the proxy list; (4) capability judgement added to M23's organization census | Full | E1, W0 |
+| **W3 First run** | (1) getting-started panel; (2) staff and customer pass on a freshly provisioned organization, fixing what it finds | Light + visual | W1 |
 | **W4 Settings** | (1) migration and grant; (2) settings store write with CAS and audit, reader, fake, export; (3) page and API; (4) phone resolution (flag, else column) and launch gate over manufacturers; (5) brand and sender name from settings | Full + visual | W1; E8 |
 | **W5 Logo** | (1) table and store; (2) upload API; (3) public route; (4) header and staff frame | Full + security + visual | W4; E8 |
 | **W6 Team** | (1) migration: invitations, `disabled_at`, guard replacement, grants; (2) invite, revoke, list, mail; (3) accept through the provisioning store; (4) remove and guards; (5) disabled refused on all four paths | Full + security + visual | W1; E6, E8. Independent of W4 and W5 |
-| **W7 Proof and close** | (1) IDOR suite generated from the route census (`api/staff/*`, `api/account/*`, M21's and M20's new routes); (2) host swap; (3) remaining ceilings; (4) two-organization e2e on M23's journey harness; (5) test audit | Full + security | W2–W6 |
+| **W7 Proof and close** | (1) IDOR suite generated from the route census (`api/staff/*`, `api/account/*`, M21's and M20's new routes); (2) host swap; (3) remaining ceilings; (4) two-organization e2e on M23's journey harness; (5) test audit | Full + security | W1, W3–W6 |
+| **W2 Platform translations** (own branch and pull request, after the close) | (1) organization of kind `consumer` from the directory; (2) the split lookup on all three paths, cached once, census entry; (3) copy-step runbook and SQL; (4) screen and routes: platform refuses `createdRow.*` and `brand`, a manufacturer gets only its item names | Full + security | M20 closed; E2, E5, E7, E3 |
 
-W2, W4 and W6 can run in parallel after W1 only if their shared files are owned per
+W4 and W6 can run in parallel after W1 only if their shared files are owned per
 [agent coordination](../best-practices/agent-coordination.md) (`proxy.ts`, message files, `staff-shell.tsx`,
-persistence `index.ts`); otherwise in the order W4, W6, W2, with W2 last because it waits on E5.
+persistence `index.ts`).
 
-**Reading per wave:** §2, the §5 part, and the records §5.0 names for it. QA also reads ADR 0197 d2, d6 and
-`best-practices/engineering-conventions.md`. Security reviewers also read ADR 0201 d2, d5.
+**Reading per dispatch** (plus §2 and the §5 part). QA adds ADR 0197 d2, d6 and
+`best-practices/engineering-conventions.md`; security reviewers add ADR 0201 d2, d5.
+
+| Wave | Records and code | Mockups (`docs/design/mockups/`) |
+| --- | --- | --- |
+| W0, W1 | ADR 0172 (roles), 0173; M23 §5.0; `staff-page.ts`, `staff-admission.ts`, `require-capability.ts` | — |
+| W2 | ADR 0188 (whole), 0197 d3, d9, 0198 d1, d7; `effective-messages.ts`, `translation-created-rows.ts`, `created-row-overlay.ts`, `translation-handlers.ts` | `Traduceri.dc.html` |
+| W3 | ADR 0185, 0186, 0178; `preset-offers.ts`, `active-price-book.ts` | `Bucatarii clienti.dc.html`, `Presete administrare.dc.html`, `Lemnaria Dashboard.dc.html` |
+| W4 | ADR 0163, 0164, 0178, 0202; M23 §5.2, §5.6 and its W2 plan | `platform/OrgBranding.dc.html` |
+| W5 | ADR 0181; roadmap G2; research 03 §6.2 | `platform/OrgBranding.dc.html` |
+| W6 | ADR 0172 (sessions, tokens, d7), 0187, 0201; M23 §5.4; `session-lifecycle.ts`, `email-token.ts`, the grants runbook, `application-role-privileges.test.ts` | `Personal.dc.html` |
+| W7 | M18 W9-5; ADR 0006, 0151, 0197 d2, d4, d6 | — |
 
 ## 7. Acceptance criteria
 
-**Milestone-wide**
-- **M-1** Lemnaria's e2e passes with no spec edited except the translations-screen specs; its effective messages in
-  `ro` and `ru`, its mail and its phone links are identical before and after.
+**Milestone-wide** (and again for W2's own pull request)
+- **M-1** Lemnaria's e2e passes with no spec edited (in W2: only the translations-screen specs); its effective messages
+  in `ro` and `ru`, its mail and its phone links are identical before and after.
 - **M-2** The IDOR suite passes for every route in the census; a route without a case fails it.
-- **M-3** A census of executors minted for an organization other than the request's finds the platform read (and ADR
-  0198's send if it exists); a planted third fails.
+- **M-3** A census of executors minted for an organization other than the request's finds nothing at M20's close and
+  only the platform read after W2 (and ADR 0198's send if it exists); a planted one fails.
 
 **W0** `staffPagesFor` property over every capability set and both kinds matches §5.1's table. Invitation rules refuse
 expired, revoked, accepted, self and last-administrator cases.
@@ -221,7 +241,8 @@ every catalog page and API.
   second run copies nothing; a planted organization name stops it.
 - A publish on the platform host shows on A's and Lemnaria's hosts within ADR 0188's bound; with organization 1's
   overlay unavailable every organization renders the files and no page fails.
-- A manufacturer's staff get `404` on the screen and all six routes.
+- A manufacturer's screen lists only its own item names, and its routes refuse any other key. Its Russian item name
+  saved there still renders on its pages.
 
 **W3** On a freshly provisioned organization every staff and customer page answers `200` with its named state and logs
 no error. Panel steps hide once true; nothing is stored. Captures at 390×844 and 1440×900.
@@ -262,9 +283,9 @@ route census and case list derived from the same source.
 
 | # | Question | Recommendation | Blocks |
 | --- | --- | --- | --- |
-| Q1 | Who edits translations, where, and when does Lemnaria lose the screen? | Staff of organization 1 on a `platform.<apex>` host (test: `platform.sirbu.xyz`). Cut over only when that host works on production (E5); nothing earlier changes | W2 |
+| Q1 | Who edits translations, where, and when? | Staff of organization 1 on a `platform.<apex>` host (test: `platform.sirbu.xyz`). Move only when production serves by host; the rest of M20 ships before that, and W2 follows as its own pull request | W2 |
 | Q2 | Make Lemnaria's published texts the platform's? | Yes, copied once, attended; its name and own item names stay its own; rows kept | W2 |
-| Q3 | Names of price-book rows an organization adds | The organization's, edited in its price dashboard | W2 |
+| Q3 | Names of price-book items an organization adds | The organization's own. It keeps the translations screen for those names only (the one place a Russian name can be typed) | W2 |
 | Q4 | Can Lemnaria edit its own address and phone in settings at first? | No: read-only, from the deployment, until you ask for the one-off switch (needs the real number) | W4 |
 | Q5 | What does the consumer organization's dashboard show? | Kitchens, presets, audit, translations, settings, team. No price dashboard, no phone | W1 |
 | Q6 | Removing a member, and changing a role | Disable, never delete. M20 builds no re-enabling and no role change; both are owner-run | W6 |
@@ -282,13 +303,13 @@ route census and case list derived from the same source.
 | M21 only | The grants runbook (M21 and M20 append), ADR 0172 and 0197 dated notes, `decisions/README.md` | W6, docs |
 | Neither | `staff-paths.ts`, `staff-page.ts`, `capabilities.ts`, staff screens | W0 |
 
-W0 adds message keys for empty states: coordinate the golden counts with whichever branch merges first.
+W0 adds no message key; the first M20 wave that does recounts the golden i18n figures.
 
 ## 11. Risks
 
 | Risk | Mitigation |
 | --- | --- |
-| W2 locks Lemnaria out of translations | Refusal ships with the lookup and waits for E3 and E5 |
+| W2 locks Lemnaria out of translations | W2 merges apart from M20 and waits for E3 and E5 |
 | The platform read becomes a general cross-organization path | One read, minted by kind, census M-3, security review |
 | Lemnaria's text or name drifts or spreads | `brand`/`createdRow` excluded in code, copy preflight, M-1 |
 | Logo upload as attack surface | Re-encode, SVG refused, size cap, review |
