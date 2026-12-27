@@ -69,6 +69,8 @@ describe("the interceptor's matcher: a static file still does not reach it", () 
     "/favicon.ico",
     "/textures/oak.png",
     "/models/kitchen.glb",
+    "/fonts/NotoSans-Regular.ttf",
+    "/fonts/OFL.txt",
     "/ro/textures/oak.png",
     "/ro/models/kitchen.glb",
     "/ro/x/abc123.png",

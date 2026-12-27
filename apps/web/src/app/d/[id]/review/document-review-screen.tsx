@@ -136,6 +136,7 @@ function SettingsRow({
             </li>
           ))}
         </ul>
+        <HardwareCounts specification={specification} />
         <span className={styles.settingsHeading}>
           {content.globalSettings.title}
         </span>
@@ -147,6 +148,29 @@ function SettingsRow({
       >
         {content.reviewScreen.changeSettings}
       </Link>
+    </div>
+  );
+}
+
+/** The mechanisms the kitchen carries, one counted line each. A kitchen with none has no heading either. */
+function HardwareCounts({
+  specification,
+}: {
+  readonly specification: KitchenSpecification;
+}) {
+  const content = useContent();
+  const lines = content.hardwareCountLines(specification.hardware);
+  if (lines.length === 0) return null;
+  return (
+    <div data-testid="review-hardware">
+      <span className={styles.specLabel}>
+        {content.review.hardwareCountHeading}
+      </span>
+      <ul className={styles.specSettings}>
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
     </div>
   );
 }

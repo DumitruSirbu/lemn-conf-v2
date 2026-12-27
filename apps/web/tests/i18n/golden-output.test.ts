@@ -275,7 +275,8 @@ describe("golden-output fixture coverage", () => {
     // M21 W5 S9 and S10: +4 for `panel.premiumLockedNotice` and three `presetChooser.select*` refusals.
     // Price-free prose: +6 for the six `...WithoutPrice` leaves a consumer organization's customer reads.
     // M21 W7 S3: +3 for `review.documentRefusalReasons.*` and `review.tierUnavailable`, a consumer organization's review.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(302);
+    // M21 W7 S5: +5 for `review.hardwareCountHeading` and the four `review.document.*` leaves, the consumer's document.
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(307);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -294,7 +295,8 @@ describe("golden-output fixture coverage", () => {
     // M21 W5 S9: +4 for `room.compose.allowanceReached`, `signInRequired`, `signInLink` and `clientAccountRequired`; +1 for `room.compose.premiumLocked` (the Step 1 write refused as premium).
     expect(ROOM_FIXTURES).toHaveLength(91);
     // M8 8C S1: the review leaves `Content` reaches through `reviewRoomLine`.
-    expect(REVIEW_FIXTURES).toHaveLength(12);
+    // M21 W7 S5: +35 for the five `review.hardwareCounts.*` plurals, each at the seven boundaries `review.bodyCount` has.
+    expect(REVIEW_FIXTURES).toHaveLength(47);
     // M8 8L S2: the contact leaves reached by field code and by class of answer: 11 field errors, 7 outcomes.
     // M8 8M S4: -2 for the retired `contact.outcomes.sent` and `.failed`.
     expect(CONTACT_FIXTURES).toHaveLength(17);
@@ -354,7 +356,8 @@ describe("golden-output fixture coverage", () => {
     // M21 W5 S9 and S10: +8 in all: the four static ones above and the four `room.compose` ones below.
     // Price-free prose: +6 static fixtures for the same six leaves.
     // M21 W7 S3: +3 static fixtures for the same three leaves.
-    expect(GOLDEN_FIXTURES).toHaveLength(658);
+    // M21 W7 S5: +5 static fixtures and +35 review fixtures for the leaves named above.
+    expect(GOLDEN_FIXTURES).toHaveLength(698);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

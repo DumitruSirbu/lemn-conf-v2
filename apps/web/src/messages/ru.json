@@ -395,6 +395,20 @@
       "NO_CABINET": "Добавь хотя бы один шкаф на кухню, прежде чем скачивать PDF.",
       "BODIES_PAST_WALL": "Некоторые шкафы выходят за пределы стены. Измени их ширину или удали один из шкафов, прежде чем скачивать PDF."
     },
+    "hardwareCountHeading": "Механизмы фурнитуры",
+    "hardwareCounts": {
+      "hinges": "{count, plural, one {# петля} few {# петли} many {# петель} other {# петли}}",
+      "drawers": "{count, plural, one {# пара направляющих} few {# пары направляющих} many {# пар направляющих} other {# пары направляющих}}",
+      "pushRunners": "{count, plural, one {# направляющая push-to-open} few {# направляющие push-to-open} many {# направляющих push-to-open} other {# направляющей push-to-open}}",
+      "pushToOpen": "{count, plural, one {# механизм push-to-open} few {# механизма push-to-open} many {# механизмов push-to-open} other {# механизма push-to-open}}",
+      "lifts": "{count, plural, one {# подъёмный механизм} few {# подъёмных механизма} many {# подъёмных механизмов} other {# подъёмного механизма}}"
+    },
+    "document": {
+      "title": "Твоя кухня",
+      "cabinetsHeading": "Шкафы кухни",
+      "imagesNone": "Не удалось создать изображения кухни.",
+      "imagesSome": "Некоторые изображения кухни не удалось создать."
+    },
     "tierUnavailable": "Недоступно",
     "pricingFailedWithoutPrice": "Кухню сейчас нельзя отправить. Попробуй ещё раз позже."
   },

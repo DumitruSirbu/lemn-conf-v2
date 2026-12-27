@@ -42,7 +42,7 @@ const LEAVES = FILES.flatMap(([locale, messages]) =>
 
 describe("A1-8 the editor round-trips", () => {
   it("serialises the fields of every leaf, unchanged, to exactly that leaf", () => {
-    expect(LEAVES).toHaveLength(4106);
+    expect(LEAVES).toHaveLength(4132);
     for (const { locale, key, text } of LEAVES) {
       expect(
         serialiseEditorModel(editorModelOf(text, locale)),
@@ -100,7 +100,7 @@ describe("A1-8 the editor round-trips", () => {
         ).toEqual(cldrPluralCategories(locale, node.pluralType));
       }
     }
-    expect(pluralLeaves).toBe(2 * 54);
+    expect(pluralLeaves).toBe(2 * 59);
     expect(
       editorFieldsOf(editorModelOf(ru.accountKitchens.count, "ru")).filter(
         (field) => field.id.startsWith("plural:"),

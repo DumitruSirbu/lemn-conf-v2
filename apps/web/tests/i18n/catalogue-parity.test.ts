@@ -28,8 +28,9 @@ import { catalogueLeaves, CATALOGUES } from "../support/catalogues";
  *  one: `priceDashboard.lifecycle.usedByAccessory`. The staff menu's counter of changed kitchens (wave K4b)
  *  added one: `priceDashboard.nav.changedKitchens`. The digest's line about kitchens left for the next e-mail (wave K4)
  *  added one: `staffChanges.digest.moreWaiting`. The staff cabinet list's group count (M12 W6c) added one:
- *  `staffChanges.cabinetGroupCount`. */
-const PLURAL_NODES_PER_CATALOGUE = 54;
+ *  `staffChanges.cabinetGroupCount`. The consumer review's hardware counts (M21 W7 S5) added five:
+ *  `review.hardwareCounts.*`. */
+const PLURAL_NODES_PER_CATALOGUE = 59;
 
 /** A leaf whose Russian `one` arm writes the count as `#` while the Romanian `one` arm does not. */
 function russianPoundIn(argument: string) {

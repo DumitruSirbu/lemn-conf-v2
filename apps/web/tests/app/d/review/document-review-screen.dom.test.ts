@@ -60,7 +60,9 @@ import { useConfiguratorStore } from "@/store/configurator-store";
 
 import roMessages from "../../../../src/messages/ro.json";
 import ruMessages from "../../../../src/messages/ru.json";
+import { contentIn } from "../../../support/content-in-locale";
 import { everythingSaidIn } from "../../../support/figures-in-text";
+import { specificationOf } from "../../../support/kitchen-document-of";
 import { mountInCatalogue } from "../../../support/render-with-intl";
 import { priceWordsIn } from "../../../support/price-words";
 import { emptied, pastTheWall } from "../../../support/review-edits";
@@ -167,6 +169,26 @@ describe.each(["ro", "ru"] as const)(
       },
     );
 
+    it("counts the hardware the kitchen carries, one line per mechanism under its heading, as the document does", () => {
+      const content = contentIn(locale);
+      const expectedLines = content.hardwareCountLines(
+        specificationOf(KITCHEN_L_DESIGN, locale).hardware,
+      );
+
+      const page = render(KITCHEN_L_DESIGN, CONSUMER_PAGE, locale);
+
+      const block = byTestId(page, "review-hardware")[0];
+      expect(expectedLines.length).toBeGreaterThan(0);
+      expect(block?.firstElementChild?.textContent).toBe(
+        content.review.hardwareCountHeading,
+      );
+      expect(
+        [...(block?.querySelectorAll("li") ?? [])].map(
+          (line) => line.textContent,
+        ),
+      ).toEqual(expectedLines);
+    });
+
     it("never prices the design, even with a book on the page", () => {
       render(
         KITCHEN_L_DESIGN,
@@ -251,6 +273,7 @@ describe("a manufacturer organization's review, from the same state", () => {
     );
     expect(page.querySelector('[data-section="figure"]')).not.toBeNull();
     expect(byTestId(page, "review-settings")).toHaveLength(0);
+    expect(byTestId(page, "review-hardware")).toHaveLength(0);
   });
 
   it("still gives the editor's exit, and nothing of the review, on a device that cannot show 3D", () => {

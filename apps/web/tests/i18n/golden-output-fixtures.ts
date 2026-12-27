@@ -854,15 +854,30 @@ export const REVIEW_LEAF_KEYS: readonly string[] = catalogueLeaves(
   .map(([path]) => `review.${path}`)
   .filter((sourceKey) => !REVIEW_LEAVES_ON_CONTENT.has(sourceKey));
 
+/** The review leaves that are one plural over a single count, with the name of that count: each is rendered at every
+ *  boundary of `PLURAL_BOUNDARIES`, as the body count is. */
+const REVIEW_PLURAL_COUNT_ARGUMENTS: Readonly<Record<string, string>> = {
+  "review.bodyCount": "bodyCount",
+  "review.hardwareCounts.hinges": "count",
+  "review.hardwareCounts.drawers": "count",
+  "review.hardwareCounts.pushRunners": "count",
+  "review.hardwareCounts.pushToOpen": "count",
+  "review.hardwareCounts.lifts": "count",
+};
+
 export const REVIEW_FIXTURES: readonly GoldenFixture[] = [
-  ...PLURAL_BOUNDARIES.map((bodyCount) => ({
-    id: `review.bodyCount.count-${String(bodyCount)}`,
-    group: "review" as const,
-    sourceKey: "review.bodyCount",
-    renderCorrected: () => translateRuntime("review.bodyCount", { bodyCount }),
-  })),
+  ...Object.entries(REVIEW_PLURAL_COUNT_ARGUMENTS).flatMap(
+    ([sourceKey, argument]) =>
+      PLURAL_BOUNDARIES.map((count) => ({
+        id: `${sourceKey}.count-${String(count)}`,
+        group: "review" as const,
+        sourceKey,
+        renderCorrected: () =>
+          translateRuntime(sourceKey, { [argument]: count }),
+      })),
+  ),
   ...REVIEW_LEAF_KEYS.filter(
-    (sourceKey) => sourceKey !== "review.bodyCount",
+    (sourceKey) => !(sourceKey in REVIEW_PLURAL_COUNT_ARGUMENTS),
   ).map((sourceKey) => ({
     id: sourceKey,
     group: "review" as const,
@@ -1355,6 +1370,8 @@ const DESCRIPTOR_RESOLVERS: ReadonlySet<string> = new Set([
   "bookText",
   // A room's walls and body count, resolved through the catalogue; the leaves are not on `Content`.
   "reviewRoomLine",
+  // A kitchen's mechanism counts, resolved to one counted line each; the leaves are not on `Content`.
+  "hardwareCountLines",
   // A contact field code and a class of contact answer, each resolved to one catalogue sentence.
   "contactFieldError",
   "contactOutcome",

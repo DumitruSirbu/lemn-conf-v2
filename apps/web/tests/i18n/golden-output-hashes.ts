@@ -1104,6 +1104,16 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "2bdcc5c822e0e364547edfcba1e340ee0e300635cdce3d0a65741d1d78df81e4",
   "content.static.review.tierUnavailable":
     "14786fcbd16388b1aa118869ad34c17ae36a1f76252913a0e0749411354ab0d0",
+  "content.static.review.hardwareCountHeading":
+    "489e3721175cb5e4715edce83e70166099467ef9893f8c454ddd12d3e3cb10d7",
+  "content.static.review.document.title":
+    "aaad91b39bda53a6e15e83ea37be92cda70f97657a55d1aa89552842d2d9fd66",
+  "content.static.review.document.cabinetsHeading":
+    "4f1ac047a0cf7d872a525f29c92f358b810d8d0116c1de505bda24cecda1649f",
+  "content.static.review.document.imagesNone":
+    "b5c22530c87b4b2293e27f3df2523da306d1637c02f30a387504fd08e889bd92",
+  "content.static.review.document.imagesSome":
+    "2267891631f3c121edb60831a32cb76c9a1126fe8be61d13171b553cccd55554",
   "content.static.review.pricingFailedWithoutPrice":
     "55103218f59b516bff0242beca3d2f8b2ea875ae201bca686e974b73f32c87f7",
   "content.static.review.refusalReasons.BODIES_PAST_WALL":
@@ -1291,6 +1301,76 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "25366011d67919076700a82290b5b9cf1f8a0451a56324a73692306d8f20bce4",
   "review.bodyCount.count-20":
     "99bfba1f9b722b01b40a94f4e4cbc923e2e1f6c66e70cf16b8793cb421ac4ff9",
+  "review.hardwareCounts.hinges.count-0":
+    "916b416e418837c5c8c4427f4b419c39d3fad5524aff4e084be1b9b4704f8842",
+  "review.hardwareCounts.hinges.count-1":
+    "18f08914f911281d8f7d82856eb83ecd47393891f9cfbfdbfaf9b1f9c1260262",
+  "review.hardwareCounts.hinges.count-2":
+    "6861424251fb27412d565aef71d569110488817757009d2fe6b5c7a7ebd1e495",
+  "review.hardwareCounts.hinges.count-19":
+    "af455d49462ed21cb47fc5c65eec87be36c788a07e62618c97dd61c96128cfcd",
+  "review.hardwareCounts.hinges.count-20":
+    "5764996c35117997b8d116bbc4e9d9cfd866a6d8aadf3e3023de22d8802e281f",
+  "review.hardwareCounts.hinges.count-100":
+    "b8a74a9df9d1f9c1913af6311c0384c4f4fbe24933df27f62ebc39a8672af13f",
+  "review.hardwareCounts.hinges.count-101":
+    "14027dadad685576d7249f03e018396a09e63f2b43d37372791b72dd72165c3d",
+  "review.hardwareCounts.drawers.count-0":
+    "d1a108427c99d34212741116949c34443f43a0a6cd1a14a0ecc38af3a76c8f8c",
+  "review.hardwareCounts.drawers.count-1":
+    "57c9ea81ec7895c9bef9b9b1e749e5a9ecf9fad12c0b7dfe2e9d978f8a0511ce",
+  "review.hardwareCounts.drawers.count-2":
+    "dbe8e8029e5779ab786df375f3a7486510a9c734073609194022c4532f89d588",
+  "review.hardwareCounts.drawers.count-19":
+    "d6f33a72369163bbc9bf097025e7f0a324c65615517be156563c5dad6280f72c",
+  "review.hardwareCounts.drawers.count-20":
+    "3212ef595efa1ca34173b99d044406397e96c386ec3f971eb5cba66948ca70cc",
+  "review.hardwareCounts.drawers.count-100":
+    "a45b73879e2d5de7c9f4d4bfba6e49f23b2d6bee9308fd72222e52cbcc312876",
+  "review.hardwareCounts.drawers.count-101":
+    "6ac173459fa2f1238cbaf383e631dba84a4d4e54321c2ee5c67d330e0864d803",
+  "review.hardwareCounts.pushRunners.count-0":
+    "f042baf81bc77a35651b2d9c331f25324c27318063974562e34ebf3a8956e962",
+  "review.hardwareCounts.pushRunners.count-1":
+    "39632615adf4557da08bcb9e3e0801aeb0212ce0833b7c40b3f302487d13f1fd",
+  "review.hardwareCounts.pushRunners.count-2":
+    "26f8d8fcb5b858226bf8d6d1fc8ff3c16433d0a8397c3df845a93f1a81dea973",
+  "review.hardwareCounts.pushRunners.count-19":
+    "b7f4884de9b33ad7c03091e18318edaf87abd260f21e0c2966d2a252a6a6030f",
+  "review.hardwareCounts.pushRunners.count-20":
+    "43209d231b54388beb2e04d3649681c168312140115b904a54c502c7a90acce4",
+  "review.hardwareCounts.pushRunners.count-100":
+    "528c49e48b8ae2bad4718dc5259372524b247003349b00a5795c0358e73b1a4a",
+  "review.hardwareCounts.pushRunners.count-101":
+    "de25739dbc5534e3e6708267d2c55271d936f9a67dfdedab4e35e44597720483",
+  "review.hardwareCounts.pushToOpen.count-0":
+    "40abdbc40213d3d21eecb93b0ae148afe64c8e7607609816ecde96df05cd33a3",
+  "review.hardwareCounts.pushToOpen.count-1":
+    "da09d1e337bac4b34eae24df7b02115c2776dcfe837848640b89447803ef9fb5",
+  "review.hardwareCounts.pushToOpen.count-2":
+    "041a742bd524b742210dd56c6d8f1a5cafc9d954b0deccf536765ef1cbac7bbd",
+  "review.hardwareCounts.pushToOpen.count-19":
+    "e2255bfc429f6eedf1c642ba3aeab64715276c0b24ca67467118bcd03e12d32b",
+  "review.hardwareCounts.pushToOpen.count-20":
+    "90282ab90631f67693e0bf816ecf2f6fb790fcc8d81f9729d30e9b0e3ba8b821",
+  "review.hardwareCounts.pushToOpen.count-100":
+    "349ad11c61636b946ee3a5500bb0a2116e4283d9f1c3ac4b0f54c250f1e06349",
+  "review.hardwareCounts.pushToOpen.count-101":
+    "5d4ffd62c939c403f3eb9f8c1212a26a923ab972c04d973f03374ed3710e3956",
+  "review.hardwareCounts.lifts.count-0":
+    "14d1756ec5d3027f99fc42841eb91d8205e7fac13526689bd356091630e00ff8",
+  "review.hardwareCounts.lifts.count-1":
+    "613601c680f2969cf4bc8e1462fbaff9d0a2994e5947b04f29a0ce2b3e71552e",
+  "review.hardwareCounts.lifts.count-2":
+    "ae3ae9e6b9d4de5870c00b8c49fab56d887ee187def7e9c9ab91429ef7577496",
+  "review.hardwareCounts.lifts.count-19":
+    "243119fd0cbd69befb09acd7ff4e5594a443b84de9f6f3836fe1040efa735812",
+  "review.hardwareCounts.lifts.count-20":
+    "53a137a039b9feeee39eb3e3800b4694a43643ccad845626e6746cfa53453106",
+  "review.hardwareCounts.lifts.count-100":
+    "22ecef71838f853ecdbb289b1c944717b8be482f3c8e5d54271f2e083e80c51a",
+  "review.hardwareCounts.lifts.count-101":
+    "5b88d944a88d414036ed30f39eb16c89a4694f01e1279a4ef7410c1c362222b5",
   "review.roomLine.L":
     "b8711959be6b0007c1af6e8a0cb0816d04415f55f9978afee974581e1bf42e2a",
   "review.roomLine.U":

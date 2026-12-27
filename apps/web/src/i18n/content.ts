@@ -16,6 +16,7 @@ import type {
   DesignWall,
   EmptySpaceSide,
   Finish,
+  HardwareMechanismCounts,
   KitchenSummary,
   KitchenViewed3dVersion,
   NoteTextRefusalCode,
@@ -673,6 +674,43 @@ export type ReviewRoomLine =
       readonly wallCMm: number;
       readonly bodyCount: number;
     };
+
+/**
+ * A kitchen's hardware as one counted line per mechanism it has, in the order hinges, drawers, push runners,
+ * push-to-open latches and lifts. A mechanism the kitchen does not carry has no line: a zero is never printed.
+ */
+export function resolveHardwareCountLines(
+  translate: ContentTranslator,
+  counts: HardwareMechanismCounts,
+): readonly string[] {
+  const mechanisms = [
+    [
+      counts.hinges,
+      (count: number) => translate("review.hardwareCounts.hinges", { count }),
+    ],
+    [
+      counts.drawers,
+      (count: number) => translate("review.hardwareCounts.drawers", { count }),
+    ],
+    [
+      counts.pushRunners,
+      (count: number) =>
+        translate("review.hardwareCounts.pushRunners", { count }),
+    ],
+    [
+      counts.pushToOpen,
+      (count: number) =>
+        translate("review.hardwareCounts.pushToOpen", { count }),
+    ],
+    [
+      counts.lifts,
+      (count: number) => translate("review.hardwareCounts.lifts", { count }),
+    ],
+  ] as const;
+  return mechanisms
+    .filter(([count]) => count > 0)
+    .map(([count, wording]) => wording(count));
+}
 
 /**
  * One leaf per shape, each naming only the lengths that shape has. The body count is rendered first and passed in as
@@ -2529,6 +2567,8 @@ export function resolveContent(translate: ContentTranslator) {
       resolveBookText(translate, authored, key),
     reviewRoomLine: (line: ReviewRoomLine) =>
       resolveReviewRoomLine(translate, line),
+    hardwareCountLines: (counts: HardwareMechanismCounts) =>
+      resolveHardwareCountLines(translate, counts),
     contactFieldError: (code: ContactFieldCode) =>
       resolveContactFieldError(translate, code),
     contactOutcome: (notice: ContactOutcomeNotice) =>
@@ -2805,6 +2845,16 @@ export function resolveContent(translate: ContentTranslator) {
       },
       /** What a stored tier the consumer catalogue does not declare is called, in place of any tier's name. */
       tierUnavailable: translate("review.tierUnavailable"),
+      /** Over the lines `hardwareCountLines` answers, on the consumer review and in its document. */
+      hardwareCountHeading: translate("review.hardwareCountHeading"),
+      /** The consumer's downloadable document: its title and the two sentences about its pictures. None speaks of a
+       *  price or an offer. */
+      document: {
+        title: translate("review.document.title"),
+        cabinetsHeading: translate("review.document.cabinetsHeading"),
+        imagesNone: translate("review.document.imagesNone"),
+        imagesSome: translate("review.document.imagesSome"),
+      },
     },
     reviewScreen: {
       callToAction: translate("reviewScreen.callToAction"),
