@@ -464,8 +464,13 @@ describe("a stored row, read through the real load seam", () => {
       presetUpdateCandidate: unknown;
     };
     expect(presetUpdateCandidate).toBe(false);
-    expect(review.props).toEqual(editorSharedProps);
-    expect(review.props).toEqual({
+    // The review alone is handed the organization's name, for the title of the PDF a consumer organization makes.
+    const { organizationName, ...reviewSharedProps } = review.props as {
+      organizationName: unknown;
+    };
+    expect(typeof organizationName).toBe("string");
+    expect(reviewSharedProps).toEqual(editorSharedProps);
+    expect(reviewSharedProps).toEqual({
       design: KITCHEN_L_DESIGN,
       designId: OWNED_ID,
       revision: "7",

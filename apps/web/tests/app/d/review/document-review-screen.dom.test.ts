@@ -256,10 +256,17 @@ describe.each(["ro", "ru"] as const)(
       );
     });
 
-    it("draws no bottom region for a kitchen that may be downloaded, until the control that downloads it exists", () => {
+    it("draws the download button, enabled, in the bottom region of a kitchen that may be downloaded", () => {
+      webgl.state = "unsupported";
+
       const page = render(KITCHEN_L_DESIGN, CONSUMER_PAGE, locale);
 
-      expect(byTestId(page, "review-bottom")).toHaveLength(0);
+      const button = byTestId(page, "review-download-pdf")[0];
+      expect(byTestId(page, "review-bottom")).toHaveLength(1);
+      expect(button?.textContent).toBe(
+        MESSAGES[locale].review.document.download,
+      );
+      expect(button?.getAttribute("aria-disabled")).toBe("false");
     });
   },
 );

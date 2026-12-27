@@ -294,6 +294,7 @@ describe("the owner", () => {
       design: KITCHEN_L_DESIGN,
       designId: OWNED_ROW_ID,
       revision: "1",
+      organizationName: expect.any(String) as string,
     });
     expect(loadOwned).toHaveBeenCalledWith({
       id: OWNED_ROW_ID,

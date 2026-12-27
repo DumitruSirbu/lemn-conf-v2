@@ -16,6 +16,7 @@ import type {
   KitchenSpecification,
   SpecificationRow,
 } from "@/review/kitchen-specification";
+import { DownloadPdfButton } from "@/review/download-pdf-button";
 import { ReviewGroups } from "@/review/review-groups";
 import type { ReviewGroupFields, ReviewRowDetail } from "@/review/review-model";
 import { ReviewScene } from "@/review/review-scene";
@@ -31,7 +32,14 @@ import styles from "./review.module.css";
  * It does not need WebGL to be useful, so a device that cannot show 3D gets the same summary without the scene, and the
  * scene is drawn only where it can be.
  */
-export function DocumentReviewScreen({ designId }: { designId: DesignId }) {
+export function DocumentReviewScreen({
+  designId,
+  organizationName,
+}: {
+  readonly designId: DesignId;
+  /** The organization's own name, for the file's title property. Blank where the page gave none. */
+  readonly organizationName: string;
+}) {
   const review = useDocumentReview();
   const support = useWebGLSupport();
   const refusalSentenceId = useId();
@@ -55,7 +63,14 @@ export function DocumentReviewScreen({ designId }: { designId: DesignId }) {
       <DocumentBottomRegion
         refusal={review.refusal}
         refusalSentenceId={refusalSentenceId}
-      />
+      >
+        {(reasonIds) => (
+          <DownloadPdfButton
+            reasonIds={reasonIds}
+            organizationName={organizationName}
+          />
+        )}
+      </DocumentBottomRegion>
     </main>
   );
 }
@@ -87,7 +102,7 @@ function AvailableBody({
           {specification.roomLine}
         </p>
       </div>
-      <ReviewScene support={support}>
+      <ReviewScene support={support} isCapturable>
         <Link
           prefetch={false}
           className={styles.view3d}

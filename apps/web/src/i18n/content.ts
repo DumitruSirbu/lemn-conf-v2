@@ -2854,6 +2854,10 @@ export function resolveContent(translate: ContentTranslator) {
         cabinetsHeading: translate("review.document.cabinetsHeading"),
         imagesNone: translate("review.document.imagesNone"),
         imagesSome: translate("review.document.imagesSome"),
+        download: translate("review.document.download"),
+        preparing: translate("review.document.preparing"),
+        open: translate("review.document.open"),
+        failed: translate("review.document.failed"),
       },
     },
     reviewScreen: {

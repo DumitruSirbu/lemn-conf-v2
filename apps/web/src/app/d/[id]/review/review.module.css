@@ -519,3 +519,24 @@
 .specValue {
   font-weight: 700;
 }
+
+/* The consumer review's PDF action: the button or the link to the made file, with a failure sentence above it. */
+.pdfAction {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+  border: 0;
+}

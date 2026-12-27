@@ -51,6 +51,7 @@ describe("every class the review's files name is one its stylesheet defines", ()
       "app/d/[id]/review/document-review-screen.tsx",
       "app/d/[id]/review/review-chrome.tsx",
       "app/d/[id]/review/review-screen.tsx",
+      "review/download-pdf-button.tsx",
       "review/review-groups.tsx",
       "review/review-scene.tsx",
     ]);

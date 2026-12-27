@@ -410,7 +410,11 @@ declare const messages: {
       "title": "Bucătăria ta",
       "cabinetsHeading": "Dulapurile bucătăriei",
       "imagesNone": "Imaginile bucătăriei nu au putut fi generate.",
-      "imagesSome": "Unele imagini ale bucătăriei nu au putut fi generate."
+      "imagesSome": "Unele imagini ale bucătăriei nu au putut fi generate.",
+      "download": "Descarcă PDF",
+      "preparing": "Se pregătește…",
+      "open": "Deschide PDF-ul",
+      "failed": "Nu am putut crea PDF-ul. Apasă din nou ca să încerci încă o dată."
     },
     "tierUnavailable": "Indisponibil",
     "pricingFailedWithoutPrice": "Bucătăria nu poate fi trimisă acum. Încearcă din nou mai târziu."
