@@ -226,16 +226,16 @@ describe("a confirmed client's mint and the day's allowance", () => {
     },
   );
 
-  it("allows one mint a day when the variable is not set", async () => {
+  it("allows five mints a day when the variable is not set", async () => {
     vi.stubEnv(FIGURE_VARIABLE, undefined);
     const { cookie } = await signedInClient();
 
-    const statuses = [
-      (await POST(mintRequest(cookie))).status,
-      (await POST(mintRequest(cookie))).status,
-    ];
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      statuses.push((await POST(mintRequest(cookie))).status);
+    }
 
-    expect(statuses).toEqual([201, 429]);
+    expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
   });
 
   it("tells the whole seconds to the next UTC midnight, and nothing else, in Retry-After", async () => {

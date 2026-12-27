@@ -26,12 +26,12 @@ function figureAnswerOf(value: string | undefined) {
 }
 
 describe("freeNewKitchensPerDayOf", () => {
-  it("answers the default of 1 when the variable is not an own member of the environment", () => {
+  it("answers the default of 5 when the variable is not an own member of the environment", () => {
     expect(freeNewKitchensPerDayOf({})).toEqual({
       kind: "figure",
-      newKitchensPerDay: 1,
+      newKitchensPerDay: 5,
     });
-    expect(DEFAULT_FREE_NEW_KITCHENS_PER_DAY).toBe(1);
+    expect(DEFAULT_FREE_NEW_KITCHENS_PER_DAY).toBe(5);
   });
 
   it("does not read an inherited member as the variable being set", () => {
@@ -41,7 +41,7 @@ describe("freeNewKitchensPerDayOf", () => {
 
     expect(freeNewKitchensPerDayOf(inherited)).toEqual({
       kind: "figure",
-      newKitchensPerDay: 1,
+      newKitchensPerDay: 5,
     });
   });
 

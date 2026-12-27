@@ -305,16 +305,27 @@ describe("spendConsumerNewKitchen", () => {
     });
   }
 
-  it("spends one unit for the account the owner names, at the figure of 1 when the variable is not set", async () => {
+  it("spends one unit for the account the owner names, up to the figure of 5 when the variable is not set", async () => {
     vi.stubEnv(FIGURE_VARIABLE, undefined);
     const { dailyAllowanceTables } = registerConsumerStores(CONSUMER.id);
     const accountId = generateAccountId();
 
-    const first = await spendFor(accountId);
-    const second = await spendFor(accountId);
+    const withinFigure = [
+      await spendFor(accountId),
+      await spendFor(accountId),
+      await spendFor(accountId),
+      await spendFor(accountId),
+      await spendFor(accountId),
+    ];
+    const beyondFigure = await spendFor(accountId);
 
-    expect(first).toEqual({ kind: "spent", accountId });
-    expect(second).toEqual({ kind: "refused", retryAfterSeconds: 43_200 });
+    expect(withinFigure).toEqual(
+      Array.from({ length: 5 }, () => ({ kind: "spent", accountId })),
+    );
+    expect(beyondFigure).toEqual({
+      kind: "refused",
+      retryAfterSeconds: 43_200,
+    });
     expect(dailyAllowanceTables.rowsByKey.size).toBe(1);
   });
 

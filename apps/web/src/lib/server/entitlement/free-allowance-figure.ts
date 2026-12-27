@@ -1,7 +1,7 @@
 export const FREE_NEW_KITCHENS_VARIABLE = "CONSUMER_FREE_NEW_KITCHENS_PER_DAY";
 
 /** What a consumer account may start in a day when the variable is not set. */
-export const DEFAULT_FREE_NEW_KITCHENS_PER_DAY = 1;
+export const DEFAULT_FREE_NEW_KITCHENS_PER_DAY = 5;
 
 /** The largest whole number the allowance store's count column holds, which the store refuses a figure beyond. */
 export const LARGEST_FREE_NEW_KITCHENS_PER_DAY = 2_147_483_647;
