@@ -27,7 +27,8 @@ const SUITE_NAME =
   "platform:org races and printed names (live test database, QA)";
 const SLUG_MARKER = "m23w6qa-";
 const ENVIRONMENT = "test";
-const WAIT_LIMIT_MS = 30_000;
+/** Shorter than the suite's 30 s test timeout, so a race that was not built says so. */
+const WAIT_LIMIT_MS = 15_000;
 const POLL_MS = 150;
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
@@ -132,9 +133,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
     session.on("error", () => undefined);
     await session.connect();
+    // Inside the transaction: Neon's pooled address gives a client its backend per transaction, so a pid read before
+    // `begin` can name a backend that never holds the lock.
+    await session.query("begin");
     const reply = await session.query("select pg_backend_pid() as pid");
     const pid = (reply.rows[0] as { pid: number }).pid;
-    await session.query("begin");
     return {
       pid,
       query: async (text, values = []) => {
