@@ -5,8 +5,10 @@
 // whatever is not drawn (`picking.ts`).
 import {
   buildKitchenLBodyCatalog,
+  cornerDirectionOf,
   occupiedDepthOfEntryM,
   toMetres,
+  wallLengthMm,
   wallsOf,
   type Band,
   type DesignRoom,
@@ -14,6 +16,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import type * as THREE from "three";
 
+import { mirroredX } from "./corner-direction.js";
 import type { Vector3Tuple } from "./stage.js";
 import { isDesignWall, wallOf } from "./wall-tag.js";
 
@@ -49,6 +52,62 @@ export function cutawayWallsFor(
   return U_WALLS.filter(
     (wall) => distanceFromPlaneM(wall, eye, room) < zoneDepthM,
   );
+}
+
+export interface ShotCutawayInput {
+  readonly eye: Vector3Tuple;
+  readonly room: DesignRoom;
+  readonly cabinetDepthMm: number;
+  /** The wall the shot is of, never cut. Absent for a shot of the whole room. */
+  readonly ownWall?: DesignWall | undefined;
+}
+
+/**
+ * The walls to hide for a still picture taken from `eye`, where the customer cannot orbit away from what stands in
+ * front of the lens. A U answers as `cutawayWallsFor` does. An L, which the live view never cuts, additionally loses
+ * the **other** wall when the eye stands in that wall's body zone and within its run (`EYE_CLEARANCE_M` past either
+ * end), so a wall the eye has merely passed the end of is kept. A straight room cuts nothing. The wall the shot is of
+ * is never cut. The live rule and its behaviour (ADR 0132 Amendment A2) are unchanged.
+ */
+export function cutawayWallsForShot(
+  input: ShotCutawayInput,
+): readonly DesignWall[] {
+  const { eye, room, cabinetDepthMm, ownWall } = input;
+  const cut =
+    room.shape === "L"
+      ? wallsOfAnLTheEyeIsInside(eye, room, cabinetDepthMm)
+      : cutawayWallsFor(eye, room, cabinetDepthMm);
+  return cut.filter((wall) => wall !== ownWall);
+}
+
+/** The eye is read in the room's canonical (left-hand) frame, as the walls' planes are. */
+function wallsOfAnLTheEyeIsInside(
+  eye: Vector3Tuple,
+  room: DesignRoom,
+  cabinetDepthMm: number,
+): readonly DesignWall[] {
+  const zoneDepthM = bodyZoneDepthM(cabinetDepthMm);
+  const canonicalEye: Vector3Tuple = [
+    mirroredX(cornerDirectionOf(room), eye[0]),
+    eye[1],
+    eye[2],
+  ];
+  return wallsOf("L").filter(
+    (wall) =>
+      distanceFromPlaneM(wall, canonicalEye, room) < zoneDepthM &&
+      isWithinRun(wall, canonicalEye, room),
+  );
+}
+
+/** Whether the eye's position along the wall lies within its entered length, less and plus the eye's clearance. */
+function isWithinRun(
+  wall: DesignWall,
+  [x, , z]: Vector3Tuple,
+  room: DesignRoom,
+): boolean {
+  const alongM = wall === "A" ? x : z;
+  const lengthM = toMetres(wallLengthMm(wall, room));
+  return alongM >= -EYE_CLEARANCE_M && alongM <= lengthM + EYE_CLEARANCE_M;
 }
 
 /**

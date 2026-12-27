@@ -125,7 +125,12 @@ export {
   type VoidMesh,
 } from "./void-mesh.js";
 
-export { applyCutaway, cutawayWallsFor } from "./cutaway.js";
+export {
+  applyCutaway,
+  cutawayWallsFor,
+  cutawayWallsForShot,
+  type ShotCutawayInput,
+} from "./cutaway.js";
 
 export {
   createFrontOpener,
