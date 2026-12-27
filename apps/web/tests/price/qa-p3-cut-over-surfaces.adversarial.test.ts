@@ -187,7 +187,13 @@ describe("every surface names one total for one kitchen, at both depths", () => 
           pricing,
           groups,
         });
-        const review = describeReview({ content: ro, design, pricing, groups });
+        const review = describeReview({
+          display: "shown",
+          content: ro,
+          design,
+          pricing,
+          groups,
+        });
         if (
           bar.kind !== "priced" ||
           breakdown.kind !== "available" ||
@@ -300,7 +306,13 @@ describe("P3-d: a refused price takes the numbers off the sheet and never the ch
       }).kind,
     ).toBe("unavailable");
     expect(
-      describeReview({ content: ro, design, pricing, groups }),
+      describeReview({
+        display: "shown",
+        content: ro,
+        design,
+        pricing,
+        groups,
+      }),
     ).toMatchObject({
       kind: "unavailable",
       submit: { kind: "refused", code: "PRICING_FAILED" },
@@ -446,6 +458,7 @@ describe("P3-c: a stored pre-cut-over snapshot reaches the review as written, ne
     const groups = projectDesignForDisplay(design, catalog);
 
     const review = describeReview({
+      display: "shown",
       content: ro,
       design,
       pricing: { ok: true, priced: stored },

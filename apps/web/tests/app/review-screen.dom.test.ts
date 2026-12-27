@@ -367,6 +367,7 @@ describe("a kitchen with a body past its wall", () => {
   const { design, ids } = overflowingKitchen();
   const page = render(design);
   const submit = describeReview({
+    display: "shown",
     content: ro,
     ...priceAndProject(design),
   });

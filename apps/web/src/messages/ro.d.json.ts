@@ -229,6 +229,7 @@ declare const messages: {
       "signInRequired": "Ca să creezi o bucătărie, intră în contul tău.",
       "signInLink": "Intră în cont",
       "clientAccountRequired": "Bucătăriile se creează doar dintr-un cont de client cu adresa de e-mail confirmată.",
+      "premiumLocked": "Bucătăria are un dulap premium, indisponibil în contul tău, așa că nu a putut fi salvată.",
       "retry": "Încearcă din nou"
     },
     "heightLetter": "H",

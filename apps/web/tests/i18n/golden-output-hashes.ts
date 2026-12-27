@@ -1303,6 +1303,8 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "0d55cb645dd19bba3cd2101e6bb3c695987ba0965785e649d7bf760cd445630a",
   "room.compose.noPresetNotice":
     "feac196b98380da021c1e927c609160ff0643754fb66b1eda93860532c596ed7",
+  "room.compose.premiumLocked":
+    "8fbb0508664fbb0b9046df8290cbc6dc2d51fa64adb953d086c4744a9e6b280e",
   "room.compose.retry":
     "a09d291920163176979b89a68e755b38cc0e872ea454ef9a2d6841b1d6e876f7",
   "room.compose.role.fridge":

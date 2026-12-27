@@ -30,7 +30,7 @@ import {
   withStoredLength,
   type RoomDraft,
 } from "./room-draft";
-import { isMintRefusalStatus } from "./mint-refusal-status";
+import { isCreationRefusalStatus } from "./creation-refusal-status";
 import { ComposedRoomPicture } from "./room-picture";
 import { parsedRoomLengthsOf } from "./room-url-state";
 import styles from "./room.module.css";
@@ -144,8 +144,8 @@ function roomDraftFor(room: DesignRoom): RoomDraft {
 /**
  * The footer's primary control in three positions. Working, and a finished hand-off (`handoff: "saved"`, see
  * `HandoffStatus`): a `<div>` announcing the run, the shape ADR 0104 decision 6 gives a control that performs
- * nothing. Write failed: a `<button>` that re-runs the composition's own attempt. A mint refused for good (the day's
- * limit, the spent allowance, no session, a session that may not make a design): nothing, since an attempt would be
+ * nothing. Write failed: a `<button>` that re-runs the composition's own attempt. A creation refused for good (the day's
+ * limit, the spent allowance, no session, a session that may not make a design, a premium cabinet the account may not use): nothing, since an attempt would be
  * refused again and the way out is *Înapoi*. Composition failed: nothing, since
  * a busy control reading *Se compune…* under *Compunerea nu s-a putut finaliza* would promise an arrival that is
  * not coming; the way out is *Înapoi*.
@@ -302,9 +302,9 @@ function hasFailedHandoff(run: ActiveGenerationRun): boolean {
   return run.phase === "composed" && run.handoff === "failed";
 }
 
-/** A mint the server refused for good, whichever the reason: nothing is offered again. */
+/** A creation the server refused for good, whichever the reason: nothing is offered again. */
 function hasRefusedHandoff(run: ActiveGenerationRun): boolean {
-  return run.phase === "composed" && isMintRefusalStatus(run.handoff);
+  return run.phase === "composed" && isCreationRefusalStatus(run.handoff);
 }
 
 function isSignInRequired(run: ActiveGenerationRun): boolean {
@@ -324,6 +324,7 @@ function noticeMessageKeyFor(
   | "room.compose.allowanceReached"
   | "room.compose.signInRequired"
   | "room.compose.clientAccountRequired"
+  | "room.compose.premiumLocked"
   | "room.compose.noPresetNotice" {
   if (run.phase === "failed") return "room.compose.failed";
   if (run.phase !== "composed") return "room.compose.noPresetNotice";
@@ -338,6 +339,8 @@ function noticeMessageKeyFor(
       return "room.compose.signInRequired";
     case "client-account-required":
       return "room.compose.clientAccountRequired";
+    case "premium-locked":
+      return "room.compose.premiumLocked";
     case "saving":
     case "saved":
       return "room.compose.noPresetNotice";

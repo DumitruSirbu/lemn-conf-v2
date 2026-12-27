@@ -84,6 +84,7 @@ function availableReviewOf(
   content: Content,
 ): AvailableReview {
   const view = describeReview({
+    display: "shown",
     content,
     design: kitchen.design,
     pricing: kitchen.pricing,

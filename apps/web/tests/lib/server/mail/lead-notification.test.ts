@@ -556,6 +556,7 @@ describe("the notice's kitchen lines", () => {
   function expectedKitchenLines(design: Design): string[] {
     const catalog = buildKitchenLBodyCatalog(cabinetDepthMmOf(design));
     const review = describeReview({
+      display: "shown",
       content: ro,
       design,
       pricing: priceDesign({

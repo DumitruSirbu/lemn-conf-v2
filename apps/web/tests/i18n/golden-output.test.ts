@@ -289,8 +289,8 @@ describe("golden-output fixture coverage", () => {
     // 2026-12-03 (Step 1 on one screen): +16 for the picture, status line, height letter and measure
     // note, -1 for the retired `room.dimensionsLater`, -2 for the retired plan's `room.planCaption` and
     // `room.planWallLabel`.
-    // M21 W5 S9: +4 for `room.compose.allowanceReached`, `signInRequired`, `signInLink` and `clientAccountRequired`.
-    expect(ROOM_FIXTURES).toHaveLength(90);
+    // M21 W5 S9: +4 for `room.compose.allowanceReached`, `signInRequired`, `signInLink` and `clientAccountRequired`; +1 for `room.compose.premiumLocked` (the Step 1 write refused as premium).
+    expect(ROOM_FIXTURES).toHaveLength(91);
     // M8 8C S1: the review leaves `Content` reaches through `reviewRoomLine`.
     expect(REVIEW_FIXTURES).toHaveLength(12);
     // M8 8L S2: the contact leaves reached by field code and by class of answer: 11 field errors, 7 outcomes.
@@ -350,7 +350,7 @@ describe("golden-output fixture coverage", () => {
     // M21 W5 S6: +1 static fixture for `panel.lockedBodyNote`.
     // M21 W5 S7 and S8: +3 static fixtures for the same three keys.
     // M21 W5 S9 and S10: +8 in all: the four static ones above and the four `room.compose` ones below.
-    expect(GOLDEN_FIXTURES).toHaveLength(648);
+    expect(GOLDEN_FIXTURES).toHaveLength(649);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

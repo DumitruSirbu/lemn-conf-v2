@@ -44,6 +44,7 @@ function reviewIn(
   kitchen: PricedKitchen,
 ): AvailableReview {
   const view = describeReview({
+    display: "shown",
     content: contentFor(catalogue.locale, catalogue.messages),
     design: kitchen.design,
     pricing: kitchen.pricing,

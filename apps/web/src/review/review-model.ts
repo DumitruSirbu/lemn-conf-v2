@@ -194,8 +194,8 @@ export interface DescribeReviewInput {
   readonly groups: readonly DisplayGroup[];
 }
 
-/** The same inputs and the display. Production callers always name it (a census holds them to it); the tests that
- *  predate the display do not, and read the review a customer who is shown prices reads. */
+/** The same inputs and the display, which every caller names: a caller that could leave it out would fail open, and read
+ *  the review a customer who is shown prices reads. */
 export interface DescribeDisplayedReviewInput extends DescribeReviewInput {
   readonly display: PriceDisplay;
 }
@@ -231,19 +231,17 @@ export class ReviewInputDivergenceError extends Error {
 }
 
 /**
- * The review under a display. `"shown"` (and no display, which only a test written before the display leaves out) is the
+ * The review under a display, which is required. `"shown"` is the
  * review a manufacturer's customer reads and the shop's notice prints; `"hidden"` is the same review without a price in
  * it (`PriceFreeReview`), decided here and never by the screen. The inputs are checked before the rule is asked, so a
  * mismatch is this module's error and not the rule's; a kitchen that cannot be shown is unavailable under either display.
  */
 export function describeReview(
-  input:
-    | DescribeReviewInput
-    | (DescribeDisplayedReviewInput & { readonly display: "shown" }),
+  input: DescribeDisplayedReviewInput & { readonly display: "shown" },
 ): PricedReviewView;
 export function describeReview(input: DescribeDisplayedReviewInput): ReviewView;
 export function describeReview(
-  input: DescribeReviewInput & { readonly display?: PriceDisplay },
+  input: DescribeDisplayedReviewInput,
 ): ReviewView {
   const overflowingIds = findOverflowingPlacementIds(input.design);
   if (!input.pricing.ok) {
@@ -258,7 +256,7 @@ export function describeReview(
     input,
     priced,
     judgeFor(input, overflowingIds),
-    input.display ?? "shown",
+    input.display,
   );
 }
 

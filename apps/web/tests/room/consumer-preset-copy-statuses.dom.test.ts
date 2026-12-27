@@ -60,6 +60,35 @@ const REFUSED = [
   ],
 ] as const;
 
+/** A mint that succeeds and then a PUT that carries the preset's document, refused as premium: the Step 1 write. */
+function stubMintThenRefusedPut(): ReturnType<typeof vi.fn> {
+  const fetchStub = vi.fn((url: string, init?: RequestInit) => {
+    if (url === "/api/designs") {
+      return Promise.resolve(
+        new Response(JSON.stringify({ id: "design-w5", revision: "1" }), {
+          status: 201,
+        }),
+      );
+    }
+    if (init?.method === "PUT") {
+      return Promise.resolve(
+        new Response(JSON.stringify({ code: "PREMIUM_CABINET_LOCKED" }), {
+          status: 422,
+        }),
+      );
+    }
+    return Promise.reject(new Error(`unexpected request to ${url}`));
+  });
+  vi.stubGlobal("fetch", fetchStub);
+  return fetchStub;
+}
+
+function putsSent(fetchStub: ReturnType<typeof vi.fn>): number {
+  return fetchStub.mock.calls.filter(
+    ([, init]) => (init as RequestInit | undefined)?.method === "PUT",
+  ).length;
+}
+
 const NOT_REFUSALS = [
   ["a 401 with no code", 401, { error: "Sign in" }],
   [
@@ -170,6 +199,30 @@ describe("a preset copy refused for good", () => {
     expect(statusText()).toContain(
       roMessages.presetChooser.selectAllowanceReached,
     );
+  });
+});
+
+describe("a preset copy whose document the server refuses as premium", () => {
+  it("is final by its class: the lock's sentence, Select aria-disabled, and one PUT however often it is pressed", async () => {
+    const fetchStub = stubMintThenRefusedPut();
+    const { copy } = mountChooser(mounted, OFFERS, undefined);
+    openOn("first");
+
+    await pressSelect();
+    await pressSelect();
+    act(() => {
+      copy().select({
+        presetId: "second",
+        design: plainOffer("second", "x").design,
+      });
+    });
+    await settle();
+
+    expect(copy().status).toBe("premium-locked");
+    expect(statusText()).toContain(roMessages.presetChooser.selectLocked);
+    expect(statusText()).not.toContain(roMessages.presetChooser.selectFailed);
+    expect(select().getAttribute("aria-disabled")).toBe("true");
+    expect(putsSent(fetchStub)).toBe(1);
   });
 });
 

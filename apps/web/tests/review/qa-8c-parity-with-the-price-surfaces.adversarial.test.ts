@@ -118,6 +118,7 @@ function reviewIn(
   if (cached !== undefined) return cached;
 
   const view = describeReview({
+    display: "shown",
     content: contentOf(catalogue),
     design: kitchen.design,
     pricing: kitchen.pricing,

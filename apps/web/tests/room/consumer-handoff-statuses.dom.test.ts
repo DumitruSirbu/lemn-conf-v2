@@ -8,6 +8,7 @@ import {
   ClientAccountRequiredError,
   DailyAllowanceReachedError,
   MintLimitReachedError,
+  PremiumCabinetLockedError,
   SignInRequiredError,
 } from "@/persistence/design-request-errors";
 import type {
@@ -90,6 +91,11 @@ const REFUSALS = [
     "client-account-required",
     new ClientAccountRequiredError("Minting a design"),
     "clientAccountRequired",
+  ],
+  [
+    "premium-locked",
+    new PremiumCabinetLockedError("Saving a design"),
+    "premiumLocked",
   ],
 ] as const;
 
@@ -229,19 +235,21 @@ describe("a mint refused for good, on the compose band", () => {
     );
   });
 
-  it("says the three new sentences in both catalogues without a digit", () => {
+  it("says the new sentences in both catalogues without a digit", () => {
     for (const messages of [roMessages, ruMessages]) {
       const {
         allowanceReached,
         signInRequired,
         signInLink,
         clientAccountRequired,
+        premiumLocked,
       } = messages.room.compose;
       for (const sentence of [
         allowanceReached,
         signInRequired,
         signInLink,
         clientAccountRequired,
+        premiumLocked,
       ]) {
         expect(sentence).not.toMatch(/\d/);
       }

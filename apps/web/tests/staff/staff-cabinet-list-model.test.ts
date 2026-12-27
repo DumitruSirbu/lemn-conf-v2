@@ -48,7 +48,11 @@ function listOf(input: {
 }
 
 function reviewOf(design: Design): AvailableReview {
-  const view = describeReview({ content, ...priceAndProject(design) });
+  const view = describeReview({
+    display: "shown",
+    content,
+    ...priceAndProject(design),
+  });
   if (view.kind !== "available") throw new Error("the kitchen has no review");
   return view;
 }
@@ -652,10 +656,12 @@ function reviewsOf({
   | { readonly current: AvailableReview; readonly sent: AvailableReview }
   | undefined {
   const currentReview = describeReview({
+    display: "shown",
     content: words,
     ...priceAndProject(current),
   });
   const sentReview = describeReview({
+    display: "shown",
     content: words,
     ...priceAndProject(sent),
   });
@@ -699,7 +705,11 @@ function reviewHeadingsOf(
   design: Design,
   words: ReturnType<typeof contentFor>,
 ): string[] {
-  const view = describeReview({ content: words, ...priceAndProject(design) });
+  const view = describeReview({
+    display: "shown",
+    content: words,
+    ...priceAndProject(design),
+  });
   if (view.kind !== "available") throw new Error("no review");
   return view.groups.map((group) => group.heading);
 }

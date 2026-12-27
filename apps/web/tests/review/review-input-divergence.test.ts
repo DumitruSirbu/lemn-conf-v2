@@ -37,6 +37,7 @@ function describeWith(
   design: Design = kitchen.design,
 ): unknown {
   return describeReview({
+    display: "shown",
     content: ro,
     design,
     pricing: kitchen.pricing,
@@ -126,6 +127,7 @@ describe("inputs that are not one design's", () => {
 
   it("throws its own error, not the breakdown's, for a priced body no group holds", () => {
     const rowsOfNothing = {
+      display: "shown" as const,
       content: ro,
       design: SEEDED.design,
       pricing: SEEDED.pricing,
@@ -147,6 +149,7 @@ describe("inputs that are not one design's", () => {
 
     expect(() =>
       describeReview({
+        display: "shown",
         content: ro,
         design: SEEDED.design,
         pricing: withoutSecond.pricing,
@@ -174,6 +177,7 @@ describe("inputs that are not one design's", () => {
 
     expect(() =>
       describeReview({
+        display: "shown",
         content: ro,
         design: asIds("x", "x", "y"),
         pricing: unpriced.pricing,

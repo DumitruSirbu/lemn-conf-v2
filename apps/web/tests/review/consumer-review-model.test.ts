@@ -185,6 +185,7 @@ describe("eligibility, which hiding a price decides nothing about", () => {
 describe("no display named", () => {
   it("is the review a customer who is shown prices reads", () => {
     const withNone = describeReview({
+      display: "shown",
       content: ro,
       design: SEEDED.design,
       pricing: SEEDED.pricing,
