@@ -87,6 +87,9 @@ replaced it — nothing is deleted or rewritten silently.
   **ADR 0107** decision 3. Decisions 2, 3 and 4 outlived it: one `RejectionDetail` through one guard,
   the rule stated abstractly, and backlog 13 still closed. Only the *display* of a refusal is
   reversed, and re-proposing greyed rows contradicts an owner ruling made against shipped behaviour.
+  **Narrow later exception, owner, 2026-12-27:** a premium cabinet the account may not use is shown **locked**, with its
+  reason, **at the end of the list**, and only where `offersFor` already offers the row. A misfit stays absent. See the
+  dated notes on **ADR 0032** and **ADR 0107**.
 - **ADR 0104**'s frame-D2A declaration `de la {{ priceTotal }} MDL` at `700 21px` → **overridden for
   the prefix** by the owner's ruling of 2026-09-10 (**ADR 0104** Amendment A1, **ADR 0107** decision
   6): label 400, amount 700, on all four figure surfaces. The frame's number stays quoted in place —

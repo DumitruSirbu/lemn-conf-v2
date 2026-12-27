@@ -211,6 +211,9 @@ locks the insert and swap offers into a premium type, disabled with its reason (
 satisfied*, `milestones/README.md`, *Rules every phase inherits*; DEVELOPMENT-SPEC §9, §13.1); the server check is the
 backstop for a forged or stale client.
 
+*Dated 2026-12-27:* the owner ruled that the locked premium rows are shown and **ordered at the end of the list**; a
+misfit stays absent. See [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md) §10 B1 and the notes on ADR 0032 and 0107.
+
 *Corrected 2026-12-25 (§12, R2–R4).* **The [inf] above is falsified by the source.** A resize, a depth change and a
 dependent re-plan rebuild a seeded body through its catalogue equivalent and write the **equivalent's id**
 (`rebuild-resized-bodies.ts:113-115`, reached from `set-width.ts:331`, `set-cabinet-depth.ts:177,196`,
@@ -514,6 +517,8 @@ A premium cabinet inserted during the pass but saved after it ends is refused.
 - **W5-1 (locked, with reason).** In organization 1 with a free account and an injected premium type, the offer
   appears, is disabled, and names its reason; it cannot be activated by keyboard or touch. In organization 2 the offer
   list is identical to `35c64aa5`'s.
+  *Dated 2026-12-27 (owner):* the locked rows are ordered after the usable ones, each group in `offersFor`'s order; see
+  [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md) §6 W5-1 and §10 B1.
 - **W5-2 (presets).** A preset holding a locked type shows a lock and a disabled Select with its reason; selecting is
   impossible; in organization 2 nothing changes.
 - **W5-3 (no price).** In organization 1 no price figure, currency or total renders on the editor, review or contact

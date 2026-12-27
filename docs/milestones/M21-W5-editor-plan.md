@@ -5,8 +5,11 @@
 > figure 1 → 5, owner decision 2026-12-27). So those documents are cited by section, not by line.
 > Parent: [the M21 plan](M21-consumer-organization-free-limits-and-premium-cabinet-types.md) §2, §6.1–§6.4, §6.6, §7 W5
 > row, §8 W5, §9 Q5–Q9, §10, §12.2 R11. Model: [`M21-W4-server-checks-plan.md`](M21-W4-server-checks-plan.md).
-> **One ADR conflict blocks slice S7 (locked offers) and the locked-offer half of S11 and W5-4 (§2, §10 B1). Read it
-> before dispatching anything.**
+> **B1 is answered (owner, 2026-12-27): a locked row is shown, ordered at the end of the list (§2, §10 B1). S7 and the
+> locked-offer half of S11 and W5-4 are no longer blocked by it.** *(Replaces the line that named an ADR conflict as
+> blocking them.)*
+> **Dated status, 2026-12-27 (from `git log`; supersedes "Nothing built" above):** S1 is committed as `51225d86`, S2 and
+> S3 as `29baf991`, S4 to S6 as `b26460bf` (the newest feat commit on the branch). S7 to S11 are not built.
 > **Tier: Light + visual, as the parent sets it. Recommended addition: a logic reviewer for S5 and S10 (§7).**
 > **No migration. No new environment variable. No production flag, parameter or variable that makes a type premium.**
 
@@ -38,7 +41,8 @@ In organizations of kind `consumer` only (organization 1, ADR 0197 d3):
 - **The kind, the lock list or the price display decided from anything the client sends.** They come from the
   organization the host resolves and from the server's session.
 - **A locked row appearing where `offersFor` offers nothing.** A lock marks a row the fit gate already admits. It never
-  adds a row, never removes one and never reorders them (ADR 0107 d3; §2).
+  adds a row and never removes one (ADR 0107 d3; §2). *Corrected 2026-12-27 (owner, B1):* it does reorder. Usable rows
+  keep `offersFor`'s order, then the locked rows follow in `offersFor`'s order (§3.e, §4.4).
 - **A client path that adds a locked type.** This covers a press, a keyboard activation, a programmatic `store.insert`,
   any other command, and a preset copy.
 - **A locked preset's Select reaching the mint.** A copy is a mint followed by a `PUT`, so a slip would spend an
@@ -59,9 +63,9 @@ its decision. "Title only" means only the title and status were read.
 
 | Record | What it says | How W5 settles it |
 | --- | --- | --- |
-| **ADR 0032, *Superseded* section (2026-09-10)** | An entry the engine cannot satisfy is removed from the list, not greyed. *"A future wave proposing to show unavailable entries in the replace list is contradicting an owner ruling made against shipped behaviour, not reopening an undecided question."* [doc] | **CONFLICT, reported and not decided (§10 B1).** The parent's §4 sweep and §6.3 do not cite it. The parent's §6.3 cites DEVELOPMENT-SPEC §13.1 for *"disabled with its reason"*, yet §13.1's *Disable, don't warn* row records this very supersession. **S7 waits for a ruling.** |
-| **ADR 0107 d3 (2026-09-10)** | *"No greyed offers … Show only what is possible to insert."* Same ruling; full text in ADR 0032 [doc] | Same conflict. `queries/offers.ts:1-7` quotes it in the domain's own header [src] |
-| Owner, 2026-12-11 (roadmap §0 line 26, row L4; backlog 382) | Additional cabinet types are *"shown to everyone but usable only with credits or a subscription"*; roadmap L4: *"premium cabinet types shown locked"* [doc, relayed] | Later and specific, but recorded as roadmap and backlog prose, not as an ADR. **The narrow reading proposed for the ruling:** the 2026-09-10 ruling governs **fit** refusals (a category error in the owner's words); the 2026-12-11 ruling governs **entitlement** locks of rows the engine would place. A locked row therefore appears only where `offersFor` already offers it, and a misfit stays absent. Needs a dated note on ADR 0032 and 0107, and on DEVELOPMENT-SPEC §13.1 |
+| **ADR 0032, *Superseded* section (2026-09-10)** | An entry the engine cannot satisfy is removed from the list, not greyed. *"A future wave proposing to show unavailable entries in the replace list is contradicting an owner ruling made against shipped behaviour, not reopening an undecided question."* [doc] | **Answered 2026-12-27 (§10 B1): show the locked row, ordered last; misfits stay absent.** *Was: conflict, reported and not decided.* The parent's §4 sweep and §6.3 do not cite it. The parent's §6.3 cites DEVELOPMENT-SPEC §13.1 for *"disabled with its reason"*, yet §13.1's *Disable, don't warn* row records this very supersession. *S7 waited for a ruling; it is given.* |
+| **ADR 0107 d3 (2026-09-10)** | *"No greyed offers … Show only what is possible to insert."* Same ruling; full text in ADR 0032 [doc] | Same record, same answer (B1, 2026-12-27): a narrow later exception for an entitlement lock. `queries/offers.ts:1-7` quotes it in the domain's own header [src] |
+| Owner, 2026-12-11 (roadmap §0 line 26, row L4; backlog 382) | Additional cabinet types are *"shown to everyone but usable only with credits or a subscription"*; roadmap L4: *"premium cabinet types shown locked"* [doc, relayed] | Later and specific, but recorded as roadmap and backlog prose, not as an ADR. **The narrow reading proposed for the ruling:** the 2026-09-10 ruling governs **fit** refusals (a category error in the owner's words); the 2026-12-11 ruling governs **entitlement** locks of rows the engine would place. A locked row therefore appears only where `offersFor` already offers it, and a misfit stays absent. **Ruled 2026-12-27 (owner, B1):** this reading holds, and the locked rows are ordered at the end of the list. The dated notes are on ADR 0032, ADR 0107 and DEVELOPMENT-SPEC §13.1 |
 | ADR 0109 d3, d4, d6 | A preset is listed iff its instantiated design has no finding of either severity; the list and the application are one evaluation; availability is a catalogue predicate, and a recipe naming an unavailable body does not fit [doc] | A **mark** is a validation finding, and a lock is not one. Availability (d6) is the manufacturer switching a type off; a lock is the account's entitlement. **No conflict.** Q7's recommendation (show locked) stands. The lock is judged on the same adapted `offer.design` that Select writes (d4) |
 | ADR 0049; ADR 0191 (DEVELOPMENT-SPEC §9 item 2a) | A disabled control carries the engine's reason; a refused move is `aria-disabled`, never the `disabled` attribute, with the reason in its accessible name [doc] | The locked row follows 2a's pattern (§3.e). Today's read-only and probe rows keep native `disabled`, so organization 2's markup is unchanged |
 | ADR 0062 seam 1 | A page reads the price book once (`withActivePriceBook`); no client names a book [doc; `lib/server/with-active-price-book.tsx:10-26`, src] | The price display is decided in that same wrapper (§4.1). No second book read and no client-side book choice |
@@ -251,6 +255,9 @@ either surface unlocked.
   3. locked.
 - **The current row** (`isCurrent`, badged ACTUAL) is never locked. Swapping a body for its own type adds nothing.
 - **The count line counts locked rows**: they fit, and the line says what fits.
+- **Order (owner, B1, 2026-12-27; the ordering is the coordinator's reading):** usable rows in `offersFor`'s order, then
+  locked rows in `offersFor`'s order among themselves. The current row is never locked and keeps its place among the
+  usable rows. With nothing locked (organization 2, launch day) the list is `offersFor`'s order unchanged.
 - On the phone a row is 76–86 px and the whole strip is the target (§13.1), so touch needs nothing new.
 - Locked preset: the card carries the lock glyph and a short line. Select in the carousel is `aria-disabled`, with the
   reason in the carousel's status area, as today's limit already is (`preset-carousel-dialog.tsx:328-345`).
@@ -389,6 +396,8 @@ from fixture views to static HTML, with their CSS modules inlined, and screensho
 - `describeReplaceSection` maps each `CatalogOffer` to a row as today. In `describeOfferRow`
   (`panel/panel-model.ts:737-763`), a row whose `buildId` is in the list and is not `isCurrent` becomes
   `{ isLocked: true }`, with the secondary line `panel.offerLocked`. Precedence as in §3.e.
+- **Order (B1, 2026-12-27):** the model then places the locked rows after the usable ones, each group in `offersFor`'s
+  order (§3.e). It is a stable partition of the offered rows; it adds and removes none.
 - `use-panel-view.ts` passes the store's list.
 - `editor-panel.tsx` renders a locked row as `aria-disabled` with a guarded `onClick`, plus the glyph.
 - The **R11a note** (`panel.lockedBodyNote`) shows when the selected body's resolved type is in the list. It sits
@@ -448,8 +457,8 @@ add the login link for `sign-in-required`.
   `tests/i18n/golden-output-hashes.ts` with the counts in `golden-output.test.ts`. That excess is declared here,
   once.
 - **S5 is the riskiest slice.** A mini-review follows it before QA.
-- **S7 and the locked-offer half of S11 wait for B1.** S11 also waits for B2. Every other slice can proceed, including
-  the R11a note (S6), which does not depend on B1.
+- **S7 and the locked-offer half of S11 waited for B1, which is answered (2026-12-27).** S11 also waits for B2. S4 to S6
+  are committed (`b26460bf`), and S1 to S3 before them.
 - **Declared fixture edits:**
   - S5 adds the new rejection code's fixture to `tests/i18n/golden-output-fixtures.ts`, which lists every code
     (`:957-988`, `:1388`);
@@ -463,7 +472,7 @@ add the login link for `sign-in-required`.
 | **S4 Server lock list and client state** | (1) `cabinetLocksOf` (§3.b, all three arms, failures read as locked, no figure read); (2) the editor page passes it; (3) `HydrateAndConfigure` writes it to the store in the browser; (4) store field and `applyCabinetLocks`, not reset by `hydrate`; (5) the room page passes it to `RoomScreen` (prop only) | `lib/server/entitlement/page-cabinet-locks.ts`; `app/[locale]/d/[id]/page.tsx`; `app/d/[id]/hydrate-and-configure.tsx`; `store/configurator-store.ts`; `app/[locale]/configurator/room/page.tsx` (+ the `RoomScreen` prop type in `room/room-screen.tsx`, declared as the sixth) | `tests/lib/server/entitlement/page-cabinet-locks.test.ts`; `tests/app/d/consumer-editor-locks.page.test.tsx`; `tests/store/cabinet-locks-state.test.ts`; `tests/app/configurator/room/consumer-room-locks.page.test.tsx` | §3.b, §4.2, §4.3; W4 plan §2.2, §2.7 step 4, §2.8, §2.10 (the throwing getters); ADR 0133; ADR 0172 D9 note; ADR 0197 d3, d6; `lib/server/entitlement/{cabinet-tiering,request-entitlements,premium-pass-store-instance}.ts`; `lib/server/account/{current-session,require-capability}.ts`; `packages/configurator-domain/src/entitlement/*`; `app/d/[id]/{hydrate-and-configure,hydrate-stored-design}.tsx`; `store/configurator-snapshot.tsx`; `store/configurator-store.ts:240-300,450-500,780-800`; `tests/support/vitest.setup.ts` |
 | **S5 The guard** | (1) `lockedTypeAddedBy`, the shared judge, short-circuiting an empty list; (2) the guard in `applyResult`; (3) `CABINET_TYPE_LOCKED` in the domain; (4) its rendering and golden fixture; (5) the step-wise property | `entitlement/cabinet-locks.ts`; `store/cabinet-lock-guard.ts`; `store/configurator-store.ts` (the `applyResult` call); `packages/configurator-domain/src/commands/rejection.ts`; `i18n/content.ts` | `tests/entitlement/cabinet-locks.test.ts`; `tests/store/cabinet-lock-guard.test.ts`; `tests/store/cabinet-lock-guard.property.test.ts` (fast-check); `tests/i18n/golden-output-fixtures.ts` (declared: one fixture) | §3.c, §4.3; parent §6.3 (with corrections), §12.2 R2–R4, R11; `packages/configurator-domain/src/entitlement/{added-gated-placements,placement-tier}.ts`; `commands/rejection.ts:1-160,285`; `store/configurator-store.ts:455-640`; `store/apply-command-result.ts`; `i18n/content.ts:400-440`; `tests/i18n/golden-output-fixtures.ts:950-990,1380-1395`; DEVELOPMENT-SPEC §5.2, §5.3 |
 | **S6 The R11a note** | (1) the note when the selected body's resolved type is locked; (2) its place above *Înlociește*, for remove and swap alike; (3) `use-panel-view` passes the store's list; (4) the string | `panel/panel-model.ts`; `panel/editor-panel.tsx`; `panel/use-panel-view.ts` | `tests/panel/locked-body-note.test.ts`; `tests/panel/locked-body-note.dom.test.tsx` | §3.c (last paragraph), §4.4 (last bullet); parent §12.2 R11a and the W5 note; DEVELOPMENT-SPEC §9 items 1–3; `panel/panel-model.ts:400-476,680-700`; `panel/use-panel-view.ts`; `store/configurator-store.ts` (S4's field) |
-| **S7 Locked offers** *(waits for B1)* | (1) locked row in `describeOfferRow`, precedence, `isCurrent` never locked, count unchanged; (2) `aria-disabled` row with a guarded handler and the glyph; (3) the glyph's style; (4) the string | `panel/panel-model.ts`; `panel/editor-panel.tsx`; `panel/editor-panel.module.css` | `tests/panel/locked-offers.test.ts`; `tests/panel/locked-offers.property.test.ts`; `tests/panel/locked-offer-row.dom.test.tsx` | §2 rows 1–3, §3.e, §4.4; DEVELOPMENT-SPEC §9 (items 2a and 3, *Rules that must survive*), §10.1, §13.1 *Disable, don't warn*; ADR 0032 *Superseded*; ADR 0107 d3; ADR 0049; ADR 0191; B1's dated note; `packages/configurator-domain/src/queries/offers.ts:1-122`; `panel/panel-model.ts:48-120,680-770`; `panel/editor-panel.tsx:440-730` |
+| **S7 Locked offers** *(B1 answered 2026-12-27)* | (1) locked row in `describeOfferRow`, precedence, `isCurrent` never locked, count unchanged, locked rows ordered after the usable ones (each group in `offersFor`'s order); (2) `aria-disabled` row with a guarded handler and the glyph; (3) the glyph's style; (4) the string | `panel/panel-model.ts`; `panel/editor-panel.tsx`; `panel/editor-panel.module.css` | `tests/panel/locked-offers.test.ts`; `tests/panel/locked-offers.property.test.ts`; `tests/panel/locked-offer-row.dom.test.tsx` | §2 rows 1–3, §3.e, §4.4; DEVELOPMENT-SPEC §9 (items 2a and 3, *Rules that must survive*), §10.1, §13.1 *Disable, don't warn*; ADR 0032 *Superseded*; ADR 0107 d3; ADR 0049; ADR 0191; B1's dated note; `packages/configurator-domain/src/queries/offers.ts:1-122`; `panel/panel-model.ts:48-120,680-770`; `panel/editor-panel.tsx:440-730` |
 | **S8 Locked presets** | (1) card lock and line; (2) carousel Select `aria-disabled` with its reason; (3) `usePresetCopy.select` refuses before the mint; (4) `RoomScreen` threads the list; (5) the strings | `room/room-screen.tsx`; `room/preset-list.tsx`; `room/preset-carousel-dialog.tsx`; `room/use-generation.ts` | `tests/room/locked-preset-card.dom.test.tsx`; `tests/room/locked-preset-carousel.dom.test.tsx`; `tests/room/preset-copy-refuses-locked.test.ts` | §3.d, §3.e, §4.5; parent §6.4, Q7; ADR 0109 d3, d4, d6; ADR 0112 (title); ADR 0186 (title: hiding is the administrator's, and a lock is not hiding); `room/{preset-offers,preset-list,preset-carousel-dialog,use-generation,use-presets}.ts(x)`; `use-generation.ts:1-13,260-380`; `entitlement/cabinet-locks.ts` (S5) |
 | **S9 Mint refusals, and the 422's error** | (1) four error classes (`DailyAllowanceReachedError`, `SignInRequiredError`, `ClientAccountRequiredError`, `PremiumCabinetLockedError`); (2) each body read once, with exact codes on the mint's 429, 401 and 403 and the save's 422; (3) the new hand-off and copy statuses; (4) wording and the login link in the compose band; (5) wording in the carousel | `persistence/design-request-errors.ts`; `persistence/fetch-configuration-repository.ts`; `room/use-generation.ts`; `room/generation-steps.tsx`; `room/preset-carousel-dialog.tsx` | `tests/persistence/consumer-mint-refusals.test.ts`; `tests/persistence/premium-locked-save-error.test.ts`; `tests/persistence/qa-8f-mint-limit-code.adversarial.test.ts` (extended: near misses of the four codes); `tests/room/consumer-handoff-statuses.dom.test.tsx`; `tests/room/consumer-preset-copy-statuses.dom.test.tsx` | §3.e, §4.6, §4.7 (first bullet); W4 plan §2.9 (the refusal table); ADR 0147 amendment 2026-12-27; ADR 0155 d9 note 2026-12-27; `persistence/design-request-errors.ts`; `fetch-configuration-repository.ts:100-260`; `lib/server/entitlement/entitlement-responses.ts`; `room/use-generation.ts:40-260,355-380`; `room/generation-steps.tsx:140-320`; `account/{return-path,account-paths}.ts` |
 | **S10 The 422's status** | (1) coalescer status `premium-locked`, terminal per identity; (2) the panel notice; (3) the review's unsaved-edit sentence; (4) save-as-preset treats it as `stopped` | `persistence/save-coalescer.ts`; `panel/panel-model.ts`; `review/use-save-wait.ts`; `app/configurator/configure/use-save-as-preset.ts` | `tests/persistence/save-coalescer.premium-locked.test.ts`; `tests/panel/premium-locked-notice.test.ts`; `tests/review/use-save-wait.premium-locked.test.ts` | §4.7; W4 plan §2.7, §2.9; parent W5 note (2026-12-25); `persistence/save-coalescer.ts:1-60,480-610`; `panel/panel-model.ts:476-530`; `review/use-save-wait.ts`; `use-save-as-preset.ts:40-60`; `store/editability.ts`; `account/session/use-session-expiry.ts:70-85`; ADR 0158 (title) |
@@ -475,9 +484,10 @@ Every lock case injects `wall-lift` as premium by `vi.mock` of `lib/server/entit
 §2.8). The client is handed the server's list; no client test mocks the tier map. A sabotage is run on a green suite,
 in both directions (R6).
 
-- **W5-1 (locked offers, organization 1, free account).** The row cases wait for B1. The guard, the property and
-  the R11a cases do not.
-  - The rows offered are exactly `offersFor`'s, in its order. `wall-lift`'s row, where offered, has
+- **W5-1 (locked offers, organization 1, free account).** B1 is answered (2026-12-27), so the row cases no longer
+  wait.
+  - The rows offered are exactly `offersFor`'s set: usable rows first in `offersFor`'s order, then locked rows in
+    `offersFor`'s order (owner, B1). `wall-lift`'s row, where offered, has
     `aria-disabled="true"`, no `disabled` attribute, the secondary line `panel.offerLocked`, and the lock glyph.
   - Click, Enter, Space and a touch tap leave the design, the selection and the save queue unchanged.
   - `store.insert("wall-lift")` called directly is refused with `CABINET_TYPE_LOCKED`, and the design is unchanged.
@@ -485,8 +495,9 @@ in both directions (R6).
     resizing it is accepted. Removing it or swapping it out is accepted, after the R11a note was on screen. Inserting
     `wall-lift` afterwards is refused.
   - **Property (fast-check):**
-    - over random openings of random approved rooms, `rows.map(r => r.buildId)` with the list equals the same without
-      it. Floor: at least one opening per shape where `wall-lift` is offered;
+    - over random openings of random approved rooms, `rows.map(r => r.buildId)` with the list is the same set as
+      without it, with the usable rows first in `offersFor`'s order and then the locked rows in `offersFor`'s order
+      (replaces "equals the same without it", 2026-12-27). Floor: at least one opening per shape where `wall-lift` is offered;
     - over random sequences of store actions (insert of any insertable id, remove, width, move, extend, depth), **no
       locked type's resolved count rises at any step**. "Never above the count at load" is too weak: it passes for
       remove, then re-insert, which the server refuses after a save in between;
@@ -615,7 +626,7 @@ pnpm format:check
 
 ## 9. Risks
 
-- **B1 rules against showing locked offers.** S7 then becomes "remove locked rows" with the reason elsewhere, or the
+- **(Answered 2026-12-27: B1 ruled for showing locked offers, so this risk is spent.)** *Was:* B1 rules against showing locked offers. S7 then becomes "remove locked rows" with the reason elsewhere, or the
   parent's W5-1 changes. Every other slice stands.
 - **Organization 1 has no book (F1),** so the price slices hide what organization 1 cannot show today. The settings sheet
   offers no materials there, and the review refuses. This is a launch blocker for L4, not for W5 (N1).
@@ -637,7 +648,7 @@ pnpm format:check
 
 | # | Question | Recommendation | Blocks |
 | --- | --- | --- | --- |
-| **B1** | ADR 0032 *Superseded* and ADR 0107 d3 (2026-09-10) forbid showing unavailable entries in the replace list. The owner's 2026-12-11 words say premium types are *"shown to everyone"*. Does the later ruling allow a **locked** row? | **Yes, narrowly:** only rows `offersFor` already offers (they fit), disabled because the account lacks the tier. Misfits stay absent. The scribe records a dated note on ADR 0032, 0107 and DEVELOPMENT-SPEC §13.1 before S7. Put it to the owner **with a picture** of a locked row beside today's list (WORKFLOW, *Owner questions about look or layout carry a picture*) | S7, and the locked-offer half of S11 and W5-4 |
+| **B1** | ADR 0032 *Superseded* and ADR 0107 d3 (2026-09-10) forbid showing unavailable entries in the replace list. The owner's 2026-12-11 words say premium types are *"shown to everyone"*. Does the later ruling allow a **locked** row? | **Yes, narrowly:** only rows `offersFor` already offers (they fit), disabled because the account lacks the tier. Misfits stay absent. The scribe records a dated note on ADR 0032, 0107 and DEVELOPMENT-SPEC §13.1 before S7. Put it to the owner **with a picture** of a locked row beside today's list (WORKFLOW, *Owner questions about look or layout carry a picture*) | S7, and the locked-offer half of S11 and W5-4. **ANSWERED, owner, 2026-12-27, after seeing a drawing of both options (A: a row shown locked with a lock icon and its reason; B: the row left out): "Show it locked", then "and order them at the end of the list".** A locked cabinet appears only where it fits, so the 2026-09-10 ruling stands for misfits. No type is premium at launch. *Coordinator's reading:* usable rows keep today's order, then locked rows in today's order; ACTUAL is never locked; with nothing locked the list is unchanged; the count line counts locked rows. Dated notes recorded on ADR 0032, 0107 and DEVELOPMENT-SPEC §13.1 |
 | **B2** | May the visual QA run the e2e dev server against `lemn_conf_m21_test`, with Playwright response rewriting (§3.f)? | **Yes.** It is the only database this branch's guard allows, and nothing is rewritten on the server. **Answered yes, 2026-12-27 (coordinator):** the owner approved this database for M21's own testing. If no, use the preview harness fallback and record what it cannot show | S11 / W5-4 only |
 
 **Non-blocking (the wave proceeds on each recommendation)**
@@ -658,6 +669,7 @@ pnpm format:check
 ## 11. For the scribe after W5 commits
 
 - **ADR 0032, 0107 and DEVELOPMENT-SPEC §13.1:** the B1 ruling as a dated note. The earlier text is not edited.
+  *Done 2026-12-27, with a line in `SUPERSESSIONS.md`.*
 - **Parent plan:**
   - §7 W5 row: files and slices as §5 here;
   - §8 W5: point to §6 here;
