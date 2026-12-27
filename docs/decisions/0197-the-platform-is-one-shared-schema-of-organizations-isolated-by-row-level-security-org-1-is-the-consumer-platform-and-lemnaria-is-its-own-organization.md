@@ -717,6 +717,20 @@ and, to the coordinator's question *"Build a simple consumer PDF right after W5?
 - **A later decision of its own.** The plan's §3.1 to §3.4 (the catalogue, in-browser generation, the fitted views) ask for
   one ADR when W7 is built. This amendment records only the owner's two answers.
 
+### Dated note — 2026-12-27, the one open question of Amendment 2 is answered
+
+Unlike the two rulings above, this one was **typed by the owner in the M21 session** and relayed to the scribe by the
+coordinator. The question put to them: *"Should the PDF leave out the sink cover and the drying rack, and offer the three
+materials and three hardware levels (Standard, Hettich, Blum)?"* The owner:
+
+> "Yes, leave them out, start the PDF wave"
+
+- **The ruling.** The consumer PDF names the three materials (`MATERIAL_IDS`: PAL, painted MDF, natural veneer) and three
+  hardware tiers (Standard, Hettich, Blum). **Neither built-in accessory (sink cover, dish drying rack) is listed in version
+  one.** Accessories are derived by the configurator and never chosen by a customer.
+- **W7 has started** (nothing built at the time of this note). The plan's other open items (its Q0 and Q2 to Q7) remain
+  recommended defaults, not owner approvals. Plan: [`M21-consumer-pdf-plan.md`](../milestones/M21-consumer-pdf-plan.md) §10.
+
 ### What this supersedes
 
 - Nothing in an ADR's text. The W5 plan's N2 default is replaced (Amendment 1), listed in

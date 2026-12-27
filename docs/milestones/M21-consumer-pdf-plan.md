@@ -1,5 +1,9 @@
 # M21 W7 — A free PDF of the kitchen for consumer organizations: dispatch plan
 
+> **STATUS (2026-12-27): W7 STARTED, nothing built yet. Q1 is ANSWERED by the owner** (§10; ADR 0197's dated note). Q0 and
+> Q2 to Q7 are still recommended defaults, **not** owner approvals. The "planned" and "Q1 is still open" wording below is
+> the text as written earlier the same day and is kept for traceability.
+>
 > **STATUS: PLANNED, 2026-12-27. Nothing built.** Written at `84169a43` on `claude/m21-free-limits-aef6a8`. W5's
 > review-fix round is editing `apps/web` concurrently, so this plan cites **symbols, not line numbers**. *W7* is a proposed
 > number: W6 is English, and the coordinator may renumber. **Built after W5 closes.** It does not depend on W6. If W6
@@ -124,8 +128,8 @@ then the records the touched code cites.
 
 - The catalogue is a domain constant: `CONSUMER_WHOLE_KITCHEN_CATALOGUE`, in `packages/configurator-domain`.
   - Material: the three `MATERIAL_IDS` with their keys.
-  - Hardware: per Q1.
-  - Accessories: per Q1.
+  - Hardware: three tiers, *Standard*, *Hettich*, *Blum* (Q1, answered 2026-12-27).
+  - Accessories: none. Neither built-in accessory is listed in version one (Q1, answered 2026-12-27).
 - There is one consumer organization (a partial unique index, ADR 0197 d3), so no table is built. Trigger for a table: a
   second consumer organization.
 - The wrapper passes it in a context beside the book, only for `kind === "consumer"`.
@@ -140,7 +144,7 @@ then the records the touched code cites.
 - colour, handles, sizes and the hardware count.
 
 It **cannot** name a hardware tier or any accessory. With option A it names exactly what the catalogue offered and the
-customer chose. **Q1, which tiers to offer, is the one truly blocking owner question.**
+customer chose. **Q1, which tiers to offer, was the one truly blocking owner question; answered 2026-12-27 (§10).**
 
 ### 3.2 Where the PDF is made, and with what (question 2)
 
@@ -394,6 +398,10 @@ client  ReviewScreen(mode "pdf") ── useReview → describeKitchenSpecificati
 - One implementer, in order. Freeze the tree between slices (R1). Paired tests under `tests/` do not count.
 - Every slice that adds a string also edits `ro.json`, `ru.json`, `ro.d.json.ts` and the golden hashes. That excess is
   declared once, here.
+- **Dated 2026-12-27, Q1 answered: the "waits for Q1" conditions below are lifted.** S1 lands the hardware entries
+  (*Standard*, *Hettich*, *Blum*) together with the materials, in the same slice. S2a renders the hardware group from the
+  catalogue. S5 prints the hardware tier line. **No accessory appears anywhere** (catalogue, sheet or PDF). The
+  "one-file follow-up to S1" is therefore not needed. The original text follows as written.
 - **Only the catalogue's hardware and accessory entries wait for Q1.** S1 proceeds with the mode, the contexts and the
   three materials. Until Q1 is answered:
   - S2a's hardware group keeps today's single `optionsUnavailable` line;
@@ -401,6 +409,18 @@ client  ReviewScreen(mode "pdf") ── useReview → describeKitchenSpecificati
 
   When Q1 is answered, its data lands as a one-file follow-up to S1 with its test. No other slice waits.
 - Mini-reviews follow S2b (geometry) and S4 (dependency).
+- **Dated 2026-12-27, amendments to the slices (the text above and in the table is kept as written):**
+  - **(a) S1.** W5 left **two** wrappers, `withActivePriceBook` and `withPriceDisplay`. Display, review mode and catalogue are
+    derived from the organization kind in **one** function, and the provider props are **required**, not defaulted to
+    `"quote"`: this replaces S1 item 4's defaults, so a forgotten wrapper fails to compile. `useWholeKitchenTierOffer` has
+    three callers: `global-settings`, `use-top-bar-fit` and `replacement-sheet`.
+  - **(b) Mini-reviews.** The dependency mini-review comes **after S6**, where `jspdf` arrives, not after S4. After S4 there
+    is a short review of the live-renderer restore.
+  - **(c) S3** deletes `PriceFreeReview`, `priceFreeWholeKitchenRows` and `review.pricingFailedWithoutPrice` if no live
+    caller is left.
+  - **(d) Spike.** Before S5's font and S6: a throwaway production-build spike of jsPDF's browser build (dynamic import,
+    embedded font, one JPEG, enforced CSP, no optional chunk loaded).
+  - **(e) Gate on Q0 and Q2** (§10): S5's font, S6 and S3's no-WebGL part wait for the owner's explicit yes to both.
 
 | Slice | Items (max 5) | Production files | Paired tests | Reading |
 | --- | --- | --- | --- | --- |
@@ -445,6 +465,7 @@ Each criterion names its falsifier: the change that must turn it red.
 | **C-14** | A stored tier id the catalogue does not declare is printed as the catalogue's *unavailable* wording, never as the default tier's name | `nameOfTier` falling back to the default id |
 | **C-15** | A second press while building does nothing. When the build ends, a visible link with `download` and the file name appears. The URL is revoked on unmount and on rebuild. The file name matches `^(bucatarie\|kuhnya)-\d{4}-\d{2}-\d{2}\.pdf$`. Neither the metadata nor the bytes' Info dictionary holds the design id or `/d/` | A double press starting two builds; the design id added to the name |
 | **C-16** | The button exists only on the review. `/s/{token}`, the editor and the done page render none, and no route is added (a census of `app/**/route.ts` against the base) | Mounting the button in the share view |
+| **C-18** (QA; S1, S2a, S3, S5), added 2026-12-27 | **The consumer's choices are the catalogue's.** Under a consumer organization with `NO_PRICE_BOOK`, the settings sheet offers exactly the three materials and the three hardware tiers, with no amount or delta. Applying a non-default of each is saved and survives a reload. The review and the PDF then name both. With neither stored, they name the catalogue's declared defaults | `useWholeKitchenTierOffer` still answering `NO_TIER_OFFER` for the consumer; the apply sending the book's (empty) id list |
 | **C-17** (S7, real Chromium) | **The PDF has content.** With a settled scene, a produced PDF holds exactly 1 + (the room's wall count) image objects, none uniform. Its extracted text holds every placement once, with its `W × H mm`, finish and handle, plus the material, colour, depth and hardware lines. A kitchen long enough to need a second page loses and cuts no row. Text extraction in the test uses whatever QA chooses (a dev-only parser is a declared addition) | A snapshotter that always throws; the settle wait never resolving; the writer dropping rows past page 1 |
 
 **Owed outside CI.** The coordinator extracts a QA-produced ro and ru sample with macOS PDFKit, as in §3.2, and quotes
@@ -516,7 +537,21 @@ pnpm --filter @lemnaria/web exec playwright test --config playwright.w5-captures
 
 ## 10. Owner questions
 
-**Blocking**
+**Only Q1 is an owner answer. Q0 and Q2 to Q7 below are recommended defaults, not owner approvals.**
+
+**Dated 2026-12-27: Q0 (library and font download) and Q2 (it changes ADR 0148 A3 item 4) need the owner's explicit yes**
+before S5's font, S6 and S3's no-WebGL part. Without a yes on Q2, consumers keep `WebGLUnavailable`. The "not blocking"
+heading below is the earlier text for these two.
+
+**Q1 answered, 2026-12-27.** Typed by the owner in the M21 session. Asked: *"Should the PDF leave out the sink
+cover and the drying rack, and offer the three materials and three hardware levels (Standard, Hettich, Blum)?"* Owner:
+*"Yes, leave them out, start the PDF wave"* [relayed to the scribe by the coordinator; ADR 0197's dated note carries it].
+Result: material is the three `MATERIAL_IDS` (PAL, painted MDF, natural veneer); hardware is three tiers, *Standard*,
+*Hettich*, *Blum*; **neither built-in accessory (sink cover, dish drying rack) is listed in the PDF in version one.** They
+are derived by the configurator and never chosen by a customer, so the row's phrasing of accessories as something a consumer
+"may choose" was wrong for them; the question below is kept as asked.
+
+**Blocking (as written before the answer; Q1 no longer blocks)**
 
 | # | Question, in plain words | Recommended default | Blocks |
 | --- | --- | --- | --- |

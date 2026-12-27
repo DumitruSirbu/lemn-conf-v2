@@ -105,8 +105,9 @@ One line each; the pointer carries the detail. This list is not a to-do order.
   before G2); the roadmap's OD-1 to OD-14 (OD-10 answered; OD-2's default ruled: maib).
 - **L4 and L5 (M21, M22):** W1 of each (domain only, `b5f2d9fc`) is on main; M21 W2 to W5 are done on its branch (W6 and the planned W7 are not), M22's later waves have not started; only M22 W5
   waits on M21. Owner questions M21 Q1 to Q9 and M22 Q1 to Q7, work proceeding on the recommendations (owner,
-  2026-12-12); acceptance of ADR 0200. **Owner approvals open after W5:** the Romanian wording of W5's new messages, and
-  W7's question Q1 (what consumers may choose for materials, hardware and accessories). The W1 cycle record is in the history file.
+  2026-12-12); acceptance of ADR 0200. **Owner approvals open after W5:** the Romanian wording of W5's new messages. **W7
+  (consumer PDF) is in progress since 2026-12-27, nothing built yet;** its Q1 is answered (three materials, hardware
+  Standard, Hettich, Blum, no accessory; ADR 0197 dated note), and its other questions stay defaults. The W1 cycle record is in the history file.
   M21's wave records and what is not run: `milestones/M21-W3-tables-plan.md`. Its test database `lemn_conf_m21_test`
   exists since 2026-12-25 (owner's approval) and holds `0001` to `0062`. **A new migration elsewhere starts at `0063`.**
 - **Test hygiene:** the shared test database is used by parallel branches (backlog 320); M12's edited e2e specs were
