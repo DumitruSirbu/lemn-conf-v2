@@ -973,6 +973,14 @@ const READS_A_URL_WITHOUT_THE_GUARD: Readonly<Record<string, string>> = {
     "connects as the application role on DATABASE_URL and sends statements inside transactions made to fail or read-only selects; it holds no owner credential and migrates nothing",
   "migration-0060.provisioning-role.live.test.ts":
     "opens TEST_DATABASE_URL and the provisioning role's URL itself, then asks the server for current_database() and refuses unless ALLOWED_TEST_DATABASE_NAMES lists it, before it writes",
+  "neon-provisioning-store.provisioning-role.live.test.ts":
+    "reads the three variables as its skip gate only; its connections come from requireProvisioningConnections, which goes through requireTwoRoleConnections (see no-default.application-role.test.ts) and then shows the provisioning role is on the owner's database, before anything is written",
+  "neon-public-sign-up-store.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "qa-m23-w4-0060.provisioning-role.live.test.ts":
+    "reads TEST_DATABASE_URL, PROVISIONING_DATABASE_URL and DATABASE_URL itself, then asks the server for current_database() on each and refuses unless ALLOWED_TEST_DATABASE_NAMES lists it, before it writes",
+  "qa-m23-w4-provisioning-store.provisioning-role.live.test.ts":
+    "reads the three variables as its skip gate only; its connections come from requireProvisioningConnections (see neon-provisioning-store.provisioning-role.live.test.ts)",
   "neon-configuration-repository.test.ts":
     "reads DATABASE_URL only to compare its database name with the test URL's; its connections use liveTestDatabaseUrl",
   "no-default.application-role.test.ts":

@@ -69,7 +69,10 @@ describe.skipIf(!hasLiveDatabase)(
     let plantedOrganizationId = "";
 
     beforeAll(async () => {
-      for (const url of [ownerUrl, roleUrl]) {
+      const urlsToCheck = hasApplicationRole
+        ? [ownerUrl, roleUrl, applicationUrl]
+        : [ownerUrl, roleUrl];
+      for (const url of urlsToCheck) {
         const [row] = (await openDatabase(url).query(
           "select current_database()::text as name",
         )) as { name: string }[];

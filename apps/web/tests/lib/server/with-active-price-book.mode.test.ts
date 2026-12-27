@@ -7,8 +7,9 @@ import { FakeOrganizationDirectory } from "@lemnaria/persistence";
 import type { OrganizationKind } from "@lemnaria/persistence";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as requestOrganization from "@/lib/server/organization/request-organization";
 import {
   useReviewMode,
   useWholeKitchenCatalogue,
@@ -68,6 +69,10 @@ beforeEach(() => {
   readActivePriceBook.mockResolvedValue(SAMPLE_PRICE_ROOT);
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe.each(WRAPPERS)("%s", (_name, wrap) => {
   it("hands a consumer organization's page a PDF review and the consumer catalogue", async () => {
     serveRequestsAsConsumerOrganization();
@@ -86,6 +91,20 @@ describe.each(WRAPPERS)("%s", (_name, wrap) => {
   });
 
   it("throws on a kind it does not know, rather than choosing a mode or a catalogue by default", async () => {
+    vi.spyOn(
+      requestOrganization,
+      "resolveRequestOrganization",
+    ).mockResolvedValue({
+      ...CONSUMER,
+      kind: "marketplace" as OrganizationKind,
+    });
+
+    await expect(wrap(null as never)).rejects.toThrow(
+      /No price display is defined for organization kind "marketplace"/,
+    );
+  });
+
+  it("is never reached with a kind the directory does not know: the directory refuses it first, and nothing is chosen", async () => {
     useOrganizationDirectory(
       new FakeOrganizationDirectory({
         organizations: [
@@ -98,7 +117,7 @@ describe.each(WRAPPERS)("%s", (_name, wrap) => {
     serveRequestsFrom(UNKNOWN_KIND_HOST);
 
     await expect(wrap(null as never)).rejects.toThrow(
-      /No price display is defined for organization kind "marketplace"/,
+      /The organization directory could not resolve a host: unexpected-answer/,
     );
   });
 });

@@ -51,7 +51,9 @@ const DERIVING_IMPORTS = [
  *   `m18-rehearsal-plants.ts`, `m18-rehearsal-plants-before-d10.ts`, `m18-key-opening-cases.ts` (global keys M18
  *   opens), `m18-contract-preflight.sql` and its text test, the 0043 to 0047 and 0048 to 0053 text tests and the
  *   rehearsal, `qa-m18-w5-statement-organization-rule` and `qa-m18-w8a-catalogue-checks`, and
- *   `later-migration-isolation.test.ts`, which reads files up to 55 against M18's list.
+ *   `later-migration-isolation.test.ts`, which reads files up to 55 against M18's list, and M23's
+ *   `qa-m23-w2-s1-frozen-and-live-lists`, which writes M18's 27 out by hand as the control its census cases build their
+ *   catalogues from (it reads the live list, the new tables included, through `insertsWithoutOrganization`).
  * - Text that names tables without enumerating them: `design-db-restore.md` is prose about restoring `designs`, `presets`
  *   and the price tables from their own exports, which D12 says the new tables are not in, and
  *   `staff-fixtures-for-tests.ts` is a fixture that inserts the rows of staff tests and lists no table.
@@ -65,6 +67,7 @@ const M18_FROZEN_OR_HISTORICAL = new Set([
   "packages/persistence/tests/support/m18-rehearsal-plants-before-d10.ts",
   "packages/persistence/tests/support/m18-key-opening-cases.ts",
   "packages/persistence/tests/later-migration-isolation.test.ts",
+  "packages/persistence/tests/qa-m23-w2-s1-frozen-and-live-lists.adversarial.test.ts",
   "packages/persistence/tests/qa-m18-w8a-catalogue-checks.adversarial.test.ts",
   "packages/persistence/tests/m18-contract-preflight-text.test.ts",
   "packages/persistence/tests/migration-0048-0053-text.test.ts",

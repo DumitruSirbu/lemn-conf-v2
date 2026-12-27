@@ -76,11 +76,11 @@ const DIGEST_LOG_LABEL = "[staff-change-digest]";
  * `DIGEST_NOT_REACHED`.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const startedAtMs = Date.now();
   if (!isAuthorizedCronRequest(request.headers)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const startedAtMs = Date.now();
   const instant = new Date();
   const refusals = refusedOrganizationsOfOneRun();
   const landing = organizationsAsTheyLand(refusals);

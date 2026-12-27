@@ -90,6 +90,7 @@ const OUTSIDE_OF_SRC = [
   "playwright.signup.config.ts",
   "playwright.signup-journey.config.ts",
   "playwright.translations-overrides.config.ts",
+  "playwright.w5-captures.config.ts",
 ] as const;
 const SCRIPT_FILE = /\.(?:ts|mts|cts|js|mjs|cjs)$/;
 
