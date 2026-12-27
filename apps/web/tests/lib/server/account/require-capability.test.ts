@@ -34,6 +34,7 @@ const STAFF_CAPABILITIES: readonly Capability[] = [
   "price.edit",
   "translation.edit",
   "user.manage",
+  "organization.manage",
   "audit.read",
   "rate-limit.exempt",
 ];

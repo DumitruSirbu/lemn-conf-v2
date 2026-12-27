@@ -268,6 +268,8 @@ unchanged.
 - As `app_provisioning`, an account insert into an existing organization without a matching live invitation, with a
   higher role, or after expiry or revocation, is refused by the database.
 - A token on another organization's host is not found.
+- The invitations migration bounds `expires_at` (at most 7 days after creation): a stored `infinity` is read as a finite
+  far date and would never expire.
 - The documented undo re-enables a disabled member, and is run by the operator of the platform, never by the app.
 - The invitation refusal is the same whatever accounts exist in other organizations.
 - A removed member's next request is anonymous; sign-in, reset and e-mail change are refused. Last administrator and

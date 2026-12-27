@@ -1,13 +1,9 @@
-import {
-  hasCapability,
-  type Capability,
-  type Role,
-} from "../account/capabilities.js";
+import type { Capability } from "../account/capabilities.js";
 
 /** The two kinds `organizations.kind` holds. */
 export type AdminOrganizationKind = "consumer" | "manufacturer";
 
-/** Every page of the staff area, in no particular order. */
+/** Every page of the staff area, in the navigation's order. */
 export const ADMIN_PAGES = [
   "kitchens",
   "translations",
@@ -52,14 +48,16 @@ export function hasAdminPage(
   );
 }
 
-/** The pages a staff account of this role sees in an organization of this kind, in `ADMIN_PAGES` order. */
+/**
+ * The pages an account sees in an organization of this kind, in `ADMIN_PAGES` order. It takes the capabilities the
+ * session holds, not its role: an unconfirmed address holds fewer than its role names.
+ */
 export function staffPagesFor(
-  role: Role,
+  held: readonly Capability[],
   kind: AdminOrganizationKind,
 ): readonly AdminPage[] {
   return ADMIN_PAGES.filter(
     (page) =>
-      hasAdminPage(kind, page) &&
-      hasCapability(role, ADMIN_PAGE_CAPABILITY[page]),
+      hasAdminPage(kind, page) && held.includes(ADMIN_PAGE_CAPABILITY[page]),
   );
 }

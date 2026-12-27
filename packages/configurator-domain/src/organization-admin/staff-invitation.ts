@@ -24,12 +24,17 @@ export interface StaffInvitationMoments {
 
 export type StaffInvitationState = "live" | "accepted" | "revoked" | "expired";
 
-/** An invitation is live only before its expiry; a moment that is no number is expired, never live. */
+/** An invitation is live only before its expiry; a moment that is no finite number is expired, never live. */
 export function staffInvitationStateAt(
   invitation: StaffInvitationMoments,
   nowMs: number,
 ): StaffInvitationState {
   if (invitation.acceptedAtMs !== undefined) return "accepted";
   if (invitation.revokedAtMs !== undefined) return "revoked";
-  return nowMs < invitation.expiresAtMs ? "live" : "expired";
+  const { expiresAtMs } = invitation;
+  const isBeforeExpiry =
+    Number.isFinite(nowMs) &&
+    Number.isFinite(expiresAtMs) &&
+    nowMs < expiresAtMs;
+  return isBeforeExpiry ? "live" : "expired";
 }
