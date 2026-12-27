@@ -23,6 +23,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import { useMemo } from "react";
 
+import { isBodyOfLockedType } from "@/entitlement/cabinet-locks";
 import { usePriceDisplay } from "@/price/price-book-provider";
 import { usePricedDesign } from "@/price/use-priced-design";
 import { useConfiguratorStore } from "@/store/configurator-store";
@@ -48,6 +49,7 @@ export function usePanelView(): PanelView {
   const positionActions = useSelectionPositionActions();
   const material = useSelectionMaterial();
   const rejection = useConfiguratorStore((state) => state.lastRejection);
+  const isSelectedBodyOfLockedType = useSelectedBodyOfLockedType();
   // §9 item 7's footer price, from the one hook both price surfaces read, so footer and bar cannot differ.
   // A hidden display hands the panel no pricing at all: its model reads an absent one as "no price", so neither the
   // figure nor the flagged-total line is drawn (ADR 0199 decision 3). Eligibility is not decided here.
@@ -76,6 +78,7 @@ export function usePanelView(): PanelView {
         widthSteps,
         positionActions,
         rejection,
+        isSelectedBodyOfLockedType,
         material,
         ...(pricing ? { pricing } : {}),
         isBodyProbeAttached,
@@ -94,6 +97,7 @@ export function usePanelView(): PanelView {
       widthSteps,
       positionActions,
       rejection,
+      isSelectedBodyOfLockedType,
       material,
       pricing,
       isBodyProbeAttached,
@@ -102,6 +106,26 @@ export function usePanelView(): PanelView {
       saveResumesAtMs,
     ],
   );
+}
+
+/** Whether the selected body is of a cabinet type the page's list locks. A boolean out of the selector, so the panel
+ *  re-renders only when the answer changes, not on every store change. */
+function useSelectedBodyOfLockedType(): boolean {
+  return useConfiguratorStore((state) => {
+    const { selection } = state;
+    if (selection?.kind !== "placement") return false;
+    const placed = state.design.placements.find(
+      ({ id }) => id === selection.id,
+    );
+    return (
+      placed !== undefined &&
+      isBodyOfLockedType(
+        placed.body.buildId,
+        state.lockedCabinetTypes,
+        state.catalog,
+      )
+    );
+  });
 }
 
 /** Which colour control §9's Finisaj section gets (ADR 0071 decision 3): the design's material's own, so it is

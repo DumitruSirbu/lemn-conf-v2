@@ -447,6 +447,16 @@ function PanelSectionView({ section }: { readonly section: PanelSection }) {
           <p className={styles.note}>{section.message}</p>
         </section>
       );
+    case "locked-body":
+      return (
+        <p
+          className={styles.note}
+          role="note"
+          data-testid="panel-locked-body-note"
+        >
+          {section.message}
+        </p>
+      );
     case "replace":
       return <ReplaceSectionView section={section} />;
     case "finish":

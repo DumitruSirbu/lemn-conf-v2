@@ -918,6 +918,8 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "3e676c6f2e1366b88575a4dd446f755a3dd600d77f53c440441ec59a85289135",
   "content.static.panel.saveStoppedNotice":
     "7005c3099d33c5518b8a3805df41edcd9a395ebec30b4e210c389506575b660d",
+  "content.static.panel.lockedBodyNote":
+    "7797e9ee3b1c7cb6f65c74c86767967a9328e8c9cac65eca7bc68adce2ccf5e4",
   "content.static.panel.structuralReasons.corner":
     "ba816074c9ca86d167be20a6b514bdd1684edfb7de6a42e411a072b4f3a52c63",
   "content.static.panel.structuralTitle":
@@ -1198,6 +1200,8 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "6b0733f87013e52732826bfd051dc7a46a50b08168aa530d522c9bc887baf39b",
   "rejection.not-insertable":
     "da68bc2c2060c758860a58b7bd1d4153029ae4da9e8609ccbeaf8eb37b07cd1e",
+  "rejection.cabinet-type-locked":
+    "d2f31ffd0978e129a667923c48b5190ae1f2be21919badcb2206e7e2ef80bada",
   "rejection.not-resizable-fixed":
     "7ef4c9077ba9222725be600b88daf4eedb6147b91fe13231b0e183013aef6b11",
   "rejection.not-resizable-unresolvable":

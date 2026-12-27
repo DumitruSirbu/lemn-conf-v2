@@ -172,8 +172,8 @@ describe("golden-output fixture coverage", () => {
     expect(
       sortedUnique(REJECTION_FIXTURES.map((fixture) => fixture.messageKey)),
     ).toEqual([...REJECTION_CATALOGUE_MESSAGE_KEYS].sort());
-    expect(REJECTION_CODES).toHaveLength(44);
-    expect(REJECTION_CATALOGUE_MESSAGE_KEYS).toHaveLength(47);
+    expect(REJECTION_CODES).toHaveLength(45);
+    expect(REJECTION_CATALOGUE_MESSAGE_KEYS).toHaveLength(48);
   });
 
   it("covers both band branches, all width-clause forms, and every side/reason branch", () => {
@@ -270,7 +270,8 @@ describe("golden-output fixture coverage", () => {
     // +2 for `configure.cameraRowExpand` and `.cameraRowCollapse`, the phone camera row's fold chevron.
     // M19 W1b: +1 for `panel.position.moveWord`, the word between the phone's two move arrows.
     // M21 W5 S2: +1 for `globalSettings.optionsUnavailable`, the sheet's line for a consumer when no book can be read.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(285);
+    // M21 W5 S6: +1 for `panel.lockedBodyNote`, the note before a premium body is removed or swapped out.
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(286);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -294,7 +295,8 @@ describe("golden-output fixture coverage", () => {
     expect(CONTACT_FIXTURES).toHaveLength(17);
     // M10 H1: +1 for `UNKNOWN_HANDLE`.
     // ADR 0196: +2 for `MOVE_ACROSS_CORNER_WIDTH_DIFFERS`, one per form (an occupied and an empty partner).
-    expect(REJECTION_FIXTURES).toHaveLength(51);
+    // M21 W5 S5: +1 for `CABINET_TYPE_LOCKED`.
+    expect(REJECTION_FIXTURES).toHaveLength(52);
     expect(INSERTABLE_BODY_DEFINITIONS).toHaveLength(16);
     expect(CATALOGUE_FIXTURES).toHaveLength(98);
     // 7L S3: +2 for `room.suggestion.title` and `room.suggestion.switchToLinear`.
@@ -341,7 +343,9 @@ describe("golden-output fixture coverage", () => {
     // +2 static fixtures for `configure.cameraRowExpand` and `.cameraRowCollapse`.
     // M19 W1b: +1 static fixture for `panel.position.moveWord`, the segmented control's centre word.
     // M21 W5 S2: +1 static fixture for `globalSettings.optionsUnavailable`.
-    expect(GOLDEN_FIXTURES).toHaveLength(635);
+    // M21 W5 S5: +1 rejection fixture for `CABINET_TYPE_LOCKED`.
+    // M21 W5 S6: +1 static fixture for `panel.lockedBodyNote`.
+    expect(GOLDEN_FIXTURES).toHaveLength(637);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

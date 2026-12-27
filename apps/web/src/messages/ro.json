@@ -331,6 +331,7 @@
     "structuralReasons": {
       "corner": "Dulapul din colț nu poate fi înlocuit, șters sau redimensionat. Alege un dulap de lângă el."
     },
+    "lockedBodyNote": "Dacă elimini sau înlocuiești acest dulap premium, nu îl vei mai putea adăuga la loc.",
     "finishFollowsKitchen": "Preia culoarea bucătăriei"
   },
   "price": {
@@ -701,6 +702,7 @@
     "NOT_DELETABLE": "„{label}” face parte din structura bucătăriei și nu poate fi șters.",
     "NOT_IN_LIBRARY": "Dulapul acesta nu există în catalog.",
     "NOT_INSERTABLE": "„{label}” face parte din configurația inițială și nu poate fi adăugat din catalog.",
+    "CABINET_TYPE_LOCKED": "„{label}” este un dulap premium și nu poate fi adăugat din contul tău.",
     "TARGET_NOT_REPLACEABLE": "„{label}” face parte din structura bucătăriei și nu poate fi înlocuit.",
     "BAND_MISMATCH": "{slotBand, select, base {„{label}” este un dulap suspendat: nu are soclu și nici blat, deci nu poate sta pe podea.} other {„{label}” este un dulap de bază și nu poate fi montat pe perete. Doar coloanele pot depăși un nivel.}}",
     "WIDTH_TOO_LARGE": "„{label}” are {requiredMm, number, ::group-off} mm lățime, iar spațiul liber are doar {availableMm, number, ::group-off} mm.",

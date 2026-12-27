@@ -12,9 +12,12 @@ import {
 } from "@/preset/preset-authoring-store";
 import {
   ConfiguratorSnapshotProvider,
+  applyCabinetLocksInBrowser,
   hydrateSessionStoreInBrowser,
 } from "@/store/configurator-snapshot";
 import { useConfiguratorStore } from "@/store/configurator-store";
+
+const NOTHING_LOCKED: readonly string[] = [];
 
 /** Puts the loaded design in front of the editor: the first server-rendered frame, React's hydration pass and
  *  every later render all show it. The session store is written here, in the browser during render, guarded by
@@ -26,12 +29,17 @@ export function HydrateAndConfigure({
   designId,
   revision,
   presetUpdateCandidate,
+  cabinetLocks,
 }: {
   design: Design;
   designId: DesignId;
   revision: DesignRevision;
   /** The server's hint that this design may be a preset's working copy, so the first frame can draw update mode. */
   presetUpdateCandidate: boolean;
+  /** The cabinet types this visitor may not add, as the server decided at this load. Absent is nothing locked, and it
+   *  empties the store's list: a list kept from an earlier visit (before a pass, or before signing in) must not outlive
+   *  the server's newer answer. */
+  cabinetLocks?: readonly string[];
 }) {
   // `"checking"`, not a guess: this page's own request could not carry the `Path=/api/designs/{id}` write-token
   // cookie, so nothing here knows. `useWriteAccessProbe` asks the one route that does, and until it answers the
@@ -41,6 +49,7 @@ export function HydrateAndConfigure({
     loaded,
     (session) => session.designId === designId,
   );
+  applyCabinetLocksInBrowser(cabinetLocks ?? NOTHING_LOCKED);
   useWriteAccessProbe(designId);
   usePresetAuthoringProbe(designId);
   return (

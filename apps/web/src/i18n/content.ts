@@ -441,6 +441,10 @@ export function resolveRejection(
       return translate("rejection.NOT_INSERTABLE", {
         label: resolveBodyLabel(translate, detail.params.label),
       });
+    case "CABINET_TYPE_LOCKED":
+      return translate("rejection.CABINET_TYPE_LOCKED", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
     case "TARGET_NOT_REPLACEABLE":
       return translate("rejection.TARGET_NOT_REPLACEABLE", {
         label: resolveBodyLabel(translate, detail.params.label),
@@ -2735,6 +2739,7 @@ export function resolveContent(translate: ContentTranslator) {
       structuralReasons: {
         corner: translate("panel.structuralReasons.corner"),
       },
+      lockedBodyNote: translate("panel.lockedBodyNote"),
     },
     price: resolvePriceCopy(translate),
     priceBreakdown: {

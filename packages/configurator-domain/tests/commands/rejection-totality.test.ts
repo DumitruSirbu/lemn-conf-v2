@@ -557,7 +557,8 @@ function buildCases(): SweepCase[] {
   ];
 }
 
-/** Codes no command can produce. `NO_SNAP_POSITION`: `minY` is always a snap candidate and `refuseHeight` has
+/** Codes no command can produce. `CABINET_TYPE_LOCKED`: the web store refuses on the list a page hands it, and
+ *  `apps/web`'s guard tests sweep it. `NO_SNAP_POSITION`: `minY` is always a snap candidate and `refuseHeight` has
  *  proved `minY + h` fits. `BODY_PROBE_UNAVAILABLE`: `insertBody` requires a `BodyProbe`, so the caller returns it
  *  and `apps/web`'s store tests sweep it. `ACCESSORY_NOT_DELETABLE`: the hob is part of its cabinet's body (ADR 0027)
  *  so no placement is a standalone accessory and §11 row 15 holds by construction; the code stays declared for
@@ -566,6 +567,7 @@ const ENGINE_UNREACHABLE: readonly RejectionCode[] = [
   "NO_SNAP_POSITION",
   "BODY_PROBE_UNAVAILABLE",
   "ACCESSORY_NOT_DELETABLE",
+  "CABINET_TYPE_LOCKED",
 ];
 
 /** Every code in the union, as a `Record` keyed by it rather than as a hand-counted list: adding a
@@ -580,6 +582,7 @@ const ALL_REJECTION_CODES: Readonly<Record<RejectionCode, true>> = {
   NOT_DELETABLE: true,
   NOT_IN_LIBRARY: true,
   NOT_INSERTABLE: true,
+  CABINET_TYPE_LOCKED: true,
   TARGET_NOT_REPLACEABLE: true,
   BAND_MISMATCH: true,
   WIDTH_TOO_LARGE: true,

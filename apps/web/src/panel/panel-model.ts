@@ -106,6 +106,13 @@ export interface StructuralSection {
   readonly message: string;
 }
 
+/** R11a: the selected body is of a type the visitor may not add, so removing or swapping it out is for good in this
+ *  session. Said before the action, because after it the type cannot be put back. */
+export interface LockedBodySection {
+  readonly kind: "locked-body";
+  readonly message: string;
+}
+
 export interface ReplaceSection {
   readonly kind: "replace";
   readonly title: string;
@@ -271,6 +278,7 @@ export type PanelSection =
   | PositionSection
   | RejectionSection
   | StructuralSection
+  | LockedBodySection
   | ReplaceSection
   | FinishSection
   | HandleSection
@@ -383,6 +391,10 @@ export interface DescribePanelInput {
    *  shows the row is not made to name it. */
   readonly positionActions?: PositionActions | undefined;
   readonly rejection: RejectionReason | null;
+  /** Whether the selected body is of a cabinet type the visitor may not add, resolved by the caller from the page's list
+   *  through the catalogue (`isBodyOfLockedType`). Optional: absent is "no", so a surface that locks nothing says
+   *  nothing. */
+  readonly isSelectedBodyOfLockedType?: boolean;
   /** The design's material, already looked up; it decides the shape of the Finisaj control. Required, no safe
    *  default. A `MaterialLookup`: an undeclared tier is reachable (ADR 0078 decision 3). */
   readonly material: MaterialLookup;
@@ -631,6 +643,8 @@ function collectSections(
   // hide why there is no swap list or delete. Pushed before the offers so the body is read first.
   const structural = describeStructuralSection(meta, input.content);
   if (structural) sections.push(structural);
+  const lockedBody = describeLockedBodySection(input, meta, editability);
+  if (lockedBody) sections.push(lockedBody);
   sections.push(...collectOfferedSections(input, meta, editability));
   return sections;
 }
@@ -668,6 +682,19 @@ function collectOfferedSections(
   const width = describeWidthSection(input, meta, editability);
   if (width) sections.push(width);
   return sections;
+}
+
+/** Present only where the sentence is true: a body of a locked type, on a panel that can edit, that offers a remove or a
+ *  swap. A read-only panel, a void and a structural body offer neither, so they are told nothing. */
+function describeLockedBodySection(
+  input: DescribePanelInput,
+  meta: SelectionMeta,
+  editability: PanelEditability,
+): LockedBodySection | undefined {
+  if (input.isSelectedBodyOfLockedType !== true) return undefined;
+  if (meta.empty || editability.isReadOnly) return undefined;
+  if (!meta.canDelete && !meta.canReplace) return undefined;
+  return { kind: "locked-body", message: input.content.panel.lockedBodyNote };
 }
 
 /** `undefined` when the catalogue declared no reason, as for every ordinary body; a body offering nothing and

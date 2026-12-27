@@ -58,6 +58,7 @@ import {
 } from "@/persistence/save-coalescer";
 
 import { applyCommandResult, type Selection } from "./apply-command-result";
+import { refusedWhenLockedTypeAdded } from "./cabinet-lock-guard";
 import { isDigitRun, isGreaterRevision } from "./revision-order";
 import { ServerSnapshotStoreContext } from "./server-snapshot-context";
 import {
@@ -235,6 +236,12 @@ export interface ConfiguratorState {
   /** The retry behind that notice: back to `"checking"`, which the probe effect watches. A no-op unless the
    *  last check failed, so a stray press cannot discard an answer the probe already gave. */
   readonly retryWriteAccessCheck: () => void;
+  /** The cabinet types this visitor may not add, as the editor page's server decided (`cabinetLocksOf`). Empty for a
+   *  manufacturer's visitor and on launch day. Not part of the design, and `hydrate` leaves it alone: the review and
+   *  contact pages hydrate this store too, and a list they never set must not erase the editor's. */
+  readonly lockedCabinetTypes: readonly string[];
+  /** Records the server's list. A list equal to the held one changes nothing, so a render may call it every time. */
+  readonly applyCabinetLocks: (lockedTypes: readonly string[]) => void;
   /** Replaces the design wholesale (the `/d/[id]` load). It round-tripped the database, so it counts as
    *  persisted. Clears the selection, whose ids may mean nothing in the new design. */
   readonly hydrate: (loaded: LoadedDesignState) => void;
@@ -252,6 +259,17 @@ export interface ConfiguratorState {
    * re-reading its revision. The other answer, reloading, is a page reload and not a store action.
    */
   readonly overwriteConflict: () => void;
+}
+
+const NO_LOCKED_CABINET_TYPES: readonly string[] = [];
+
+function hasSameTypes(
+  held: readonly string[],
+  offered: readonly string[],
+): boolean {
+  return (
+    held.length === offered.length && held.every((id, at) => id === offered[at])
+  );
 }
 
 /** Whether an edit is still waiting to be saved: the design on screen is not the one the server last confirmed. */
@@ -466,12 +484,19 @@ export function createConfiguratorStore(
   return create<ConfiguratorState>((set, get) => {
     /** Apply and schedule in one `set()`; shared by the targeted commands and the whole-kitchen pair, which
      *  have no target. */
-    const applyResult = (result: CommandResult) => {
+    const applyResult = (commandResult: CommandResult) => {
       const state = get();
       // The catalogue comes from the result's own design: a depth change is the only command that moves it,
       // so it is never applied against the previous depth's map. A refusal needs no branch: it cannot change
       // the depth, so the lookup resolves to the held map.
-      const catalog = catalogFor(result.design);
+      const catalog = catalogFor(commandResult.design);
+      // Every command passes here, so the visitor's locked cabinet types are held to in one place.
+      const result = refusedWhenLockedTypeAdded({
+        result: commandResult,
+        before: state.design,
+        lockedTypes: state.lockedCabinetTypes,
+        catalog,
+      });
       const application = applyCommandResult({
         result,
         catalog,
@@ -777,6 +802,11 @@ export function createConfiguratorStore(
       canWrite: options.canWrite ?? true,
       hasPersistedSuccessfully: designId !== null,
       hasBeenEdited: false,
+      lockedCabinetTypes: NO_LOCKED_CABINET_TYPES,
+      applyCabinetLocks: (lockedTypes) => {
+        if (hasSameTypes(get().lockedCabinetTypes, lockedTypes)) return;
+        set({ lockedCabinetTypes: [...lockedTypes] });
+      },
       hydrate: (loaded) => {
         if (get().designId !== loaded.designId)
           options.onDesignIdentityChanged?.();

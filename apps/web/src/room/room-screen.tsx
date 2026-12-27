@@ -94,6 +94,9 @@ export interface RoomScreenProps {
   /** The six settings a kitchen created from this screen starts with, as of the page's load (A-9). They go to the
    *  generated kitchen and to the copy of a preset; a saved kitchen never reads them. Absent: the reference kitchen's. */
   readonly newKitchenSettings?: NewKitchenSettings;
+  /** The cabinet types the visitor may not add, as of the page's load: empty when nothing is locked. Only the page
+   *  fills it; nothing in this screen reads it yet. */
+  readonly cabinetLocks?: readonly string[];
 }
 
 /** One source for the pill and the sentence it announces, so they cannot disagree about the step. */

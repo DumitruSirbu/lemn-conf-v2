@@ -1004,6 +1004,10 @@ export const REJECTION_FIXTURES: readonly RejectionFixture[] = [
     code: "NOT_INSERTABLE",
     params: { label },
   }),
+  rejectionFixture("cabinet-type-locked", "CABINET_TYPE_LOCKED", {
+    code: "CABINET_TYPE_LOCKED",
+    params: { label },
+  }),
   rejectionFixture("target-not-replaceable", "TARGET_NOT_REPLACEABLE", {
     code: "TARGET_NOT_REPLACEABLE",
     params: { label },
@@ -1390,6 +1394,7 @@ export const REJECTION_CODES = [
   "NOT_DELETABLE",
   "NOT_IN_LIBRARY",
   "NOT_INSERTABLE",
+  "CABINET_TYPE_LOCKED",
   "TARGET_NOT_REPLACEABLE",
   "BAND_MISMATCH",
   "WIDTH_TOO_LARGE",
