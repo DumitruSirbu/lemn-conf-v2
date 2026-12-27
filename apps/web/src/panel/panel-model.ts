@@ -333,6 +333,7 @@ export interface PanelNotice {
     | "access-uncheckable"
     | "save-failed"
     | "save-stopped"
+    | "save-premium-locked"
     | "save-paused"
     | "save-conflict"
     | "position-confirmation";
@@ -515,6 +516,12 @@ function describeNotice(
       kind: "save-stopped",
       tone: "error",
       message: input.content.panel.saveStoppedNotice,
+    };
+  if (input.saveStatus === "premium-locked")
+    return {
+      kind: "save-premium-locked",
+      tone: "error",
+      message: input.content.panel.premiumLockedNotice,
     };
   if (input.saveStatus === "conflict")
     return describeConflictNotice(input.content);

@@ -119,6 +119,9 @@ declare const messages: {
     "selecting": "Se creează bucătăria ta…",
     "selectFailed": "Nu am putut crea bucătăria din acest preset. Încearcă din nou.",
     "selectLimitReached": "Astăzi nu se mai pot crea alte bucătării. Încearcă mâine.",
+    "selectAllowanceReached": "Bucătăriile noi gratuite de azi s-au terminat. Poți crea altele după miezul nopții (UTC).",
+    "selectSignInRequired": "Ca să alegi un preset, intră în contul tău.",
+    "selectClientAccountRequired": "Presetele se aleg doar dintr-un cont de client cu adresa de e-mail confirmată.",
     "lockedCard": "Conține dulapuri premium",
     "selectLocked": "Acest preset are dulapuri premium, indisponibile în contul tău, așa că nu îl poți alege.",
     "composingNotice": "Compunem o bucătărie pe măsura camerei tale — durează puțin mai mult."
@@ -222,6 +225,10 @@ declare const messages: {
       "failed": "Compunerea nu s-a putut finaliza. Întoarce-te la dimensiuni și încearcă din nou.",
       "saveFailed": "Bucătăria e gata, dar nu am putut-o deschide. Încearcă din nou.",
       "limitReached": "Astăzi nu se mai pot crea alte bucătării. Limita revine mâine, iar camera ta rămâne aici.",
+      "allowanceReached": "Bucătăriile noi gratuite de azi s-au terminat. Poți crea altele după miezul nopții (UTC), iar camera ta rămâne aici.",
+      "signInRequired": "Ca să creezi o bucătărie, intră în contul tău.",
+      "signInLink": "Intră în cont",
+      "clientAccountRequired": "Bucătăriile se creează doar dintr-un cont de client cu adresa de e-mail confirmată.",
       "retry": "Încearcă din nou"
     },
     "heightLetter": "H",
@@ -337,6 +344,7 @@ declare const messages: {
       "corner": "Dulapul din colț nu poate fi înlocuit, șters sau redimensionat. Alege un dulap de lângă el."
     },
     "lockedBodyNote": "Dacă elimini sau înlocuiești acest dulap premium, nu îl vei mai putea adăuga la loc.",
+    "premiumLockedNotice": "Modificările nu se mai salvează: un dulap premium adăugat nu este disponibil în contul tău. Reîncarcă pagina ca să revii la ultima versiune salvată.",
     "offerLocked": "Dulap premium, indisponibil în contul tău",
     "finishFollowsKitchen": "Preia culoarea bucătăriei"
   },

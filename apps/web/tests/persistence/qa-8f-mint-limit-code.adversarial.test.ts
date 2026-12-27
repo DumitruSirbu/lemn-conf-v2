@@ -5,9 +5,17 @@ import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ClientAccountRequiredError,
+  DAILY_ALLOWANCE_REACHED_CODE,
+  DailyAllowanceReachedError,
   DesignRequestFailedError,
   MINT_LIMIT_REACHED_CODE,
   MintLimitReachedError,
+  PREMIUM_CABINET_LOCKED_CODE,
+  PremiumCabinetLockedError,
+  SIGN_IN_REQUIRED_CODE,
+  SignInRequiredError,
+  VERIFIED_CLIENT_ACCOUNT_REQUIRED_CODE,
   WriteNotRetryableError,
 } from "../../src/persistence/design-request-errors";
 import { FetchConfigurationRepository } from "../../src/persistence/fetch-configuration-repository";
@@ -138,4 +146,71 @@ describe("the day's limit, said exactly", () => {
     ).not.toContain(BODY_MARKER);
     expect(requests).toEqual(["POST"]);
   });
+});
+
+// M21 W5 S9: the same near misses for the codes a consumer organization's mint and save answer with. A body that does
+// not say the code exactly, at its own status, is the failure its status gave it before: a 429 keeps its retry, and a
+// 401, 403 or 422 stays the terminal failure it was without becoming the refusal.
+const NEAR_MISSES_OF = (code: string): readonly [string, unknown][] => [
+  ["the code in lower case", { code: code.toLowerCase() }],
+  ["the code with a space after it", { code: `${code} ` }],
+  ["the code inside a list", { code: [code] }],
+  ["the code inside an object", { code: { code } }],
+  ["a code that is a number", { code: 429 }],
+  ["a code that is null", { code: null }],
+  ["the code under a capitalised key", { Code: code }],
+  ["the code as the error's text", { error: code }],
+  ["the code one level down", { data: { code } }],
+  ["a list holding the right body", [{ code }]],
+  ["nothing but null", null],
+];
+
+describe("a consumer organization's refusals, said nearly", () => {
+  it.each(NEAR_MISSES_OF(DAILY_ALLOWANCE_REACHED_CODE))(
+    "keeps a mint's 429 a throttle with its retry, for the allowance code with %s",
+    async (_label, body) => {
+      answer(body, 429);
+
+      const failure = await mintFailure();
+
+      expectAThrottleThatKeepsItsRetry(failure);
+      expect(failure).not.toBeInstanceOf(DailyAllowanceReachedError);
+    },
+  );
+
+  it.each(NEAR_MISSES_OF(SIGN_IN_REQUIRED_CODE))(
+    "keeps a mint's 401 the terminal failure it was, for the sign-in code with %s",
+    async (_label, body) => {
+      answer(body, 401);
+
+      const failure = await mintFailure();
+
+      expect(failure).toBeInstanceOf(WriteNotRetryableError);
+      expect(failure).not.toBeInstanceOf(SignInRequiredError);
+    },
+  );
+
+  it.each(NEAR_MISSES_OF(VERIFIED_CLIENT_ACCOUNT_REQUIRED_CODE))(
+    "keeps a mint's 403 the terminal failure it was, for the client-account code with %s",
+    async (_label, body) => {
+      answer(body, 403);
+
+      const failure = await mintFailure();
+
+      expect(failure).toBeInstanceOf(WriteNotRetryableError);
+      expect(failure).not.toBeInstanceOf(ClientAccountRequiredError);
+    },
+  );
+
+  it.each(NEAR_MISSES_OF(PREMIUM_CABINET_LOCKED_CODE))(
+    "keeps a save's 422 the terminal failure it was, for the premium code with %s",
+    async (_label, body) => {
+      answer(body, 422);
+
+      const failure = await saveFailure();
+
+      expect(failure).toBeInstanceOf(WriteNotRetryableError);
+      expect(failure).not.toBeInstanceOf(PremiumCabinetLockedError);
+    },
+  );
 });

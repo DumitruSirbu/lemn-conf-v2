@@ -107,6 +107,20 @@ export function stubMint(): ReturnType<typeof vi.fn> {
   return fetchStub;
 }
 
+/** A `fetch` whose mint is refused with `status` and `body` each time it is asked, as the real server's refusal is. */
+export function stubMintRefusal(
+  status: number,
+  body: unknown,
+): ReturnType<typeof vi.fn> {
+  const fetchStub = vi.fn((url: string) =>
+    url === MINT_ENDPOINT
+      ? Promise.resolve(new Response(JSON.stringify(body), { status }))
+      : Promise.reject(new Error(`unexpected request to ${url}`)),
+  );
+  vi.stubGlobal("fetch", fetchStub);
+  return fetchStub;
+}
+
 export function mintRequests(fetchStub: ReturnType<typeof vi.fn>): number {
   return fetchStub.mock.calls.filter(([url]) => url === MINT_ENDPOINT).length;
 }

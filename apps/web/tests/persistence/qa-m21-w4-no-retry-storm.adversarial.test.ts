@@ -274,7 +274,7 @@ describe("a save the server refuses with 422 PREMIUM_CABINET_LOCKED", () => {
     await keepEditingFor(FIFTEEN_MINUTES_MS);
 
     expect(methods()).toEqual(["PUT"]);
-    expect(statuses.at(-1)).toBe("stopped");
+    expect(statuses.at(-1)).toBe("premium-locked");
   });
 
   it("names the revision the failed save used, and never advances it", async () => {

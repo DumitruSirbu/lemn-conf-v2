@@ -13,17 +13,27 @@ import { staffPresetImageUrl } from "@/staff/staff-preset-wire";
 
 import { withCreateDesignLock } from "./create-design-lock";
 import {
+  ClientAccountRequiredError,
+  DailyAllowanceReachedError,
   DesignRequestFailedError,
   isRetryableStatus,
   DAILY_ALLOWANCE_REACHED_CODE,
   MINT_LIMIT_REACHED_CODE,
   MINT_LIMIT_REACHED_STATUS,
   MintLimitReachedError,
+  PREMIUM_CABINET_LOCKED_CODE,
+  PREMIUM_CABINET_LOCKED_STATUS,
+  PremiumCabinetLockedError,
   REVISION_CONFLICT_STATUS,
   SAVE_LIMIT_REACHED_CODE,
   SAVE_LIMIT_REACHED_STATUS,
   SaveLimitReachedError,
   saveWaitSecondsFrom,
+  SIGN_IN_REQUIRED_CODE,
+  SIGN_IN_REQUIRED_STATUS,
+  SignInRequiredError,
+  VERIFIED_CLIENT_ACCOUNT_REQUIRED_CODE,
+  VERIFIED_CLIENT_ACCOUNT_REQUIRED_STATUS,
   WriteConflictError,
   WriteNotAuthorizedError,
   WriteNotRetryableError,
@@ -32,9 +42,13 @@ import {
 // Re-exported because these errors are part of this adapter's contract: a caller holding the
 // repository should not have to know which module its failures are declared in.
 export {
+  ClientAccountRequiredError,
+  DailyAllowanceReachedError,
   DesignRequestFailedError,
   MintLimitReachedError,
+  PremiumCabinetLockedError,
   SaveLimitReachedError,
+  SignInRequiredError,
   WriteConflictError,
   WriteNotAuthorizedError,
   WriteNotRetryableError,
@@ -114,33 +128,90 @@ function isNotAuthorized(status: number): boolean {
 }
 
 /**
- * Whether an answer is one of this application's limit refusals: the status, and a body whose own `code` is one the
- * limit answers with. The body is read once, since a second read of the same answer fails. Any other `429` (no body,
- * not JSON, another code, a body that will not read) is a throttle like any other and keeps its retry. The code is
- * compared and never shown.
+ * The top-level `code` a refused answer's body states, or `undefined` for any answer that states none the client can
+ * read: not this status, no body, not JSON, not an object, a `code` that is not a string. The body is read once, since a
+ * second read of the same answer fails, and only when the status is the one asked about. The code is compared by the
+ * callers and never shown.
  */
-async function isLimitRefusal(
+async function codeOfRefusal(
   response: Response,
-  limit: { readonly status: number; readonly codes: readonly string[] },
-): Promise<boolean> {
-  if (response.status !== limit.status) return false;
+  status: number,
+): Promise<string | undefined> {
+  if (response.status !== status) return undefined;
   try {
     const body: unknown = await response.json();
-    if (typeof body !== "object" || body === null) return false;
+    if (typeof body !== "object" || body === null) return undefined;
     const { code } = body as { code?: unknown };
-    return typeof code === "string" && limit.codes.includes(code);
+    return typeof code === "string" ? code : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-const MINT_LIMIT = {
-  status: MINT_LIMIT_REACHED_STATUS,
-  codes: [MINT_LIMIT_REACHED_CODE, DAILY_ALLOWANCE_REACHED_CODE],
-};
+/** Whether an answer is one of this application's save refusals: the status, and a body whose own `code` is exactly one
+ *  the refusal answers with. Anything else (no body, another code) is a failure like any other. */
+async function isRefusalCoded(
+  response: Response,
+  refusal: { readonly status: number; readonly code: string },
+): Promise<boolean> {
+  return (await codeOfRefusal(response, refusal.status)) === refusal.code;
+}
+
+/** One refusal a mint can be answered with: the status and exact code that name it, and the failure it is. */
+interface MintRefusal {
+  readonly status: number;
+  readonly code: string;
+  readonly failureOf: (operation: string) => DesignRequestFailedError;
+}
+
+/** Every refusal of the mint the browser tells apart. A status alone decides none of them: `403` is also a firewall's
+ *  and the cross-site guard's, `401` and `429` a gateway's. */
+const MINT_REFUSALS: readonly MintRefusal[] = [
+  {
+    status: MINT_LIMIT_REACHED_STATUS,
+    code: MINT_LIMIT_REACHED_CODE,
+    failureOf: (operation) => new MintLimitReachedError(operation),
+  },
+  {
+    status: MINT_LIMIT_REACHED_STATUS,
+    code: DAILY_ALLOWANCE_REACHED_CODE,
+    failureOf: (operation) => new DailyAllowanceReachedError(operation),
+  },
+  {
+    status: SIGN_IN_REQUIRED_STATUS,
+    code: SIGN_IN_REQUIRED_CODE,
+    failureOf: (operation) => new SignInRequiredError(operation),
+  },
+  {
+    status: VERIFIED_CLIENT_ACCOUNT_REQUIRED_STATUS,
+    code: VERIFIED_CLIENT_ACCOUNT_REQUIRED_CODE,
+    failureOf: (operation) => new ClientAccountRequiredError(operation),
+  },
+];
+
+/**
+ * The refusal a mint's answer states, or `undefined` when it is none of them. The body is read once, and only for a
+ * status some refusal is named under; any other answer keeps the classification its status gave it before.
+ */
+async function mintRefusalOf(
+  response: Response,
+  operation: string,
+): Promise<DesignRequestFailedError | undefined> {
+  const named = MINT_REFUSALS.filter(
+    ({ status }) => status === response.status,
+  );
+  if (named.length === 0) return undefined;
+  const code = await codeOfRefusal(response, response.status);
+  return named.find((refusal) => refusal.code === code)?.failureOf(operation);
+}
+
 const SAVE_LIMIT = {
   status: SAVE_LIMIT_REACHED_STATUS,
-  codes: [SAVE_LIMIT_REACHED_CODE],
+  code: SAVE_LIMIT_REACHED_CODE,
+};
+const PREMIUM_CABINET_LOCKED = {
+  status: PREMIUM_CABINET_LOCKED_STATUS,
+  code: PREMIUM_CABINET_LOCKED_CODE,
 };
 
 /** The failure a status deserves: something no retry can change, or a transient fault worth
@@ -259,9 +330,8 @@ export class FetchConfigurationRepository {
       const response = await this.request(DESIGNS_ENDPOINT, {
         method: "POST",
       });
-      if (await isLimitRefusal(response, MINT_LIMIT)) {
-        throw new MintLimitReachedError("Minting a design");
-      }
+      const refusal = await mintRefusalOf(response, "Minting a design");
+      if (refusal !== undefined) throw refusal;
       if (!response.ok) throw failureFor("Minting a design", response.status);
       return readSaveResult(
         await readJsonBody(response, "Minting a design"),
@@ -289,11 +359,14 @@ export class FetchConfigurationRepository {
       },
       body: JSON.stringify(design),
     });
-    if (await isLimitRefusal(response, SAVE_LIMIT)) {
+    if (await isRefusalCoded(response, SAVE_LIMIT)) {
       throw new SaveLimitReachedError(
         "Saving a design",
         saveWaitSecondsFrom(response.headers.get("Retry-After")),
       );
+    }
+    if (await isRefusalCoded(response, PREMIUM_CABINET_LOCKED)) {
+      throw new PremiumCabinetLockedError("Saving a design");
     }
     // A refusal the caller must branch on rather than parse out of a message — see
     // `design-request-errors.ts` for where the retryable/terminal line is drawn and why.

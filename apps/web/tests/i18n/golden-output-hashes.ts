@@ -552,6 +552,14 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "3ac2b136c5b55303cfa80635f7ed6086e29f88a083f99bc9a50fced1ec71d5ed",
   "content.contact.fillNotice.email-token":
     "42f70de85744f09b02c8115abaad44b5213417af641af92a9f8a4b7ae711ab6b",
+  "content.static.panel.premiumLockedNotice":
+    "9715abf51f7e9c2d548282f5d61bdec181bf7133aae6ad89c8ecc55935643d7d",
+  "content.static.presetChooser.selectAllowanceReached":
+    "852188dbd625fda0f0046a1a568b5d2bd932676bca04866c32dcee99e6e61fbe",
+  "content.static.presetChooser.selectClientAccountRequired":
+    "fdf020ee5d68de7accb09a44275b06d14af54695bc87052c11322e8c92e1bfb9",
+  "content.static.presetChooser.selectSignInRequired":
+    "6c4adba28f028ea93dbda07da55b84129244f000392d3d04c520c91dcfd0dc56",
   "content.submissionResult.channelLine.email":
     "d39f8b0a2c38034a1f433f0fad6cf2b0139192073c94eacf6236aaad5429b90a",
   "content.submissionResult.channelLine.phone":
@@ -1277,8 +1285,12 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "9a003e278940269b428239edabf182876688841e8d5f6f5fa415ae9ebace2c1f",
   "room.back":
     "43d3098298b6c977289100d20e77ff8d3274e4f7333e01fc200b5e88d7e7f541",
+  "room.compose.allowanceReached":
+    "f487dabeb5abfb08909499138cccf3d8d31b4a9d32b6aaa32b3b6da013e50eef",
   "room.compose.busy":
     "241c8d13d3518b3c04ad55b494606e9881603d46959fedbbd3551955bcc48e6b",
+  "room.compose.clientAccountRequired":
+    "f21e871e7b225dbe2590ad840595143961672f162e693277c8196fef62a2c143",
   "room.compose.dishwasher":
     "6f6d6df0ab30e50a647f955e6083a343801693e981a43f2d6bc7714c08b981ad",
   "room.compose.dropped":
@@ -1317,6 +1329,10 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "22282c6c127ed1bec5eceb85ab409404132460846ef1514141a15cee3ed3214f",
   "room.compose.saveFailed":
     "60b62ebef7456c982be74a1c02b1eebabc5306eee0486c43e95c81d875998887",
+  "room.compose.signInLink":
+    "4c67804167e6db51fdb573eeca3b9e8b42d6b0539e3914d23d7128b4d2c4a9c6",
+  "room.compose.signInRequired":
+    "299b04bc8eb9161d29fe891fab4df3e6331658e6f7d6bfcbf603bbef2d2337f3",
   "room.compose.status.notPlaced":
     "91af24868a56435376f937ac4c6ae9baf820e9fd618a37f24b3aeae36f7764f0",
   "room.compose.status.pending":

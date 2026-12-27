@@ -324,12 +324,22 @@ describe("the read model", () => {
     const { session } = await signedInAdministrator();
     const group = groupOfKey(KEY);
 
-    const page = await panelOf(session.cookie, `?group=${group}`);
+    const first = await panelOf(session.cookie, `?group=${group}`);
+    // The group is read to its last page: a group larger than one page (M21 W5 S9's strings took `room` past it) holds
+    // its key on whichever page the catalogue's order puts it.
+    const lastPage = Math.ceil(first.total / PANEL_PAGE_SIZE);
+    const later = await Promise.all(
+      Array.from({ length: lastPage - 1 }, (_unused, index) =>
+        panelOf(session.cookie, `?group=${group}&page=${String(index + 2)}`),
+      ),
+    );
+    const rows = [first, ...later].flatMap((page) => page.rows);
 
     expect(GROUP_IDS).toContain(group);
-    expect(page.rows.length).toBeGreaterThan(0);
-    expect(page.rows.every((row) => row.group === group)).toBe(true);
-    expect(page.rows.some((row) => row.id === KEY)).toBe(true);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBe(first.total);
+    expect(rows.every((row) => row.group === group)).toBe(true);
+    expect(rows.some((row) => row.id === KEY)).toBe(true);
   });
 
   it("answers no row for the Catalog source, which joins later", async () => {

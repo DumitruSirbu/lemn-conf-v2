@@ -40,6 +40,7 @@ import {
 import styles from "./preset-chooser.module.css";
 import { AdjustedNote, PresetImage } from "./preset-image";
 import { slideTransition, type SlideStep } from "./slide-transition";
+import { isMintRefusalStatus } from "./mint-refusal-status";
 import type { PresetCopyStatus } from "./use-generation";
 import { useSlideSwipe, type SlideSwipeHandlers } from "./use-slide-swipe";
 
@@ -113,10 +114,10 @@ export function PresetCarouselDialog(props: PresetCarouselDialogProps) {
   const { index, show } = useCurrentSlide(slides, startIndex);
   const slide = slides[index];
   const isWriting = copyStatus === "saving";
-  // The day's limit and a write in flight both leave Select unable to act. It stays focusable (`aria-disabled`, not
+  // A mint's final refusal and a write in flight both leave Select unable to act. It stays focusable (`aria-disabled`, not
   // `disabled`) so that the focus the press left on it is not dropped to the page, outside the Tab ring.
   const isSelectInert =
-    isWriting || copyStatus === "limited" || slide?.isLocked === true;
+    isWriting || isMintRefusalStatus(copyStatus) || slide?.isLocked === true;
   // A request in flight cannot be taken back, so nothing leaves the pop-up until it is answered.
   const dismiss = isWriting ? ignore : onClose;
 
@@ -347,6 +348,21 @@ function statusOf(
       return {
         tone: "warn",
         sentence: content.presetChooser.selectLimitReached,
+      };
+    case "allowance-spent":
+      return {
+        tone: "warn",
+        sentence: content.presetChooser.selectAllowanceReached,
+      };
+    case "sign-in-required":
+      return {
+        tone: "warn",
+        sentence: content.presetChooser.selectSignInRequired,
+      };
+    case "client-account-required":
+      return {
+        tone: "warn",
+        sentence: content.presetChooser.selectClientAccountRequired,
       };
     case "idle":
       return undefined;

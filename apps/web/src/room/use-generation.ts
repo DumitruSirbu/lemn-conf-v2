@@ -32,8 +32,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { recordEditorOpenedFromStepOne } from "@/app/configurator/configure/back-guard";
 import { useRouter } from "@/i18n/navigation";
 import { lockedTypeHeldBy } from "@/entitlement/cabinet-locks";
-import { MintLimitReachedError } from "@/persistence/design-request-errors";
-
 import {
   createDesignCreationAttempt,
   type DesignCreationAttempt,
@@ -43,6 +41,11 @@ import {
   resolveGenerationRows,
   type GenerationRow,
 } from "./generation-model";
+import {
+  isMintRefusalStatus,
+  mintFailureStatusOf,
+  type MintRefusalStatus,
+} from "./mint-refusal-status";
 
 /**
  * How far the hand-off into the editor has got. There is no "not started" member: the hand-off begins in the
@@ -50,10 +53,12 @@ import {
  * "done"; the two are drawn identically (the busy control). What 1F draws for a design written while the customer
  * was away is undecided, and unreachable until `next.config.ts` sets `cacheComponents`.
  *
- * `limited` is a mint the server refused because the day's limit is reached: nothing is offered again, since a retry
- * would be refused until tomorrow, and the composed kitchen and the room stay where they are.
+ * The other members past `failed` are mints the server refused for a reason no retry changes, so nothing is offered
+ * again and the composed kitchen and the room stay where they are: `limited` the day's limit on new designs,
+ * `allowance-spent` the account's free allowance of new kitchens, `sign-in-required` no live session, and
+ * `client-account-required` a session that may not make a design.
  */
-export type HandoffStatus = "saving" | "saved" | "failed" | "limited";
+export type HandoffStatus = "saving" | "saved" | "failed" | MintRefusalStatus;
 
 /**
  * Where one composition has got to. The run carries its room so the summary above the list describes the kitchen
@@ -191,10 +196,7 @@ export function useGeneration(
           reportHandoff(token, "saved");
         },
         (error: unknown) => {
-          reportHandoff(
-            token,
-            error instanceof MintLimitReachedError ? "limited" : "failed",
-          );
+          reportHandoff(token, mintFailureStatusOf(error));
         },
       );
     },
@@ -261,10 +263,10 @@ export function useGeneration(
 }
 
 /**
- * How far the copy of a chosen preset has got. `limited` is a mint the server refused because the day's limit is
- * reached, as in `HandoffStatus`: nothing is offered again.
+ * How far the copy of a chosen preset has got. The members of `MintRefusalStatus` are a mint the server refused, as in
+ * `HandoffStatus`: nothing is offered again.
  */
-export type PresetCopyStatus = "idle" | "saving" | "failed" | "limited";
+export type PresetCopyStatus = "idle" | "saving" | "failed" | MintRefusalStatus;
 
 /** The preset a customer chose to copy, and the design its card and slide showed: the one evaluation (ADR 0109
  *  decision 4), which is written and not evaluated again. */
@@ -276,7 +278,7 @@ export interface PresetSelection {
 export interface PresetCopy {
   readonly status: PresetCopyStatus;
   /** Writes `selection` as a new private design and opens the editor on it. Inert while a write is in flight and
-   *  after the day's limit; after a failure it asks the same attempt again, never a second row. */
+   *  after a mint's final refusal; after a failure it asks the same attempt again, never a second row. */
   readonly select: (selection: PresetSelection) => void;
   /** Forgets that the last write failed, so a pop-up opened again or moved to another slide does not repeat it. The
    *  attempt is kept: asking again is still the same row. Inert in every other state. */
@@ -360,7 +362,7 @@ export function usePresetCopy(
   const select = useCallback(
     (selection: PresetSelection) => {
       if (currentStatus.current === "saving") return;
-      if (currentStatus.current === "limited") return;
+      if (isMintRefusalStatus(currentStatus.current)) return;
       // Before any attempt is made, so nothing is minted: a preset that holds a type the visitor may not add is not theirs
       // to copy, whatever button called this.
       if (lockedTypeHeldBy(selection.design, cabinetLocks) !== undefined)
@@ -377,7 +379,7 @@ export function usePresetCopy(
           () => undefined,
           (error: unknown) => {
             if (visit.current !== copyVisit) return;
-            show(error instanceof MintLimitReachedError ? "limited" : "failed");
+            show(mintFailureStatusOf(error));
           },
         );
     },

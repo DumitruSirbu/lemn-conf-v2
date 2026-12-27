@@ -5,6 +5,7 @@ import type { Design, DesignId } from "@lemnaria/configurator-domain";
 import type { DesignRevision } from "@lemnaria/persistence";
 
 import {
+  PremiumCabinetLockedError,
   SaveLimitReachedError,
   WriteConflictError,
   WriteNotAuthorizedError,
@@ -18,6 +19,10 @@ import {
  *   413). No retry will happen, so the state on screen is the only copy.
  * - `unauthorized`: terminal; this browser does not hold the write credential (ADR 0019 decision 1), so the
  *   design is read-only here rather than failing to save.
+ * - `premium-locked`: terminal; the design adds a cabinet type this account may not use, so the server refuses the same
+ *   document every time. The design stays editable here and nothing further is sent for it until the page is
+ *   reloaded: the credential is fine, so it is not `unauthorized`, and it has a sentence of its own, so it is not a bare
+ *   `stopped`.
  * - `conflict`: terminal until the customer chooses; the stored design has moved on, so no retry can succeed.
  *   Recoverable by reloading the stored design or overwriting it deliberately.
  *
@@ -30,6 +35,7 @@ export type SaveStatus =
   | "error"
   | "stopped"
   | "unauthorized"
+  | "premium-locked"
   | "conflict";
 
 /**
@@ -45,11 +51,11 @@ export function pausedUntilMs(
   return resumesAtMs;
 }
 
-/** The three statuses that stop a design's writes until something outside the coalescer changes.
+/** The statuses that stop a design's writes until something outside the coalescer changes.
  *  Recorded per identity, so returning to a refused design does not quietly start writing again. */
 type RefusedStatus = Extract<
   SaveStatus,
-  "stopped" | "unauthorized" | "conflict"
+  "stopped" | "unauthorized" | "premium-locked" | "conflict"
 >;
 
 const RETRY_BASE_DELAY_MS = 500;
@@ -554,6 +560,7 @@ export function createSaveCoalescer(
   function refusedStatusFor(failure: WriteNotRetryableError): RefusedStatus {
     if (failure instanceof WriteConflictError) return "conflict";
     if (failure instanceof WriteNotAuthorizedError) return "unauthorized";
+    if (failure instanceof PremiumCabinetLockedError) return "premium-locked";
     return "stopped";
   }
 

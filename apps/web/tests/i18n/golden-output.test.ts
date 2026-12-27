@@ -272,7 +272,8 @@ describe("golden-output fixture coverage", () => {
     // M21 W5 S2: +1 for `globalSettings.optionsUnavailable`, the sheet's line for a consumer when no book can be read.
     // M21 W5 S6: +1 for `panel.lockedBodyNote`, the note before a premium body is removed or swapped out.
     // M21 W5 S7 and S8: +3 for `panel.offerLocked`, `presetChooser.lockedCard` and `presetChooser.selectLocked`.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(289);
+    // M21 W5 S9 and S10: +4 for `panel.premiumLockedNotice` and three `presetChooser.select*` refusals.
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(293);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -288,7 +289,8 @@ describe("golden-output fixture coverage", () => {
     // 2026-12-03 (Step 1 on one screen): +16 for the picture, status line, height letter and measure
     // note, -1 for the retired `room.dimensionsLater`, -2 for the retired plan's `room.planCaption` and
     // `room.planWallLabel`.
-    expect(ROOM_FIXTURES).toHaveLength(86);
+    // M21 W5 S9: +4 for `room.compose.allowanceReached`, `signInRequired`, `signInLink` and `clientAccountRequired`.
+    expect(ROOM_FIXTURES).toHaveLength(90);
     // M8 8C S1: the review leaves `Content` reaches through `reviewRoomLine`.
     expect(REVIEW_FIXTURES).toHaveLength(12);
     // M8 8L S2: the contact leaves reached by field code and by class of answer: 11 field errors, 7 outcomes.
@@ -347,7 +349,8 @@ describe("golden-output fixture coverage", () => {
     // M21 W5 S5: +1 rejection fixture for `CABINET_TYPE_LOCKED`.
     // M21 W5 S6: +1 static fixture for `panel.lockedBodyNote`.
     // M21 W5 S7 and S8: +3 static fixtures for the same three keys.
-    expect(GOLDEN_FIXTURES).toHaveLength(640);
+    // M21 W5 S9 and S10: +8 in all: the four static ones above and the four `room.compose` ones below.
+    expect(GOLDEN_FIXTURES).toHaveLength(648);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );
