@@ -163,7 +163,9 @@ the one step that can fail after a counted spend.
 - **Variable:** `CONSUMER_FREE_NEW_KITCHENS_PER_DAY`, optional, never provisioned.
 - **Where:** a new pure reader, `lib/server/entitlement/free-allowance-figure.ts`, in the `selectNetworkSource`
   pattern (`lib/server/rate-limit/network-source.ts:41-52`): `freeNewKitchensPerDayOf(environment)`.
-  - Absent as an own member: **1**.
+  - Absent as an own member: **5** (changed from 1 on 2026-12-27 by the owner's decision, commit `d4e97fc3`; the constant is
+    `DEFAULT_FREE_NEW_KITCHENS_PER_DAY`. The sections below that reason "at figure 1" describe the figure as an
+    administrator may still set it, not the default).
   - Present, and exactly a decimal string matching `^(0|[1-9][0-9]*)$` whose value is at most 2,147,483,647: that value.
     The bound is the store's `LARGEST_FIGURE` (`daily-allowance-store.ts:54`, `:74-89`).
   - Anything else present, including `""`, `" 1"`, `"1e3"`, `"01"`, `"-1"` and `"2147483648"`: **misconfigured**,
@@ -495,7 +497,7 @@ pnpm format:check
 ## 8. For the scribe after W4 commits
 
 - **ADR 0147, dated amendment.** In a `consumer` organization the mint and the account copy also spend one unit of a
-  per-account daily allowance: figure `CONSUMER_FREE_NEW_KITCHENS_PER_DAY` (default 1, 0 to 2,147,483,647,
+  per-account daily allowance: figure `CONSUMER_FREE_NEW_KITCHENS_PER_DAY` (default 5 since 2026-12-27, was 1 when W4 was built; 0 to 2,147,483,647,
   misconfigured fails closed), UTC day, asked after this record's bucket and the account check and before the visitor,
   token, defaults and row. The bucket (20, Chișinău day, block, per organization) is unchanged; a request it refuses
   spends nothing. Beyond the figure: 429 `DAILY_ALLOWANCE_REACHED` (the copy: the account wire's `rate-limited`). The
@@ -509,10 +511,11 @@ pnpm format:check
 
 ## 9. Risks
 
-- **A lost spend reply, or an insert failure, costs the day at figure 1** (§2.4). The browser retries a 503 into
-  `limited`. Accepted and recorded.
-- **Each Step 1 composition and each preset copy mints a row** (`room/use-generation.ts:1-12`). So at figure 1 a
-  consumer composes once a day. Parent §10's *"can regenerate inside one minted design without limit"* does not hold
+- **A lost spend reply, or an insert failure, costs one unit** (§2.4; the whole day only at figure 1, which was the
+  default until 2026-12-27 and is now 5). The browser retries a 503 into `limited`. Accepted and recorded.
+- **Each Step 1 composition and each preset copy mints a row** (`room/use-generation.ts:1-12`), and each still uses one
+  unit. At the default of 1 a consumer composed once a day; **since 2026-12-27 the default is 5**, so five a day (owner
+  decision; only the number changed). Parent §10's *"can regenerate inside one minted design without limit"* does not hold
   for Step 1 [src]. Whether any in-editor regeneration exists was not checked [inf].
 - **A write-token save from a signed-out pass holder cannot add premium.** This fails closed; signing in fixes it.
 - **The copy's existence check races a hide or a delete.** The spend lands and the copy answers 404. This is rare and
@@ -528,8 +531,9 @@ pnpm format:check
 - **A merge before the apply makes every consumer mint answer 503** (ADR 0204; W3 R3). Lemnaria is unaffected.
 - **Known limit, added 2026-12-27: the allowance is per account, not per person.** One person with several confirmed
   accounts has several allowances. It is bounded by the per-network mint limit (ADR 0147's bucket) and by the
-  registration limits, and changing networks avoids both. **Accepted for now; for the owner to confirm** (§10, Q-W4-5).
-- **Known limit, added 2026-12-27: the default of 1 refuses a second composition.** See §10, Q-W4-4.
+  registration limits, and changing networks avoids both. **Accepted for now by the owner, 2026-12-27** (§10, Q-W4-5).
+- **Superseded 2026-12-27 (answered): the default of 1 refused a second composition.** The owner accepted the
+  recommendation to raise it; the default is now 5 (§10, Q-W4-4).
 
 ## 10. Owner questions (none blocking; work proceeds on each recommendation)
 
@@ -538,8 +542,8 @@ pnpm format:check
 | Q-W4-1 | May a free account copy its own kitchen that holds premium bodies from a lapsed pass? | **Yes:** a copy is neither an insert nor a swap (Q8). Revisit if abuse shows. |
 | Q-W4-2 | May organization 1's staff or owner create kitchens through the consumer mint? | **No:** they hold no `design.edit.own`, so 403. They use the working copy. Revisit at M20 |
 | Q-W4-3 | Whose pass judges a save: the signed-in saver's, or the design owner's? | **The saver's.** It needs no new read and fails closed. The owner's would need `loadEditable` to return `account_id`. Built so (ADR 0172, dated note on D9) |
-| Q-W4-4 | **OPEN, added 2026-12-27, to settle before launch.** At the default figure of 1, should composing again be refused for the rest of the UTC day? | **Open to the owner; built at the default of 1.** Every Step 1 composition and every preset copy mints a kitchen, and a consumer mint spends the day's allowance. So after one composition, composing again, for instance after changing the room, answers 429 `DAILY_ALLOWANCE_REACHED`, the client shows `limited`, and nothing is offered again until the next UTC day. The same holds for a preset copy, and a mint and an account copy share one count. Source-verified: `apps/web/src/room/use-generation.ts:1-13` (a composition is a mint then a save; a preset copy is "the same mint-then-save"), `:226`, `:195`, `:372`; `consumer-mint.ts`; `free-allowance-figure.ts:4`. Whether the editor has an in-editor regeneration that avoids the mint was not checked. The figure is configuration, so a higher value needs no code. The owner may also rule that a composition inside one design is not a new kitchen |
-| Q-W4-5 | **Open for the owner to confirm, added 2026-12-27.** The allowance is per account, so one person with several confirmed accounts has several (§9) | **Accepted for now.** Bounded by the per-network mint limit and the registration limits |
+| Q-W4-4 | **ANSWERED by the owner, 2026-12-27 ("yes I accept recomendations"): raise it; the default is now 5** (commit `d4e97fc3`, `DEFAULT_FREE_NEW_KITCHENS_PER_DAY` in `free-allowance-figure.ts`, no environment variable added or changed). Composing in Step 1 and copying a preset still each use one unit; only the number changed. The text of the row below is the question as put, kept as history. At the default figure of 1, should composing again be refused for the rest of the UTC day? | **Open to the owner; built at the default of 1.** Every Step 1 composition and every preset copy mints a kitchen, and a consumer mint spends the day's allowance. So after one composition, composing again, for instance after changing the room, answers 429 `DAILY_ALLOWANCE_REACHED`, the client shows `limited`, and nothing is offered again until the next UTC day. The same holds for a preset copy, and a mint and an account copy share one count. Source-verified: `apps/web/src/room/use-generation.ts:1-13` (a composition is a mint then a save; a preset copy is "the same mint-then-save"), `:226`, `:195`, `:372`; `consumer-mint.ts`; `free-allowance-figure.ts:4`. Whether the editor has an in-editor regeneration that avoids the mint was not checked. The figure is configuration, so a higher value needs no code. The owner may also rule that a composition inside one design is not a new kitchen |
+| Q-W4-5 | **Accepted by the owner, 2026-12-27.** The allowance is per account, so one person with several confirmed accounts has several (§9) | **Accepted for now.** Bounded by the per-network mint limit and the registration limits |
 
 ## 11. Outcome (2026-12-27)
 
@@ -580,4 +584,10 @@ the parent plan, `docs/STATUS.md`.
 
 **Deferred:** W5 (the editor: locks, the `limited` wording, no prices) and W6 (English), not started and not asked for; the
 test audit and `pnpm ci:local` at the milestone's close; the owner's apply of `0061` and `0062` with grants before the
-merge, and the undoing of the test-database guard (parent §11). Q-W4-4 and Q-W4-5 before launch.
+merge, and the undoing of the test-database guard (parent §11).
+
+**Added 2026-12-27, after the closing commit (owner decisions; the text above is the outcome at `7fe98cf9`):** Q-W4-4
+answered, the default figure is now 5 (`d4e97fc3`); Q-W4-5 accepted. Neither is owed before launch any more. W5 is
+in progress (see `M21-W5-editor-plan.md`; no code yet), so "W5 not started" above is superseded. The coordinator ran
+web `tests/lib/server/entitlement`, `tests/app/api/designs` and `tests/lib/server/account` after the change: 87 files,
+2,614 passed [coord; relayed, the scribe ran nothing].

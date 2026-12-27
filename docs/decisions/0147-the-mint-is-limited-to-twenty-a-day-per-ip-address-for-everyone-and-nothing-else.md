@@ -275,4 +275,19 @@ production.** The earlier text above is not edited, and *Not done here* (2026-12
 - **A manufacturer organization is never asked.** Neither allowance store's getter is called for it, and its mint keeps
   this record's order and answers.
 - **Open to the owner:** the default of 1 means every Step 1 composition and every preset copy, each a mint, uses the
-  day's allowance (W4 plan §9, §10).
+  day's allowance (W4 plan §9, §10). **Answered 2026-12-27; see the note below.**
+
+### Note — 2026-12-27: the default is now 5 and the open question is answered (the scribe; the text above is not edited)
+
+The owner answered, on 2026-12-27, the recommendation put to them (*"1 per day blocks a consumer who changes the room and
+composes again. I recommend raising it, for example to 5."*) with *"yes I accept recomendations"* [doc-quoted: relayed by
+the coordinating session]. **Superseded in the amendment above:** *absent means **1*** is now **absent means 5**, and the
+*Open to the owner* bullet is answered. Commit `d4e97fc3` changed `DEFAULT_FREE_NEW_KITCHENS_PER_DAY` in
+`apps/web/src/lib/server/entitlement/free-allowance-figure.ts`, the `.env.example` comment and three test files
+[doc-quoted from the coordinator]. No environment variable was added or changed. Unchanged: composing in Step 1 and
+copying a preset each still use one unit; the range, fail-closed misconfiguration, the UTC day and everything else in the
+amendment. The coordinator ran web `tests/lib/server/entitlement`, `tests/app/api/designs` and
+`tests/lib/server/account`: 87 files, 2,614 passed [coord; the scribe ran nothing].
+
+The owner also accepted, for now, that several confirmed accounts of one person have several allowances: the allowance
+is per account, bounded by this record's per-network bucket and the registration limits.

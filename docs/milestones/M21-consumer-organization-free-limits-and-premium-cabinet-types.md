@@ -2,8 +2,10 @@
 
 > **W4 done on the branch, 2026-12-27** (`99781625`, `f1425be8`, `d4e78b0e`, `09686340`, `7fcfca8a`, `aff5f37e`,
 > `7fe98cf9`; not pushed, not merged, not on preview or production). Reviews (logic, clean code, security) closed with no
-> blockers; results and what was not run: [`M21-W4-server-checks-plan.md`](M21-W4-server-checks-plan.md) §11. **Next: W5,
-> not started and not asked for**, then W6. **Owner decision open before launch:** §10, last bullet.
+> blockers; results and what was not run: [`M21-W4-server-checks-plan.md`](M21-W4-server-checks-plan.md) §11. **Next: W5**
+> (asked for by the owner on 2026-12-27; **in progress**, plan [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md), no code yet), then W6.
+> **Owner decisions of 2026-12-27:** the free daily default is raised from 1 to 5 (`d4e97fc3`), and several accounts of one
+> person having several allowances is accepted for now (§9 Q1, §10).
 >
 > **STATUS: IN PROGRESS, NOT MERGED — 2026-12-26.** Branch `claude/m21-free-limits-aef6a8` (base `7ff63691`, nothing
 > pushed). **W1:** `b5f2d9fc`, in M18. **W2 done on the branch:** `5dae195a`, QA and the logic and clean-code reviews
@@ -533,7 +535,7 @@ layout carry a picture*).
 
 | # | Question | Recommendation (the plan proceeds on it) |
 | --- | --- | --- |
-| Q1 | The free figure: new kitchens a day per consumer account | **1**, as configuration (intent B: *"such as one new kitchen a day"*) |
+| Q1 | The free figure: new kitchens a day per consumer account | **Answered by the owner, 2026-12-27: 5**, as configuration (the default; `d4e97fc3`). The recommendation had been 1 (intent B: *"such as one new kitchen a day"*); it was raised because 1 blocked a consumer who changes the room and composes again |
 | Q2 | The day boundary | **UTC** for organization 1 (worldwide; the copy bucket already counts a UTC day); Lemnaria's Chișinău day is untouched |
 | Q3 | Does copying a kitchen spend the allowance | **Yes**: a copy is a mint (ADR 0147's intent, quoted at `limit-policy.ts:289-290`); otherwise a copy bypasses the figure |
 | Q4 | May an anonymous visitor create a kitchen in organization 1 | **No**: a signed-in, verified account is required to mint there (backlog 356: *"verified e-mail first"*); the allowance is per account, which an anonymous visitor does not have |
@@ -551,21 +553,21 @@ layout carry a picture*).
   *Corrected 2026-12-27 (W4 plan §5 item 8, §9; source-verified `room/use-generation.ts:1-13`): this does not hold for
   Step 1.* Each composition and each preset copy mints a row, so each uses the day's allowance. Whether the editor has an
   in-editor regeneration that avoids the mint was not checked.
-- **OPEN OWNER DECISION, before launch (added 2026-12-27; W4 plan §10, Q-W4-4).** At the default figure of 1, **every
-  Step 1 composition and every preset copy that mints a kitchen uses the day's allowance**, so composing again after
-  changing the room is refused (429 `DAILY_ALLOWANCE_REACHED`, shown as `limited`) until the next UTC day. W4 is built at
-  the default of 1; the figure is configuration (`CONSUMER_FREE_NEW_KITCHENS_PER_DAY`). Q1's recommendation of 1 rests on "such as one new
-  kitchen a day" and on §10's reading above that the count bounds kitchens, not compositions [inference]; it should be put
-  to the owner in this form.
+- **ANSWERED by the owner, 2026-12-27 (was: open owner decision before launch; W4 plan §10, Q-W4-4).** **Every Step 1
+  composition and every preset copy that mints a kitchen still uses one unit of the day's allowance**; what changed is
+  the number. W4 was built at a default of 1, where composing again after changing the room was refused (429
+  `DAILY_ALLOWANCE_REACHED`, shown as `limited`) until the next UTC day. The owner accepted the recommendation to
+  raise it, and the default is now 5 (`d4e97fc3`); the figure remains configuration
+  (`CONSUMER_FREE_NEW_KITCHENS_PER_DAY`). Q1's earlier recommendation of 1 is superseded.
 - **The allowance is per account, not per person** (added 2026-12-27; W4 plan §9). One person with several confirmed
-  accounts has several allowances, bounded by the per-network mint limit and the registration limits. Accepted for now;
-  for the owner to confirm.
+  accounts has several allowances, bounded by the per-network mint limit and the registration limits. **Accepted for
+  now by the owner, 2026-12-27.**
 - **Organization 1 is unreachable live until the host gate opens** (M18 §2 amendment; backlog 388). W4 and W5 are
   proved with fakes and mapped test hosts; their live arm waits for L2. A plan that reads W4 as "consumers can sign up"
   is wrong.
 - **A premium type with no premium row is a mechanism without a subject** (ADR 0118's tension). Mitigated by testing
   with injected tiers (W1-4, W2-1, W2-4, W4-4) so the first real premium row needs no new code.
-- **The allowance's count-before-mint loses one allowance on a failed mint** [inf]. Accepted at one a day; recorded
+- **The allowance's count-before-mint loses one allowance on a failed mint** [inf]. Accepted (written when the default was one a day; it is now five, one unit lost); recorded
   so a support case has the answer.
 - **Hiding prices by organization kind could leak through a shared component** that reads the price book directly.
   W5-3's DOM sweep is the guard; a component census is the reviewer's to ask for.
