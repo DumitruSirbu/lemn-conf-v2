@@ -14,8 +14,7 @@ import { spawnPersistenceCli } from "./support/spawn-persistence-cli.js";
 import type { SpawnedCliResult } from "./support/spawn-persistence-cli.js";
 
 const DECLARED_ENVIRONMENT = "test";
-// REVERT BEFORE M21's MERGE: `test` lists M21's database alone here; the revert restores lemn-conf-v2-staging.
-const LISTED_TEST_DATABASE = "lemn_conf_m21_test";
+const LISTED_TEST_DATABASE = "lemn-conf-v2-staging";
 const OTHER_VARIABLES_URL = `postgres://app:apppw@other-${FAKE_HOST}/appdb`;
 const EXITS_ON_ITS_OWN_WITHIN_MS = 15_000;
 const CREDENTIALS = `${FAKE_USER}:${FAKE_PASSWORD}`;

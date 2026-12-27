@@ -10,12 +10,13 @@
 > The plan: [`M21-W6-english-plan.md`](M21-W6-english-plan.md). Organization 1's switch to English is a production data change
 > for the owner.
 >
-> **Before the merge, in this order (none is done at the time of writing unless a hash is filled in):**
+> **Before the merge, in this order (items 1, 2 and 5 are done):**
 >
 > 1. The fix round's commit: `57b7a313`.
 > 2. The test audit's "cannot fail" row C-1 fixed (ADR 0152 Amendment A: it keeps the milestone open): fixed in `57b7a313`.
-> 3. Gates: ______ (`pnpm check`; `pnpm ci:local`'s database part is stood in for by CI, recorded; e2e is CI's). The results are not
->    written here until read.
+> 3. Gates: on `57b7a313`, all green but the guard's two tests (W7 plan §13.3). `pnpm check` on the branch's last commit is
+>    quoted in the pull request. CI stands in for `pnpm ci:local`'s live-database and e2e parts, which need the shared test
+>    database this branch may not use.
 > 4. `0061` and `0062` and their grants applied on preview, then on production, and read back (ADR 0204 d1): relayed that the owner
 >    approved and the coordinating session runs them from the named commit, the branch's last. **Not run yet.** Who runs
 >    them: ADR 0204, note of 2026-12-28.

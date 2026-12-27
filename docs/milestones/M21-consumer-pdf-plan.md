@@ -1,9 +1,8 @@
 # M21 W7 — A free PDF of the kitchen for consumer organizations: dispatch plan
 
 > **STATUS (2026-12-28): BUILT ON THE BRANCH `claude/m21-free-limits-aef6a8`, NOT CLOSED, NOT MERGED.** Slices S1 to S7 are
-> committed (commits and evidence: §13). A fix round was in progress when this was written (three defects found by hostile tests,
-> and one test the audit found could not fail); its commit and the final gate results are blank in §13.2 and §13.3. **No
-> criterion C-1 to C-18 is ticked as met here.** Owner answers of 2026-12-27 (typed in the M21 session): Q0 yes, Q1 yes, Q2 yes;
+> committed (commits and evidence: §13). The fix round is `57b7a313` (§13.2) and the gate results are in §13.3. The logic
+> review found C-1 to C-16 and C-18 met by the code; C-17's captures passed, 18 of 18 in Chromium, again after the fix round. Owner answers of 2026-12-27 (typed in the M21 session): Q0 yes, Q1 yes, Q2 yes;
 > Q3 to Q7 stay defaults; the PDF's look and the new Romanian are **not approved** (§13.4). The decisions are recorded in
 > [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md).
 > Two deviations from §4: no organization name in the PDF, and the title is *"Bucătăria ta"*. The older banners below are
@@ -622,7 +621,7 @@ limit, takes six clean-ups from the code-quality review, and closes the test aud
   by the temporary test-database guard.**
 - **Live tests on `lemn_conf_m21_test`, at `058f7fad`:** exclusive, 41 files, 1,546 passed, 1 skipped; shared, 16,269 passed, 408
   skipped, 2 failed (the guard pair); application role, 305 passed.
-- **Browser captures:** 18 of 18 in Chromium at 390 and 1440.
+- **Browser captures:** 18 of 18 in Chromium at 390 and 1440, on `f362a3d0` and again on `9a90c8e7`, after the fix round.
 - **Security review:** approve, its fixes made. **Code quality review:** no blocker. **Hostile tests (QA):** 273, three defects
   found, fixed in `57b7a313`.
 - **Logic review:** no blocker; C-1 to C-16 and C-18 match the code. It corrected C-7's wording (the writer's code is also

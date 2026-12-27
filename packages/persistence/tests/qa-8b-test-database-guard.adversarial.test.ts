@@ -109,23 +109,11 @@ describe("no fallback from TEST_DATABASE_URL to DATABASE_URL (ADR 0008)", () => 
   });
 });
 
-// REVERT BEFORE M21's MERGE: the allowlist is M21's database alone, so the shared names are refused and the near misses
-// are those of lemn_conf_m21_test; the revert moves lemnaria_test and lemn-conf-v2-staging back to the accepted names.
 describe("the guard admits an allowlisted name exactly, and nothing near one", () => {
   const urlNaming = (databaseName: string): string =>
     `postgres://${QA_CREDENTIALS}@${QA_HOST}/${databaseName}`;
 
   it.each([
-    "lemnaria_test",
-    "lemn-conf-v2-staging",
-    "lemn_conf_m23_test",
-    "lemn_conf_m23_dev",
-    "LEMN_CONF_M21_TEST",
-    "lemn_conf_m21_test2",
-    "lemn_conf_m21_test/",
-    "lemn_conf_m21_test%20",
-    "x/lemn_conf_m21_test",
-    "lemn_conf_m21_dev",
     "LEMNARIA_TEST",
     "Lemnaria_Test",
     "LEMN-CONF-V2-STAGING",
@@ -153,7 +141,7 @@ describe("the guard admits an allowlisted name exactly, and nothing near one", (
     );
   });
 
-  it.each(["lemn_conf_m21_test"])(
+  it.each(["lemnaria_test", "lemn-conf-v2-staging"])(
     "accepts the allowlisted name %s",
     (databaseName) => {
       stubTestVariable(urlNaming(databaseName));
@@ -228,23 +216,23 @@ describe("the guard allows a test URL only if both entry points would open it", 
   it.each([
     [
       "a pooled endpoint with sslmode and channel binding",
-      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b-pooler.eu-central-1.aws.neon.invalid/lemn_conf_m21_test?sslmode=require&channel_binding=require`,
+      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b-pooler.eu-central-1.aws.neon.invalid/lemn-conf-v2-staging?sslmode=require&channel_binding=require`,
     ],
     [
       "a direct endpoint",
-      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid/lemn_conf_m21_test?sslmode=require`,
+      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid/lemnaria_test?sslmode=require`,
     ],
     [
       "an endpoint option and a port",
-      `postgres://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid:5432/lemn_conf_m21_test?sslmode=require&options=endpoint%3Dep-fake-qa8b`,
+      `postgres://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid:5432/lemnaria_test?sslmode=require&options=endpoint%3Dep-fake-qa8b`,
     ],
     [
       "a percent-encoded password",
-      `postgresql://neondb_owner:p%40ss%2Fw0rd%3A@ep-fake-qa8b.eu-central-1.aws.neon.invalid/lemn_conf_m21_test`,
+      `postgresql://neondb_owner:p%40ss%2Fw0rd%3A@ep-fake-qa8b.eu-central-1.aws.neon.invalid/lemnaria_test`,
     ],
     [
       "a trailing newline",
-      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid/lemn_conf_m21_test\n`,
+      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid/lemnaria_test\n`,
     ],
   ])("still allows a real-shaped test URL: %s", (_shape, testUrl) => {
     stubTestVariable(testUrl);
@@ -298,7 +286,7 @@ describe("the guard allows a test URL only if both entry points would open it", 
     );
 
     expect(resolveTestDatabaseUrl()).toBe(
-      `postgresql://${QA_USER}:${PASSWORD_HEAD}${PASSWORD_TAIL}@${QA_HOST}/lemn_conf_m21_test`,
+      `postgresql://${QA_USER}:${PASSWORD_HEAD}${PASSWORD_TAIL}@${QA_HOST}/lemnaria_test`,
     );
   });
 });

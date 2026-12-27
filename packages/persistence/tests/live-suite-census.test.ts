@@ -661,12 +661,6 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "unit test of the resolver: sets its variables and connects nowhere",
   },
-  "qa-m21-w3-s0-guard.adversarial.test.ts": {
-    gate: "none",
-    lock: "none",
-    reason:
-      "M21 W3 S0 (REVERT BEFORE M21's MERGE): pins that the allowlist and the migration target check refuse every shared database and that an empty variable is absent; the URLs name an .invalid host and nothing connects",
-  },
   "migrate.already-applied.test.ts": {
     gate: "none",
     lock: "none",
@@ -1001,8 +995,6 @@ const READS_A_URL_WITHOUT_THE_GUARD: Readonly<Record<string, string>> = {
     "offline: sets and deletes the variables to read the two readers' refusals; the values name .invalid hosts and nothing connects",
   "test-database-url.test.ts":
     "offline: sets and deletes the variables to exercise the guard; it parses and refuses and nothing connects",
-  "qa-m21-w3-s0-guard.adversarial.test.ts":
-    "offline: stubs the variables to exercise the guard and the readers; the URLs name an .invalid host and nothing connects",
 };
 
 /**

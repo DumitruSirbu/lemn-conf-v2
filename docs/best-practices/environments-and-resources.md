@@ -151,8 +151,8 @@ holds its own copies of the three `lemn_conf_drill_*` databases.
 tests. `app_m18` has `CONNECT` and nothing else yet. The strings are in the M21 worktree's gitignored `.env.m21.local`
 (`M21_TEST_DATABASE_URL`, `M21_TEST_APPLICATION_DATABASE_URL`). Retiring it is the owner's decision.
 
-REVERT BEFORE M21's MERGE: on M21's branch the test guard allows this database alone, and the migrator refuses the shared
-test databases under any label (M21 W3 plan, D3). CI on that branch is red by that refusal until the revert.
+While M21 was unmerged its branch's test guard allowed this database alone. That guard was undone in M21's last commit, so
+the test-URL allowlist does not hold this name: a live run against it needs the name added again.
 
 ## Test-database isolation
 

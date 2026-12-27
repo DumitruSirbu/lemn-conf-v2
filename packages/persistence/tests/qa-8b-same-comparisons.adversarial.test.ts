@@ -43,10 +43,6 @@ const UNLISTED_NAMES: readonly string[] = [
   "lemnaria_test/",
   "lemnaria_test.",
   "lemnaria_test_",
-  // REVERT BEFORE M21's MERGE: near misses of the one name the allowlist holds on this branch.
-  "lemn_conf_m21_test2",
-  "LEMN_CONF_M21_TEST",
-  "lemn_conf_m21_test/",
   "x/lemn-conf-v2",
   QA_PASSWORD,
   `${QA_USER}:${QA_PASSWORD}@${QA_HOST}`,
