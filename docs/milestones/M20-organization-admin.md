@@ -1,6 +1,6 @@
 # M20 — Organization admin (launch step L3)
 
-> **STATUS: PLANNED — written 2026-12-12, re-checked 2026-12-27.** Nothing built. W0 can start from `main` now;
+> **STATUS: PLANNED — written 2026-12-12, re-checked 2026-12-27.** W0 built on local branch `m20-organization-admin`, unwired, not pushed.
 > W1 and W3 to W7 wait for [M23](M23-organization-sign-up.md) to merge (draft PR 40). **W2 (platform translations) merges
 > by itself, after M20's close**, when production serves by host (§5.2).
 > Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0, row L3; backlog 381, 346 (name and logo only), 347.
@@ -169,7 +169,7 @@ The price criteria apply to manufacturers only; the consumer organization's cust
   organization's canonical origin, from its own mail identity, and counts toward M23's mail limits.
 - **Acceptance** on that host creates the account through M23's provisioning store (the only importer of its variable).
 - **New migration replaces the `0060` function:** for `accounts` only, an insert into an existing organization passes
-  only for the holder of a mailed token ([ADR 0206](../decisions/0206-the-provisioning-role-may-read-the-invitation-columns-its-guard-judges.md),
+  only for the holder of a mailed token ([ADR 0206](../decisions/0206-the-provisioning-guard-admits-an-invited-account-only-for-its-mailed-token.md),
   Proposed). The accepting transaction carries the token; the database matches its hash, address, role and expiry,
   requires the inviter to still be an active administrator, locks the invitation and marks it accepted, all in that
   transaction. This path skips the id draw, so it **needs its own role check** (M23's W4 conditions).
@@ -312,7 +312,7 @@ which confirmed these). Each may be revisited by the owner.
 | Q10 | No change to what operators may do with prices | — |
 
 **Not decided under the delegation:** how the ADR 0201 guard admits an invitation (§5.5). The owner accepted that record
-personally, so it is drafted as Proposed ([ADR 0206](../decisions/0206-the-provisioning-role-may-read-the-invitation-columns-its-guard-judges.md))
+personally, so it is drafted as Proposed ([ADR 0206](../decisions/0206-the-provisioning-guard-admits-an-invited-account-only-for-its-mailed-token.md))
 and **blocks W6 only**.
 
 ## 10. Files likely to collide [src]

@@ -19,7 +19,9 @@ administrator invitation, insert the account with their own password and sign in
 ## Decision (proposed)
 
 A new migration makes the guard, for `accounts` only, call a `SECURITY DEFINER` function owned by the migration owner,
-with an empty `search_path`, executable by `app_provisioning`. The accepting transaction sets the mailed token
+with an empty `search_path`. `EXECUTE` is revoked from `PUBLIC`, which holds it by default, and granted to
+`app_provisioning` alone. No migration forces row level security, so the function, running as the tables' owner, is not
+bound by the policies and its organization filter is what scopes it. The accepting transaction sets the mailed token
 transaction-locally. The function, filtering by the row's organization explicitly:
 
 1. finds the invitation whose `token_hash` is the token's SHA-256, with the row's `email_normal_form` and `role`, not

@@ -1208,3 +1208,8 @@ does not compile. Its value is an organization id, or `"unresolved"` (`UNRESOLVE
 because the organization could not be told. No other field is added, and the closed lists of events and outcomes and the
 policy-name shape check are unchanged. This is the rule of [ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)'s
 2026-12-14 note (D3); the plan assigned the call sites to its Phase B slices (B4a, B4b).
+
+## Note, 2026-12-28 — `organization.manage`
+
+M20 W0 adds the capability `organization.manage` (settings and team), held by `administrator` only. No route asks for it
+yet. Invitations and `disabled_at` are later M20 waves.
