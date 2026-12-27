@@ -1,9 +1,12 @@
 // Adversarial QA of M10 wave U1: the catalog gate against the staff gate it says it stands beside, over every role the
 // domain names and both states of the address. The session read and the framework's redirect are replaced; the
 // capability table, the cookie name and both gates are the real ones.
-import { ROLES, type Role } from "@lemnaria/configurator-domain";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  ADMIN_PAGE_CAPABILITY,
+  ADMIN_PAGES,
+  ROLES,
+  type Role,
+} from "@lemnaria/configurator-domain";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -207,7 +210,9 @@ describe("the staff navigation, now that it lists the price dashboard's pages", 
   });
 
   it("lists the administrator the staff pages and then the built catalog pages, and nothing unbuilt, with the presets page after them", () => {
-    expect(staffNavigationOf(holder("administrator"))).toEqual([
+    expect(
+      staffNavigationOf(holder("administrator"), { kind: "manufacturer" }),
+    ).toEqual([
       "kitchens",
       "translations",
       "audit",
@@ -219,11 +224,10 @@ describe("the staff navigation, now that it lists the price dashboard's pages", 
   it.each(ROLE_NAMES.filter((role) => role !== "administrator"))(
     "lists a %s no catalog page, whatever pages are built",
     (role) => {
-      const navigation = staffNavigationOf(holder(role), [
-        "kitchens",
-        "audit",
-        ...CATALOG_PAGES,
-      ]);
+      const navigation = staffNavigationOf(holder(role), {
+        kind: "manufacturer",
+        builtPages: ["kitchens", "audit", ...CATALOG_PAGES],
+      });
 
       expect(navigation.filter((page) => isCatalogPage(page))).toEqual([]);
     },
@@ -231,46 +235,56 @@ describe("the staff navigation, now that it lists the price dashboard's pages", 
 
   it("lists an unconfirmed administrator nothing at all", () => {
     expect(
-      staffNavigationOf(holder("administrator", false), [
-        "kitchens",
-        "audit",
-        ...CATALOG_PAGES,
-      ]),
+      staffNavigationOf(holder("administrator", false), {
+        kind: "manufacturer",
+        builtPages: ["kitchens", "audit", ...CATALOG_PAGES],
+      }),
     ).toEqual([]);
   });
 
   it("lists the catalog pages in the closed list's order, whatever order the built list is given in", () => {
     expect(
-      staffNavigationOf(holder("administrator"), ["publish", "cabinets"]),
+      staffNavigationOf(holder("administrator"), {
+        kind: "manufacturer",
+        builtPages: ["publish", "cabinets"],
+      }),
     ).toEqual(["cabinets", "publish"]);
     expect(
-      staffNavigationOf(holder("administrator"), [...CATALOG_PAGES].reverse()),
+      staffNavigationOf(holder("administrator"), {
+        kind: "manufacturer",
+        builtPages: [...CATALOG_PAGES].reverse(),
+      }),
     ).toEqual([...CATALOG_PAGES]);
-    expect(staffNavigationOf(holder("administrator"), [])).toEqual([]);
+    expect(
+      staffNavigationOf(holder("administrator"), {
+        kind: "manufacturer",
+        builtPages: [],
+      }),
+    ).toEqual([]);
   });
 
   it("puts the staff pages before the catalog pages whatever order the built list is given in", () => {
     expect(
-      staffNavigationOf(holder("administrator"), [
-        "cabinets",
-        "audit",
-        "kitchens",
-      ]),
+      staffNavigationOf(holder("administrator"), {
+        kind: "manufacturer",
+        builtPages: ["cabinets", "audit", "kitchens"],
+      }),
     ).toEqual(["kitchens", "audit", "cabinets"]);
   });
 
   it("lists every page of the closed list to an administrator once all are built", () => {
     expect(
-      staffNavigationOf(holder("administrator"), [
-        "kitchens",
-        "audit",
-        ...CATALOG_PAGES,
-      ]),
+      staffNavigationOf(holder("administrator"), {
+        kind: "manufacturer",
+        builtPages: ["kitchens", "audit", ...CATALOG_PAGES],
+      }),
     ).toEqual(["kitchens", "audit", ...CATALOG_PAGES]);
   });
 
   it("never lists a page of the built list twice", () => {
-    const navigation = staffNavigationOf(holder("administrator"));
+    const navigation = staffNavigationOf(holder("administrator"), {
+      kind: "manufacturer",
+    });
 
     expect(new Set(navigation).size).toBe(navigation.length);
   });
@@ -294,26 +308,15 @@ describe("the catalog gate asked for each page", () => {
     },
   );
 
-  it("maps every catalog page to price.edit in the staff gate's table, and no staff page to it", () => {
-    const source = readFileSync(
-      join(import.meta.dirname, "../../src/lib/server/staff/staff-page.ts"),
-      "utf8",
+  it("maps every catalog page to price.edit in the gate's table, and no staff page to it", () => {
+    const priced = ADMIN_PAGES.filter(
+      (page) => ADMIN_PAGE_CAPABILITY[page] === "price.edit",
     );
-    const table = /CAPABILITY_OF_PAGE[^{]*\{([^}]*)\}/.exec(source)?.[1] ?? "";
-    const entries: Record<string, string | undefined> = {};
-    for (const [, page, capability] of table.matchAll(/(\w+):\s*"([\w.]+)"/g)) {
-      if (page !== undefined) entries[page] = capability;
-    }
 
-    for (const page of CATALOG_PAGES) {
-      expect(entries[page], page).toBe("price.edit");
-    }
-    expect(entries.kitchens).toBe("design.read.any");
-    expect(entries.audit).toBe("audit.read");
-    expect(entries.presets).toBe("preset.manage");
-    expect(entries.translations).toBe("translation.edit");
-    expect(Object.keys(entries).sort()).toEqual(
-      ["kitchens", "audit", "presets", "translations", ...CATALOG_PAGES].sort(),
-    );
+    expect(priced).toEqual([...CATALOG_PAGES]);
+    expect(ADMIN_PAGE_CAPABILITY.kitchens).toBe("design.read.any");
+    expect(ADMIN_PAGE_CAPABILITY.audit).toBe("audit.read");
+    expect(ADMIN_PAGE_CAPABILITY.presets).toBe("preset.manage");
+    expect(ADMIN_PAGE_CAPABILITY.translations).toBe("translation.edit");
   });
 });

@@ -333,13 +333,13 @@ describe("the menu entry", () => {
     expect(
       staffNavigationOf(
         { role: "administrator", isEmailVerified: true },
-        BUILT_CATALOG_PAGES,
+        { kind: "manufacturer", builtPages: BUILT_CATALOG_PAGES },
       ).filter((page) => ["cabinets", "hardware", "defaults"].includes(page)),
     ).toEqual(["cabinets", "hardware", "defaults"]);
     expect(
       staffNavigationOf(
         { role: "operator", isEmailVerified: true },
-        BUILT_CATALOG_PAGES,
+        { kind: "manufacturer", builtPages: BUILT_CATALOG_PAGES },
       ),
     ).not.toContain("hardware");
   });

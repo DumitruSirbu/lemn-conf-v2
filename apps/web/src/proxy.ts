@@ -71,6 +71,7 @@ const STAFF_SIGNED_IN_PAGES: readonly string[] = [
   "presets",
   "translations",
   "audit",
+  "settings",
 ];
 
 /** The price dashboard's family, `/{locale}/staff/catalog/{section}` and `/{locale}/staff/catalog/{section}/{id}`: the

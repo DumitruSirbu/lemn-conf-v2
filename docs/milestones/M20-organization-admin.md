@@ -1,7 +1,10 @@
 # M20 — Organization admin (launch step L3)
 
 > **STATUS: PLANNED — written 2026-12-12, re-checked 2026-12-27.** W0 built on local branch `m20-organization-admin`, unwired, not pushed.
-> W1 and W3 to W7 not started; their gate is [M23](M23-organization-sign-up.md) (merged, PR 40). **W2 (platform translations) merges
+> **W1 is split.** Its first slice (pages, navigation and the capability census, 2026-12-28) is built on the same branch.
+> The `404` of the catalog APIs by kind and the sent-only kitchens of the consumer organization wait until M21 gives API
+> admission the organization's kind; W1 stays open until then, and the `settings` and `team` page names arrive with
+> their screens (W4, W6). W3 to W7 not started; their gate is [M23](M23-organization-sign-up.md) (merged, PR 40). **W2 (platform translations) merges
 > by itself, after M20's close**, when production serves by host (§5.2).
 > Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0, row L3; backlog 381, 346 (name and logo only), 347.
 > Governing records: ADR 0197, 0172, 0173, 0178, 0186, 0188, 0201, 0202 (Proposed). Every wave follows

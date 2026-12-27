@@ -107,9 +107,19 @@ export const isCodeFile = (path: string): boolean =>
 export const ROUTE_FILE = /(^|\/)route\.(tsx?|jsx?)$/;
 export const isRouteFile = (path: string): boolean => ROUTE_FILE.test(path);
 
+/**
+ * `exportName` narrows the scan to the one export of that name, whatever kind of file it is in: what that export's body,
+ * and the local functions it calls, can call. The capability census asks it of one HTTP method at a time, and of a
+ * handler a route calls, which sits in a module that is not an entry file.
+ */
+export interface ScanOptions {
+  readonly exportName?: string | undefined;
+}
+
 /** A file that is not code (an icon, a sitemap.xml) calls nothing: it is in the census and no class takes it but the allowlist. */
 export function resolutionsOfAll(
   files: readonly EntrySource[],
+  { exportName }: ScanOptions = {},
 ): ReadonlyMap<string, Resolutions> {
   const codeFiles = files.filter((file) => isCodeFile(file.path));
   const program = programOf(codeFiles);
@@ -120,7 +130,10 @@ export function resolutionsOfAll(
   for (const file of codeFiles) {
     const tree = program.getSourceFile(virtualNameOf(file.path));
     if (tree === undefined) throw new Error(`${file.path} was not parsed`);
-    resolutions.set(file.path, new FileScan(tree, file.path, checker).scan());
+    resolutions.set(
+      file.path,
+      new FileScan(tree, file.path, checker, exportName).scan(),
+    );
   }
   return resolutions;
 }
@@ -195,6 +208,7 @@ class FileScan {
     private readonly tree: ts.SourceFile,
     private readonly path: string,
     private readonly checker: ts.TypeChecker,
+    private readonly onlyExport: string | undefined,
   ) {
     this.isRoute = isRouteFile(path);
     this.isClientComponent = hasUseClientDirective(tree);
@@ -212,6 +226,7 @@ class FileScan {
   }
 
   private isRequestTimeExport(name: string): boolean {
+    if (this.onlyExport !== undefined) return name === this.onlyExport;
     return this.isRoute ? HTTP_METHODS.has(name) : name === DEFAULT_EXPORT;
   }
 

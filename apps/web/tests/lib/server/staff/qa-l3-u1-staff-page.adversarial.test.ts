@@ -134,7 +134,10 @@ describe("the capability comes from the account's role and its confirmed address
     } as const;
 
     expect(
-      staffNavigationOf(clientCarryingCapabilities, ["kitchens", "audit"]),
+      staffNavigationOf(clientCarryingCapabilities, {
+        kind: "manufacturer",
+        builtPages: ["kitchens", "audit"],
+      }),
     ).toEqual([]);
   });
 });
