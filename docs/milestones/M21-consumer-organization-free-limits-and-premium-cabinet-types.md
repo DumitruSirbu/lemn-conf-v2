@@ -1,5 +1,15 @@
 # M21 — Consumer organization 1: free limits and premium cabinet types (roadmap §0, L4)
 
+> **W5 done on the branch, 2026-12-27** (`51225d86`, `29baf991`, `b26460bf`, `4ce9ae7e`, `59509d2c`, `84169a43`,
+> `92831032`; the owner's locked-row ruling is `4eb933fb`; not pushed, not merged, no migration applied). Results, deviations
+> and what was not run: [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md) §12. **Remaining for M21:** W6 (English); **W7, a
+> simple free PDF for consumer organizations, planned and not built** ([`M21-consumer-pdf-plan.md`](M21-consumer-pdf-plan.md);
+> W7 is a proposed number); the owner applies `0061` and `0062` and their grants before the merge; the test-database guard
+> is undone as the last commit before the merge (§11); `pnpm check`, `pnpm ci:local`, e2e, CI and the test audit.
+> **Owner rulings of 2026-12-27, relayed by the coordinating session** (ADR 0197, dated amendment): consumer organizations
+> show **no price** in version one and their pages mention none; and a simple free PDF replaces the quote request on the
+> consumer review (W7). The W4 line below, *"Next: W5"*, is history.
+
 > **W4 done on the branch, 2026-12-27** (`99781625`, `f1425be8`, `d4e78b0e`, `09686340`, `7fcfca8a`, `aff5f37e`,
 > `7fe98cf9`; not pushed, not merged, not on preview or production). Reviews (logic, clean code, security) closed with no
 > blockers; results and what was not run: [`M21-W4-server-checks-plan.md`](M21-W4-server-checks-plan.md) §11. **Next: W5**
@@ -213,6 +223,11 @@ backstop for a forged or stale client.
 
 *Dated 2026-12-27:* the owner ruled that the locked premium rows are shown and **ordered at the end of the list**; a
 misfit stays absent. See [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md) §10 B1 and the notes on ADR 0032 and 0107.
+
+*Dated 2026-12-27 (W5 built):* the client guard is a second judge, run in `applyResult` against the design before each
+command, so a locked type's count never rises in a session; it is stricter than the server in one direction only, and a
+premium body removed or swapped out cannot be put back in the same session (the note shown before both actions says so).
+A refused preset blocks only itself. Plan: [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md) §3.c, §12.4.
 
 *Corrected 2026-12-25 (§12, R2–R4).* **The [inf] above is falsified by the source.** A resize, a depth change and a
 dependent re-plan rebuild a seeded body through its catalogue equivalent and write the **equivalent's id**
@@ -514,6 +529,19 @@ A premium cabinet inserted during the pass but saved after it ends is refused.
 **For M22 (recorded here, not in M22's file):** bound `expires_at` when writing it (W3's check allows only
 `'2000-01-01'` up to before `'10000-01-01'`). Passes need backup and must be deleted with the account.
 
+**W5 built, 2026-12-27:** criteria W5-1 to W5-4 were built to as refined in [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md) §6; its §12 states what
+was run (coordinator-run, relayed) and what was not (no browser view of a consumer organization's own pages; iPhone Safari not
+tried). *Plan items replaced by later rulings:* the review and contact pages show no figure, and **their prose mentions no
+price either** (owner, relayed, ADR 0197 dated amendment 2026-12-27); W7 replaces the quote request.
+
+**For M22, corrected for what was built (recorded here, not in M22's file; W5 plan §11):**
+- Re-evaluate the locks when a pass is bought or expires in an open editor, and refresh them on sign-in and sign-out. W5
+  derives the list once, when the page renders.
+- Let a 422 recover without a reload. **As built, the `premium-locked` latch already clears when a load shows the stored
+  copy again, not only on a reload** (`releasePremiumLock`); a refusal of another kind stays.
+- **A refused preset blocks only itself**, so any other preset is still copied. Statuses clear on Back (coordinator,
+  relayed; the Back path was not read by the scribe).
+
 - **W5-1 (locked, with reason).** In organization 1 with a free account and an injected premium type, the offer
   appears, is disabled, and names its reason; it cannot be activated by keyboard or touch. In organization 2 the offer
   list is identical to `35c64aa5`'s.
@@ -574,6 +602,10 @@ layout carry a picture*).
   with injected tiers (W1-4, W2-1, W2-4, W4-4) so the first real premium row needs no new code.
 - **The allowance's count-before-mint loses one allowance on a failed mint** [inf]. Accepted (written when the default was one a day; it is now five, one unit lost); recorded
   so a support case has the answer.
+- **Organization 1 has no price book (W5 plan F1; found 2026-12-27).** Every price-dashboard row is Lemnaria's, so in a
+  consumer organization the review is refused (`PRICING_FAILED`) and the settings sheet offers no material or hardware. W5
+  hides prices correctly either way. Backlog 441; the W7 plan (§3.1) proposes a price-free catalogue and a book-free review
+  rather than seeding a book. The whole book would still reach a consumer page's data if one were seeded (backlog 442).
 - **Hiding prices by organization kind could leak through a shared component** that reads the price book directly.
   W5-3's DOM sweep is the guard; a component census is the reviewer's to ask for.
 

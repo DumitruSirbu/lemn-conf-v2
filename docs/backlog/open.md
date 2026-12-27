@@ -26,6 +26,26 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 445. A labelled price estimate for consumers, maybe later — RECORDED 2026-12-27 (M21 W5 close; owner, relayed)
+
+**What.** The owner, relayed by the coordinating session: *"Maybe we can only send a estimation with a clear claim that this is only a estimation based on internet researches and not a real price"*. Consumer organizations show no price in version one ([ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md), dated amendment 2026-12-27). This is a "maybe", **not to be built now**, with no wave and no source for such an estimate. **Depends on.** The owner's go, and ADR 0198 (the marketplace send, Proposed). **Owner:** unassigned.
+
+## 444. The account copy route's allowance refusal reads as a generic rate limit — RECORDED 2026-12-27 (M21 W5 close; W5 plan N9)
+
+**What.** [doc: W5 plan §10 N9, W4 plan §2.9] A copy of a kitchen from the account that is refused by the daily allowance reaches the client as `rate-limited`, not as the allowance's own code, so the customer is not told the day's free kitchens are spent. Not fixed in W5. **Fix direction.** Add the code to that route's wire, and word it as the mint's refusal is worded. **Owner:** unassigned.
+
+## 443. Sign-in from Step 1 cannot return to the room — RECORDED 2026-12-27 (M21 W5 close; W5 plan N6)
+
+**What.** [doc: W5 plan §3.e, §10 N6] The 401 `SIGN_IN_REQUIRED` prompt links to the login page, and `returnTo` accepts only `/{locale}/d/{id}` (`apps/web/src/account/return-path.ts`), while Step 1 has no design yet. So signing in lands at the start of the configurator. **Fix direction.** Widen `returnTo` to the room page, as a separate item **with a security review**. **Owner:** unassigned.
+
+## 442. The whole price book still reaches a consumer page's data — RECORDED 2026-12-27 (M21 W5 close; W5 plan N3, §3.a row 12)
+
+**What.** [doc: W5 plan §3.a row 12, §10 N3] W5 hides prices at render time by a display value decided on the server. `withActivePriceBook` still passes the whole active book to the client as a prop, so it travels in the page payload of every page it wraps. Today organization 1 has no book to ship (W5 plan F1), so nothing leaks. **Must be settled before any consumer organization gets a price book:** either the book is not handed to a consumer page, or the owner accepts that the payload carries it. W7's plan recommends a price-free catalogue instead of seeding a book, so none would be needed; that is a recommendation in a plan, not built. **Owner:** unassigned.
+
+## 441. Organization 1 has no price book, so its settings sheet offers no material or hardware and its review is refused — RECORDED 2026-12-27 (M21 W5 close; W5 plan F1, N1)
+
+**What.** [doc: W5 plan §3.a F1, §10 N1] Every price-dashboard row belongs to organization 2 (`0040`), and no migration inserts a book for organization 1. In a consumer organization the review is `PRICING_FAILED` and the settings sheet shows `optionsUnavailable`. W5 hides prices correctly either way. **Planned fix:** W7's price-free catalogue and book-free review, [`M21-consumer-pdf-plan.md`](../milestones/M21-consumer-pdf-plan.md) §3.1, rejects seeding a book (option B). W7 is planned and not built. **Owner:** the owner (Q1 of that plan).
+
 ## 440. The rule "one organization's failure fails the night" exists in three copies — RECORDED 2026-12-25 (M21 W3 offline part)
 
 **What.** The rule (an empty or failing organization list answers failure; one organization's failure does not skip the rest and makes the night `failed`) is written out in three places: `pruneEveryOrganization` (`apps/web/src/lib/server/rate-limit/prune-rate-limits.ts:121`), the staff digest (`runStaffChangeDigestForEveryManufacturer`, `apps/web/src/lib/server/staff/run-staff-change-digest-for-manufacturers.ts:61`), and `runForListedOrganizations` (`apps/web/src/lib/server/organization/run-for-listed-organizations.ts:47`, built in M21 W3, used only by `pruneDailyAllowance`). The helper's own doc comment says to change all three together. **Fix direction.** Fold the first two into the helper. **When:** after M23 merges, because it edits Lemnaria's rate-limit job and M23's diff. **Owner:** unassigned.
@@ -205,6 +225,8 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 ## 372. Build-pack PDF (dimensioned plan, elevations, cut list) — RECORDED 2026-12-11 (platform roadmap, P9)
 
 **What.** Report 02 §6 idea 1, ranked first for fit; priced in credits. **Depends on.** P4 (credits). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+*Note 2026-12-27:* the consumer organizations' **simple free PDF** (cabinet list, sizes, materials, hardware, a few images, no prices) is planned as M21 W7, [`M21-consumer-pdf-plan.md`](../milestones/M21-consumer-pdf-plan.md) §3.7. It builds the shared parts once (the room, settings and cabinet sections, the font, the writer, the fitted capture views). It is **not** this item: the dimensioned plan, elevations, cut list and the price in credits stay here. W7 is planned and not built.
 
 ## 371. The platform launch gate — RECORDED 2026-12-11 (platform roadmap, P8)
 

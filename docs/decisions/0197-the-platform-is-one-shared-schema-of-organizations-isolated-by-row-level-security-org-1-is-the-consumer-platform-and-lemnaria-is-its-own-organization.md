@@ -662,3 +662,65 @@ each output the owner pasted, and at the owner's request made the merge [run, 20
 - **In use.** On production after `0055`, a sign-in, a new design, its save and a save as preset answered 200 or 201, with no
   error in the log.
 - **Kept until the owner retires them:** the Neon branches `before-m18-preview` and `before-m18-production`.
+
+## Dated amendment — 2026-12-27, consumer organizations show no price in version one, and get a simple free PDF (decision 3; the earlier text is not edited)
+
+**Provenance.** Both rulings below are **relayed by the coordinating session**, which quoted the owner's chat words to the
+scribe. They were not typed in this repository session, and the scribe did not hear them. The wording is copied as relayed,
+typos included. Nothing here was run [doc-quoted, relayed].
+
+### Amendment 1 — no prices for consumer organizations in version one
+
+The owner, relayed:
+
+> "no prices will be shown only from a manufacturer whitelist, he will set them and will be possible to show them, for
+> simple users that will just use the configurator to build the 3D and renders , now prices can be show, like I mewntioned
+> maybe in future will be able to send to existing manufacturers regustered as whitelables but first version will not
+> include prices. Maybe we can only send a estimation with a clear claim that this is only a estimation based on internet
+> researches and not a real price"
+
+- **The ruling.** A consumer organization (kind `consumer`; today organization 1) shows **no price** in version one, and its
+  pages **mention none**. Prices come only from a manufacturer, who sets them, and they could reach a consumer later through
+  a send to a registered manufacturer (ADR 0198, Proposed). Nothing here prejudges that send.
+- **A reading, not the owner's words.** The sentence *"now prices can be show"* is read as **"cannot"** (*"now prices cannot
+  be shown"*). The reading is the coordinating session's and the scribe's; it is the only one that agrees with the sentences
+  around it (*"no prices will be shown"*, *"first version will not include prices"*). If the owner meant otherwise, this
+  amendment is wrong and needs a new one.
+- **What it replaces.** The W5 plan's default for N2, that prose naming a price without a figure is out of scope
+  ([`M21-W5-editor-plan.md`](../milestones/M21-W5-editor-plan.md) §3.a row 14, §10 N2). W5 hid every figure; the owner's
+  words reach the sentences too, and the W5 review-fix round (`92831032`) removed price prose from the consumer pages it
+  reached. **What still says "ofertă" or "Cere oferta"** (14 lines of `messages/ro.json` match `ofert`, by the scribe's
+  grep count of matching lines) **stays until the PDF wave replaces the call to action** (Amendment 2).
+- **A later maybe, not built and not planned.** *"Maybe we can only send a estimation with a clear claim …"*: a labelled
+  estimate, saying plainly that it rests on internet research and is not a real price. Recorded as a backlog item (445 in
+  `backlog/open.md`) with no owner and no wave.
+- **Unchanged.** Manufacturer organizations show prices as before. ADR 0198 stays Proposed.
+
+### Amendment 2 — a simple free PDF for consumer organizations
+
+The owner, relayed, on 3D renders and documents:
+
+> "hmm here i would provide or generate the 3D renders or Generate PDF that will include all details + renders"
+
+and, to the coordinator's question *"Build a simple consumer PDF right after W5?"*:
+
+> "Yes, simple PDF"
+
+- **The accepted proposal, as the coordinator relayed it.** *"Descarcă PDF"* **replaces the quote request** on the consumer
+  review page. The PDF lists the cabinets, sizes, materials and hardware, with a few images from the 3D view, and **no
+  prices**. It ships with the fix that opens the consumer review without a price list (organization 1 has none, W5 plan F1).
+  Photoreal renders stay later and paid (roadmap P6; backlog 362 to 365). Manufacturers are unchanged.
+- **Planned, not built.** It is proposed as wave **W7** of M21 (W6 is English); plan
+  [`M21-consumer-pdf-plan.md`](../milestones/M21-consumer-pdf-plan.md). The proposal, the one owner question still open (what a
+  consumer may choose for materials, hardware and accessories) and the review tier are there. Until it is built, the
+  consumer review still carries today's call to action.
+- **A later decision of its own.** The plan's §3.1 to §3.4 (the catalogue, in-browser generation, the fitted views) ask for
+  one ADR when W7 is built. This amendment records only the owner's two answers.
+
+### What this supersedes
+
+- Nothing in an ADR's text. The W5 plan's N2 default is replaced (Amendment 1), listed in
+  [`SUPERSESSIONS.md`](SUPERSESSIONS.md).
+- ADR 0148 (the review's refusals and its *"Cere oferta"* call to action) and ADR 0150 (the contact request) **stand for
+  manufacturer organizations**. For consumer organizations they are to be narrowed by W7's own record when it is built. They
+  are **not** amended here, because nothing replacing them exists yet.

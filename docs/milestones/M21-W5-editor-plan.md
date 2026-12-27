@@ -1,5 +1,13 @@
 # M21 W5 — The editor: dispatch plan
 
+> **STATUS: BUILT AND CLOSED ON THE BRANCH, 2026-12-27. Not pushed, not merged, no migration applied.** S1 to S11 are
+> committed on `claude/m21-free-limits-aef6a8`: `51225d86` (S1), `29baf991` (S2, S3), `b26460bf` (S4 to S6), `4eb933fb` (the
+> owner's locked-row ruling, docs), `4ce9ae7e` (S7, S8), `59509d2c` (S9, S10), `84169a43` (QA's tests, the S11 captures, and
+> a premium refusal of a preset copy is final), `92831032` (review fixes: a consumer organization's pages mention no price)
+> [git: the worktree's `logs/HEAD`, read by the scribe]. **Results, deviations and what was not run: §12.** The status and the
+> history below are kept as written; where they say *planned* or *not built*, §12 supersedes them.
+>
+> *As written, 2026-12-27 (history, superseded by the block above):*
 > **STATUS: PLANNED, 2026-12-27. Nothing built.** Written at `3150997c` on `claude/m21-free-limits-aef6a8`. The
 > coordinator was editing the parent plan, the W4 plan, ADR 0147 and `STATUS.md` while this was written (default free
 > figure 1 → 5, owner decision 2026-12-27). So those documents are cited by section, not by line.
@@ -464,6 +472,18 @@ add the login link for `sign-in-required`.
     (`:957-988`, `:1388`);
   - S1 adds `kind` to any `resolveRequestOrganization` mock that lacks it and renders through the wrapper (§4.1).
 
+**Built, 2026-12-27** [git: `logs/HEAD`]. The slice table below is the plan as written and is not edited.
+
+| Slice | Commit |
+| --- | --- |
+| S1 | `51225d86` |
+| S2, S3 | `29baf991` |
+| S4, S5, S6 | `b26460bf` |
+| S7, S8 | `4ce9ae7e` (after B1, `4eb933fb`) |
+| S9, S10 | `59509d2c` |
+| S11 captures | `84169a43` |
+| Review fixes (all slices) | `92831032` |
+
 | Slice | Items (max 5) | Production files | Paired tests (new unless marked) | Reading |
 | --- | --- | --- | --- | --- |
 | **S1 Price display: decision and editor chrome** | (1) display from kind in `withActivePriceBook`, throwing on an unknown kind; (2) `PriceDisplay` context and hook, default `"shown"`; (3) price row, breakdown and flagged total not rendered when hidden; (4) panel header price absent; (5) kitchen card price line absent | `lib/server/with-active-price-book.tsx`; `price/price-book-provider.tsx`; `app/configurator/configure/configure-screen.tsx`; `panel/use-panel-view.ts`; `account/kitchens/kitchen-card.tsx` | `tests/lib/server/with-active-price-book.display.test.tsx`; `tests/price/price-display-context.test.tsx`; `tests/app/configurator/configure/consumer-price-chrome.dom.test.tsx`; `tests/panel/consumer-panel-price.test.ts`; `tests/account/kitchens/consumer-kitchen-card.test.tsx` | This plan §1, §3.a, §3.b (display), §4.1; parent §6.6; ADR 0062 seam 1; ADR 0199 d2–d4; ADR 0197 d3, d6; DEVELOPMENT-SPEC §9 item 7 and its 2026-12-12 note; `with-active-price-book.tsx`; `price/{price-book-provider,price-book-root,use-priced-design,price-bar,flagged-total-warning}.ts(x)`; `configure-screen.tsx:100-140,300-400`; `panel/panel-model.ts:385-476`; `lib/server/organization/request-organization.ts`; `tests/support/vitest.setup.ts:95-112`; `tests/price/price-wiring.adversarial.test.ts` (must stay green unchanged) |
@@ -656,7 +676,7 @@ pnpm format:check
 | # | Question | Recommendation |
 | --- | --- | --- |
 | N1 | Organization 1 has no price book (F1), so it shows no material or hardware choice and its review is refused. Seed a book (L3's template), or build a price-free tier offer? | Decide with L3 before launch. W5 hides prices correctly in both cases |
-| N2 | The prose that mentions price without a figure (§3.a #14), including contact's *"revine cu prețul final"*. What does a consumer's review and contact do at all? | Out of W5. A copy pass once the owner rules on organization 1's review and contact (marketplace, ADR 0198) |
+| N2 | The prose that mentions price without a figure (§3.a #14), including contact's *"revine cu prețul final"*. What does a consumer's review and contact do at all? | Out of W5. A copy pass once the owner rules on organization 1's review and contact (marketplace, ADR 0198). ***Closed 2026-12-27 by the owner's ruling, relayed:*** no prices for consumer organizations in version one, and their pages mention none (ADR 0197, dated amendment 2026-12-27). This default is replaced. *"ofertă"* and *"Cere oferta"* remain until the PDF wave (M21 W7, planned) replaces the call to action |
 | N3 | The active book still travels in the page payload for a consumer. | Accept until the marketplace. Today organization 1 has none to ship |
 | N4 | "premium" for the cabinet tier, beside the hardware tier named Premium | Keep it for now. The owner may name it otherwise; the key does not change |
 | N5 | Allowance wording: "after midnight (UTC)", or the local time computed from `Retry-After` | UTC wording: it is exact, and needs no clock read |
@@ -684,3 +704,100 @@ pnpm format:check
   - N2 (price prose);
   - N6 (`returnTo` from Step 1);
   - N9 (the copy route's code).
+
+*Done 2026-12-27 (the scribe), in the order listed above:*
+- **ADR 0032, 0107 and DEVELOPMENT-SPEC §13.1:** done earlier, with the B1 line in `SUPERSESSIONS.md`.
+- **Parent plan:** §7 W5 row, §8 W5, §6.3 and §10 now point here (dated notes, text not edited).
+- **M22 hand-over:** recorded in the parent plan's W5 section, corrected for what was built (§12.4).
+- **Backlog:** N1 is 441, N3 is 442 (added: the plan's §11 list omitted it), N6 is 443, N9 is 444. **N2 has no entry: it is
+  closed** by the owner's ruling (§10 N2). The labelled estimate is 445; backlog 372 points at the PDF wave.
+- **ADR 0197:** a dated amendment, 2026-12-27, for the two owner rulings (§12.3).
+
+## 12. Close-out, 2026-12-27 (the scribe, at `92831032`)
+
+**Evidence tiers.** **[git]** the commit list, read from the worktree's `logs/HEAD` by the scribe. **[run, relayed]** run by
+the coordinating session on the tree that became `92831032` and handed to the scribe; **the scribe re-ran nothing and
+copied each number as relayed**. **[src]** read in this tree by the scribe. **[doc]** a repository document.
+
+### 12.1 Shipped scope
+
+All of §1's five goals are built on the branch, in organization kind `consumer` only: locked insert and swap offers, ordered
+last (owner, B1); locked presets with Select disabled and no mint; no price on the editor, review, contact, share view and
+kitchen cards; the allowance, sign-in and confirmed-account refusals worded without a number; the 422 `premium-locked`
+status; captures at 390 x 844 [git; commit list in the header and §5]. **Not pushed, not merged, no migration applied.**
+No production flag makes any type premium, so **no type is premium today** (§1, Q5).
+
+### 12.2 Verification actually performed [run, relayed]
+
+On the tree that became `92831032`:
+
+- Domain and persistence builds, both typechecks, the whole-tree format check and the web lint: exit 0.
+- Domain tests: 573 files, 16,355 passed, 1 skipped. Web tests: 1,721 files, 41,225 passed, 3 skipped.
+- The commit hook ran and passed.
+- Captures: 7 of 7, against `lemn_conf_m21_test` (§3.f, B2).
+
+**Reviews.** The combined, logic and visual reviews all approved with fixes, and the fixes are in `92831032`. QA found one
+defect, **D1**, fixed in `84169a43`. [coordinator, relayed; the review reports were not read by the scribe]
+
+### 12.3 Decisions of 2026-12-27 recorded after the build
+
+Both are **relayed by the coordinating session**, not typed in a repository session. Full words and provenance: ADR 0197,
+dated amendment 2026-12-27.
+
+1. **No prices for consumer organizations in version one, and their pages mention none.** The owner's *"now prices can be
+   show"* is read as "cannot" (the coordinator's reading and the scribe's, not the owner's words). Replaces this plan's N2
+   default; `92831032` removed the price prose from the pages it reached.
+2. **A simple free PDF for consumer organizations.** *"Yes, simple PDF"* to *"Build a simple consumer PDF right after W5?"*.
+   *"Descarcă PDF"* replaces the quote request on the consumer review, with no prices. Planned as **W7**, not built:
+   [`M21-consumer-pdf-plan.md`](M21-consumer-pdf-plan.md). One owner question is open: what a consumer may choose for
+   materials, hardware and accessories (default: three materials, three hardware tiers under current names, no accessories).
+
+### 12.4 Deviations, with rationale
+
+- **The locked row is shown, ordered after the usable rows** (owner, B1). The plan as first written said a lock never reorders
+  the list; §1 and §3.e carry the correction. Rationale: the owner's ruling, after seeing a drawing.
+- **N2 is closed, not deferred** (§12.3, item 1). Rationale: the owner's ruling.
+- **A refused preset blocks only itself.** The commit subject of `84169a43` reads *"a premium refusal of a preset copy is
+  final"*. The source's own comment says the refusal *"is that preset's alone (`refusedPresetIds`), so any other preset is
+  still copied"* [src: `room/use-generation.ts`, `PresetCopyStatus`], and the coordinator relays the same. **The subject line
+  is the looser wording**; the code is the record.
+- **The latch on a 422 is wider than §4.7 planned.** §4.7 said recovery is a reload. Built: the `premium-locked` latch also
+  clears when a load shows the stored copy again, not only on reload (`releasePremiumLock`, [src: `persistence/save-coalescer.ts`]).
+  A refusal other than `premium-locked` stays. The coordinator also relays that statuses clear on Back; the scribe read only
+  that the copy and compose state has a "pure state clear" on leaving composition [src: `room/use-generation.ts`], and did
+  not verify the Back path itself.
+
+### 12.5 What was not done
+
+- **`pnpm check` and `pnpm ci:local`, the default e2e suite, CI and the test audit.** Owed at M21's close.
+- **A consumer organization's own price-free pages in a browser.** The captures run on Lemnaria's host (organization 2),
+  rewriting the server's list with `page.route` (§3.f), so what they show is the locked row and the locked preset, not a
+  price-free consumer page. [inference] The price-free claim therefore rests on the tests and the review rounds, not on a browser view; falsified by
+  a price visible on a consumer host.
+- **iPhone Safari.** Not tried.
+- **Romanian wording of the new messages** has not been approved by the owner (every Romanian sentence in §3.e is a
+  proposal; the Russian stays a draft, ADR 0095).
+
+### 12.6 Accepted as is
+
+One Russian locked row measured **87.7 px**, over the **76 to 86 px** band (§3.e), because its name and its reason take two
+lines each [coordinator, relayed: "accepted as is"; who accepted it was not stated]. It was not changed.
+
+### 12.7 Deferred, with an owner or a wave
+
+| Item | Where it goes |
+| --- | --- |
+| Organization 1 has no price book (N1) | Backlog 441; planned fix in W7 (plan §3.1) |
+| The whole book in a consumer page's data (N3), to be settled **before any consumer organization gets a price book** | Backlog 442 |
+| Sign-in from Step 1 cannot return to the room (N6) | Backlog 443, with a security review |
+| The copy route's allowance refusal reads as a generic rate limit (N9) | Backlog 444 |
+| A labelled price estimate, "maybe later", not to be built now | Backlog 445 |
+| Re-evaluating locks on a pass bought or expired in an open editor, on sign-in and sign-out; recovery from a 422 | M22, in the parent plan's W5 section (hand-over notes) |
+| The simple consumer PDF and the book-free consumer review | W7, planned: [`M21-consumer-pdf-plan.md`](M21-consumer-pdf-plan.md) |
+| English | W6 |
+
+### 12.8 Documentation updated
+
+ADR 0197 (dated amendment, with the owner's words and provenance); `decisions/SUPERSESSIONS.md` (one line, N2's default);
+this plan; the parent M21 plan; `M21-consumer-pdf-plan.md` (a status note only); `BACKLOG.md` and `backlog/open.md` (441 to
+445, and a note on 372); `docs/STATUS.md`.

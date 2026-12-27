@@ -404,7 +404,7 @@ status corrections, in one of these two files:
 | 369 | Gate G4, before organization 1 opens to the public | open.md — recorded 2026-12-11; platform roadmap P8 (`PLATFORM_ROADMAP.md`) |
 | 370 | Gate G5, before the marketplace opens | open.md — recorded 2026-12-11; platform roadmap P8 (`PLATFORM_ROADMAP.md`) |
 | 371 | The platform launch gate | open.md — recorded 2026-12-11; platform roadmap P8 (`PLATFORM_ROADMAP.md`) |
-| 372 | Build-pack PDF | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
+| 372 | Build-pack PDF | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`); the consumers' simple free PDF is M21 W7, a separate item (planned) |
 | 373 | 360° and 4K renders, and AR export | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
 | 374 | Affiliate links | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
 | 375 | Ads and sponsored manufacturer cards | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
@@ -444,6 +444,11 @@ status corrections, in one of these two files:
 | 409 | The M18 test audit was partial: about 390 web and several persistence test files only searched | open.md — recorded 2026-12-23 (M18 close) |
 | 430 | Two M10 release-note items were owed and had no backlog entry | open.md — recorded 2026-12-25 (documentation clean-up); not re-checked |
 | 440 | The rule "one organization's failure fails the night" exists in three copies | open.md — recorded 2026-12-25 (M21 W3 offline part) |
+| 441 | Organization 1 has no price book, so its settings sheet offers no tiers and its review is refused | open.md — recorded 2026-12-27 (M21 W5 close); planned fix: M21 W7 |
+| 442 | The whole price book still reaches a consumer page's data | open.md — recorded 2026-12-27 (M21 W5 close); before any consumer organization gets a book |
+| 443 | Sign-in from Step 1 cannot return to the room | open.md — recorded 2026-12-27 (M21 W5 close); needs a security review |
+| 444 | The account copy route's allowance refusal reads as a generic rate limit | open.md — recorded 2026-12-27 (M21 W5 close) |
+| 445 | A labelled price estimate for consumers, maybe later | open.md — recorded 2026-12-27 (M21 W5 close; owner, relayed); not to be built now |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

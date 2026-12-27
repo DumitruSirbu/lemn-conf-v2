@@ -11,6 +11,11 @@
 > close commit before dispatch, and the coordinator adds what changed to their *Reading* cells as an addition.
 > Parent: [the M21 plan](M21-consumer-organization-free-limits-and-premium-cabinet-types.md) §1, §2. W5:
 > [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md) §3.a (F1, F2), §4.1, §10 N1–N3.
+> **Dated 2026-12-27, W5 closed (`92831032`):** the two owner rulings behind this wave are recorded, relayed by the
+> coordinating session, in ADR 0197's dated amendment of 2026-12-27 (no price for consumer organizations in version one, and a
+> simple free PDF). The W5 fix round named above is committed (the worktree was clean at HEAD `92831032` when the scribe
+> started), and `tests/support/price-words.ts` is in the tree [src: file present]. **This plan is still planned, nothing
+> built.** W5's close-out is [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md) §12. Q1 is still the one open owner question.
 > **Owner's words (relayed):** *"Yes, simple PDF"*, and earlier *"…Generate PDF that will include all details + renders"*.
 > **Recommended tier: Full, plus security and visual review** (§7). **One new dependency: `jspdf` 4.2.1, MIT** (§3.2).
 > **One new static asset: Noto Sans Regular, OFL-1.1.** No migration, no environment variable, no new route.

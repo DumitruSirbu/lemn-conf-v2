@@ -90,6 +90,13 @@ replaced it — nothing is deleted or rewritten silently.
   **Narrow later exception, owner, 2026-12-27:** a premium cabinet the account may not use is shown **locked**, with its
   reason, **at the end of the list**, and only where `offersFor` already offers the row. A misfit stays absent. See the
   dated notes on **ADR 0032** and **ADR 0107**.
+- **M21 W5 plan, N2's default** (*prose that names a price without a figure is out of W5*, `milestones/M21-W5-editor-plan.md`
+  §3.a row 14, §10 N2) → **replaced** by the owner's ruling of 2026-12-27, relayed by the coordinating session: a consumer
+  organization shows no price in version one and its pages mention none (**ADR 0197**, dated amendment 2026-12-27,
+  Amendment 1). The sentence *"now prices can be show"* is read as "cannot", a reading and not the owner's words. W5's
+  review-fix round (`92831032`) took the prose out of the pages it reached; *"ofertă"* and *"Cere oferta"* stay until the
+  PDF wave (W7, planned, not built) replaces the call to action. **ADR 0148** and **ADR 0150** stand for manufacturers and
+  are not yet narrowed for consumers.
 - **ADR 0104**'s frame-D2A declaration `de la {{ priceTotal }} MDL` at `700 21px` → **overridden for
   the prefix** by the owner's ruling of 2026-09-10 (**ADR 0104** Amendment A1, **ADR 0107** decision
   6): label 400, amount 700, on all four figure surfaces. The frame's number stays quoted in place —
