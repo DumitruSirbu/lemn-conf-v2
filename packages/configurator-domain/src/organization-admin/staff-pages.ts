@@ -35,17 +35,26 @@ export const ADMIN_PAGE_CAPABILITY: Readonly<Record<AdminPage, Capability>> = {
   team: "user.manage",
 };
 
-/** The consumer organization shows no prices (owner, 2026-12-27), so it has no price dashboard. */
-const PRICE_CAPABILITY: Capability = "price.edit";
+const PRICE_PAGES: readonly AdminPage[] = [
+  "cabinets",
+  "hardware",
+  "materials",
+  "accessories",
+  "defaults",
+  "publish",
+];
+
+/** Whether an organization of this kind shows prices at all. The consumer organization shows none. */
+export function showsPrices(kind: AdminOrganizationKind): boolean {
+  return kind === "manufacturer";
+}
 
 /** Whether an organization of this kind has the page at all, whoever asks. A page it has not is not found. */
 export function hasAdminPage(
   kind: AdminOrganizationKind,
   page: AdminPage,
 ): boolean {
-  return (
-    kind === "manufacturer" || ADMIN_PAGE_CAPABILITY[page] !== PRICE_CAPABILITY
-  );
+  return showsPrices(kind) || !PRICE_PAGES.includes(page);
 }
 
 /**

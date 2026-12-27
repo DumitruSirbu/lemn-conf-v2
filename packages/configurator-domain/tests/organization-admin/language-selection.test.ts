@@ -1,4 +1,4 @@
-// Adversarial QA of M20 W0: which languages an organization may offer. The platform's list is an argument, so the
+// Which languages an organization may offer. The platform's list is an argument, so the
 // same selection must change verdict when only that list changes (M21 adds `en`).
 import { fc, test as propertyTest } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";

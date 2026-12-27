@@ -1,5 +1,5 @@
 // Files the logo re-encoder is asked about, generated here so no binary is checked in. Everything is built from
-// `sharp` (already a dependency of the app) and from hand-assembled container bytes, so a fixture can carry what
+// `sharp` and from hand-assembled container bytes, so a fixture can carry what
 // `sharp` would never write: GPS, a forged size, a second format after the first one's end.
 import { crc32 } from "node:zlib";
 

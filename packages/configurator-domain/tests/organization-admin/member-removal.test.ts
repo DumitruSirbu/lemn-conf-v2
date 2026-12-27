@@ -1,5 +1,5 @@
-// Adversarial QA of M20 W0: who may disable whom. Self-removal and the last active administrator are refused, a
-// disabled administrator is not one, and a repeated row is not a second one.
+// Who may disable whom. Nobody removes themself, and only an active, confirmed administrator removes anyone,
+// so the last one cannot be removed.
 import { fc, test as propertyTest } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
@@ -14,8 +14,9 @@ function member(
   accountId: string,
   role: Role,
   isDisabled = false,
+  isEmailVerified = true,
 ): OrganizationMember {
-  return { accountId, role, isDisabled };
+  return { accountId, role, isDisabled, isEmailVerified };
 }
 
 function judge(
@@ -39,7 +40,12 @@ function afterDisabling(
 function activeAdministratorCount(members: readonly OrganizationMember[]) {
   return new Set(
     members
-      .filter((each) => each.role === "administrator" && !each.isDisabled)
+      .filter(
+        (each) =>
+          each.role === "administrator" &&
+          each.isEmailVerified &&
+          !each.isDisabled,
+      )
       .map((each) => each.accountId),
   ).size;
 }
@@ -67,49 +73,29 @@ describe("removing yourself", () => {
     expect(judge("a", "a", [member("b", "administrator")])).toBe("self");
   });
 
-  it("is refused before the last-administrator reason, and before the not-a-member one", () => {
+  it("is refused before the actor and the not-a-member reasons", () => {
     expect(judge("a", "a", [member("a", "administrator", true)])).toBe("self");
     expect(judge("c", "c", [member("c", "client")])).toBe("self");
   });
 });
 
 describe("removing someone who is not a removable staff member", () => {
-  it("answers not-a-staff-member for an account the organization does not hold", () => {
-    expect(judge("a", "ghost", [member("a", "administrator")])).toBe(
-      "not-a-staff-member",
-    );
-  });
+  const administrator = member("a", "administrator");
 
-  it("answers not-a-staff-member against an empty organization", () => {
-    expect(judge("a", "b", [])).toBe("not-a-staff-member");
-  });
-
-  it("answers not-a-staff-member for a client, who is not staff", () => {
-    expect(
-      judge("a", "c", [member("a", "administrator"), member("c", "client")]),
-    ).toBe("not-a-staff-member");
-  });
-
-  it("answers not-a-staff-member for an operator that is already disabled", () => {
-    expect(
-      judge("a", "o", [
-        member("a", "administrator"),
-        member("o", "operator", true),
-      ]),
-    ).toBe("not-a-staff-member");
-  });
-
-  it("answers not-a-staff-member for an administrator that is already disabled, even the last one's partner", () => {
-    expect(
-      judge("a", "b", [
-        member("a", "administrator"),
-        member("b", "administrator", true),
-      ]),
-    ).toBe("not-a-staff-member");
+  it.each<[string, readonly OrganizationMember[]]>([
+    ["an account the organization does not hold", [administrator]],
+    ["a client", [administrator, member("t", "client")]],
+    ["a disabled operator", [administrator, member("t", "operator", true)]],
+    [
+      "a disabled administrator",
+      [administrator, member("t", "administrator", true)],
+    ],
+  ])("answers not-a-staff-member for %s", (_case, members) => {
+    expect(judge("a", "t", members)).toBe("not-a-staff-member");
   });
 
   it("does not take an account id for another by prefix, case or whitespace", () => {
-    const members = [member("abc", "operator"), member("a", "administrator")];
+    const members = [member("abc", "operator"), administrator];
 
     for (const target of ["ab", "ABC", "abc ", " abc", ""]) {
       expect(judge("a", target, members)).toBe("not-a-staff-member");
@@ -117,153 +103,55 @@ describe("removing someone who is not a removable staff member", () => {
   });
 });
 
-describe("removing an operator", () => {
-  it("is allowed when the organization has an administrator", () => {
-    expect(
-      judge("a", "o", [member("a", "administrator"), member("o", "operator")]),
-    ).toBe("allowed");
+describe("an actor who is not an active administrator", () => {
+  const target = member("t", "operator");
+
+  it.each<[string, readonly OrganizationMember[]]>([
+    ["is not in the organization", [target]],
+    ["is an operator", [member("x", "operator"), target]],
+    ["is a client", [member("x", "client"), target]],
+    ["is disabled", [member("x", "administrator", true), target]],
+    [
+      "has not confirmed the address",
+      [member("x", "administrator", false, false), target],
+    ],
+  ])("is refused when the actor %s", (_case, members) => {
+    expect(judge("x", "t", members)).toBe("actor-not-an-active-administrator");
   });
 
-  it("is allowed even when no administrator is active, because it cannot lower that count", () => {
-    expect(
-      judge("o1", "o2", [
-        member("o1", "operator"),
-        member("o2", "operator"),
-        member("a", "administrator", true),
-      ]),
-    ).toBe("allowed");
-  });
-});
-
-describe("removing an administrator", () => {
-  it("is refused when it is the only one", () => {
-    expect(
-      judge("o", "a", [member("a", "administrator"), member("o", "operator")]),
-    ).toBe("last-administrator");
-  });
-
-  it("is allowed when another administrator is active", () => {
-    expect(
-      judge("b", "a", [
-        member("a", "administrator"),
-        member("b", "administrator"),
-      ]),
-    ).toBe("allowed");
-  });
-
-  it("is refused when the only other administrator is disabled", () => {
-    expect(
-      judge("o", "a", [
-        member("a", "administrator"),
-        member("b", "administrator", true),
-        member("o", "operator"),
-      ]),
-    ).toBe("last-administrator");
-  });
-
-  it("is refused when every other administrator is disabled, however many there are", () => {
-    const disabledAdministrators = Array.from({ length: 25 }, (_, index) =>
-      member(`d${String(index)}`, "administrator", true),
+  it("is told so before anything about the target", () => {
+    expect(judge("x", "ghost", [member("x", "operator")])).toBe(
+      "actor-not-an-active-administrator",
     );
-
-    expect(
-      judge("o", "a", [
-        ...disabledAdministrators,
-        member("a", "administrator"),
-        member("o", "operator"),
-      ]),
-    ).toBe("last-administrator");
-  });
-
-  it("is refused when the other active staff are operators and clients only", () => {
-    expect(
-      judge("o", "a", [
-        member("a", "administrator"),
-        member("o", "operator"),
-        member("c", "client"),
-      ]),
-    ).toBe("last-administrator");
-  });
-
-  it("is allowed when one of several others is active, wherever it stands in the list", () => {
-    const others = [
-      member("d1", "administrator", true),
-      member("d2", "administrator", true),
-    ];
-
-    expect(
-      judge("o", "a", [
-        ...others,
-        member("a", "administrator"),
-        member("b", "administrator"),
-      ]),
-    ).toBe("allowed");
-    expect(
-      judge("o", "a", [
-        member("b", "administrator"),
-        member("a", "administrator"),
-        ...others,
-      ]),
-    ).toBe("allowed");
   });
 });
 
-describe("a row that appears twice", () => {
-  it("does not make the last administrator two: the target repeated is still the last", () => {
-    expect(
-      judge("o", "a", [
-        member("a", "administrator"),
-        member("a", "administrator"),
-        member("o", "operator"),
-      ]),
-    ).toBe("last-administrator");
-  });
+describe("an active administrator", () => {
+  const actor = member("a", "administrator");
 
-  it("does not make a disabled administrator active by repeating it", () => {
-    expect(
-      judge("o", "a", [
-        member("a", "administrator"),
-        member("b", "administrator", true),
-        member("b", "administrator", true),
-        member("o", "operator"),
-      ]),
-    ).toBe("last-administrator");
-  });
-
-  it("does not count the actor as the target's replacement when the actor is listed twice and disabled", () => {
-    expect(
-      judge("x", "a", [
-        member("a", "administrator"),
-        member("x", "administrator", true),
-        member("x", "administrator", true),
-      ]),
-    ).toBe("last-administrator");
-  });
-
-  it("still allows the removal when the other administrator is repeated", () => {
-    expect(
-      judge("o", "a", [
-        member("a", "administrator"),
-        member("b", "administrator"),
-        member("b", "administrator"),
-        member("o", "operator"),
-      ]),
-    ).toBe("allowed");
+  it.each<[string, OrganizationMember]>([
+    ["an operator", member("t", "operator")],
+    ["another administrator", member("t", "administrator")],
+    [
+      "an unconfirmed administrator",
+      member("t", "administrator", false, false),
+    ],
+  ])("may remove %s", (_case, target) => {
+    expect(judge("a", "t", [actor, target])).toBe("allowed");
   });
 });
 
 describe("two administrators removing each other, one request after the other", () => {
-  it("lets the first through and refuses the second once it is re-read as disabled", () => {
+  it("refuses the second once its author is re-read as disabled", () => {
     const first = [member("a", "administrator"), member("b", "administrator")];
 
     expect(judge("a", "b", first)).toBe("allowed");
-
-    const afterFirst = afterDisabling("b", first);
-    expect(judge("b", "a", afterFirst)).toBe("last-administrator");
-    expect(judge("a", "b", afterFirst)).toBe("not-a-staff-member");
+    expect(judge("b", "a", afterDisabling("b", first))).toBe(
+      "actor-not-an-active-administrator",
+    );
   });
 
-  it("says the rule cannot see a request that read the same snapshot, which is why the caller locks (documented limit)", () => {
+  it("cannot see a request that read the same snapshot, which is why the caller locks", () => {
     const snapshot = [
       member("a", "administrator"),
       member("b", "administrator"),
@@ -279,56 +167,49 @@ describe("over generated organizations", () => {
   const accountId = fc.constantFrom(...ACCOUNT_POOL);
   const role = fc.constantFrom<Role>("client", "operator", "administrator");
   const organization = fc.uniqueArray(
-    fc.record({ accountId, role, isDisabled: fc.boolean() }),
+    fc.record({
+      accountId,
+      role,
+      isDisabled: fc.boolean(),
+      isEmailVerified: fc.boolean(),
+    }),
     { selector: (each) => each.accountId, maxLength: 5 },
   );
   const personOrStranger = fc.constantFrom(...ACCOUNT_POOL, "stranger");
 
+  const isActive = (each: OrganizationMember | undefined) =>
+    each !== undefined && !each.isDisabled;
+
+  const expectedVerdict = (
+    members: readonly OrganizationMember[],
+    actor: string,
+    target: string,
+  ): MemberRemovalJudgement => {
+    if (actor === target) return "self";
+    const actorRow = members.find((each) => each.accountId === actor);
+    const administers =
+      isActive(actorRow) &&
+      actorRow?.role === "administrator" &&
+      actorRow.isEmailVerified;
+    if (!administers) return "actor-not-an-active-administrator";
+    const targetRow = members.find((each) => each.accountId === target);
+    return isActive(targetRow) && targetRow?.role !== "client"
+      ? "allowed"
+      : "not-a-staff-member";
+  };
+
   propertyTest.prop([organization, personOrStranger, personOrStranger], {
     numRuns: 1_000,
   })(
-    "an allowed removal is never the actor's own, never of a non-staff account, and keeps an active administrator when there was one",
+    "refuses exactly when it must: self, an actor who does not administer, or a target who is not active staff",
     (members, actor, target) => {
-      const verdict = judge(actor, target, members);
-      if (verdict !== "allowed") return;
-
-      const targetRow = members.find((each) => each.accountId === target);
-      expect(actor).not.toBe(target);
-      expect(targetRow).toBeDefined();
-      expect(targetRow?.isDisabled).toBe(false);
-      expect(targetRow?.role).not.toBe("client");
-      const before = activeAdministratorCount(members);
-      expect(activeAdministratorCount(afterDisabling(target, members))).toBe(
-        before === 0
-          ? 0
-          : Math.max(1, before - (targetRow?.role === "administrator" ? 1 : 0)),
+      expect(judge(actor, target, members)).toBe(
+        expectedVerdict(members, actor, target),
       );
     },
   );
 
-  propertyTest.prop([organization, personOrStranger, personOrStranger], {
-    numRuns: 1_000,
-  })(
-    "refuses exactly when it must: self, not removable staff, or the only active administrator",
-    (members, actor, target) => {
-      const row = members.find((each) => each.accountId === target);
-      const isRemovableStaff =
-        row !== undefined && !row.isDisabled && row.role !== "client";
-      const isOnlyActiveAdministrator =
-        row?.role === "administrator" &&
-        activeAdministratorCount(members) === 1;
-
-      const expected = (): MemberRemovalJudgement => {
-        if (actor === target) return "self";
-        if (!isRemovableStaff) return "not-a-staff-member";
-        return isOnlyActiveAdministrator ? "last-administrator" : "allowed";
-      };
-
-      expect(judge(actor, target, members)).toBe(expected());
-    },
-  );
-
-  it("reaches all four verdicts in the generated sample, so the properties above are not vacuous", () => {
+  it("reaches all four verdicts in the generated sample, so the properties here are not vacuous", () => {
     const sample = fc.sample(
       fc.tuple(organization, personOrStranger, personOrStranger),
       { numRuns: 2_000, seed: 20_261_227 },
@@ -339,8 +220,8 @@ describe("over generated organizations", () => {
     );
 
     expect([...verdicts].sort()).toEqual([
+      "actor-not-an-active-administrator",
       "allowed",
-      "last-administrator",
       "not-a-staff-member",
       "self",
     ]);

@@ -9,6 +9,7 @@ describe("the organization-admin rules as the package publishes them", () => {
       "ADMIN_PAGES",
       "ADMIN_PAGE_CAPABILITY",
       "hasAdminPage",
+      "showsPrices",
       "staffPagesFor",
       "INVITABLE_ROLES",
       "isInvitableRole",

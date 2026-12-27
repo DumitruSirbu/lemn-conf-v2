@@ -222,7 +222,7 @@ when a record you rely on is marked superseded below, or when planning (architec
 | [0202](0202-an-organizations-languages-name-and-phone-come-from-its-own-settings-and-a-settings-row-that-cannot-be-read-enforces-no-language-and-hides-the-phone.md) | An organization's languages, name and phone come from its own settings, and settings that cannot be read enforce no language and hide the phone | **Proposed** (2026-12-23; the architect's design for M23 W2, recorded after it was built; **the owner has not ruled and the code is built on it**; amends nothing until accepted) |
 | [0203](0203-m23s-five-migrations-land-on-main-before-the-code-that-reads-them-and-the-merge-comes-before-the-apply.md) | M23's five migrations land on `main` before the code that reads them, and the merge comes before the apply | **Proposed** (2026-12-25; in effect when its pull request is merged) |
 | [0205](0205-platform-translations-are-one-overlay-of-the-consumer-organization-and-each-organization-keeps-its-item-names-and-brand.md) | Platform translations are one overlay of the consumer organization, and each organization keeps its item names and brand | Proposed (M20 W2) |
-| [0206](0206-the-provisioning-role-may-read-the-invitation-columns-its-guard-judges.md) | The provisioning role may read the invitation columns its guard judges | Proposed (the owner's to accept; blocks M20 W6) |
+| [0206](0206-the-provisioning-role-may-read-the-invitation-columns-its-guard-judges.md) | How the provisioning guard admits an invited staff account | Proposed (the owner's to accept; blocks M20 W6) |
 
 ## Adding the next one
 

@@ -33,5 +33,7 @@ that overlay, and a published `brand` override beats the organization's name.
 
 ## Consequences
 
-Lemnaria's staff lose the editing of interface texts on Lemnaria's host. A fault in the platform overlay shows on every
+Lemnaria's staff lose the editing of interface texts on Lemnaria's host. One platform administrator's text reaches every
+organization's pages and mail (a false phone number or address included), so each platform publish keeps its audit row.
+A fault in the platform overlay shows on every
 organization; an unavailable one falls back to the deployed files (ADR 0188).

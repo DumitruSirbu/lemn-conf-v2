@@ -1,4 +1,4 @@
-// Adversarial QA of M20 W0: what an invitation may still be accepted as, at the expiry's boundary and with numbers
+// What an invitation may still be accepted as, at the expiry's boundary and with numbers
 // that are not numbers.
 import { fc, test as propertyTest } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";

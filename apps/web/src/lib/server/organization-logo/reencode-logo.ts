@@ -7,7 +7,8 @@ export const LOGO_MAX_SIDE_PIXELS = 512;
 export const LOGO_CONTENT_TYPE = "image/webp";
 
 /** A decoded picture costs memory by its pixels, not its bytes: a small file may declare an enormous one. */
-const LOGO_MAX_INPUT_PIXELS = 4096 * 4096;
+const LOGO_MAX_INPUT_PIXELS = 2048 * 2048;
+const LOGO_DECODE_TIMEOUT_SECONDS = 5;
 
 export type LogoRejection = "too-large" | "unsupported-format" | "undecodable";
 
@@ -69,6 +70,7 @@ async function encodeAsStoredLogo(upload: Buffer): Promise<Buffer> {
         withoutEnlargement: true,
       })
       .webp()
+      .timeout({ seconds: LOGO_DECODE_TIMEOUT_SECONDS })
       .toBuffer();
   } catch {
     throw new LogoRejectedError("undecodable");

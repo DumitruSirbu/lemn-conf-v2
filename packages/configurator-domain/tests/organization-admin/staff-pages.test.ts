@@ -1,4 +1,4 @@
-// Adversarial QA of M20 W0: which pages of the staff area an organization of each kind has, and which of them a role
+// Which pages of the staff area an organization of each kind has, and which of them a role
 // sees. The expected tables are written out here as literals, so a change to `ADMIN_PAGE_CAPABILITY` moves the table
 // in a reviewed edit of this file rather than moving the oracle with it.
 import { fc, test as propertyTest } from "@fast-check/vitest";
@@ -15,6 +15,7 @@ import {
   ADMIN_PAGES,
   ADMIN_PAGE_CAPABILITY,
   hasAdminPage,
+  showsPrices,
   staffPagesFor,
   type AdminOrganizationKind,
   type AdminPage,
@@ -332,4 +333,13 @@ describe("over every set of held capabilities and both kinds", () => {
       ).toBe(held.includes("translation.edit"));
     },
   );
+});
+
+describe("whether an organization shows prices", () => {
+  it.each([
+    ["manufacturer", true],
+    ["consumer", false],
+  ] as const)("answers for a %s organization", (kind, isPriced) => {
+    expect(showsPrices(kind)).toBe(isPriced);
+  });
 });

@@ -2,6 +2,7 @@ export {
   ADMIN_PAGE_CAPABILITY,
   ADMIN_PAGES,
   hasAdminPage,
+  showsPrices,
   staffPagesFor,
   type AdminOrganizationKind,
   type AdminPage,

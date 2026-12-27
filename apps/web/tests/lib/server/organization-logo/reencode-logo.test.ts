@@ -1,7 +1,5 @@
-// Adversarial QA of M20 W0 item 3: the logo re-encoder, before anything calls it. W5's property is that only
-// decodable rasters come out, all WebP, the longer side at most 512 px, with no metadata; and that SVG is never
-// accepted. The limits below are written as literals (1 MiB, 512 px, 4096 x 4096 px) so that a constant changed in
-// the module is a change to this file as well.
+// The logo re-encoder: only decodable rasters come out, all WebP, at most 512 px, without metadata; SVG is never
+// accepted. The limits are written as literals, so a changed constant in the module changes this file too.
 import { fc, test as propertyTest } from "@fast-check/vitest";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
@@ -316,10 +314,10 @@ describe("the size of what is stored", () => {
     [200, 513, 200, 512],
     [1000, 500, 512, 256],
     [500, 1000, 256, 512],
-    [4096, 1, 512, 1],
-    [1, 4096, 1, 512],
-    [4096, 4096, 512, 512],
-    [8192, 2048, 512, 128],
+    [2048, 1, 512, 1],
+    [1, 2048, 1, 512],
+    [2048, 2048, 512, 512],
+    [4096, 1024, 512, 128],
   ])(
     "%i x %i px is stored as %i x %i px",
     async (width, height, storedWidth, storedHeight) => {
@@ -614,15 +612,15 @@ describe("a declared size the pixels do not back", () => {
 });
 
 describe("a real picture with more pixels than a logo may decode", () => {
-  it("is stored at exactly 4096 x 4096 px, the largest square the decoder is asked to read", async () => {
-    const upload = await solidPng(4096, 4096);
+  it("is stored at exactly 2048 x 2048 px, the largest square the decoder is asked to read", async () => {
+    const upload = await solidPng(2048, 2048);
     expect(upload.length).toBeLessThan(ONE_MEBIBYTE);
 
     await expectStoredLogo(await storedFrom(upload));
   });
 
   it("is refused one column over, and the same picture decodes where the limit is lifted", async () => {
-    const upload = await solidPng(4097, 4096);
+    const upload = await solidPng(2049, 2048);
     expect(upload.length).toBeLessThan(ONE_MEBIBYTE);
     await expect(
       sharp(upload, { limitInputPixels: false }).resize(8).toBuffer(),
@@ -632,18 +630,18 @@ describe("a real picture with more pixels than a logo may decode", () => {
   });
 
   it("is refused one row over", async () => {
-    expect(await refusalOf(await solidPng(4096, 4097))).toBe("undecodable");
+    expect(await refusalOf(await solidPng(2048, 2049))).toBe("undecodable");
   });
 
   it("is judged by its pixel count, not by its sides: a very wide strip within the count is stored", async () => {
-    const stored = await storedFrom(await solidPng(8192, 2048));
+    const stored = await storedFrom(await solidPng(4096, 1024));
 
     expect((await sharp(stored).metadata()).width).toBe(512);
   });
 
   it("is refused as a JPEG too", async () => {
     const upload = await sharp({
-      create: { width: 4097, height: 4096, channels: 3, background: RED },
+      create: { width: 4097, height: 1024, channels: 3, background: RED },
     })
       .jpeg({ quality: 1 })
       .toBuffer();

@@ -93,7 +93,7 @@ MFA (342), per-organization limit overrides (377), per-organization translations
 | ADR 0197 d3, d9 | Kept: the platform organization is found by kind, never a literal; translation tables stay tenant tables |
 | ADR 0198 d1, d7 | Note: the platform overlay is a second named cross-organization read (platform text, not organization data) |
 | ADR 0172 | Note: `organization.manage`; `disabled_at`; invitations. Promoting an account stays the owner's |
-| ADR 0201 | Amended at W6: the guard admits an invited account, and d2 gains one exception, column `SELECT` on `staff_invitations`. Still no `UPDATE` or `DELETE` |
+| ADR 0201 | Amended at W6 (ADR 0206, the owner's to accept): the guard admits the holder of an invitation token. d2's grants are unchanged as proposed |
 | ADR 0202 / M23 Qa | Settled at W4: which display name is authoritative (§5.4) |
 | ADR 0163 d1 | Superseded at W4: the phone is per organization |
 | ADR 0181 | Pattern reused for the logo, served publicly |
@@ -154,8 +154,11 @@ The price criteria apply to manufacturers only; the consumer organization's cust
 - **Cache:** a save refreshes this instance's slot; others follow within 30 s. The page says so only if a test shows it.
 - **Phone empty:** no call or WhatsApp control; never Lemnaria's.
 - **Logo (W5):** PNG, JPEG or WebP up to 1 MiB, decoded and re-encoded to WebP ≤512 px, metadata stripped, SVG and
-  undecodable refused. Tenant table `organization_logos` (enabled, forced). `/api/organization/logo?r=<revision>` serves
-  the request's organization. Shown in the staff frame and customer header; Lemnaria unchanged. `sharp` becomes a
+  undecodable refused. At most 2048×2048 input pixels and 5 s of decoding. Tenant table `organization_logos` (enabled, forced). `/api/organization/logo?r=<revision>` serves
+  the request's organization. The upload route caps the body while streaming, checks `organization.manage` and the
+  origin, rate limits, runs one or two decodes at a time (a 4-megapixel decode still costs hundreds of MB), never calls
+  `sharp` on an upload before the re-encoder, and logs a refusal's category without the decoder's text. The logo is
+  served with `nosniff` and cached by organization as well as revision. Shown in the staff frame and customer header; Lemnaria unchanged. `sharp` becomes a
   direct dependency at the lockfile's version (security review). Backup: record whether the table joins the export.
 
 ### 5.5 Team (W6; backlog 347)
@@ -166,19 +169,17 @@ The price criteria apply to manufacturers only; the consumer organization's cust
   organization's canonical origin, from its own mail identity, and counts toward M23's mail limits.
 - **Acceptance** on that host creates the account through M23's provisioning store (the only importer of its variable).
 - **New migration replaces the `0060` function:** for `accounts` only, an insert into an existing organization passes
-  when organization, address and role match a live invitation. The function is `SECURITY INVOKER`, so the role also
-  gets column `SELECT` on `staff_invitations`. This path skips the id draw, so it **needs its own role check** (M23's
-  W4 conditions).
-- **One exception to ADR 0201 d2** ("No `SELECT`, `UPDATE` or `DELETE` on any tenant table"): that column `SELECT` on
-  invitations. There is still **no `UPDATE` or `DELETE`**: `accepted_at` is written by `app_designs` afterwards, and
-  reuse is already blocked by the unique account address.
-- **What this does not protect:** a compromised app process can create an invitation and accept it. It can already
-  forge an administrator's session (`0060`'s header), so this adds persistence, not reach. The security reviewer
-  judges it and the ADR amendment states it.
+  only for the holder of a mailed token ([ADR 0206](../decisions/0206-the-provisioning-role-may-read-the-invitation-columns-its-guard-judges.md),
+  Proposed). The accepting transaction carries the token; the database matches its hash, address, role and expiry,
+  requires the inviter to still be an active administrator, locks the invitation and marks it accepted, all in that
+  transaction. This path skips the id draw, so it **needs its own role check** (M23's W4 conditions).
+- **One live invitation per address** in an organization (partial unique index). An account's address can change, so
+  the unique account address does not by itself stop a second acceptance.
 - **Removal = disable.** `accounts.disabled_at`, `UPDATE (disabled_at)` granted to **`app_designs`** under row security
   (not to `app_provisioning`, which would break ADR 0201's no-update premise and it chooses its own organization id).
-  All sessions revoked. A disabled account is refused at sign-in, **session read, password reset and e-mail change**.
-- Self-removal and removing the last administrator are refused, including two administrators racing.
+  All sessions revoked, and every live invitation that member issued is revoked in the same transaction. A disabled account is refused at sign-in, **session read, password reset and e-mail change**.
+- Self-removal is refused, and only an active, confirmed administrator, read under the lock, may remove anyone. So the
+  last administrator cannot be removed, also when two race.
 - An address that already has an account here is refused (ADR 0172's promotion residual). A role change is
   owner-run in M20 (§9 Q6).
 
@@ -264,7 +265,7 @@ unchanged.
 
 **W6**
 - Invite then accept creates exactly one account in that organization with that role and a verified address.
-  `app_designs` still cannot write `role`; `app_provisioning` holds no `UPDATE` or `DELETE` on a tenant table.
+  `app_designs` still cannot write `role`; `app_provisioning`'s grants on tenant tables are unchanged.
 - As `app_provisioning`, an account insert into an existing organization without a matching live invitation, with a
   higher role, or after expiry or revocation, is refused by the database.
 - A token on another organization's host is not found.
@@ -275,7 +276,11 @@ unchanged.
 - A removed member's next request is anonymous; sign-in, reset and e-mail change are refused. Last administrator and
   self-removal are refused, under concurrency too.
 - An existing address cannot be invited; the same address elsewhere is unaffected.
-- An operator gets `404` on the team page and `403` on its APIs.
+- An operator gets the existing in-shell `403` on the team and settings pages and `403` on their APIs; `404` is only for
+  a page the organization's kind lacks.
+- As `app_provisioning`, an insert without the token is refused even with a live invitation; a token is accepted once.
+- Disabling a member revokes their invitations; an invitation whose inviter is no longer an active administrator is
+  refused; a second live invitation for an address is refused.
 
 **W7** IDOR suite and two-organization e2e pass; ceilings count across organizations; `pnpm ci:local` green; no "cannot
 fail" audit finding open.
@@ -306,8 +311,8 @@ which confirmed these). Each may be revisited by the owner.
 | Q9 | No shop phone means no call or WhatsApp control; the launch gate counts it only once the shop is public | W4 |
 | Q10 | No change to what operators may do with prices | — |
 
-**Not decided under the delegation:** the ADR 0201 exception (§5.5). The owner accepted that record personally, so it is
-drafted as Proposed ([ADR 0206](../decisions/0206-the-provisioning-role-may-read-the-invitation-columns-its-guard-judges.md))
+**Not decided under the delegation:** how the ADR 0201 guard admits an invitation (§5.5). The owner accepted that record
+personally, so it is drafted as Proposed ([ADR 0206](../decisions/0206-the-provisioning-role-may-read-the-invitation-columns-its-guard-judges.md))
 and **blocks W6 only**.
 
 ## 10. Files likely to collide [src]
