@@ -106,7 +106,7 @@ One function, `staffPagesFor(capabilities, kind)`, decides the navigation:
 | --- | --- | --- | --- |
 | kitchens, audit, presets | yes | yes | as today |
 | catalog (6), shop-phone field, getting-started panel | yes | **no** (owner's price ruling; M21 gives it no price book) | `price.edit` |
-| translations | from the W2 cutover, **own item names only** | yes, everything but item names and `brand` | `translation.edit` |
+| translations | yes; from the W2 cutover, **own item names only** | yes, everything but item names and `brand` | `translation.edit` |
 | settings | yes | yes | `organization.manage` (new, administrator) |
 | team | yes | yes | `user.manage` |
 
@@ -193,7 +193,7 @@ a wave over about five production files is sliced in its dispatch plan with a mi
 
 | Wave | Items | Tier | Needs |
 | --- | --- | --- | --- |
-| **W0 Ahead of M23** | (1) domain: `organization.manage` and pure `staffPagesFor`; (2) domain: invitation, last-administrator and settings validation rules; (3) an unwired logo re-encoder with its tests (`sharp`); (4) ADR drafts and the owner pictures (settings, team, logo header) | (1)–(3) Full; (4) none | **Nothing.** `main` only |
+| **W0 Ahead of M23** | (1) domain: `organization.manage` and pure `staffPagesFor`; (2) domain: invitation, last-administrator and language-selection rules (display name and address checks are M23's); (3) an unwired logo re-encoder with its tests (`sharp`); (4) ADR drafts and the owner pictures (settings, team, logo header) | (1)–(3) Full; (4) none | **Nothing.** `main` only |
 | **W1 Navigation** | (1) navigation from `staffPagesFor` with the kind (translations unchanged until W2); (2) catalog pages and APIs `404` for the consumer organization; (3) `settings` and `team` page names, `settings` in the proxy list; (4) capability judgement added to M23's organization census | Full | E1, W0 |
 | **W3 First run** | (1) getting-started panel; (2) staff and customer pass on a freshly provisioned organization, fixing what it finds | Light + visual | W1 |
 | **W4 Settings** | (1) migration and grant; (2) settings store write with CAS and audit, reader, fake, export; (3) page and API; (4) phone resolution (flag, else column) and launch gate over manufacturers; (5) brand and sender name from settings | Full + visual | W1; E8 |
@@ -228,10 +228,14 @@ persistence `index.ts`).
 - **M-3** A census of executors minted for an organization other than the request's finds nothing at M20's close and
   only the platform read after W2 (and ADR 0198's send if it exists); a planted one fails.
 
-**W0** `staffPagesFor` property over every capability set and both kinds matches §5.1's table. Invitation rules refuse
-expired, revoked, accepted, self and last-administrator cases.
+**W0** `staffPagesFor` property over every capability set and both kinds: the consumer organization never gets a catalog
+page, and a page appears only with its capability. Translations is listed for both kinds (a manufacturer's is narrowed
+in W2, not hidden). Invitation rules refuse expired, revoked and accepted invitations; removal rules refuse self and the
+last active administrator. The language rule takes the platform's locale list as an argument (M21 adds `en`). The logo
+re-encoder meets W5's property, and nothing imports it yet.
 
-**W1** The census fails on a planted staff handler that judges no capability. The consumer organization gets `404` on
+**W1** The consumer organization's kitchen list, kitchen page and 3D view show only sent kitchens; an unsent one is
+not found (Q5). The census fails on a planted staff handler that judges no capability. The consumer organization gets `404` on
 every catalog page and API.
 
 **W2**
@@ -264,6 +268,8 @@ unchanged.
 - As `app_provisioning`, an account insert into an existing organization without a matching live invitation, with a
   higher role, or after expiry or revocation, is refused by the database.
 - A token on another organization's host is not found.
+- The documented undo re-enables a disabled member, and is run by the operator of the platform, never by the app.
+- The invitation refusal is the same whatever accounts exist in other organizations.
 - A removed member's next request is anonymous; sign-in, reset and e-mail change are refused. Last administrator and
   self-removal are refused, under concurrency too.
 - An existing address cannot be invited; the same address elsewhere is unaffected.
@@ -279,20 +285,28 @@ phone or name falling back to Lemnaria's; a stale save that still audits; a deco
 invitation granting a higher role; a disabled account with a live session; two administrators removing each other; a
 route census and case list derived from the same source.
 
-## 9. Owner questions
+## 9. Decisions
 
-| # | Question | Recommendation | Blocks |
-| --- | --- | --- | --- |
-| Q1 | Who edits translations, where, and when? | Staff of organization 1 on a `platform.<apex>` host (test: `platform.sirbu.xyz`). Move only when production serves by host; the rest of M20 ships before that, and W2 follows as its own pull request | W2 |
-| Q2 | Make Lemnaria's published texts the platform's? | Yes, copied once, attended; its name and own item names stay its own; rows kept | W2 |
-| Q3 | Names of price-book items an organization adds | The organization's own. It keeps the translations screen for those names only (the one place a Russian name can be typed) | W2 |
-| Q4 | Can Lemnaria edit its own address and phone in settings at first? | No: read-only, from the deployment, until you ask for the one-off switch (needs the real number) | W4 |
-| Q5 | What does the consumer organization's dashboard show? | Kitchens, presets, audit, translations, settings, team. No price dashboard, no phone | W1 |
-| Q6 | Removing a member, and changing a role | Disable, never delete. M20 builds no re-enabling and no role change; both are owner-run | W6 |
-| Q7 | Inviting an address that is already a client | Refuse (converting strands their kitchens) | W6 |
-| Q8 | Lemnaria's header with a logo feature | Keeps its wordmark; others show logo, else name in text | W5 |
-| Q9 | Organization with no shop phone | No call or WhatsApp control; the launch gate counts it only once the shop is public | W4 |
-| Q10 | Operators and the price dashboard | No change | — |
+**Decided under the owner's 12-hour delegation** (2026-12-27 to 2026-12-28 10:56 EET: the owner told the coordinating
+session to ask the advisor wherever a decision is needed and to follow its recommendation; relayed by that session,
+which confirmed these). Each may be revisited by the owner.
+
+| # | Decision | Blocks |
+| --- | --- | --- |
+| Q1 | Translations are edited by staff of organization 1 on a `platform.<apex>` host (test: `platform.sirbu.xyz`). They move only when production serves by host; the rest of M20 ships before, and W2 follows as its own pull request | W2 |
+| Q2 | Lemnaria's published texts become the platform's, copied once; its brand and item names stay its own. Production's one published set was `{}` on 2026-12-27 (relayed, not read here), so nothing to copy yet: re-read it and the draft row when W2 starts. Any production copy is an owner step | W2 |
+| Q3 | An organization's item names are its own; it keeps the translations screen for those only | W2 |
+| Q4 | Lemnaria's address and phone are read-only in settings until a one-off owner-run switch | W4 |
+| Q5 | The consumer organization has kitchens, presets, audit, translations, settings and team; no price dashboard, no phone. Its staff see **only kitchens that were sent**, never private unsent ones | W1 |
+| Q6 | Removing a member disables, never deletes. Disabling ends their live sessions, the last administrator cannot be removed, and an operator has a documented undo (runbook). No re-enable or role change in the app | W6 |
+| Q7 | Inviting an existing client's address is refused. The refusal looks only at the inviter's own organization and reveals nothing about accounts elsewhere | W6 |
+| Q8 | Lemnaria's header keeps its wordmark; others show their logo, else the name | W5 |
+| Q9 | No shop phone means no call or WhatsApp control; the launch gate counts it only once the shop is public | W4 |
+| Q10 | No change to what operators may do with prices | — |
+
+**Not decided under the delegation:** the ADR 0201 exception (§5.5). The owner accepted that record personally, so it is
+drafted as Proposed ([ADR 0206](../decisions/0206-the-provisioning-role-may-read-the-invitation-columns-its-guard-judges.md))
+and **blocks W6 only**.
 
 ## 10. Files likely to collide [src]
 
