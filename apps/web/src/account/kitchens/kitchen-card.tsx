@@ -12,7 +12,7 @@ import {
 import type { Content } from "@/i18n/content";
 import type { AppLocale } from "@/i18n/routing";
 import { useAccountKitchensCopy } from "@/i18n/use-content";
-import { usePriceBookRoot } from "@/price/price-book-provider";
+import { usePriceBookRoot, usePriceDisplay } from "@/price/price-book-provider";
 import { priceFloorOf, type PriceBookRoot } from "@/price/price-book-root";
 
 import { KitchenOverlays } from "./kitchen-overlays";
@@ -66,9 +66,11 @@ export function KitchenCard({
   const name = kitchen.name ?? copy.kitchenName(kitchen.summary);
   const age = relativeAgeOf(kitchen.updatedAtMs, readAtMs);
   const priceBook = usePriceBookRoot();
+  const isPriceShown = usePriceDisplay() === "shown";
   const price = useMemo(
-    () => priceOfKitchen(priceBook, kitchen, copy.price),
-    [priceBook, kitchen, copy.price],
+    () =>
+      isPriceShown ? priceOfKitchen(priceBook, kitchen, copy.price) : undefined,
+    [isPriceShown, priceBook, kitchen, copy.price],
   );
   return (
     <li className={styles.item}>

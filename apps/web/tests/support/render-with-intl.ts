@@ -5,7 +5,10 @@ import { NextIntlClientProvider } from "next-intl";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import { PriceBookProvider } from "@/price/price-book-provider";
+import {
+  PriceBookProvider,
+  type PriceDisplay,
+} from "@/price/price-book-provider";
 import type { PriceBookRoot } from "@/price/price-book-root";
 
 import roMessages from "../../src/messages/ro.json";
@@ -26,11 +29,12 @@ export interface MountedScreen {
 }
 
 /** Under the sample book unless the test says otherwise: a page always supplies a root, and `NO_PRICE_BOOK` is a test's
- *  choice to make. */
+ *  choice to make. Prices are shown unless the test names the display a consumer organization's page hands down. */
 export function mountInCatalogue(
   element: ReactElement,
   locale: TestLocale = "ro",
   priceBook: PriceBookRoot = SAMPLE_PRICE_ROOT,
+  display: PriceDisplay = "shown",
 ): MountedScreen {
   const container = document.createElement("div");
   document.body.append(container);
@@ -39,6 +43,7 @@ export function mountInCatalogue(
     root.render(
       createElement(PriceBookProvider, {
         root: priceBook,
+        display,
         children: createElement(NextIntlClientProvider, {
           locale,
           messages: CATALOGUE_OF[locale],

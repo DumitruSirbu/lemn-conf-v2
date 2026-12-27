@@ -14,7 +14,10 @@ import {
   ConfigureScreen,
   type ConfigureScreenVariant,
 } from "@/app/configurator/configure/configure-screen";
-import { PriceBookProvider } from "@/price/price-book-provider";
+import {
+  PriceBookProvider,
+  type PriceDisplay,
+} from "@/price/price-book-provider";
 import type { PriceBookRoot } from "@/price/price-book-root";
 import { useCameraPreset } from "@/scene/camera-preset-store";
 import {
@@ -317,9 +320,11 @@ function editorTree(
   root: PriceBookRoot,
   variant: ConfigureScreenVariant,
   locale: EditorLocale,
+  display: PriceDisplay,
 ) {
   return createElement(PriceBookProvider, {
     root,
+    display,
     children: createElement(NextIntlClientProvider, {
       children: createElement(ConfigureScreen, { variant }),
       locale,
@@ -333,10 +338,13 @@ export async function mountEditor({
   variant = "owner",
   priceRoot = ROOT_WITH_MDF_OFF,
   locale = "ro",
+  display = "shown",
 }: {
   readonly variant?: ConfigureScreenVariant;
   readonly priceRoot?: PriceBookRoot;
   readonly locale?: EditorLocale;
+  /** What the page's wrapper decides for the organization's kind; a manufacturer's page shows prices. */
+  readonly display?: PriceDisplay;
 } = {}): Promise<Editor> {
   const container = document.createElement("div");
   document.body.append(container);
@@ -344,7 +352,7 @@ export async function mountEditor({
   editorRoot = root;
   editorContainer = container;
   act(() => {
-    root.render(editorTree(priceRoot, variant, locale));
+    root.render(editorTree(priceRoot, variant, locale, display));
   });
   await settle();
   return { container };
@@ -358,7 +366,7 @@ export async function rerenderUnder(
   const root = editorRoot;
   if (root === undefined) throw new Error("no editor is mounted");
   act(() => {
-    root.render(editorTree(priceRoot, variant, "ro"));
+    root.render(editorTree(priceRoot, variant, "ro", "shown"));
   });
   await settle();
 }

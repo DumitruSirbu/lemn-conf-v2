@@ -23,6 +23,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import { useMemo } from "react";
 
+import { usePriceDisplay } from "@/price/price-book-provider";
 import { usePricedDesign } from "@/price/use-priced-design";
 import { useConfiguratorStore } from "@/store/configurator-store";
 import { useContent } from "@/i18n/use-content";
@@ -48,7 +49,10 @@ export function usePanelView(): PanelView {
   const material = useSelectionMaterial();
   const rejection = useConfiguratorStore((state) => state.lastRejection);
   // §9 item 7's footer price, from the one hook both price surfaces read, so footer and bar cannot differ.
-  const pricing = usePricedDesign();
+  // A hidden display hands the panel no pricing at all: its model reads an absent one as "no price", so neither the
+  // figure nor the flagged-total line is drawn (ADR 0199 decision 3). Eligibility is not decided here.
+  const pricedDesign = usePricedDesign();
+  const pricing = usePriceDisplay() === "shown" ? pricedDesign : undefined;
   const isBodyProbeAttached = useConfiguratorStore(
     (state) => state.isBodyProbeAttached,
   );
@@ -73,7 +77,7 @@ export function usePanelView(): PanelView {
         positionActions,
         rejection,
         material,
-        pricing,
+        ...(pricing ? { pricing } : {}),
         isBodyProbeAttached,
         canWrite,
         saveStatus,
