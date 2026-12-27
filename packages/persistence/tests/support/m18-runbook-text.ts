@@ -38,6 +38,15 @@ export function valuesListOf(sql: string): string[] {
   );
 }
 
+/** Every quoted name of every `values ( ... )` list in a SQL text that is followed by a `),` line, in order. */
+export function allValuesListsOf(sql: string): string[] {
+  return [...sql.matchAll(/\bvalues\b([\s\S]*?)\n\s*\)\s*,/g)].flatMap((list) =>
+    [...(list[1] ?? "").matchAll(/\(\s*'([^']+)'\s*\)/g)].map(
+      (match) => match[1] ?? "",
+    ),
+  );
+}
+
 export function sorted(names: readonly string[]): string[] {
   return [...names].sort();
 }

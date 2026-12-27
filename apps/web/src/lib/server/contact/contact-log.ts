@@ -176,6 +176,18 @@ export function reportContactNoticeNotSent({
   });
 }
 
+/** The organization has no address of its own to mail a notice to, so its notices are stored and never sent: once for a
+ *  process and an organization, since every request of such a shop is the same. The line holds the organization and
+ *  nothing else; whose name, host or address it is, is never written. */
+export function reportContactNoticeRecipientMissing({
+  organizationId,
+}: LineOrganization): void {
+  writeOnce(organizationId, "notice-recipient-missing", "warn", {
+    event: "contact-notice-recipient-missing",
+    organizationId,
+  });
+}
+
 export interface ContactStoredRequestRefused extends LineOrganization {
   readonly code: DesignRefusalCode;
   readonly reference: string;

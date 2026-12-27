@@ -12,6 +12,7 @@ import {
   FAKE_MAIL_FLAG,
   FAKE_MAIL_FLAG_ENABLED,
 } from "@/lib/server/mail/select-mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import { readSource } from "../server-source-support";
 import { forbidNetwork, releaseNetwork } from "../mail/mail-test-support";
@@ -85,8 +86,8 @@ const environmentArbitrary: fc.Arbitrary<ServerEnvironment> = fc
 /** What the route decides before it stores anything: it can build a sender and it can use a digest secret. */
 function theRoutesAnswer(environment: ServerEnvironment): boolean {
   return (
-    createMailSender(environment).kind === "sender" &&
-    readDigester(environment).status === "usable"
+    createMailSender(environment, DEPLOYMENT_SHOP_ADDRESSING).kind ===
+      "sender" && readDigester(environment).status === "usable"
   );
 }
 

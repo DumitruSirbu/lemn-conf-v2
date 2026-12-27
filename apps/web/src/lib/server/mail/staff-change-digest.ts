@@ -13,7 +13,7 @@ import {
   resolveStaffChangeDigestCopy,
   type StaffChangeDigestCopy,
 } from "@/i18n/content";
-import { NOTICE_LOCALE } from "@/lib/server/mail/lead-notification";
+import type { AppLocale } from "@/i18n/routing";
 import {
   renderStaffChangeDigestHtml,
   type DigestRowView,
@@ -24,7 +24,7 @@ import {
   type MailMessage,
 } from "@/lib/server/mail/mail-sender";
 import type { PublicOrigin } from "@/lib/server/public-origin";
-import { loadEffectiveMessages } from "@/lib/server/translations/effective-messages";
+import type { loadEffectiveMessages } from "@/lib/server/translations/effective-messages";
 import { isolated } from "@/staff/bidi-isolate";
 import { dayOf, recentDayAndTimeOf } from "@/staff/staff-kitchen-dates";
 import { staffPathOf } from "@/staff/staff-paths";
@@ -55,24 +55,27 @@ export interface StaffChangeDigestInput {
   readonly dayKey: ChisinauDayKey;
   /** The instant the run read once; "modificată ieri" is counted from it. */
   readonly nowMs: number;
+  /** The organization's default language: the words' language, the page's `lang` and the locale of the link's path. */
+  readonly locale: AppLocale;
   readonly copy: StaffChangeDigestCopy;
 }
 
 /**
- * The digest's words in the shop's language: the effective Romanian of `organization`, the published texts over the
- * files, and the files alone when the translation store cannot answer. The organization is the one of the job's
- * per-organization loop and never a host: a job has no request to read one from. A job passes the loader that reads
- * over its own job executor (`loadEffectiveMessagesOverJobExecutor`); the default is the request path's. A leaf that cannot be resolved is thrown
- * and never written to a log.
+ * The digest's words in `locale`, the effective text of `organization`: the published texts over the files, and the
+ * files alone when the translation store cannot answer. The organization is the one of the job's per-organization loop
+ * and never a host: a job has no request to read one from. The loader is the caller's and has no default, so the words
+ * of a job are never read through the request path's loader, which does not put the organization's name in `brand`. A
+ * leaf that cannot be resolved is thrown and never written to a log.
  */
 export async function staffChangeDigestCopy(
   organization: OrganizationId,
-  loadMessages: typeof loadEffectiveMessages = loadEffectiveMessages,
+  locale: AppLocale,
+  loadMessages: typeof loadEffectiveMessages,
 ): Promise<StaffChangeDigestCopy> {
   return resolveStaffChangeDigestCopy(
     createTranslator({
-      locale: NOTICE_LOCALE,
-      messages: await loadMessages(organization, NOTICE_LOCALE),
+      locale,
+      messages: await loadMessages(organization, locale),
       onError: throwTheFailedLeaf,
     }),
   );
@@ -108,7 +111,7 @@ export function composeStaffChangeDigest(
 export function composeBoundedStaffChangeDigest(
   input: StaffChangeDigestInput,
 ): BoundedStaffChangeDigest {
-  const prefix = `${input.origin}${staffPathOf(NOTICE_LOCALE, "kitchens")}/`;
+  const prefix = `${input.origin}${staffPathOf(input.locale, "kitchens")}/`;
   const rows = input.model.rows.map((row) => rowViewOf(row, input, prefix));
   const messageOf = (count: number) =>
     messageListing(rows.slice(0, count), rows.length - count, input, prefix);
@@ -146,7 +149,7 @@ function largestWithin(
 function messageListing(
   rows: readonly DigestRowView[],
   waitingCount: number,
-  { model, copy, dayKey, organizationId }: StaffChangeDigestInput,
+  { model, copy, dayKey, organizationId, locale }: StaffChangeDigestInput,
   kitchenLinkPrefix: string,
 ): MailMessage {
   const subject = subjectOf(copy.title(rows.length));
@@ -157,7 +160,7 @@ function messageListing(
     subject,
     text: textOf({ subject, intro: copy.intro, waiting, rows, footer }),
     html: renderStaffChangeDigestHtml({
-      lang: NOTICE_LOCALE,
+      lang: locale,
       title: subject,
       intro: copy.intro,
       waiting,
@@ -179,20 +182,18 @@ function subjectOf(subject: string): string {
 
 function rowViewOf(
   row: DigestRow,
-  { copy, nowMs }: StaffChangeDigestInput,
+  { copy, nowMs, locale }: StaffChangeDigestInput,
   kitchenLinkPrefix: string,
 ): DigestRowView {
   return {
     kitchen: typedValue(row.kitchenName, copy.unnamedKitchen),
     client: typedValue(customerTextOf(row), EMPTY_VALUE),
-    sent: copy.rowSent(
-      dayOf(new Date(row.sentAtMs).toISOString(), NOTICE_LOCALE),
-    ),
+    sent: copy.rowSent(dayOf(new Date(row.sentAtMs).toISOString(), locale)),
     modified: copy.rowModified(
       recentDayAndTimeOf(
         new Date(row.updatedAtMs).toISOString(),
         nowMs,
-        NOTICE_LOCALE,
+        locale,
       ),
     ),
     href: isDesignId(row.designId)

@@ -13,6 +13,7 @@
  * throw at render. Only literal text is touched, at every nesting depth, plural branches included.
  * Rich-text tags (`<strong>`, `</strong>`, `<br/>`) are structure too: an accented tag name is a different tag, which
  * the formatter reads as an unmatched closing tag, so tags pass through and only the text around them is stressed.
+ * A quoted literal is not understood: an organization's name such as `A{b}c` shows its key under this transform.
  */
 
 /** The proportion of extra characters a stressed literal gains, from the 30-50 % spread between

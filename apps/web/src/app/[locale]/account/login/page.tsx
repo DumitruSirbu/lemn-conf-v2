@@ -8,6 +8,7 @@ import { loginArrivalOf } from "@/account/login-arrival";
 import { returnPathOf } from "@/account/return-path";
 import { resolveAccountLoginCopy } from "@/i18n/content";
 import { routing } from "@/i18n/routing";
+import { requireOrganizationOrOutage } from "@/lib/server/organization/require-organization-or-outage";
 import { readChallengePageProps } from "@/lib/server/account/challenge-page-props";
 
 interface LoginPageProps {
@@ -36,6 +37,7 @@ export default async function LoginPage({
 }: LoginPageProps) {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
+  await requireOrganizationOrOutage();
   const { reason, returnTo } = await searchParams;
   const { siteKey, nonce } = await readChallengePageProps();
   return (

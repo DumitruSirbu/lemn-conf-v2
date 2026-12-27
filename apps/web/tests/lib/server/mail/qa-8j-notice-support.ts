@@ -133,6 +133,7 @@ export function noticeOf(
     reference: QA_REFERENCE,
     submission,
     content,
+    locale: "ro",
     kitchenLink: { kind: "link", url: QA_KITCHEN_URL },
     publicOrigin: FIXTURE_PUBLIC_ORIGIN,
   });

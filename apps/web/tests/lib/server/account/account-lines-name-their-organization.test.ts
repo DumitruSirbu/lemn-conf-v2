@@ -23,7 +23,8 @@ vi.mock("@/lib/server/account/current-session", () => ({
   readCurrentSessionOrThrow,
 }));
 
-vi.mock("@/lib/server/organization/request-organization", () => ({
+vi.mock("@/lib/server/organization/request-organization", async (original) => ({
+  ...(await original<object>()),
   resolveRequestOrganization,
 }));
 

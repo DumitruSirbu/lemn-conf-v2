@@ -10,6 +10,7 @@ import { vi } from "vitest";
 import { ContactScreen } from "@/contact/contact-screen";
 import { CONTACT_SUBMISSIONS_ENDPOINT } from "@/contact/send-contact-request";
 import type { SentReferenceAnswer } from "@/done/result-to-show";
+import type { OrganizationPresentation } from "@/organization/organization-presentation";
 import {
   PriceBookProvider,
   type PriceDisplay,
@@ -17,6 +18,10 @@ import {
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import { SAMPLE_PRICE_ROOT } from "../support/sample-price-root";
+import {
+  SHOP_PHONE_SHOWN,
+  underPresentation,
+} from "../support/shop-phone-presentation";
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
 import { DESIGN_ID, FIRST_REVISION } from "./contact-submission-harness";
@@ -37,6 +42,9 @@ export interface ScreenOptions {
   readonly sentReference?: SentReferenceAnswer;
   /** What the page's wrapper decides for the organization's kind; a manufacturer's page shows prices. */
   readonly display?: PriceDisplay;
+  /** What the layout provides for the organization; by default one whose settings show the shop's phone, as today's
+   *  pages do, so a test of the phone's absence says so. */
+  readonly presentation?: OrganizationPresentation;
 }
 
 export function mountContactScreen(options: ScreenOptions = {}): MountedScreen {
@@ -46,6 +54,7 @@ export function mountContactScreen(options: ScreenOptions = {}): MountedScreen {
     isSendable = true,
     sentReference = { kind: "none" },
     display = "shown",
+    presentation = SHOP_PHONE_SHOWN,
   } = options;
   useConfiguratorStore.setState(useConfiguratorStore.getInitialState());
   useConfiguratorStore.getState().hydrate({
@@ -68,12 +77,15 @@ export function mountContactScreen(options: ScreenOptions = {}): MountedScreen {
           locale,
           messages: MESSAGES[locale] as typeof roMessages,
           timeZone: "Europe/Chisinau",
-          children: createElement(ContactScreen, {
-            designId: DESIGN_ID,
-            loadedRevision: FIRST_REVISION,
-            isSendable,
-            sentReference,
-          }),
+          children: underPresentation(
+            presentation,
+            createElement(ContactScreen, {
+              designId: DESIGN_ID,
+              loadedRevision: FIRST_REVISION,
+              isSendable,
+              sentReference,
+            }),
+          ),
         }),
       }),
     );

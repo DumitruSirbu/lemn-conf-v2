@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { useKeepFocusAbove } from "@/components/use-keep-focus-above";
 import { BackToDesignLink } from "@/done/back-to-design-link";
 import { useContent } from "@/i18n/use-content";
+import { useOrganizationPresentation } from "@/organization/organization-presentation";
 import { CallShopLink } from "@/shop/call-shop-link";
 import { shopPhoneDisplay } from "@/shop/shop-phone";
 
@@ -51,8 +52,10 @@ function SentHeading() {
   );
 }
 
-/** The correction path: a sentence naming the shop's number as text, and the one link that dials it. */
+/** The correction path: where the shop's phone is shown, a sentence naming the number as text and the one link that dials
+ *  it; where it is not, the sentence that asks the customer to say so when the shop makes contact, and no link. */
 function CallAdvice() {
+  const { isShopPhoneShown } = useOrganizationPresentation();
   const content = useContent().submissionResult;
   return (
     <div className={styles.alreadySentAdvice}>
@@ -60,7 +63,9 @@ function CallAdvice() {
         className={styles.alreadySentText}
         data-testid="contact-already-sent-advice"
       >
-        {content.alreadySentAdvice(shopPhoneDisplay())}
+        {isShopPhoneShown
+          ? content.alreadySentAdvice(shopPhoneDisplay())
+          : content.alreadySentAdviceWithoutPhone}
       </p>
       <CallShopLink />
     </div>

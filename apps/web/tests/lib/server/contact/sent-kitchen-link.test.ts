@@ -86,6 +86,31 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("mintSentKitchenLink: the notice's language is the link's", () => {
+  it.each(["ro", "ru"] as const)(
+    "answers the link under /%s/ when the notice is in %s, and under no other",
+    async (locale) => {
+      const { link, persistence } = await freshModules();
+      const repository = new persistence.FakeSentKitchenViewRepository(
+        LEMNARIA_ORGANIZATION_ID,
+      );
+
+      const answer = await link.mintSentKitchenLink(KITCHEN, {
+        organization: ACME_ORGANIZATION,
+        origin: CONFIGURED,
+        locale,
+        repository,
+        drawBytes: fixedBytes,
+      });
+
+      expect(answer).toMatchObject({ kind: "link" });
+      expect(answer.kind === "link" && answer.url).toMatch(
+        new RegExp(`^https://[^/]+/${locale}/s/[0-9A-Za-z]{12}$`),
+      );
+    },
+  );
+});
+
 describe("mintSentKitchenLink: a recorded link", () => {
   it("answers the origin, the notice's locale and the token, and records the token's hash with the kitchen", async () => {
     const { link, persistence } = await freshModules();
@@ -96,6 +121,7 @@ describe("mintSentKitchenLink: a recorded link", () => {
     const answer = await link.mintSentKitchenLink(KITCHEN, {
       organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
+      locale: "ro" as const,
       repository,
       drawBytes: fixedBytes,
     });
@@ -118,6 +144,7 @@ describe("mintSentKitchenLink: a recorded link", () => {
     await link.mintSentKitchenLink(KITCHEN, {
       organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
+      locale: "ro" as const,
       repository,
       drawBytes: fixedBytes,
     });
@@ -133,6 +160,7 @@ describe("mintSentKitchenLink: a recorded link", () => {
     const ports = {
       organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
+      locale: "ro" as const,
       repository,
     };
 
@@ -158,6 +186,7 @@ describe("mintSentKitchenLink: a recorded link", () => {
     await link.mintSentKitchenLink(KITCHEN, {
       organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
+      locale: "ro" as const,
       repository: new persistence.FakeSentKitchenViewRepository(
         LEMNARIA_ORGANIZATION_ID,
       ),
@@ -178,6 +207,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
     const answer = await link.mintSentKitchenLink(KITCHEN, {
       organization: ACME_ORGANIZATION,
       origin: UNSET,
+      locale: "ro" as const,
       repository,
     });
 
@@ -198,6 +228,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
       link.mintSentKitchenLink(KITCHEN, {
         organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
+        locale: "ro" as const,
         repository,
       }),
     ).resolves.toEqual({ kind: "unavailable", cause: "record-failed" });
@@ -217,6 +248,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
     const answer = await link.mintSentKitchenLink(KITCHEN, {
       organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
+      locale: "ro" as const,
       repository,
       drawBytes: fixedBytes,
     });
@@ -232,6 +264,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
       {
         organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
+        locale: "ro" as const,
         repository: new persistence.FakeSentKitchenViewRepository(
           LEMNARIA_ORGANIZATION_ID,
         ),
@@ -254,6 +287,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
       link.mintSentKitchenLink(KITCHEN, {
         organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
+        locale: "ro" as const,
         repository,
       }),
     ).resolves.toEqual({ kind: "unavailable", cause: "unexpected" });
@@ -266,6 +300,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
       link.mintSentKitchenLink(KITCHEN, {
         organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
+        locale: "ro" as const,
         repository: new persistence.FakeSentKitchenViewRepository(
           LEMNARIA_ORGANIZATION_ID,
         ),
@@ -288,6 +323,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
       link.mintSentKitchenLink(KITCHEN, {
         organization: ACME_ORGANIZATION,
         origin: UNSET,
+        locale: "ro" as const,
         repository: {} as SentKitchenViewRepository,
       }),
     ).resolves.toEqual({ kind: "unavailable", cause: "origin-unset" });
@@ -329,6 +365,7 @@ describe("mintSentKitchenLink: the deadline", () => {
       .mintSentKitchenLink(KITCHEN, {
         organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
+        locale: "ro" as const,
         repository: recordingAfter(link.KITCHEN_LINK_DEADLINE_MS + 1, inner),
         drawBytes: fixedBytes,
       })
@@ -354,6 +391,7 @@ describe("mintSentKitchenLink: the deadline", () => {
       .mintSentKitchenLink(KITCHEN, {
         organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
+        locale: "ro" as const,
         repository: recordingAfter(
           link.KITCHEN_LINK_DEADLINE_MS - 1,
           new persistence.FakeSentKitchenViewRepository(
@@ -383,6 +421,7 @@ describe("mintSentKitchenLink: the deadline", () => {
       .mintSentKitchenLink(KITCHEN, {
         organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
+        locale: "ro" as const,
         repository: recordingAfter(
           deadlineMs + 1,
           new persistence.FakeSentKitchenViewRepository(
@@ -418,6 +457,7 @@ describe("mintSentKitchenLink: the log line", () => {
     await link.mintSentKitchenLink(KITCHEN, {
       organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
+      locale: "ro" as const,
       repository: new persistence.FakeSentKitchenViewRepository(
         LEMNARIA_ORGANIZATION_ID,
         {
@@ -452,11 +492,13 @@ describe("mintSentKitchenLink: the log line", () => {
       await link.mintSentKitchenLink(KITCHEN, {
         organization: ACME_ORGANIZATION,
         origin: UNSET,
+        locale: "ro" as const,
         repository: refusing,
       });
       await link.mintSentKitchenLink(KITCHEN, {
         organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
+        locale: "ro" as const,
         repository: refusing,
       });
     }
@@ -483,6 +525,7 @@ describe("mintSentKitchenLink: the log line", () => {
     const ports = {
       organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
+      locale: "ro" as const,
       drawBytes: fixedBytes,
     };
     const taken = new persistence.FakeSentKitchenViewRepository(
@@ -539,6 +582,7 @@ describe("mintSentKitchenLink: the organization a line names (M18 W7 D3)", () =>
     await link.mintSentKitchenLink(KITCHEN, {
       organization: BETA_ORGANIZATION,
       origin: UNSET,
+      locale: "ro" as const,
       repository: new persistence.FakeSentKitchenViewRepository(
         LEMNARIA_ORGANIZATION_ID,
         REFUSING_OPTIONS,
@@ -573,6 +617,7 @@ describe("mintSentKitchenLink: the organization a line names (M18 W7 D3)", () =>
       await link.mintSentKitchenLink(KITCHEN, {
         organization,
         origin: UNSET,
+        locale: "ro" as const,
         repository,
       });
     }

@@ -2,7 +2,11 @@ import { OrganizationDirectoryError } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { HOST_DIRECTORY_SNAPSHOT_KEY } from "@/lib/server/organization/snapshot-organization-directory";
 import roMessages from "@/messages/ro.json";
+import { PLATFORM_NAME } from "@/signup/platform-name";
+
+import { shopCatalogueOf } from "../../../support/catalogues";
 
 // The real instance, not the test world's fake directory: the persistence package's own `NeonOrganizationDirectory`
 // refuses a missing or malformed DATABASE_URL, and every caller of the directory must meet that as the directory's
@@ -59,6 +63,8 @@ let warnLines: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.resetModules();
+  // The real instance reads and fills the process-wide snapshot slot; no earlier file's snapshot may answer for it.
+  Reflect.deleteProperty(globalThis, HOST_DIRECTORY_SNAPSHOT_KEY);
   world.executorsOpened.length = 0;
   world.blobWrites.length = 0;
   vi.stubEnv("CRON_SECRET", CRON_SECRET);
@@ -104,12 +110,15 @@ describe.each(MISCONFIGURATIONS)(
     });
 
     describe("the request config (i18n/request.ts), the one caller that falls back", () => {
-      it("serves the deploy's files and writes one line whose cause is the misconfiguration, under the unresolved organization", async () => {
+      it("serves the deploy's files under the platform's name and writes one line whose cause is the misconfiguration, under the unresolved organization", async () => {
         const { createI18nRequestConfig } = await import("@/i18n/request");
 
         const config = await createI18nRequestConfig("ro");
 
-        expect(config.messages).toEqual(roMessages);
+        expect(config.messages).toEqual({
+          ...shopCatalogueOf(roMessages),
+          brand: PLATFORM_NAME,
+        });
         expect(errorLines.mock.calls).toEqual([
           [
             "[translations]",

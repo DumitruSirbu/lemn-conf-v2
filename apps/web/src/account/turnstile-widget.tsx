@@ -2,14 +2,20 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import type { SIGN_UP_TURNSTILE_ACTION } from "@/signup/signup-turnstile-action";
+
 import styles from "./account.module.css";
 
 // The Cloudflare Turnstile challenge on an account form (ADR 0172 D5). The page's server component reads the site key
 // per request and the request's nonce (`NONCE_HEADER`) and hands both down; the widget hands the form a token and takes
 // it back when the token is spent, expired or failed. The token is verified on the server with the same `action`.
 
-/** The actions the server verifies (`expectedAction`): register, login and the reset request. */
-export type TurnstileAction = "register" | "login" | "reset";
+/** The actions the server verifies (`expectedAction`): register, login, the reset request and the platform's sign-up. */
+export type TurnstileAction =
+  | "register"
+  | "login"
+  | "reset"
+  | typeof SIGN_UP_TURNSTILE_ACTION;
 
 export interface TurnstileWidgetProps {
   /** `TURNSTILE_SITE_KEY`, read on the server. Missing or blank shows `unavailableContent`, never a widget. */

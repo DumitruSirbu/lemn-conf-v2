@@ -23,6 +23,11 @@ import {
   directoryWithFallback,
 } from "../../../../lib/server/organization/directory-for-tests";
 import {
+  LEMNARIA_SETTINGS,
+  seedSettings,
+  settingsStoreOfTest,
+} from "../../../../support/organization-settings-world";
+import {
   DRIVER_FAILURE_MARKER,
   freshAccountWorld,
 } from "../../../../support/account-world";
@@ -57,6 +62,7 @@ vi.mock("@lemnaria/persistence", async (importOriginal) =>
             : port.claimDigestDay(dayKey),
       };
     },
+    (organization: OrganizationId) => settingsStoreOfTest(organization),
   ),
 );
 
@@ -76,7 +82,12 @@ let sender: FakeMailSender;
 beforeEach(() => {
   freshAccountWorld();
   freshSeenWorld();
-  for (const { id } of EVERY_LISTED.slice(1)) freshSeenWorldOfOrganization(id);
+  for (const { id } of EVERY_LISTED.slice(1)) {
+    freshSeenWorldOfOrganization(id);
+    // These nights are about each organization's own store and key, so each one uses the deployment's values as
+    // Lemnaria does.
+    seedSettings(id, LEMNARIA_SETTINGS);
+  }
   sender = createFakeMailSender();
   mail.sender = sender;
   failingClaims.clear();

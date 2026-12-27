@@ -14,6 +14,7 @@ import {
   isStoredHostShape,
   parseOrganizationId,
 } from "../src/organization-directory.js";
+import { PROVISIONING_ROLE_NAME } from "../src/provisioning-role.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -59,9 +60,6 @@ const INDEXES_OF_0042: readonly string[] = [
   "csp_report_cursor_organization_unique",
   "csp_reports_organization_slot_unique",
 ];
-
-/** The role that creates organizations (ADR 0201). It exists nowhere yet; its module lands with M23. */
-const PROVISIONING_ROLE_NAME = "app_provisioning";
 
 /** The one index of 0056: at most one canonical host per organization, on the host map that carries an organization_id. */
 const INDEXES_OF_0056: readonly string[] = [

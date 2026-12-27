@@ -277,7 +277,9 @@ describe("golden-output fixture coverage", () => {
     // M21 W7 S3: +3 for `review.documentRefusalReasons.*` and `review.tierUnavailable`, a consumer organization's review.
     // M21 W7 S5: +5 for `review.hardwareCountHeading` and the four `review.document.*` leaves, the consumer's document.
     // M21 W7 S6: +4 for `review.document.{download,preparing,open,failed}`, the download button.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(311);
+    // M23 W2 S6: +1 for `submissionResult.alreadySentAdviceWithoutPhone`.
+    // M23, 2026-12-26: +2 for `designLoadError.suspendedTitle` and `.suspendedBody`, the suspended organization's page.
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(314);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -359,7 +361,9 @@ describe("golden-output fixture coverage", () => {
     // M21 W7 S3: +3 static fixtures for the same three leaves.
     // M21 W7 S5: +5 static fixtures and +35 review fixtures for the leaves named above.
     // M21 W7 S6: +4 static fixtures for the button's four leaves.
-    expect(GOLDEN_FIXTURES).toHaveLength(702);
+    // M23 W2 S6: +1 static fixture for `submissionResult.alreadySentAdviceWithoutPhone`.
+    // M23, 2026-12-26: +2 static fixtures for `designLoadError.suspendedTitle` and `.suspendedBody`.
+    expect(GOLDEN_FIXTURES).toHaveLength(705);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

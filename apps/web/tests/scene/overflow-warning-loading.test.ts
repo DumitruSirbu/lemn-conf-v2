@@ -42,9 +42,11 @@ vi.mock("@/i18n/use-content", async (importOriginal) => {
 vi.mock("@/i18n/use-locale-menu", async (importOriginal) => {
   const original =
     await importOriginal<typeof import("@/i18n/use-locale-menu")>();
+  const { routing } = await import("@/i18n/routing");
   return {
     ...original,
-    useLocaleMenu: () => original.describeLocaleMenu("ro", "/d/qa-design"),
+    useLocaleMenu: () =>
+      original.describeLocaleMenu("ro", "/d/qa-design", routing.locales),
   };
 });
 

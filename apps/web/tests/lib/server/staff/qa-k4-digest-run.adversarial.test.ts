@@ -13,8 +13,6 @@ import {
   type MailOutcome,
   type MailSender,
 } from "@/lib/server/mail/mail-sender";
-import { staffChangeDigestCopy } from "@/lib/server/mail/staff-change-digest";
-import type { PublicOrigin } from "@/lib/server/public-origin";
 import {
   DIGEST_FAILURE_CODES,
   runStaffChangeDigest,
@@ -27,6 +25,7 @@ import {
   freshAccountWorld,
 } from "../../../support/account-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { digestPortsOf } from "../../../support/staff-digest-ports";
 import {
   currentSeenWorld,
   freshSeenWorld,
@@ -36,7 +35,6 @@ import {
 // M10 K4, adversarial: the run's order of effects, its day key at the Europe/Chisinau boundaries, what a failed step
 // loses, and what a poisoned row does to the day (ADR 0178 A-13 F6; plan K4-a, K4-b, K4-d).
 
-const ORIGIN = "https://lemnaria.example" as PublicOrigin;
 const FIRST_RUN = new Date("2026-10-20T05:00:00.000Z");
 const NEXT_DAY_RUN = new Date("2026-10-21T05:00:00.000Z");
 
@@ -91,15 +89,15 @@ function portsOver(
   store: KitchenChangeStore,
   overrides: Partial<StaffChangeDigestPorts> = {},
 ): StaffChangeDigestPorts {
-  return {
-    organizationId: LEMNARIA_ORGANIZATION_ID,
-    openStore: () => store,
-    now: () => runAt,
-    createSender: () => ({ kind: "sender", sender }),
-    readPublicOrigin: () => ({ status: "configured", origin: ORIGIN }),
-    copy: () => staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID),
-    ...overrides,
-  };
+  return digestPortsOf(
+    {
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      openStore: () => store,
+      now: () => runAt,
+      sender,
+    },
+    overrides,
+  );
 }
 
 function run(
@@ -542,13 +540,13 @@ describe("a step that throws", () => {
     expect(outcome).toMatchObject({ status: "failed" });
   });
 
-  it("answers a code, not a rejection, when the origin reader throws", async () => {
+  it("answers a code, not a rejection, when the identity reader throws", async () => {
     plantChanged();
 
     const outcome = await run(
       {},
       {
-        readPublicOrigin: () => {
+        readIdentity: () => {
           throw new Error(DRIVER_FAILURE_MARKER);
         },
       },

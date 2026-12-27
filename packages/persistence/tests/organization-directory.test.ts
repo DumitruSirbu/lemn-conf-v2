@@ -6,12 +6,17 @@ import type { FakeOrganization } from "../src/fake-organization-directory.js";
 import {
   EVERY,
   InvalidOrganizationIdError,
+  OrganizationDirectoryError,
   UNMAPPED_HOST,
+  hostDirectoryEntryOf,
   isStoredHostShape,
   isUnmappedHost,
   parseOrganizationId,
 } from "../src/organization-directory.js";
-import type { HostResolution } from "../src/organization-directory.js";
+import type {
+  HostResolution,
+  OrganizationKind,
+} from "../src/organization-directory.js";
 
 /** Test organizations carry ids of 3 and above, never 2 (ADR 0151): a statement that forgets its organization lands in 2. */
 const CONSUMER = anOrganization({ id: 1, slug: "platform", kind: "consumer" });
@@ -212,6 +217,18 @@ describe("UNMAPPED_HOST", () => {
     expect(Object.isFrozen(UNMAPPED_HOST)).toBe(true);
     expect(isUnmappedHost(UNMAPPED_HOST)).toBe(true);
     expect(isUnmappedHost(publicFields(NORTH))).toBe(false);
+  });
+
+  it("is told apart from a host directory entry, which has no kind of its own", () => {
+    const entry = {
+      organization: publicFields(NORTH),
+      hosts: ["north.example"],
+      isFallbackForUnmappedHosts: false,
+      canonical: { kind: "none" },
+    } as const;
+
+    expect(isUnmappedHost(entry)).toBe(false);
+    expect(isUnmappedHost({ kind: "unmapped-host" })).toBe(true);
   });
 });
 
@@ -439,5 +456,416 @@ describe("FakeOrganizationDirectory.listOrganizations", () => {
 
     expect(first).toEqual(publicFields(FALLBACK));
     expect(first).not.toHaveProperty("isFallbackForUnmappedHosts");
+  });
+});
+
+/** A field the table would refuse, put where the type forbids it, as a driver's row would hold it. */
+function unreadable(organization: FakeOrganization): FakeOrganization {
+  return { ...organization, kind: "tenant" as unknown as OrganizationKind };
+}
+
+describe("FakeOrganizationDirectory.readHostDirectory", () => {
+  it("answers every organization in id order, of any status, with its hosts in code-unit order and its fallback flag", async () => {
+    const suspendedFallback = {
+      ...FALLBACK,
+      status: "suspended",
+    };
+    const directory = directoryOf(
+      [SOUTH, suspendedFallback, CONSUMER, NORTH],
+      [
+        ["www.north.example", NORTH],
+        ["a-north.example", NORTH],
+        ["north.example", NORTH],
+        ["south.example", SOUTH],
+      ],
+    );
+
+    expect(await directory.readHostDirectory()).toEqual([
+      {
+        organization: publicFields(CONSUMER),
+        hosts: [],
+        isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
+      },
+      {
+        organization: publicFields(suspendedFallback),
+        hosts: [],
+        isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
+      },
+      {
+        organization: publicFields(NORTH),
+        hosts: ["a-north.example", "north.example", "www.north.example"],
+        isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
+      },
+      {
+        organization: publicFields(SOUTH),
+        hosts: ["south.example"],
+        isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
+      },
+    ]);
+  });
+
+  it("answers an empty list for a directory with no organization, and no fallback flag when none is the fallback", async () => {
+    expect(await directoryOf([]).readHostDirectory()).toEqual([]);
+    const entries = await directoryOf([NORTH, SOUTH]).readHostDirectory();
+    expect(
+      entries.map(
+        ({ isFallbackForUnmappedHosts }) => isFallbackForUnmappedHosts,
+      ),
+    ).toEqual([false, false]);
+  });
+
+  it("answers an organization the table would refuse as unreadable, with its hosts and flag kept, and leaves its neighbours readable", async () => {
+    const directory = directoryOf(
+      [unreadable(FALLBACK), NORTH],
+      [
+        ["lemnaria.example", FALLBACK],
+        ["north.example", NORTH],
+      ],
+    );
+
+    expect(await directory.readHostDirectory()).toEqual([
+      {
+        organization: "unreadable",
+        hosts: ["lemnaria.example"],
+        isFallbackForUnmappedHosts: true,
+        canonical: { kind: "none" },
+      },
+      {
+        organization: publicFields(NORTH),
+        hosts: ["north.example"],
+        isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
+      },
+    ]);
+  });
+
+  it("answers an organization of an id the directory refuses as unreadable", async () => {
+    const zero = { ...NORTH, id: 0 as FakeOrganization["id"] };
+
+    const [entry] = await directoryOf([zero]).readHostDirectory();
+
+    expect(entry?.organization).toBe("unreadable");
+  });
+
+  it("gives the unreadable organization's hosts and the fallback the same failure Neon gives, and lists it nowhere", async () => {
+    const directory = directoryOf(
+      [unreadable(FALLBACK), NORTH],
+      [
+        ["lemnaria.example", FALLBACK],
+        ["north.example", NORTH],
+      ],
+    );
+
+    await expect(directory.resolveHost("lemnaria.example")).rejects.toThrow(
+      OrganizationDirectoryError,
+    );
+    await expect(directory.resolveHost("unmapped.example")).rejects.toThrow(
+      OrganizationDirectoryError,
+    );
+    await expect(
+      directory.listOrganizations({ kinds: EVERY, statuses: EVERY }),
+    ).rejects.toThrow(OrganizationDirectoryError);
+    expect(await directory.resolveHost("north.example")).toEqual(
+      publicFields(NORTH),
+    );
+  });
+
+  it("answers fresh data each time: a caller that edits an answer changes no later one", async () => {
+    const directory = directoryOf([NORTH], [["north.example", NORTH]]);
+
+    const [first] = await directory.readHostDirectory();
+    (first?.hosts as string[]).push("evil.example");
+
+    const [second] = await directory.readHostDirectory();
+    expect(second?.hosts).toEqual(["north.example"]);
+    expect(second).not.toBe(first);
+  });
+});
+
+describe("hostDirectoryEntryOf, the one rule both directories build an entry by", () => {
+  const FIELDS = {
+    id: 3,
+    slug: "north",
+    kind: "manufacturer",
+    displayName: "North",
+    status: "active",
+  };
+
+  it("keeps the text hosts in code-unit order and leaves the caller's list as it was", () => {
+    const hosts = ["b.example", "a_b.example", "a-b.example", "a.example"];
+
+    const entry = hostDirectoryEntryOf({
+      organization: FIELDS,
+      hosts,
+      canonicalHosts: [],
+      isFallbackForUnmappedHosts: true,
+    });
+
+    expect(entry).toEqual({
+      organization: { ...FIELDS, id: 3 },
+      hosts: ["a-b.example", "a.example", "a_b.example", "b.example"],
+      isFallbackForUnmappedHosts: true,
+      canonical: { kind: "none" },
+    });
+    expect(hosts[0]).toBe("b.example");
+  });
+
+  it.each([
+    ["a text", "t"],
+    ["a number", 1],
+    ["null", null],
+    ["undefined", undefined],
+  ])(
+    "makes the organization unreadable and not the fallback for a fallback flag that is %s, keeping its hosts",
+    (_name, flag) => {
+      expect(
+        hostDirectoryEntryOf({
+          organization: FIELDS,
+          hosts: ["n.example"],
+          canonicalHosts: [],
+          isFallbackForUnmappedHosts: flag,
+        }),
+      ).toEqual({
+        organization: "unreadable",
+        hosts: ["n.example"],
+        isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
+      });
+    },
+  );
+
+  it("makes the organization unreadable for a host that is not text, and keeps the hosts that are", () => {
+    expect(
+      hostDirectoryEntryOf({
+        organization: FIELDS,
+        hosts: ["n.example", 7, null],
+        canonicalHosts: [],
+        isFallbackForUnmappedHosts: false,
+      }),
+    ).toEqual({
+      organization: "unreadable",
+      hosts: ["n.example"],
+      isFallbackForUnmappedHosts: false,
+      canonical: { kind: "none" },
+    });
+  });
+});
+
+describe("FakeOrganizationDirectory.readHostDirectory, judged as the Neon directory judges", () => {
+  it("answers a fallback flag that is not a boolean as unreadable and not the fallback", async () => {
+    const planted = {
+      ...NORTH,
+      isFallbackForUnmappedHosts: "t" as unknown as boolean,
+    };
+
+    expect(
+      await directoryOf(
+        [planted],
+        [["n.example", planted]],
+      ).readHostDirectory(),
+    ).toEqual([
+      {
+        organization: "unreadable",
+        hosts: ["n.example"],
+        isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
+      },
+    ]);
+  });
+
+  it("answers an organization with a host that is not text as unreadable, keeping its other hosts", async () => {
+    const directory = new FakeOrganizationDirectory({
+      organizations: [NORTH],
+      domains: [
+        { host: "n.example", organizationId: NORTH.id },
+        { host: 7 as unknown as string, organizationId: NORTH.id },
+      ],
+    });
+
+    expect(await directory.readHostDirectory()).toEqual([
+      {
+        organization: "unreadable",
+        hosts: ["n.example"],
+        isFallbackForUnmappedHosts: false,
+        canonical: { kind: "none" },
+      },
+    ]);
+  });
+});
+
+describe("the canonical host of an entry (M23 W2b D1)", () => {
+  const BASE = {
+    organization: publicFields(NORTH),
+    hosts: ["a.example", "b.example"],
+    isFallbackForUnmappedHosts: false,
+  };
+
+  it.each([
+    ["no canonical row", [], { kind: "none" }],
+    ["one canonical row", ["b.example"], { kind: "host", host: "b.example" }],
+    ["two canonical rows", ["a.example", "b.example"], { kind: "none" }],
+    ["one row twice", ["a.example", "a.example"], { kind: "none" }],
+    [
+      "a canonical host that is not one of the hosts",
+      ["c.example"],
+      { kind: "none" },
+    ],
+    ["a canonical host that is not text", [7], { kind: "none" }],
+    ["a canonical host that is null", [null], { kind: "none" }],
+  ])("is read from %s", (_name, canonicalHosts, expected) => {
+    const entry = hostDirectoryEntryOf({ ...BASE, canonicalHosts });
+
+    expect(entry.canonical).toEqual(expected);
+    expect(entry.organization).toEqual(publicFields(NORTH));
+  });
+
+  it("never makes an organization unreadable, whatever the canonical rows say", () => {
+    for (const canonicalHosts of [
+      [],
+      ["a.example"],
+      ["a.example", "b.example"],
+      [1, {}],
+    ]) {
+      expect(
+        hostDirectoryEntryOf({ ...BASE, canonicalHosts }).organization,
+      ).not.toBe("unreadable");
+    }
+  });
+});
+
+describe("FakeOrganizationDirectory and the canonical host", () => {
+  const FIRST = { host: "a.example", organizationId: NORTH.id };
+  const SECOND = { host: "b.example", organizationId: NORTH.id };
+  const TWO_HOSTS = [FIRST, SECOND];
+
+  it("answers none by default, and the one host a domain names canonical", async () => {
+    const none = new FakeOrganizationDirectory({
+      organizations: [NORTH, SOUTH],
+      domains: TWO_HOSTS,
+    });
+    const one = new FakeOrganizationDirectory({
+      organizations: [NORTH, SOUTH],
+      domains: [FIRST, { ...SECOND, isCanonical: true }],
+    });
+
+    expect(
+      (await none.readHostDirectory()).map(({ canonical }) => canonical),
+    ).toEqual([{ kind: "none" }, { kind: "none" }]);
+    expect(
+      (await one.readHostDirectory()).map(({ canonical }) => canonical),
+    ).toEqual([{ kind: "host", host: "b.example" }, { kind: "none" }]);
+  });
+
+  it("refuses to be made with two canonical hosts for one organization, as 0056 will", () => {
+    expect(
+      () =>
+        new FakeOrganizationDirectory({
+          organizations: [NORTH],
+          domains: TWO_HOSTS.map((domain) => ({
+            ...domain,
+            isCanonical: true,
+          })),
+        }),
+    ).toThrow(/canonical host for one organization may appear only once/);
+  });
+
+  it("allows one canonical host for each of two organizations", () => {
+    expect(
+      () =>
+        new FakeOrganizationDirectory({
+          organizations: [NORTH, SOUTH],
+          domains: [
+            { host: "n.example", organizationId: NORTH.id, isCanonical: true },
+            { host: "s.example", organizationId: SOUTH.id, isCanonical: true },
+          ],
+        }),
+    ).not.toThrow();
+  });
+});
+
+describe("FakeOrganizationDirectory.readHostEntry", () => {
+  const CANONICAL_NORTH_HOSTS = [
+    { host: "www.north.example", organizationId: NORTH.id },
+    { host: "north.example", organizationId: NORTH.id, isCanonical: true },
+  ];
+
+  it("answers the whole entry of the organization that maps the host, all its hosts and its canonical one, whichever host is asked", async () => {
+    const directory = new FakeOrganizationDirectory({
+      organizations: [FALLBACK, NORTH],
+      domains: CANONICAL_NORTH_HOSTS,
+    });
+
+    expect(await directory.readHostEntry("www.north.example")).toEqual({
+      organization: publicFields(NORTH),
+      hosts: ["north.example", "www.north.example"],
+      isFallbackForUnmappedHosts: false,
+      canonical: { kind: "host", host: "north.example" },
+    });
+  });
+
+  it("answers UNMAPPED_HOST for an unmapped host even when a fallback organization exists, never the fallback", async () => {
+    const directory = directoryOf(
+      [FALLBACK, NORTH],
+      [["north.example", NORTH]],
+    );
+
+    expect(await directory.readHostEntry("new.example")).toBe(UNMAPPED_HOST);
+    expect(await directory.resolveHost("new.example")).toMatchObject({
+      slug: "lemnaria",
+    });
+  });
+
+  it("matches the whole host, never the slug or a first label", async () => {
+    const directory = directoryOf([NORTH], [["north.example", NORTH]]);
+
+    expect(await directory.readHostEntry("north")).toBe(UNMAPPED_HOST);
+    expect(await directory.readHostEntry("north.other.example")).toBe(
+      UNMAPPED_HOST,
+    );
+  });
+
+  it.each(["North.Example", "north.example:443", "north.example.", ""])(
+    "answers UNMAPPED_HOST for %j, which is not of the stored shape",
+    async (host) => {
+      const directory = directoryOf([NORTH], [["north.example", NORTH]]);
+
+      expect(await directory.readHostEntry(host)).toBe(UNMAPPED_HOST);
+    },
+  );
+
+  it("answers a suspended organization with its status untouched", async () => {
+    const suspended = { ...NORTH, status: "suspended" };
+    const directory = directoryOf([suspended], [["north.example", suspended]]);
+
+    expect(await directory.readHostEntry("north.example")).toMatchObject({
+      organization: { status: "suspended" },
+    });
+  });
+
+  it("refuses, as unexpected-answer, an organization the table would not allow, as resolveHost does", async () => {
+    const unreadable = { ...NORTH, kind: "tenant" as never };
+    const directory = directoryOf(
+      [unreadable],
+      [["north.example", unreadable]],
+    );
+
+    await expect(
+      directory.readHostEntry("north.example"),
+    ).rejects.toMatchObject({ failure: "unexpected-answer" });
+  });
+
+  it("answers a copy: changing the answer changes nothing the directory holds", async () => {
+    const directory = directoryOf([NORTH], [["north.example", NORTH]]);
+    const first = await directory.readHostEntry("north.example");
+    if (isUnmappedHost(first)) throw new Error("the host should be mapped");
+    (first.hosts as string[]).push("tampered.example");
+
+    expect(await directory.readHostEntry("north.example")).toMatchObject({
+      hosts: ["north.example"],
+    });
   });
 });

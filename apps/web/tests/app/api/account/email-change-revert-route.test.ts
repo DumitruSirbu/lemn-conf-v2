@@ -29,6 +29,7 @@ import {
   type AccountWorld,
   type SeededAccount,
 } from "../../../support/account-world";
+import { useMailReadyOrganizations } from "../../../support/mail-ready-organizations";
 
 const flag = vi.hoisted(() => ({ on: false }));
 
@@ -95,6 +96,7 @@ beforeEach(async () => {
   flag.on = true;
   world = freshAccountWorld();
   captureConsole();
+  useMailReadyOrganizations();
   vi.stubEnv("LEMNARIA_PUBLIC_ORIGIN", PUBLIC_ORIGIN);
   owner = await seedVerifiedAccount({ email: LEFT_ADDRESS, locale: "ru" });
 });

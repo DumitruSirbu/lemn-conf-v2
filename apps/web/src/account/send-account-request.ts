@@ -219,8 +219,9 @@ export type ExportAnswer =
     }
   | { readonly kind: "refused"; readonly outcome: SignedInOutcome };
 
-/** Where the export's file name falls back to when the answer names none this module accepts. */
-export const EXPORT_FALLBACK_FILE_NAME = "lemnaria-account-data.json";
+/** Where the export's file name falls back to when the answer names none this module accepts. No organization's name is
+ *  in it: the server names the file, and every answer it gives for a download carries a name. */
+export const EXPORT_FALLBACK_FILE_NAME = "account-data.json";
 
 const SAFE_EXPORT_FILE_NAME = /^[A-Za-z0-9._-]{1,100}\.json$/;
 const QUOTED_FILE_NAME = /filename="([^"]*)"/i;

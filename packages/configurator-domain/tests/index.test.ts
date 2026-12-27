@@ -6,6 +6,7 @@ import {
   MalformedPriceCoefficientError,
   findOverflowingPlacementIds,
   judgeNoteText,
+  judgeSubdomain,
   readStaffAuditEntry,
   readStaffKitchenQuery,
   shownRequestStatus,
@@ -41,5 +42,12 @@ describe("configurator-domain package", () => {
       ok: true,
     });
     expect(shownRequestStatus({ isSent: true, recorded: null })).toBe("new");
+  });
+
+  it("publishes the subdomain judgement", () => {
+    expect(judgeSubdomain("mobila-nord")).toEqual({
+      ok: true,
+      slug: "mobila-nord",
+    });
   });
 });

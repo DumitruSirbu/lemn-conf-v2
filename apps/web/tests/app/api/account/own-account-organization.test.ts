@@ -16,6 +16,7 @@ import {
   type OrganizationAwareAccountWorld,
 } from "../../../support/account-world";
 import { serveRequestsFrom } from "../../../support/request-world";
+import { useMailReadyOrganizations } from "../../../support/mail-ready-organizations";
 import {
   HOST_OF_A,
   HOST_OF_B,
@@ -108,6 +109,7 @@ beforeEach(async () => {
   world = worldOfAAndB();
   emptyTheMailbox();
   captureConsole();
+  useMailReadyOrganizations();
   vi.stubEnv("LEMNARIA_PUBLIC_ORIGIN", PUBLIC_ORIGIN);
   clientOfA = await plantClient(world, ORGANIZATION_A.id, A_ADDRESS);
   clientOfB = await plantClient(world, ORGANIZATION_B.id, B_ADDRESS);

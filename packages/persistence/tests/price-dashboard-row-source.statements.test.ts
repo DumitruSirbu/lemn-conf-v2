@@ -16,6 +16,7 @@ import {
   CHANGE_COLUMNS,
   DEFAULTS_COLUMNS,
   HEAD_COLUMNS,
+  SETTINGS_COLUMNS,
   VERSION_COLUMNS,
 } from "./support/price-dashboard-export-columns.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
@@ -274,6 +275,76 @@ describe("the price dashboard export's statements", () => {
       answerQueryWith([{ revision: "1" }, { revision: "2" }]);
 
       await expect(statement.send()).rejects.toThrow(/found 2 rows/);
+    },
+  );
+});
+
+describe("the settings read (M23 W2 S8)", () => {
+  const SETTINGS: Statement = {
+    name: "the organization settings",
+    table: "organization_settings",
+    columns: SETTINGS_COLUMNS,
+    send: () => source().fetchOrganizationSettings(),
+  };
+
+  it("selects exactly the table's columns, the organization as text and the locales as jsonb", async () => {
+    const text = normalised(await sentBy(SETTINGS));
+
+    expect(selectedColumnsOf(await sentBy(SETTINGS))).toEqual(SETTINGS.columns);
+    expect(text).toMatch(/\bs\.organization_id::text as organization_id\b/);
+    expect(text).toMatch(/\bto_jsonb\(s\.locales\) as locales\b/);
+  });
+
+  it("names its own table and no other, names no star, and calls no function but the one that types the locales", async () => {
+    const sent = await sentBy(SETTINGS);
+    const text = normalised(sent);
+
+    expect(text.match(/\b(?:from|join) ([a-z_]+)/g)).toEqual([
+      "from organization_settings",
+    ]);
+    expect(sent.text).not.toContain("*");
+    expect(text.replace("to_jsonb(", "").replaceAll("::text", "")).not.toMatch(
+      /\w\(/,
+    );
+  });
+
+  it("reads the organization's one row: a single predicate, the organization, bound once and first", async () => {
+    const sent = await sentBy(SETTINGS);
+    const text = normalised(sent);
+
+    expect(text.match(/\bwhere\b/g)).toHaveLength(1);
+    expect(text).toMatch(/\bwhere s\.organization_id = \?::bigint$/);
+    expect(sent.values).toEqual([ORGANIZATION]);
+    expectStatementNamesTheOrganization(sent, ORGANIZATION);
+  });
+
+  it("hands the row back as the database gave it, a null address included", async () => {
+    const row = {
+      organization_id: String(ORGANIZATION),
+      locales: ["ro", "ru"],
+      default_locale: "ro",
+      display_name: "Lemnaria",
+      notification_address: null,
+      uses_deployment_notification_address: true,
+      uses_deployment_shop_phone: true,
+      uses_deployment_origin: true,
+    };
+    resetQueryDriver();
+    answerQueryWith([row]);
+
+    expect(await source().fetchOrganizationSettings()).toEqual(row);
+  });
+
+  it.each([
+    ["absent", [], /organization_settings.*found 0 rows/],
+    ["held twice", [{ locales: [] }, { locales: [] }], /found 2 rows/],
+  ])(
+    "fails the export when the row is %s, naming the table, instead of exporting no settings",
+    async (_name, reply, message) => {
+      resetQueryDriver();
+      answerQueryWith(reply);
+
+      await expect(SETTINGS.send()).rejects.toThrow(message);
     },
   );
 });

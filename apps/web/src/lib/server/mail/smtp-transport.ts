@@ -35,11 +35,18 @@ export const HARDENED_TRANSPORT_OPTIONS = Object.freeze({
   socketTimeout: SOCKET_TIMEOUT_MS,
 } as const);
 
-/** Exactly what rides on the wire: no reply-to, no copy, no attachment, no header of its own. With `html` the
- *  library writes `multipart/alternative`, the text part first. */
+/** A sender as the library takes it: a bare address, or a display name beside it as an object, so the name is never
+ *  written into an address string. */
+export type SmtpSender =
+  | string
+  | { readonly name: string; readonly address: string };
+
+/** Exactly what rides on the wire: no copy, no attachment, no header of its own, and a Reply-To only when one is
+ *  given. With `html` the library writes `multipart/alternative`, the text part first. */
 export interface SmtpMessageOptions {
-  readonly from: string;
+  readonly from: SmtpSender;
   readonly to: string;
+  readonly replyTo?: string;
   readonly subject: string;
   readonly text: string;
   readonly messageId: string;
@@ -61,28 +68,31 @@ export class UnusableRecipientError extends Error {
 
 /**
  * Pure. The `Message-ID` is a digest of the key, so the client's request id reaches no header and a retry carries the
- * same id. `html` is added only when the copy has one.
+ * same id. `html` and `replyTo` are keys of the options only when they have a value.
  */
 export function messageOptionsOf({
   copy,
   from,
+  replyTo,
   senderDomain,
   to,
 }: {
   readonly copy: MailMessage;
-  readonly from: string;
+  readonly from: SmtpSender;
+  readonly replyTo?: string;
   readonly senderDomain: string;
   readonly to: string;
 }): SmtpMessageOptions {
-  const options: SmtpMessageOptions = {
+  const { html } = copy;
+  return {
     from,
     to,
     subject: copy.subject,
     text: copy.text,
     messageId: `<${digestOf(copy.key)}@${senderDomain}>`,
+    ...(replyTo === undefined ? {} : { replyTo }),
+    ...(html === undefined ? {} : { html }),
   };
-  const { html } = copy;
-  return html === undefined ? options : { ...options, html };
 }
 
 /**

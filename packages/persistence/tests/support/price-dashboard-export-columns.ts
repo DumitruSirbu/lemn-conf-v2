@@ -27,6 +27,17 @@ export const CHANGE_COLUMNS = [
   "changed_by_account_id",
 ];
 export const HEAD_COLUMNS = ["organization_id", "revision"];
+/** `organization_settings` (`0057`), every column: the one row a restore of the organization's settings reads. */
+export const SETTINGS_COLUMNS = [
+  "organization_id",
+  "locales",
+  "default_locale",
+  "display_name",
+  "notification_address",
+  "uses_deployment_notification_address",
+  "uses_deployment_shop_phone",
+  "uses_deployment_origin",
+];
 export const DEFAULTS_COLUMNS = [
   "organization_id",
   "revision",
