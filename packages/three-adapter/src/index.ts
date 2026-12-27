@@ -173,10 +173,13 @@ export {
   seatObjectOnStage,
   STAGE_BACKGROUND,
   TONE_MAPPING_EXPOSURE,
+  wallViewFittedToFrame,
   type CameraPreset,
   type CameraPresetId,
   type CanvasFactory,
   type LightRig,
   type StageSeatingInput,
   type Vector3Tuple,
+  type WallViewId,
+  type WallViewInput,
 } from "./stage.js";
