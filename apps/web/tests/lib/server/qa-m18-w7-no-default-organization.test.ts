@@ -31,6 +31,12 @@ const ORGANIZATION_CALLEES: ReadonlySet<string> = new Set([
 const DEFAULT_NAME =
   /^(LEMNARIA|DEFAULT|FALLBACK)[_A-Z]*ORG(ANIZATION)?[_A-Z]*$/i;
 const ORGANIZATION_NAME = /organization/i;
+/** A table whose name holds the word: a number given under it is a count of its rows, never an organization. */
+const ORGANIZATION_SETTINGS_TABLE = "organization_settings";
+/** The least id a sign-up may be given: a bound that refuses organizations 1 and 2, held to that use by a case below. */
+const NEW_ORGANIZATION_FLOOR = "FIRST_NEW_ORGANIZATION_ID";
+const NEW_ORGANIZATION_FLOOR_FILE =
+  "packages/persistence/src/neon-provisioning-store.ts";
 
 interface Finding {
   readonly line: number;
@@ -85,12 +91,14 @@ function noteNumberIfAnOrganization(
   }
   if (
     ts.isPropertyAssignment(parent) &&
+    parent.name.getText() !== ORGANIZATION_SETTINGS_TABLE &&
     ORGANIZATION_NAME.test(parent.name.getText())
   ) {
     note(literal, `a number given as ${parent.name.getText()}`);
   }
   if (
     ts.isVariableDeclaration(parent) &&
+    !isNewOrganizationFloor(parent) &&
     ORGANIZATION_NAME.test(parent.name.getText())
   ) {
     note(literal, `a number held as ${parent.name.getText()}`);
@@ -109,6 +117,15 @@ function noteNumberIfAnOrganization(
       note(literal, `${parent.expression.text}(<a number>)`);
     }
   }
+}
+
+function isNewOrganizationFloor(declaration: ts.VariableDeclaration): boolean {
+  return (
+    declaration.name.getText() === NEW_ORGANIZATION_FLOOR &&
+    declaration
+      .getSourceFile()
+      .fileName.endsWith(join(NEW_ORGANIZATION_FLOOR_FILE))
+  );
 }
 
 /** What a defaulting expression is given to, or its own left side: `organization = a ?? 2` and `a ?? 2` as `organization`. */
@@ -157,6 +174,28 @@ describe("no source module defaults an organization to a number (probe 5)", () =
     expect(offending).toEqual([]);
   });
 
+  it("uses the least id of a new organization to refuse a smaller one, and for nothing else", () => {
+    const usesByFile = scanned.flatMap((file) => {
+      const lines = readFileSync(file, "utf8")
+        .split("\n")
+        .filter((line) => line.includes(NEW_ORGANIZATION_FLOOR))
+        .map((line) => line.trim());
+      return lines.length === 0
+        ? []
+        : [{ file: relative(REPOSITORY_ROOT, file), lines }];
+    });
+
+    expect(usesByFile).toEqual([
+      {
+        file: join(NEW_ORGANIZATION_FLOOR_FILE),
+        lines: [
+          `const ${NEW_ORGANIZATION_FLOOR} = 3;`,
+          `if (id < ${NEW_ORGANIZATION_FLOOR}) {`,
+        ],
+      },
+    ]);
+  });
+
   it("finds no `LEMNARIA`-named organization constant in any source module", () => {
     const named = scanned.filter((file) =>
       /\bLEMNARIA[_A-Z]*ORG(ANIZATION)?[_A-Z]*\b/.test(
@@ -173,7 +212,12 @@ describe("control: the scan sees each way of defaulting to organization 2", () =
     ["a cast", "const a = 2 as OrganizationId;"],
     ["an angle-bracket assertion", "const a = <OrganizationId>2;"],
     ["a property", "const line = { event: 'x', organizationId: 2 };"],
+    ["a column's name", "const row = { organization_id: 2 };"],
     ["a variable", "const organizationId = 2;"],
+    [
+      "the new organizations' floor, in a module that is not the provisioning store",
+      `const ${NEW_ORGANIZATION_FLOOR} = 3;`,
+    ],
     [
       "a nullish default",
       "const id = resolved ?? 2; const organization = found ?? 2;",
@@ -198,6 +242,10 @@ describe("control: the scan sees each way of defaulting to organization 2", () =
     ],
     ["a count of two", "const organizations = list.slice(0, 2);"],
     ["a string", "const a = 'organization 2';"],
+    [
+      "a count under the settings table's name",
+      "const counts = { organization_settings: 0 };",
+    ],
   ])("does not flag a planted module with only %s", (_name, source) => {
     expect(findingsIn("planted.ts", source)).toEqual([]);
   });

@@ -1,8 +1,13 @@
-import createMiddleware from "next-intl/middleware";
 import { hasLocale } from "next-intl";
 import { NextRequest, NextResponse } from "next/server";
 
 import { routing } from "@/i18n/routing";
+import { localeOfferOf, type LocaleOffer } from "@/i18n/locale-offer";
+import {
+  isLocaleNotOffered,
+  localeMiddlewareOf,
+  redirectToDefaultLocale,
+} from "@/lib/server/organization/organization-locale-rule";
 import { selectHostSource } from "@/lib/server/organization/host-source";
 import { claimFirstLine } from "@/lib/server/organization/first-line-claim";
 import { selectNetworkSource } from "@/lib/server/rate-limit/network-source";
@@ -18,8 +23,15 @@ import {
   SHARE_VIEW_HEADERS,
   TURNSTILE_FRAME_SOURCES,
 } from "@/lib/security-headers";
-
-const handleLocaleRouting = createMiddleware(routing);
+import {
+  judgeSignUpRequest,
+  listedSignUpPages,
+  unmatchedPathOf,
+} from "@/lib/server/signup/signup-surface";
+import type {
+  SignUpHostJudgement,
+  SignUpPageKind,
+} from "@/lib/server/signup/signup-surface";
 
 /** The pages after a design's editor, in the order the customer meets them: `/d/{id}/review`, `/contact`, `/done`. */
 const DESIGN_STEP_SEGMENTS: readonly string[] = ["review", "contact", "done"];
@@ -80,6 +92,12 @@ const PASSED_ON_STATUS = 200;
 
 const UNMAPPED_HOST_STATUS = 404;
 const MISCONFIGURED_HOST_STATUS = 503;
+/** A suspended organization is away for a while, which a `404` would tell a search engine it is not. */
+const SUSPENDED_HOST_STATUS = 503;
+const SUSPENDED_HOST_ROBOTS_TAG = "noindex";
+const HTML_CONTENT_TYPE = "text/html; charset=utf-8";
+/** The sign-up host's Russian pages go to their Romanian twin until the owner approves Russian (plan D15). */
+const SIGN_UP_REDIRECT_STATUS = 307;
 
 interface LineSource {
   readonly label: string;
@@ -96,18 +114,36 @@ const EXEMPTION_SOURCE: LineSource = {
   label: "[page-limit-exemption]",
   event: "page-read-exemption-unavailable",
 };
+const SETTINGS_SOURCE: LineSource = {
+  label: "[organization]",
+  event: "organization-settings-unavailable",
+};
 const HOST_LABEL_AND_EVENT = {
   label: "[organization]",
   event: "host-resolution-unavailable",
 } as const;
+const SUSPENDED_PAGE_SOURCE: LineSource = {
+  label: "[organization]",
+  event: "suspended-page-unavailable",
+};
+/** The sign-up host's own line, which names no organization: the host has none. */
+const SIGN_UP_PAGE_COUNT_SOURCE: LineSource = {
+  label: "[signup]",
+  event: "page-count-unavailable",
+};
 
 /** No part of the application reads an organization from a request header (ADR 0197 decision 6), so every header with
  *  this prefix is removed, whatever its suffix. */
 const ORGANIZATION_HEADER_PREFIX = "x-lemnaria-organization";
 
-/** What a counted page read waits, the organization's resolution and the limiter's judgement together, after which the
- *  page is served uncounted (ADR 0156 decision 4). Spelled again here because this file may import none of the limiter
- *  statically; a test holds it equal to `RATE_LIMIT_READ_DEADLINE_MS`. */
+/** The address a client says it asked for. The trusted host is `Host` alone, and next-intl builds the `Link` alternates
+ *  from this header ahead of `Host`, so a client's value would be written into a response. Its sibling
+ *  `x-forwarded-proto` stays: it is what makes those links `https` behind a TLS proxy. */
+const FORWARDED_HOST_HEADER = "x-forwarded-host";
+
+/** What a request waits for the organization's resolution, and a counted page read for the limiter's judgement as well,
+ *  after which the request goes on (ADR 0156 decision 4). Spelled again here because this file may import
+ *  none of the limiter statically; a test holds it equal to `RATE_LIMIT_READ_DEADLINE_MS`. */
 const COUNTED_READ_DEADLINE_MS = 300;
 
 /** A failure is announced once per organization, event and error name for the life of the process, so one
@@ -136,9 +172,9 @@ export const config = {
 };
 
 /**
- * Answers the request, after the host's organization is resolved where the owner names a host source. A cron path is
- * the one exception: it skips that resolution and nothing else: the header strip and the security
- * headers still run.
+ * Answers the request, after the host's organization is resolved where the owner names a host source. Two skip that
+ * resolution: a cron path, for which the header strip and the security headers still run, and every request on the
+ * sign-up host, which belongs to no organization.
  */
 export function proxy(
   request: NextRequest,
@@ -148,7 +184,30 @@ export function proxy(
   if (hostSource.kind === "none" || isCronPath(request.nextUrl.pathname)) {
     return answerRequest(request);
   }
-  return answerUnlessHostIsRefused(request);
+  const signUp = judgeSignUpRequest({
+    environment: process.env,
+    headers: request.headers,
+    pathname: request.nextUrl.pathname,
+    listedPages: listedSignUpPages(),
+  });
+  if (signUp.kind === "not-the-sign-up-host") {
+    return answerUnlessHostIsRefused(request);
+  }
+  return answerSignUpHostRequest(request, signUp);
+}
+
+/**
+ * A request on the sign-up host is answered here and never handed to the resolver: the host maps no organization. What
+ * the host does not list is an empty `404`, as an unmapped host's is.
+ */
+function answerSignUpHostRequest(
+  request: NextRequest,
+  signUp: Exclude<SignUpHostJudgement, { kind: "not-the-sign-up-host" }>,
+): NextResponse | Promise<NextResponse> {
+  if (signUp.kind === "refused") {
+    return new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
+  }
+  return answerRequest(request, { signUp });
 }
 
 /**
@@ -173,8 +232,9 @@ function isCronPath(pathname: string): boolean {
 async function answerUnlessHostIsRefused(
   request: NextRequest,
 ): Promise<NextResponse> {
-  const refusal = await refusalOfHostOrNothing(request);
-  return refusal ?? answerRequest(request);
+  const judgement = await judgeHostOfRequest(request);
+  if (judgement.kind === "refused") return judgement.refusal;
+  return answerRequest(request, { offered: judgement.offered });
 }
 
 /** The owner's variable is wrong: `503`, as the limiter answers a misconfigured network source. */
@@ -182,24 +242,144 @@ function refusalOfMisconfiguredHost(): NextResponse {
   return new NextResponse(null, { status: MISCONFIGURED_HOST_STATUS });
 }
 
+/** What the host check decided: a refusal to answer in place of the page, or the page served, under the organization's
+ *  language rule when its settings were read and under none when they were not. */
+type HostJudgement =
+  | { readonly kind: "refused"; readonly refusal: NextResponse }
+  | { readonly kind: "served"; readonly offered?: LocaleOffer };
+
+const SERVED_WITHOUT_LANGUAGE_RULE: HostJudgement = Object.freeze({
+  kind: "served",
+});
+
 /**
  * The resolver loads by dynamic import, as the limiter does, so its persistence chain loads only under a host source.
- * A chain that cannot load or run is announced once per error name and the request goes on: the proxy is never the
- * only check, so each route resolves the organization itself and fails there.
+ * A chain that cannot load or run, or does not answer within the read deadline, is announced once per error name and
+ * the request goes on: the proxy is never the only check, so each route resolves the organization itself and fails
+ * there.
  */
-async function refusalOfHostOrNothing(
+async function judgeHostOfRequest(
   request: NextRequest,
-): Promise<NextResponse | undefined> {
+): Promise<HostJudgement> {
+  try {
+    await loadModulesOfHostCheck();
+    return await judgedWithinReadDeadline(request);
+  } catch (failure) {
+    announceHostUnavailable(failure);
+    return SERVED_WITHOUT_LANGUAGE_RULE;
+  }
+}
+
+/** The reader's module fails alone: one that cannot load costs the language rule and never the host check. */
+async function loadModulesOfHostCheck(): Promise<void> {
+  const [resolver] = await Promise.allSettled([
+    importedResolverModules(),
+    importedSettingsReader(),
+  ]);
+  if (resolver.status === "rejected") throw resolver.reason;
+}
+
+/**
+ * One deadline for the host and the settings together: the settings get what the resolution left. It
+ * starts once the modules are loaded, which is once for a process and no wait on a directory or a store.
+ */
+async function judgedWithinReadDeadline(
+  request: NextRequest,
+): Promise<HostJudgement> {
+  const deadline = startReadDeadline();
   try {
     const outcome = await organizationOfProxiedRequest(
       request,
-      WITHOUT_DEADLINE,
+      deadline.within,
     );
-    if (outcome.status === "resolved") return undefined;
+    if (outcome.status === "resolved") {
+      return await servedUnderSettingsOf(
+        outcome.organization.id,
+        deadline.within,
+      );
+    }
+    if (outcome.status === "suspended") {
+      return {
+        kind: "refused",
+        refusal: await refusalOfSuspendedOrganization(request),
+      };
+    }
     // `proxy` refused a misconfigured source before this ran, so what is left is not-found.
-    return new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
+    return {
+      kind: "refused",
+      refusal: new NextResponse(null, { status: UNMAPPED_HOST_STATUS }),
+    };
+  } finally {
+    deadline.cancel();
+  }
+}
+
+async function servedUnderSettingsOf(
+  organization: OrganizationIdOfRead,
+  within: Within,
+): Promise<HostJudgement> {
+  const offered = await offeredLocalesOf(organization, within);
+  return offered === undefined
+    ? SERVED_WITHOUT_LANGUAGE_RULE
+    : { kind: "served", offered };
+}
+
+/**
+ * The languages the organization offers, or nothing when they cannot be told: settings that were not read, were read
+ * after the deadline, or name no language this platform serves enforce no rule. Nothing here can refuse the request or
+ * fail it: a reader that cannot load or answer is one line for a process and an error's name, and the page is served.
+ */
+async function offeredLocalesOf(
+  organization: OrganizationIdOfRead,
+  within: Within,
+): Promise<LocaleOffer | undefined> {
+  try {
+    const { readOrganizationSettings } = await importedSettingsReader();
+    const reading = await within(readOrganizationSettings(organization));
+    if (reading.status !== "read") return undefined;
+    const answer = localeOfferOf(reading.settings);
+    return "offer" in answer ? answer.offer : undefined;
   } catch (failure) {
-    announceHostUnavailable(failure);
+    announceUnavailable(organization, SETTINGS_SOURCE, failure);
+    return undefined;
+  }
+}
+
+/**
+ * No limiter hit, and never stored: the organization is paused, not gone. A page says so in words; a route under `/api`
+ * and a picture, which no person reads, are answered empty.
+ */
+async function refusalOfSuspendedOrganization({
+  nextUrl: { pathname },
+}: NextRequest): Promise<NextResponse> {
+  const html = isReadAsAPage(pathname)
+    ? await suspendedPageOrNothing(pathname)
+    : undefined;
+  return new NextResponse(html ?? null, {
+    status: SUSPENDED_HOST_STATUS,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": SUSPENDED_HOST_ROBOTS_TAG,
+      ...(html === undefined ? {} : { "Content-Type": HTML_CONTENT_TYPE }),
+    },
+  });
+}
+
+function isReadAsAPage(pathname: string): boolean {
+  return pathname.split("/")[1] !== "api" && !isPresetImagePath(pathname);
+}
+
+/** The words load by dynamic import, for this file may hold no message file. Without them the refusal still stands. */
+async function suspendedPageOrNothing(
+  pathname: string,
+): Promise<string | undefined> {
+  try {
+    const { suspendedPageHtml } = await import(
+      "@/lib/server/organization/suspended-page"
+    );
+    return suspendedPageHtml(pathname);
+  } catch (failure) {
+    announceWithoutOrganization(SUSPENDED_PAGE_SOURCE, failure);
     return undefined;
   }
 }
@@ -223,13 +403,27 @@ function importedResolverModules() {
   return resolverModules;
 }
 
-/** Bounds a wait by whatever deadline the caller holds. */
+/** The settings reader's one module, imported once per process on the same terms as the resolver's, and kept apart from
+ *  them so that a reader that cannot load never takes the host check with it. */
+let settingsReaderModule: ReturnType<typeof importSettingsReader> | undefined;
+
+function importSettingsReader() {
+  return import("@/lib/server/organization/organization-settings-reader");
+}
+
+function importedSettingsReader() {
+  settingsReaderModule ??= importSettingsReader().catch((failure: unknown) => {
+    settingsReaderModule = undefined;
+    throw failure;
+  });
+  return settingsReaderModule;
+}
+
+/** Bounds a wait by the deadline the caller holds. */
 type Within = <Result>(work: Promise<Result>) => Promise<Result>;
 
-const WITHOUT_DEADLINE: Within = (work) => work;
-
 /** The one ask of the resolver the proxy makes, under whatever source the owner names, `none` included. Only the ask is
- *  bounded: the resolver's modules load once for a process and are not a wait on anything. */
+ *  bounded: the resolver's own modules load outside it, and the miss path's limiter loads once inside it. */
 async function organizationOfProxiedRequest(
   request: NextRequest,
   within: Within,
@@ -251,38 +445,159 @@ async function organizationOfProxiedRequest(
  */
 function answerRequest(
   request: NextRequest,
+  { offered, signUp }: AnswerContext = {},
 ): NextResponse | Promise<NextResponse> {
   const nonce = createNonce();
   const policy = buildContentSecurityPolicy({
     nonce,
     isDevelopment: process.env.NODE_ENV !== "production",
-    frameSources: isAccountChallengePath(request.nextUrl.pathname)
+    frameSources: showsChallenge(request.nextUrl.pathname, signUp)
       ? TURNSTILE_FRAME_SOURCES
       : [],
+    // The sign-up host has no organization to keep a report for, so no browser is told to post one (plan A8).
+    ...(signUp === undefined ? {} : { reportPaths: [] }),
   });
   const requestHeaders = withNonce(
-    withoutOrganizationHeaders(request.headers),
+    withoutUntrustedHeaders(request.headers),
     nonce,
     policy,
   );
   const securedRequest = new NextRequest(request, { headers: requestHeaders });
 
-  const response = hasMisspelledLocalePrefix(request.nextUrl.pathname)
-    ? new NextResponse(null, { status: 404 })
-    : isCustomerPath(request.nextUrl.pathname)
-      ? handleLocaleRouting(securedRequest)
-      : NextResponse.next({ request: { headers: requestHeaders } });
+  const response = responseOfPage({
+    request,
+    securedRequest,
+    requestHeaders,
+    offered,
+    signUp,
+  });
 
-  applyPageHeaders(response, { pathname: request.nextUrl.pathname, policy });
+  const signUpPage = signUp?.kind === "page" ? signUp.page : undefined;
+  applyPageHeaders(response, {
+    pathname: request.nextUrl.pathname,
+    policy,
+    signUpPage,
+  });
+  if (signUpPage !== undefined) {
+    return isCountedSignUpPageRead(response)
+      ? answerCountedSignUpRead({ request, response, policy, signUpPage })
+      : response;
+  }
   if (!isCountedPageRead(request, response)) return response;
   return answerCountedRead({ request, response, policy });
+}
+
+/** What the caller knows of the request that the path does not say: the organization's languages, or that the host is
+ *  the sign-up host and what it passes on. */
+interface AnswerContext {
+  readonly offered?: LocaleOffer | undefined;
+  readonly signUp?: Exclude<
+    SignUpHostJudgement,
+    { kind: "not-the-sign-up-host" | "refused" }
+  >;
+}
+
+/** A path that shows a Turnstile challenge: an account challenge page, or the sign-up form. */
+function showsChallenge(
+  pathname: string,
+  signUp: AnswerContext["signUp"],
+): boolean {
+  return (
+    isAccountChallengePath(pathname) ||
+    (signUp?.kind === "page" && signUp.page === "form")
+  );
+}
+
+interface PageRequest {
+  readonly request: NextRequest;
+  readonly securedRequest: NextRequest;
+  readonly requestHeaders: Headers;
+  readonly offered: LocaleOffer | undefined;
+  readonly signUp: AnswerContext["signUp"];
+}
+
+/**
+ * What the page's own path gets: a `404` for a misspelled locale, then the language rule (a `307` for a locale the
+ * organization does not offer, for any path whose first segment is one), and only then the locale middleware, narrowed
+ * to the organization's languages: narrowed first, it would not know a dropped prefix for one (`/ro/plain` would become
+ * `/ru/ro/plain`).
+ */
+function responseOfPage({
+  request,
+  securedRequest,
+  requestHeaders,
+  offered,
+  signUp,
+}: PageRequest): NextResponse {
+  const { pathname } = request.nextUrl;
+  if (signUp !== undefined) {
+    return responseOfSignUpHost(request, requestHeaders, signUp);
+  }
+  if (hasMisspelledLocalePrefix(pathname)) {
+    return new NextResponse(null, { status: 404 });
+  }
+  if (offered !== undefined && isLocaleNotOffered(pathname, offered)) {
+    return redirectToDefaultLocale(request, offered.defaultLocale);
+  }
+  if (!isCustomerPath(pathname)) {
+    return responseOfNonCustomerPath(request, requestHeaders);
+  }
+  return localeMiddlewareOf(offered)(securedRequest);
+}
+
+/**
+ * Passed on as it is, except a sign-up address: on every host that is not the sign-up host, `/{locale}/signup` and what
+ * is under it are rewritten to a path no route names, so the tenant's own catch-all answers as it did before the sign-up
+ * pages existed and the sign-up group's page is never reached (plan §3a, A3, A4). It comes after the misspelled-locale
+ * `404` and the language rule's `307`, which keep answering what they answered.
+ */
+function responseOfNonCustomerPath(
+  request: NextRequest,
+  requestHeaders: Headers,
+): NextResponse {
+  const unmatchedPath = unmatchedPathOf(request.nextUrl.pathname);
+  if (unmatchedPath === undefined) {
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+  const target = request.nextUrl.clone();
+  target.pathname = unmatchedPath;
+  return NextResponse.rewrite(target, { request: { headers: requestHeaders } });
+}
+
+/** The sign-up host's own passes: a handler or a listed page is passed on, the Russian twin of a page is a `307`. */
+function responseOfSignUpHost(
+  request: NextRequest,
+  requestHeaders: Headers,
+  signUp: NonNullable<AnswerContext["signUp"]>,
+): NextResponse {
+  if (signUp.kind === "redirect-to-romanian") {
+    const target = request.nextUrl.clone();
+    target.pathname = signUp.pathname;
+    return NextResponse.redirect(target, SIGN_UP_REDIRECT_STATUS);
+  }
+  return NextResponse.next({ request: { headers: requestHeaders } });
+}
+
+interface PageHeaders {
+  readonly pathname: string;
+  readonly policy: string;
+  /** Set for a listed sign-up page, which the path alone cannot say. */
+  readonly signUpPage?: SignUpPageKind | undefined;
+}
+
+function withPageHeaders(
+  response: NextResponse,
+  pageHeaders: PageHeaders,
+): NextResponse {
+  applyPageHeaders(response, pageHeaders);
+  return response;
 }
 
 /** The headers a page's answer gets, set on a served page and on a refused one alike. A stored preset's image is not a
  *  page: it gets the closed policy of `PRESET_IMAGE_CONTENT_SECURITY_POLICY`, enforced whatever the page policy's mode. */
 function applyPageHeaders(
   response: NextResponse,
-  { pathname, policy }: { pathname: string; policy: string },
+  { pathname, policy, signUpPage }: PageHeaders,
 ): void {
   if (isPresetImagePath(pathname)) {
     response.headers.set(
@@ -296,10 +611,16 @@ function applyPageHeaders(
     policy,
   );
   if (isSharePath(pathname)) applySharedViewHeaders(response);
-  if (isAccountPath(pathname) || isStaffPath(pathname)) {
+  if (
+    isAccountPath(pathname) ||
+    isStaffPath(pathname) ||
+    signUpPage !== undefined
+  ) {
     applyAccountPageHeaders(response);
   }
-  if (isAccountTokenPath(pathname)) applyAccountTokenPageHeaders(response);
+  if (isAccountTokenPath(pathname) || signUpPage === "verify") {
+    applyAccountTokenPageHeaders(response);
+  }
 }
 
 /**
@@ -320,6 +641,89 @@ function isCountedPageRead(
   return isCountedPath && selectNetworkSource(process.env).kind !== "none";
 }
 
+/**
+ * A listed sign-up page that is served, where the owner has named a network source: the one read the sign-up host counts.
+ * It is counted in the platform's table and under no organization, and the resolver is never asked. Under no source
+ * nothing is asked and nothing of the limiter is loaded, so the answer stays the response itself.
+ */
+function isCountedSignUpPageRead(response: NextResponse): boolean {
+  return (
+    response.status === PASSED_ON_STATUS &&
+    selectNetworkSource(process.env).kind !== "none"
+  );
+}
+
+interface CountedSignUpRead {
+  readonly request: NextRequest;
+  readonly response: NextResponse;
+  readonly policy: string;
+  readonly signUpPage: SignUpPageKind;
+}
+
+/** The page's own response unless the platform's ceiling refuses the read. The refusal carries the page's own headers
+ *  and policy, so it is no more cacheable or indexable than the page. */
+async function answerCountedSignUpRead({
+  request,
+  response,
+  policy,
+  signUpPage,
+}: CountedSignUpRead): Promise<NextResponse> {
+  const refusal = await refusalOfSignUpPageReadOrNothing(request);
+  if (refusal === undefined) return response;
+  applyPageHeaders(refusal, {
+    pathname: request.nextUrl.pathname,
+    policy,
+    signUpPage,
+  });
+  return refusal;
+}
+
+/**
+ * The counter's module is imported once, and the import and the judgement together are bounded by the read deadline: a
+ * chain that cannot load or run, or does not finish in time, is one line for the process, and the page is served, as a
+ * tenant's page is.
+ */
+async function refusalOfSignUpPageReadOrNothing(
+  request: NextRequest,
+): Promise<NextResponse | undefined> {
+  const deadline = startReadDeadline();
+  try {
+    return await deadline.within(judgedSignUpPageRead(request));
+  } catch (failure) {
+    announceSignUpPageCountUnavailable(failure);
+    return undefined;
+  } finally {
+    deadline.cancel();
+  }
+}
+
+async function judgedSignUpPageRead(
+  request: NextRequest,
+): Promise<NextResponse | undefined> {
+  const { refusalOfSignUpPageRead } = await importedSignUpPageCountModule();
+  return refusalOfSignUpPageRead(request.headers, request.nextUrl.pathname);
+}
+
+/** The sign-up page count's one module, imported only for a counted sign-up page, and forgotten when the import fails so
+ *  that the next request tries again. */
+let signUpPageCountModule:
+  | ReturnType<typeof importSignUpPageCountModule>
+  | undefined;
+
+function importSignUpPageCountModule() {
+  return import("@/lib/server/rate-limit/signup-page-count");
+}
+
+function importedSignUpPageCountModule() {
+  signUpPageCountModule ??= importSignUpPageCountModule().catch(
+    (failure: unknown) => {
+      signUpPageCountModule = undefined;
+      throw failure;
+    },
+  );
+  return signUpPageCountModule;
+}
+
 interface CountedRead {
   readonly request: NextRequest;
   readonly response: NextResponse;
@@ -327,10 +731,10 @@ interface CountedRead {
 }
 
 /**
- * The page's own response unless the host maps to no organization (`404`, before any limiter hit) or the limiter
- * refuses the read; whatever goes wrong in the resolver or the limiter is the page's own response. A refusal is the
- * one moment the exemption is asked (ADR 0187 decision 4): an allowed page performs no session lookup. The hit was
- * already counted; an exempt session only has its refusal lifted.
+ * The page's own response unless the host maps to no organization (`404`) or to a suspended one (`503`), both before
+ * any limiter hit, or the limiter refuses the read; whatever goes wrong in the resolver or the limiter is the page's
+ * own response. A refusal is the one moment the exemption is asked (ADR 0187 decision 4): an allowed page performs no
+ * session lookup. The hit was already counted; an exempt session only has its refusal lifted.
  */
 async function answerCountedRead({
   request,
@@ -342,8 +746,13 @@ async function answerCountedRead({
   const pageHeaders = { pathname: request.nextUrl.pathname, policy };
   if (judgement.kind === "unmapped") {
     const unmapped = new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
-    applyPageHeaders(unmapped, pageHeaders);
-    return unmapped;
+    return withPageHeaders(unmapped, pageHeaders);
+  }
+  if (judgement.kind === "suspended") {
+    return withPageHeaders(
+      await refusalOfSuspendedOrganization(request),
+      pageHeaders,
+    );
   }
   if (await isExemptFromThePageLimit(request, judgement.organization)) {
     return response;
@@ -355,6 +764,7 @@ async function answerCountedRead({
 type CountedReadJudgement =
   | { readonly kind: "serve" }
   | { readonly kind: "unmapped" }
+  | { readonly kind: "suspended" }
   | {
       readonly kind: "refuse";
       readonly refusal: NextResponse;
@@ -363,6 +773,7 @@ type CountedReadJudgement =
 
 const SERVE: CountedReadJudgement = Object.freeze({ kind: "serve" });
 const UNMAPPED: CountedReadJudgement = Object.freeze({ kind: "unmapped" });
+const SUSPENDED: CountedReadJudgement = Object.freeze({ kind: "suspended" });
 
 /**
  * One deadline for the resolution and the limiter together: the limiter gets what the resolution left. A read that is
@@ -381,6 +792,7 @@ async function judgeCountedRead(
     );
     if (organization.kind === "unavailable") return SERVE;
     if (organization.kind === "not-found") return UNMAPPED;
+    if (organization.kind === "suspended") return SUSPENDED;
     const refusal = await refusalOfPageReadOrNothing(
       { request, organization: organization.id },
       deadline.within,
@@ -401,10 +813,11 @@ async function loadModulesOfCountedRead(): Promise<void> {
   ]);
 }
 
-/** Named by what it is in a log line, which carries only an error's name: no host, no message. */
+/** Named by what it is in a log line, which carries only an error's name: no host, no message. Both checks of a request
+ *  raise this one, so a directory that never answers is one line for a process and not two. */
 class ReadDeadlinePassedError extends Error {
   constructor() {
-    super("A counted page read was not judged within its deadline.");
+    super("The read deadline passed.");
     this.name = "ReadDeadlinePassedError";
   }
 }
@@ -443,13 +856,15 @@ type OrganizationIdOfRead = Extract<
 type CountedReadOrganization =
   | { readonly kind: "resolved"; readonly id: OrganizationIdOfRead }
   | { readonly kind: "not-found" }
+  | { readonly kind: "suspended" }
   | { readonly kind: "unavailable" };
 
 /**
  * The organization a counted read belongs to, resolved ahead of the limiter under any source (absent: the fallback), so
- * the limiter counts under it and an unmapped host with no fallback is answered before a hit is written (W1b T-6). A
- * resolver that cannot answer, or not in time, is one line for a process and an error's name, and the page is served,
- * as the limiter's own failure is. A misconfigured source was refused by `proxy` before this ran.
+ * the limiter counts under it, and an unmapped host with no fallback or a suspended organization is answered before a
+ * hit is written (W1b T-6). A resolver that cannot answer, or not in time, is one line for a process and an error's
+ * name, and the page is served, as the limiter's own failure is. A misconfigured source was refused by `proxy` before
+ * this ran.
  */
 async function organizationOfCountedRead(
   request: NextRequest,
@@ -460,9 +875,9 @@ async function organizationOfCountedRead(
     if (outcome.status === "resolved") {
       return { kind: "resolved", id: outcome.organization.id };
     }
-    return outcome.status === "not-found"
-      ? { kind: "not-found" }
-      : { kind: "unavailable" };
+    if (outcome.status === "not-found") return { kind: "not-found" };
+    if (outcome.status === "suspended") return { kind: "suspended" };
+    return { kind: "unavailable" };
   } catch (failure) {
     announceHostUnavailable(failure);
     return { kind: "unavailable" };
@@ -517,11 +932,17 @@ async function isExemptFromThePageLimit(
 }
 
 /**
- * The host resolver failed, so no organization is held and the line names none: it is the one line of this file the log
- * census lists as a line of no organization.
+ * The host resolver failed, so no organization is held and the line names none: it is one of the three lines of this file
+ * the log census lists as a line of no organization (the others are the suspended page's and the sign-up page count's).
  */
 function announceHostUnavailable(failure: unknown): void {
-  const { label, event } = HOST_LABEL_AND_EVENT;
+  announceWithoutOrganization(HOST_LABEL_AND_EVENT, failure);
+}
+
+function announceWithoutOrganization(
+  { label, event }: LineSource,
+  failure: unknown,
+): void {
   const errorName = errorNameOf(failure);
   if (
     !claimFirstLine(
@@ -533,6 +954,16 @@ function announceHostUnavailable(failure: unknown): void {
     return;
   }
   console.warn(label, { event, errorName });
+}
+
+/** The sign-up page count failed and the page was served: one line for the process, whatever the failure, naming no
+ *  organization, since the sign-up host has none. */
+function announceSignUpPageCountUnavailable(failure: unknown): void {
+  const { label, event } = SIGN_UP_PAGE_COUNT_SOURCE;
+  if (!claimFirstLine(announcedFailures, NO_ORGANIZATION_SCOPE, event)) {
+    return;
+  }
+  console.warn(label, { event, errorType: errorNameOf(failure) });
 }
 
 /** A failure of a step that runs for an organization already held, written with that organization's id. */
@@ -760,15 +1191,17 @@ function withNonce(
   return headers;
 }
 
-/** A copy without any `x-lemnaria-organization*` header. Next drops from the forwarded request every header the
- *  override list lacks, so nothing downstream sees what the client sent. */
-function withoutOrganizationHeaders(requestHeaders: Headers): Headers {
+/** A copy without any `x-lemnaria-organization*` header and without `x-forwarded-host`. This copy is what next-intl and
+ *  the page receive, and Next drops from the forwarded request every header the override list lacks, so nothing
+ *  downstream sees what the client sent. */
+function withoutUntrustedHeaders(requestHeaders: Headers): Headers {
   const headers = new Headers(requestHeaders);
   for (const name of [...headers.keys()]) {
     if (name.toLowerCase().startsWith(ORGANIZATION_HEADER_PREFIX)) {
       headers.delete(name);
     }
   }
+  headers.delete(FORWARDED_HOST_HEADER);
   return headers;
 }
 

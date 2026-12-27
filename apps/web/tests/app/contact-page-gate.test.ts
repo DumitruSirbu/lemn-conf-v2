@@ -14,6 +14,12 @@ import DesignPage from "../../src/app/[locale]/d/[id]/page";
 import ReviewPage from "../../src/app/[locale]/d/[id]/review/page";
 
 import { readSource } from "../lib/server/server-source-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
+import { settingsWithOwnAddress } from "../support/organization-own-settings";
+import {
+  probeSettingsStore,
+  SETTINGS_SLOT,
+} from "../support/organization-settings-world";
 import { withoutPriceBook } from "../support/price-book-wrapper";
 
 /**
@@ -317,6 +323,34 @@ describe("the owner is served the contact page", () => {
     const page = await renderDoor("contact", OWNED_ROW_ID);
 
     expect(propsOf(page).isSendable).toBe(false);
+  });
+
+  it("with isSendable false when the organization has no address of its own and does not use the deployment's (D10)", async () => {
+    probeSettingsStore(LEMNARIA_ORGANIZATION_ID, () =>
+      Promise.resolve(settingsWithOwnAddress(null)),
+    );
+
+    const page = await renderDoor("contact", OWNED_ROW_ID);
+
+    expect(propsOf(page).isSendable).toBe(false);
+  });
+
+  it("with isSendable true for the organization's own address, and while its settings cannot be read", async () => {
+    probeSettingsStore(LEMNARIA_ORGANIZATION_ID, () =>
+      Promise.resolve(settingsWithOwnAddress()),
+    );
+    expect(propsOf(await renderDoor("contact", OWNED_ROW_ID)).isSendable).toBe(
+      true,
+    );
+
+    Reflect.deleteProperty(globalThis, SETTINGS_SLOT);
+    probeSettingsStore(LEMNARIA_ORGANIZATION_ID, () =>
+      Promise.reject(new Error("the settings store is down")),
+    );
+
+    expect(propsOf(await renderDoor("contact", OWNED_ROW_ID)).isSendable).toBe(
+      true,
+    );
   });
 
   it("reading the environment when it is asked for and not when it was imported", async () => {

@@ -24,7 +24,10 @@ import {
   UNRESOLVED_ORGANIZATION,
   type LoggedOrganization,
 } from "@/lib/server/organization/log-organization";
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
+import {
+  OrganizationSuspendedError,
+  resolveRequestOrganization,
+} from "@/lib/server/organization/request-organization";
 
 // The gate of every signed-in account page (M8B Lot 2 plan, U1; ADR 0172 decisions 3 and 7). A page asks it for the
 // session and the capability it needs and gets the session or the one state it must draw, `forbidden` or
@@ -85,7 +88,8 @@ export async function readSignedInPage({
 
 /**
  * The session the cookie names under the request's organization, or nothing when either could not be read. The
- * framework's own answers (a `404` for a host that maps to nothing) are let through, not read as an outage.
+ * framework's own answers (a `404` for a host that maps to nothing) and a suspended organization are let through, not
+ * read as an outage.
  */
 async function sessionOrUndefined(
   cookieStore: SessionCookieReader,
@@ -100,6 +104,7 @@ async function sessionOrUndefined(
     return { session, organization };
   } catch (failure) {
     unstable_rethrow(failure);
+    if (failure instanceof OrganizationSuspendedError) throw failure;
     reportAccountEvent({
       organizationId,
       event: "session-read",

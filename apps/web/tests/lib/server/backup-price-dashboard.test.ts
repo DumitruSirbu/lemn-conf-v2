@@ -88,6 +88,21 @@ const TRANSLATION_DRAFT: TranslationDraftBackupRow = {
   updated_by_account_id: "account-1",
 };
 
+type SettingsRow = Awaited<
+  ReturnType<PriceDashboardRowSource["fetchOrganizationSettings"]>
+>;
+
+const SETTINGS: SettingsRow = {
+  organization_id: ORGANIZATION_ID,
+  locales: ["ro", "ru"],
+  default_locale: "ro",
+  display_name: "Acme",
+  notification_address: "orders@acme.example",
+  uses_deployment_notification_address: false,
+  uses_deployment_shop_phone: false,
+  uses_deployment_origin: false,
+};
+
 /** Serves fixed tables as keyset pages (numeric order, as the database's `bigint` order is), logs every call in order,
  *  and throws from a named call when scripted to. */
 class StubRowSource implements PriceDashboardRowSource {
@@ -160,6 +175,11 @@ class StubRowSource implements PriceDashboardRowSource {
         .filter((row) => Number(row.sequence_number) > after)
         .slice(0, pageSize),
     );
+  }
+
+  fetchOrganizationSettings(): Promise<SettingsRow> {
+    this.record("settings");
+    return Promise.resolve(SETTINGS);
   }
 
   findUnauditedTranslationVersions(): Promise<string[]> {
@@ -279,7 +299,7 @@ afterEach(() => {
 });
 
 describe("backupPriceDashboard export", () => {
-  it("writes the six tables as tagged ndjson records, versions then log then head then defaults then the translation draft and versions", async () => {
+  it("writes the seven tables as tagged ndjson records, versions then log then head then defaults then the translation draft and versions then the settings row", async () => {
     const blobClient = new StubBlobClient();
     const rowSource = new StubRowSource(
       [buildVersion(1), buildVersion(2)],
@@ -308,6 +328,7 @@ describe("backupPriceDashboard export", () => {
       "translation_draft",
       "translation_versions",
       "translation_versions",
+      "organization_settings",
     ]);
     expect(records[0]?.row).toEqual(buildVersion(1));
     expect(records[4]?.row).toEqual({
@@ -318,7 +339,8 @@ describe("backupPriceDashboard export", () => {
     expect(records[6]?.row).toEqual(TRANSLATION_DRAFT);
     expect(records[7]?.row).toEqual(buildTranslationVersion(1));
     expect(records[8]?.row).toEqual(buildTranslationVersion(2));
-    expect(result).toMatchObject({ status: "ok", rowCount: 9 });
+    expect(records[9]?.row).toEqual(SETTINGS);
+    expect(result).toMatchObject({ status: "ok", rowCount: 10 });
   });
 
   it("exports every translation version past the first page, with sequence numbers intact and the draft before them (M14 A2-7)", async () => {
@@ -365,7 +387,7 @@ describe("backupPriceDashboard export", () => {
     expect(blobClient.uploads[0]?.pathname).toBe(result.backupPathname);
   });
 
-  it("uploads the three singletons even when every log is empty, so the body is never empty", async () => {
+  it("uploads the four singletons even when every log is empty, so the body is never empty", async () => {
     const blobClient = new StubBlobClient();
 
     const result = await backupPriceDashboard({
@@ -381,6 +403,7 @@ describe("backupPriceDashboard export", () => {
       "catalogue_availability_head",
       "kitchen_defaults",
       "translation_draft",
+      "organization_settings",
     ]);
     expect(result.status).toBe("ok");
   });
@@ -474,6 +497,7 @@ describe("backupPriceDashboard export", () => {
       "defaults",
       "translation-draft",
       "translation-versions",
+      "settings",
     ]);
   });
 
@@ -511,6 +535,10 @@ describe("backupPriceDashboard failure", () => {
     ["a later page of the log", "changes#2"],
     ["the head", "head#1"],
     ["the defaults, as a missing singleton row throws", "defaults#1"],
+    [
+      "the settings row, which a database without 0057 or its grant cannot give",
+      "settings#1",
+    ],
   ])(
     "answers export-failed with the stable code and skips rotation when %s throws",
     async (_label, failingCall) => {
@@ -539,6 +567,28 @@ describe("backupPriceDashboard failure", () => {
       expect(blobClient.deleteCalls).toEqual([]);
     },
   );
+
+  it("uploads no file, and rotates nothing, when only the settings row cannot be read: the export is not a short one", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const blobClient = new StubBlobClient([seedBlob(20, "old")]);
+    const rowSource = new StubRowSource([buildVersion(1)], [buildChange(1)], {
+      call: "settings#1",
+      error: new Error('relation "organization_settings" does not exist'),
+    });
+
+    const result = await backupPriceDashboard({
+      organization: ACME_ORGANIZATION,
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
+
+    expect(result.status).toBe("export-failed");
+    expect(rowSource.calls.at(-1)).toBe("settings");
+    expect(blobClient.uploads).toEqual([]);
+    expect(blobClient.deleteCalls).toEqual([]);
+    expect(blobClient.holds(`${PREFIX}old.ndjson`)).toBe(true);
+  });
 
   it("never serialises the cause or a secret in the result or the log, only the stage and the exception class", async () => {
     class NamedDriverError extends Error {

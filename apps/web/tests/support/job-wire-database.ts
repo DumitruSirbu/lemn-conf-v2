@@ -18,6 +18,9 @@ export const JOB_DATABASE_URL =
 const SQL_ENDPOINT = "https://api.invalid/sql";
 const TEXT_TYPE_ID = 25;
 const INT_TYPE_ID = 23;
+const BOOL_TYPE_ID = 16;
+const JSONB_TYPE_ID = 3802;
+const SETTINGS_QUERY = "from organization_settings";
 const ECHO_QUERY = "current_setting('app.org_id', true) as organization_id";
 const GUARD_QUERY = "as context_guard";
 const GUARD_FAILURE_MESSAGE =
@@ -39,6 +42,11 @@ export interface JobWireOptions {
   readonly contextHeldBy?: (organization: string) => string | null;
   /** The rows the echo answers for an organization; by default its own id, as one row. */
   readonly echoRowsOf?: (organization: string) => readonly EchoRow[];
+  /**
+   * The row `organization_settings` holds for an organization, answered to the settings read; by default Lemnaria's own
+   * (both platform languages, every deployment flag set) for every organization, and `undefined` for none at all.
+   */
+  readonly settingsOf?: (organization: string) => WireSettingsRow | undefined;
   /** The answer to a statement that is neither the context nor the echo. */
   readonly answerTo?: (query: WireQuery) => WireResult;
   /** How long the database takes to reply to the nth batch (from 1) an organization sent; by default no time at all,
@@ -48,6 +56,27 @@ export interface JobWireOptions {
     batchNumber: number,
   ) => number;
 }
+
+/** A row of `organization_settings` as the database sends it: the flags as `t` and `f`, the languages as JSON text. */
+export interface WireSettingsRow {
+  readonly locales: readonly string[];
+  readonly defaultLocale: string;
+  readonly displayName: string;
+  readonly notificationAddress: string | null;
+  readonly usesDeploymentNotificationAddress: boolean;
+  readonly usesDeploymentShopPhone: boolean;
+  readonly usesDeploymentOrigin: boolean;
+}
+
+export const LEMNARIA_WIRE_SETTINGS: WireSettingsRow = {
+  locales: ["ro", "ru"],
+  defaultLocale: "ro",
+  displayName: "Lemnaria",
+  notificationAddress: null,
+  usesDeploymentNotificationAddress: true,
+  usesDeploymentShopPhone: true,
+  usesDeploymentOrigin: true,
+};
 
 export const NO_ROWS: WireResult = {
   fields: [],
@@ -162,7 +191,7 @@ function answerOne(
   query: WireQuery,
   organization: string,
   held: string | null,
-  { echoRowsOf, answerTo }: JobWireOptions,
+  { echoRowsOf, answerTo, settingsOf }: JobWireOptions,
 ): WireResult {
   if (isContextQuery(query)) return contextResult(query);
   if (query.query.includes(GUARD_QUERY)) {
@@ -178,7 +207,51 @@ function answerOne(
       rows as readonly (readonly string[])[],
     );
   }
+  if (query.query.includes(SETTINGS_QUERY)) {
+    return settingsAnswer(
+      settingsOf === undefined
+        ? LEMNARIA_WIRE_SETTINGS
+        : settingsOf(organization),
+    );
+  }
   return answerTo?.(query) ?? NO_ROWS;
+}
+
+/** A SQL null in a column the rows' type holds as text, as the echo's null is. */
+function sqlNullable(value: string | null): string {
+  return value as unknown as string;
+}
+
+/** The settings read's one row, or none when the organization has no row. */
+function settingsAnswer(row: WireSettingsRow | undefined): WireResult {
+  const flag = (isSet: boolean) => (isSet ? "t" : "f");
+  return rowsOf(
+    [
+      { name: "locales", dataTypeID: JSONB_TYPE_ID },
+      { name: "default_locale", dataTypeID: TEXT_TYPE_ID },
+      { name: "display_name", dataTypeID: TEXT_TYPE_ID },
+      { name: "notification_address", dataTypeID: TEXT_TYPE_ID },
+      {
+        name: "uses_deployment_notification_address",
+        dataTypeID: BOOL_TYPE_ID,
+      },
+      { name: "uses_deployment_shop_phone", dataTypeID: BOOL_TYPE_ID },
+      { name: "uses_deployment_origin", dataTypeID: BOOL_TYPE_ID },
+    ],
+    row === undefined
+      ? []
+      : [
+          [
+            JSON.stringify(row.locales),
+            row.defaultLocale,
+            row.displayName,
+            sqlNullable(row.notificationAddress),
+            flag(row.usesDeploymentNotificationAddress),
+            flag(row.usesDeploymentShopPhone),
+            flag(row.usesDeploymentOrigin),
+          ],
+        ],
+  );
 }
 
 /** What Postgres answers a batch whose guard raised: an error, with nothing of the batch applied. */

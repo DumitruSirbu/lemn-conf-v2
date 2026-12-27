@@ -39,6 +39,7 @@ import {
   SAMPLE_PRICE_ROOT,
   underSamplePriceBook,
 } from "../support/sample-price-root";
+import { withShopPhone } from "../support/shop-phone-presentation";
 
 const DESIGN_ID = "abcdefghijklmnopqrstu";
 const NOTE = '[data-testid="sent-kitchen-note"]';
@@ -92,7 +93,7 @@ async function mountEditor(
     root.render(
       underSamplePriceBook(
         createElement(NextIntlClientProvider, {
-          children: createElement(ConfigureScreen, { variant }),
+          children: withShopPhone(createElement(ConfigureScreen, { variant })),
           locale: "ro",
           messages: roMessages,
           timeZone: "Europe/Chisinau",

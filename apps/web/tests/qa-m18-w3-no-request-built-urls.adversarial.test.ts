@@ -31,6 +31,10 @@ const ALLOWED_READERS: Readonly<Record<string, string>> = {
     "compares the Origin header with the request's own origin to refuse a cross-site write; builds nothing",
   "app/api/csp-reports/route.ts":
     "classifies a report's document-uri as own or foreign by the origin the report arrived at; builds nothing",
+  "proxy.ts":
+    "deletes the client's x-forwarded-host from the forwarded request, so nothing behind it can build one",
+  "lib/server/organization/organization-locale-rule.ts":
+    "the proxy's redirect, which only changes the language of the visitor's own address, for that visitor; builds nothing another person receives",
 };
 
 function withoutComments(source: string): string {

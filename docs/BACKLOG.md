@@ -442,7 +442,30 @@ status corrections, in one of these two files:
 | 407 | The W5 cross-linked-rows race test failed once with an organization-2 row in its count | open.md — recorded 2026-12-16 (M18 post-merge CI); flaky, passes alone |
 | 408 | A staff mint whose exemption lookup lapses (250 ms) is counted against the customer's bucket | open.md — recorded 2026-12-23 (M18 close); by design, e2e made tolerant |
 | 409 | The M18 test audit was partial: about 390 web and several persistence test files only searched | open.md — recorded 2026-12-23 (M18 close) |
+| 410 | Stored hosts the request normalizer cannot reach (`127`, `shop.1`, `xn--a.example`) get the fallback; a self-service host insert must require `normalizedHostOrUndefined(host) === host` | open.md — recorded 2026-12-23 (M23 W1 close); W4 |
+| 411 | While the proxy fails open, a refused contact request on a suspended host keeps its own status (415, 403, 413) and logs "unresolved" | open.md — recorded 2026-12-23 (M23 W1 close) |
+| 412 | One request resolves its organization several times and can straddle a remap at a snapshot refresh | open.md — recorded 2026-12-23 (M23 W1 close) |
+| 413 | A forged `x-forwarded-host` reaches the `Link` header on main today; fixed on M23's branch, could land earlier alone | open.md — recorded 2026-12-23 (M23 W1 close) |
+| 414 | The pseudo-locale (development only) breaks on an organization name with a letter before a brace | open.md — recorded 2026-12-23 (M23 W2 S6 QA) |
+| 415 | `qa-m14-c1-admission-and-merge` failed once in three full runs (seed -171631228) | open.md — recorded 2026-12-23 (M23 W2 S6 QA); flaky |
+| 416 | The organization executor does not check that the context statement answered | open.md — recorded 2026-12-23 (M23 W2 S2 QA) |
+| 417 | While an organization's settings cannot be read, every request asks again and waits up to 300 ms | open.md — recorded 2026-12-23 (M23 W2 S3 QA); decide before the second organization |
+| 418 | `makeContactProductionPorts` is a test seam that production does not call | open.md — recorded 2026-12-23 (M23 W2b close); low |
+| 419 | The shared `limiterLedger` test helper watches organization 2's store only | open.md — recorded 2026-12-23 (M23 W2b close) |
+| 420 | The sign-in resend spends the mail allowance before it checks that mail can be sent | open.md — recorded 2026-12-23 (M23 W2b close); low |
+| 421 | A published `brand` override can carry `=?` into a mail subject | open.md — recorded 2026-12-23 (M23 W2b close); low |
+| 422 | The staff-change digest starts its organizations in the same order every night | open.md — recorded 2026-12-23 (M23 W2b close; remainder of plan D12) |
+| 423 | The live registration form judges the password against the typed address, the server against the validated one | open.md — recorded 2026-12-23 (M23 W2b close); low |
+| 424 | A mail's link opened again in the same tab does nothing on the four account token pages | open.md — recorded 2026-12-26 (M23 W5-S5 QA) |
+| 425 | A page that fails in an organization-directory outage does so after about 10 s, where M23 W1's D7 says 5 s | open.md — recorded 2026-12-26 (M23 two-organization run) |
+| 427 | The M23 test audit read 50 of 148 persistence and 35 of 454 web test files; three findings that block nothing are open | open.md — recorded 2026-12-26 (M23 W6) |
+| 426 | Five command-line scripts exit 0 having done nothing when started through a symlink; a mismatch refusal always advises `migrate` | open.md — recorded 2026-12-26 (M23 W6); low |
+
+*Notes of 2026-12-23 (M23 W1, built, database checks pending) on existing entries:* 384, 388, 391 and 401 carry dated notes in `open.md`; none is closed.
+
+*Notes of 2026-12-23 (M23 W2b, built, database checks pending) on existing entries:* 388 (the fourth gate is met in code, not proven; stays open), 392 (built, closable at M23's merge; stays open) and 415 (cause known) carry dated notes in `open.md`.
 | 430 | Two M10 release-note items were owed and had no backlog entry | open.md — recorded 2026-12-25 (documentation clean-up); not re-checked |
+| 441 | A landing page on the platform's main domain: what the app does, pricing, two kinds of registration | open.md — recorded 2026-12-26 (owner, relayed: later, not now) |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

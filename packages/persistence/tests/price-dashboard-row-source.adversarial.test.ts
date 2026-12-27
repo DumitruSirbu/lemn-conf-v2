@@ -86,6 +86,12 @@ const READS: readonly Read[] = [
     isSingleton: true,
     run: (source) => source.fetchKitchenDefaults(),
   },
+  {
+    name: "the organization settings",
+    table: "organization_settings",
+    isSingleton: true,
+    run: (source) => source.fetchOrganizationSettings(),
+  },
 ];
 const PAGED_READS = READS.filter((read) => !read.isSingleton);
 const SINGLETON_READS = READS.filter((read) => read.isSingleton);
@@ -132,7 +138,11 @@ describe("the price dashboard export's text: what a mutation of the statement mu
     "$name reads every bigint as text: a number would lose the digits past 2^53 a restore needs",
     async (read) => {
       const text = await textOf(read);
-      const bigintColumn = /(sequence_number|revision)/.exec(text)?.[1];
+      // The settings row has no revision or sequence number: its one bigint is the organization's id.
+      const bigintColumn =
+        read.table === "organization_settings"
+          ? "organization_id"
+          : /(sequence_number|revision)/.exec(text)?.[1];
 
       expect(text).toMatch(
         new RegExp(
@@ -331,6 +341,25 @@ describe("a driver failure", () => {
       expect((failure as DashboardStoreError).operation).toBe(
         "read the price dashboard export",
       );
+    },
+  );
+
+  it.each([
+    ["42P01", "no table, a database without 0057"],
+    ["42501", "no select grant on the table"],
+  ])(
+    "reads the settings of a database that answers %s (%s) as unavailable, never as an empty or a short export",
+    async (code) => {
+      failQueryWith(Object.assign(new NeonDbError("refused"), { code }));
+
+      const failure = await rejectionOf(sourceOf().fetchOrganizationSettings());
+
+      expect(failure).toBeInstanceOf(DashboardStoreError);
+      expect(failure).toMatchObject({
+        failure: "unavailable",
+        operation: "read the price dashboard export",
+      });
+      expect(queryDriver.transactions).toHaveLength(1);
     },
   );
 

@@ -3,8 +3,6 @@ import type { Row } from "./neon-row-guards.js";
 import {
   RateLimitStoreError,
   RateLimitWindowConflictError,
-  identityFor,
-  identityOf,
   requireValidBuckets,
   requireValidInstant,
   requireValidTotalsRequest,
@@ -21,7 +19,12 @@ import {
   totalsOfWindowStatement,
   upsertHitsStatement,
 } from "./rate-limit-statements.js";
-import type { HitColumns } from "./rate-limit-statements.js";
+import {
+  columnsOf,
+  countsInRequestOrder,
+  removedCountOf,
+  totalsFrom,
+} from "./rate-limit-replies.js";
 import { ScopedExecutorError } from "./scoped-executor.js";
 import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
 
@@ -117,14 +120,6 @@ export class NeonRateLimitStore implements RateLimitStore {
   }
 }
 
-function columnsOf(buckets: readonly RateLimitBucket[]): HitColumns {
-  return {
-    keys: buckets.map((bucket) => bucket.key),
-    starts: buckets.map((bucket) => bucket.window.startsAt.toISOString()),
-    ends: buckets.map((bucket) => bucket.window.endsAt.toISOString()),
-  };
-}
-
 function storeFailureFrom(
   operation: RateLimitOperation,
   failure: unknown,
@@ -143,62 +138,5 @@ function isWindowEndConflict(failure: unknown): boolean {
     failure.constraint === WINDOW_CHECK_NAME &&
     (failure.cause as { code?: unknown } | undefined)?.code ===
       WINDOW_CHECK_VIOLATION
-  );
-}
-
-function countsInRequestOrder(
-  buckets: readonly RateLimitBucket[],
-  rows: readonly Row[],
-): number[] {
-  const hitsByIdentity = new Map(
-    rows.map((row) => [
-      identityFor(
-        String(row["bucket_key"]),
-        new Date(row["window_start"] as Date | string).getTime(),
-      ),
-      row["hits"],
-    ]),
-  );
-  return buckets.map((bucket) => {
-    const hits = hitsByIdentity.get(identityOf(bucket));
-    if (!isCountOfAtLeast(FIRST_HIT, hits)) {
-      throw new RateLimitStoreError("record hits");
-    }
-    return hits;
-  });
-}
-
-function removedCountOf(rows: readonly Row[]): number {
-  const removed = rows[0]?.["removed"];
-  if (!isCountOfAtLeast(NONE_REMOVED, removed)) {
-    throw new RateLimitStoreError("prune expired windows");
-  }
-  return removed;
-}
-
-function totalsFrom(rows: readonly Row[]): WindowTotals {
-  const row = rows[0];
-  const buckets = row?.["buckets"];
-  const aboveFigure = row?.["above_figure"];
-  const largestCount = row?.["largest_count"];
-  if (
-    rows.length !== 1 ||
-    !isCountOfAtLeast(NONE_REMOVED, buckets) ||
-    !isCountOfAtLeast(NONE_REMOVED, aboveFigure) ||
-    !isCountOfAtLeast(NONE_REMOVED, largestCount) ||
-    aboveFigure > buckets
-  ) {
-    throw new RateLimitStoreError("total a window");
-  }
-  return { buckets, aboveFigure, largestCount };
-}
-
-/** A hit that was just counted is at least 1, and a prune may remove none: a fraction or a text is no count. */
-const FIRST_HIT = 1;
-const NONE_REMOVED = 0;
-
-function isCountOfAtLeast(minimum: number, value: unknown): value is number {
-  return (
-    typeof value === "number" && Number.isInteger(value) && value >= minimum
   );
 }

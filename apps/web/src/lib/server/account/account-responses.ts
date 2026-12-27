@@ -168,17 +168,32 @@ export function exportTooLargeResponse(): NextResponse {
   return statusResponse(409, "export-too-large");
 }
 
-/** The file name the download carries: ASCII, since it travels in a header. */
-const ACCOUNT_EXPORT_FILE_NAME = "lemnaria-account-data.json";
+const ACCOUNT_EXPORT_FILE_SUFFIX = "account-data.json";
+
+/** What a slug may be for its name to travel in a header: the table's lower-case DNS label. Anything else, which the
+ *  table does not hold, is left out of the name rather than put in a header. */
+const HEADER_SAFE_SLUG = /^[a-z0-9-]{1,63}$/;
+
+/** The file name the download carries: ASCII, since it travels in a header, and the organization's slug first, so a
+ *  person with accounts at two shops can tell the files apart. The browser accepts any name this returns
+ *  (`send-account-request.ts`). */
+export function accountExportFileNameOf(organizationSlug: string): string {
+  return HEADER_SAFE_SLUG.test(organizationSlug)
+    ? `${organizationSlug}-${ACCOUNT_EXPORT_FILE_SUFFIX}`
+    : ACCOUNT_EXPORT_FILE_SUFFIX;
+}
 
 /** `200`: the signed-in account's own data as a JSON download. `body` is the finished text; nothing is added to it. */
-export function accountExportResponse(body: string): NextResponse {
+export function accountExportResponse(
+  body: string,
+  organizationSlug: string,
+): NextResponse {
   return new NextResponse(body, {
     status: 200,
     headers: {
       ...ACCOUNT_RESPONSE_HEADERS,
       "Content-Type": "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${ACCOUNT_EXPORT_FILE_NAME}"`,
+      "Content-Disposition": `attachment; filename="${accountExportFileNameOf(organizationSlug)}"`,
       "X-Content-Type-Options": "nosniff",
     },
   });

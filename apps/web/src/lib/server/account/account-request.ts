@@ -19,6 +19,7 @@ import {
 import { verifyTurnstile } from "@/lib/server/account/turnstile-verification";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import type { LoggedOrganization } from "@/lib/server/organization/log-organization";
+import { readVisitorHost } from "@/lib/server/organization/organization-mail-identity";
 import { organizationOfFailedRequest } from "@/lib/server/organization/organization-of-failed-request";
 import { readUtf8BodyWithLimit } from "@/lib/server/read-body-with-limit";
 
@@ -83,10 +84,13 @@ export function textMemberOf(
 /**
  * Step 5: the answer that stops a request whose challenge was not passed, or nothing when it may go on. A token that
  * is absent, empty or not text is a failed challenge (`403`) and is never excused, so leaving the token out cannot
- * skip the check. A deployment that cannot judge a challenge (`not-configured`) is `503`. A Cloudflare that cannot be
+ * skip the check. A challenge that cannot be judged (`not-configured`: a gap in the deployment, or an organization whose
+ * own host is unusable or could not be read) is `503`. A Cloudflare that cannot be
  * reached while a token was presented (`unreachable`) lets the request go on, as if the challenge had passed (the
  * owner's ruling of 2026-10-18, ADR 0172 Amendment E, item 5): `verifyTurnstile` has logged the outage, and the caller's block
- * and subject limiters still run in full as the compensating control.
+ * and subject limiters still run in full as the compensating control. The host siteverify must report is the
+ * organization's own (`readVisitorHost`, from its rows, never from the request). An organization that uses the
+ * deployment's origin, as Lemnaria does, or whose settings cannot be read, is judged by the public origin's host.
  */
 export async function refusalOfChallenge({
   organization,
@@ -98,7 +102,8 @@ export async function refusalOfChallenge({
   expectedAction: string;
 }): Promise<NextResponse | undefined> {
   const outcome = await verifyTurnstile({
-    organization,
+    scope: organization,
+    expectedHost: () => readVisitorHost(organization),
     token: textMemberOf(body, "turnstileToken") ?? "",
     expectedAction,
   });

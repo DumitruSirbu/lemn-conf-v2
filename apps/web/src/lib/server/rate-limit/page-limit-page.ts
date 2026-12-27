@@ -40,12 +40,12 @@ export function refusedPageHtml({
   sentence,
   retryLabel,
 }: RefusedPageWords): string {
-  const text = escaped(sentence);
+  const text = escapedForMarkup(sentence);
   return (
     `<!doctype html><html lang="${locale}"><head><meta charset="utf-8">` +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     `<title>${text}</title></head><body><p>${text}</p>` +
-    `<p><a href="">${escaped(retryLabel)}</a></p></body></html>`
+    `<p><a href="">${escapedForMarkup(retryLabel)}</a></p></body></html>`
   );
 }
 
@@ -77,7 +77,8 @@ export function refusedPageHeaders(
   });
 }
 
-function escaped(text: string): string {
+/** A text as it may stand in markup, in an element or a quoted attribute. */
+export function escapedForMarkup(text: string): string {
   return text.replace(
     /[&<>"']/g,
     (character) => HTML_ESCAPES[character] ?? character,

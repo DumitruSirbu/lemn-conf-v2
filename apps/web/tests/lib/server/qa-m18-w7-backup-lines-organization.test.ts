@@ -263,6 +263,7 @@ describe("the price dashboard backup's lines", () => {
       fetchKitchenDefaults: singleton,
       fetchTranslationDraft: singleton,
       fetchTranslationVersionPage: () => Promise.resolve([]),
+      fetchOrganizationSettings: singleton,
       findUnauditedTranslationVersions: () => Promise.resolve([]),
     } as unknown as PriceDashboardRowSource;
   }

@@ -122,11 +122,14 @@ describe("what the tree names", () => {
     expect(IS_AN_ENV_FILE.test("environment.ts")).toBe(false);
   });
 
-  it("names the SMTP host in the source only in the adapter, and in the tests only where the options are asserted", () => {
+  it("names the SMTP host in the source only in the adapter, and in the tests only where the options are asserted or its connection is turned to a local double", () => {
     const named = pathsNaming(GMAIL_SMTP_HOST, CODE_ROOTS);
 
     expect(named.sort()).toEqual([
       "apps/web/src/lib/server/mail/gmail-mail-sender.ts",
+      // The sign-up journey: the preload sends every connection for the host to this machine, and the double answers it.
+      "apps/web/tests/e2e-signup-journey/support/journey-preload.mjs",
+      "apps/web/tests/e2e-signup-journey/support/mail-double.mjs",
       "apps/web/tests/lib/server/mail/gmail-mail-sender.test.ts",
     ]);
   });

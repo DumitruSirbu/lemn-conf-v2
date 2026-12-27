@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { useSentKitchenNoteCopy } from "@/i18n/use-content";
+import { useOrganizationPresentation } from "@/organization/organization-presentation";
 
 import styles from "./sent-kitchen-note.module.css";
 
@@ -12,10 +13,12 @@ import styles from "./sent-kitchen-note.module.css";
  *
  * Closing is this view's own state. It writes nothing, so the note is back on the next open of the editor, and it stays
  * gone for as long as this screen stays mounted. Whether the kitchen is sent is `use-price-notice.ts`'s answer; this
- * draws what it is told.
+ * draws what it is told. Where the organization's shop phone is not shown, the sentence does not ask the customer to
+ * phone: it asks them to say so when the shop makes contact.
  */
 export function SentKitchenNote({ isSent }: { readonly isSent: boolean }) {
   const copy = useSentKitchenNoteCopy();
+  const { isShopPhoneShown } = useOrganizationPresentation();
   const [isClosed, setIsClosed] = useState(false);
 
   if (!isSent || isClosed) return null;
@@ -23,7 +26,9 @@ export function SentKitchenNote({ isSent }: { readonly isSent: boolean }) {
   return (
     <div className={styles.note} role="note" data-testid="sent-kitchen-note">
       <span className={styles.glyph} aria-hidden="true" />
-      <p className={styles.body}>{copy.body}</p>
+      <p className={styles.body}>
+        {isShopPhoneShown ? copy.body : copy.bodyWithoutPhone}
+      </p>
       <button
         type="button"
         className={styles.close}

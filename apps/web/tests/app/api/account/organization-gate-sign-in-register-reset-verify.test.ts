@@ -30,6 +30,7 @@ import {
   type OrganizationAwareAccountWorld,
 } from "../../../support/account-world";
 import { serveRequestsFrom } from "../../../support/request-world";
+import { useMailReadyOrganizations } from "../../../support/mail-ready-organizations";
 
 const oldCostHashes = vi.hoisted(() => ({ areAllOutdated: false }));
 
@@ -129,6 +130,7 @@ beforeEach(() => {
   forgetAfterTasks();
   oldCostHashes.areAllOutdated = false;
   captureConsole();
+  useMailReadyOrganizations();
   vi.stubEnv("LEMNARIA_PUBLIC_ORIGIN", PUBLIC_ORIGIN);
 });
 

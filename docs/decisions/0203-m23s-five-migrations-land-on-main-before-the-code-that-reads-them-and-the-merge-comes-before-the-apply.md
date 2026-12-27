@@ -1,6 +1,7 @@
 # ADR 0203 — M23's five migrations land on `main` before the code that reads them, and the merge comes before the apply
 
-Status: **Proposed** — it takes effect when the owner merges the pull request that carries it.
+Status: **In effect** since 2026-12-26: pull request 39 was merged as `b36547b3` on the owner's word, and `0056` to `0060` were
+then applied on preview and production (relayed). It was written as Proposed, to take effect at that merge.
 Date: 2026-12-25
 Type: Decision (the owner asked for the pull request, relayed; the order and the cut are the architect's design)
 Milestone: M23 W1 to W4, for M21

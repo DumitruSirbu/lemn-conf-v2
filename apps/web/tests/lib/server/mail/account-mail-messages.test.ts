@@ -161,8 +161,10 @@ describe("email-change-reverted", () => {
 
     const mail = notice(locale);
 
-    expect(mail.subject).toBe(leaves.subject);
-    expect(mail.text).toContain(leaves.intro);
+    const shopsName = (text: string) =>
+      text.replaceAll("{brand}", messages.brand);
+    expect(mail.subject).toBe(shopsName(leaves.subject));
+    expect(mail.text).toContain(shopsName(leaves.intro));
     expect(mail.text).toContain(leaves.note);
   });
 

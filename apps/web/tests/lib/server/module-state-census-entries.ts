@@ -4,6 +4,8 @@ import type {
   TestReference,
 } from "../../support/module-state-census";
 import type { ModuleStateForm } from "../../support/module-state-scanner";
+import { ORGANIZATION_SETTINGS_STATE_ENTRIES } from "./organization-settings-census-entries";
+import { PLATFORM_CEILING_STATE_ENTRIES } from "./platform-ceiling-census-entries";
 
 /**
  * M-6's classification of every module-level state under `apps/web/src/lib/server` and in `proxy.ts` (M18 W7 D7). A
@@ -294,13 +296,24 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     ),
   ),
   binding(
-    "organization/host-resolution-cache.ts",
-    "answersByDirectory",
-    "new",
-    "WeakMap",
+    "organization/request-organization.ts",
+    "resolveRequestOrganization",
+    "call",
+    "cache",
     noTenantData(
-      "Directory routing data: the answer to 'which organization owns this host', kept per directory and per host for 30 seconds " +
-        "and bounded at 500 hosts. It holds no tenant row. Keyed by host, so B's host never answers A's (organization-of-request.test.ts, 'keeps two hosts apart').",
+      "The binding holds React's `cache` wrapper and no answer: an answer is kept in the store React makes for one server render and drops with it, " +
+        "and outside a render nothing is kept, so two requests never share one (request-organization-once.test.ts, 'asks again in another render').",
+    ),
+  ),
+  binding(
+    "organization/snapshot-organization-directory.ts",
+    "globalThis",
+    "globalThis",
+    NO_VIA,
+    noTenantData(
+      'Directory routing data: the one snapshot of every organization and the hosts mapped to it, under `Symbol.for("lemnaria.hostDirectorySnapshot")`, ' +
+        "refreshed at most every 30 seconds. It is the answer to 'which organization owns this host' for all hosts at once, so it is keyed by nothing and " +
+        "holds no tenant row, only settled plain data. It is shared on purpose by every module copy in the process (snapshot-organization-directory.test.ts, 'asks nothing when another module copy has already loaded the snapshot'); a test world never sees it because the decorator is made only inside the instance module, which the test setup replaces (D1).",
     ),
   ),
   binding(
@@ -309,7 +322,7 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     "let",
     NO_VIA,
     noTenantData(
-      "The connection to the directory of organizations, which lists the tenants and is not one of their tables. One per process by design; it caches nothing itself.",
+      "The connection to the directory of organizations, which lists the tenants and is not one of their tables, wrapped in the snapshot decorator. One per process by design; the decorator's only shared state is the `globalThis` slot classified under snapshot-organization-directory.ts.",
     ),
   ),
   binding(
@@ -822,11 +835,11 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
   },
   {
     path: "proxy.ts",
-    binding: "handleLocaleRouting",
-    form: "call",
-    via: "createMiddleware",
+    binding: "signUpPageCountModule",
+    form: "let",
+    via: NO_VIA,
     classification: noTenantData(
-      "The locale middleware next-intl builds from the routing table: stateless, and it reads no organization.",
+      "The promise of the sign-up page count's module import, made once per process and forgotten on failure; it holds code, not an answer.",
     ),
   },
   {
@@ -838,4 +851,90 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
       "The promise of the resolver's two module imports, made once per process and forgotten on failure; it holds code, not an answer.",
     ),
   },
+  // Account mail's own line for an organization with no origin: once per organization and reason.
+  binding(
+    "account/queue-account-mail.ts",
+    "announcedMissingOrigins",
+    "new",
+    "Set",
+    keyedBy({
+      file: "lib/server/account/prepare-account-mail.test.ts",
+      title:
+        "writes its missing-origin line once for an organization and a reason, however many mails ask, and again for another organization or reason",
+    }),
+  ),
+  ...ORGANIZATION_SETTINGS_STATE_ENTRIES,
+  ...PLATFORM_CEILING_STATE_ENTRIES,
+  binding(
+    "signup/signup-services.ts",
+    "signUps",
+    "let",
+    NO_VIA,
+    noTenantData(
+      "The public side's store over the platform's own sign-up table, made on first use. The store object keeps a connection and no row. A construction that throws is not kept.",
+    ),
+  ),
+  binding(
+    "signup/signup-services.ts",
+    "liveNames",
+    "let",
+    NO_VIA,
+    noTenantData(
+      "The live name directory over the application's connection, made on first use and asked one question about two names. It keeps a connection and no row, and no answer. A construction that throws is not kept.",
+    ),
+  ),
+  binding(
+    "signup/signup-services.ts",
+    "provisioning",
+    "let",
+    NO_VIA,
+    noTenantData(
+      "The provisioning store, made on first use and only while the sign-up surface is on. It keeps a connection and the two hosts the surface serves, and no row. A construction that throws is not kept.",
+    ),
+  ),
+  binding(
+    "signup/signup-log.ts",
+    "announcedCeilingFailures",
+    "new",
+    "Set",
+    noTenantData(
+      "The sign-up ceilings and causes whose failure to be judged has been written down in this process, so each is written once. It holds a ceiling's name and a closed cause, and no organization.",
+    ),
+  ),
+  binding(
+    "signup/signup-log.ts",
+    "announcedAvailabilityFailures",
+    "new",
+    "Set",
+    noTenantData(
+      "The availability questions and error types whose failure has been written down in this process, so each is written once. It holds a question's name and a clamped type name, never a message, a slug or an address, and no organization.",
+    ),
+  ),
+  binding(
+    "signup/signup-log.ts",
+    "announcedSubmissionFailures",
+    "new",
+    "Set",
+    noTenantData(
+      "The stages, type names and SQLSTATEs of the submit route's failures that have been written down in this process, so each is written once. It holds a closed stage word, a clamped type name and a code accepted by its shape, never a message, a constraint name, an address or a slug, and no organization.",
+    ),
+  ),
+  binding(
+    "signup/signup-log.ts",
+    "announcedUnsettledFailures",
+    "new",
+    "Set",
+    noTenantData(
+      "The steps and type names of the confirmation routes' failures that have been written down in this process, so each is written once. It holds a closed step word and a clamped type name, never a message, a token, an address or a slug, and no organization.",
+    ),
+  ),
+  binding(
+    "signup/signup-services.ts",
+    "announcedVariables",
+    "new",
+    "Set",
+    noTenantData(
+      "The names of the sign-up settings whose malformed value has been written down in this process, so each is written once. It holds a variable's name, never a value, and no organization.",
+    ),
+  ),
 ];

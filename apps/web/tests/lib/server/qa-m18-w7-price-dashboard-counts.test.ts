@@ -23,7 +23,7 @@ import { ACME, BETA } from "./organization/directory-for-tests";
 
 /**
  * M18 W7 C1.4 on the fakes (slice A2): each manufacturer's `rowCountByTable` equals the number of rows planted in each of
- * its six tables, for every shape of table around the two page sizes, and a per-table count is what catches a source
+ * its seven tables, for every shape of table around the two page sizes, and a per-table count is what catches a source
  * that drops one table and doubles another while the total stays right (D2). The oracle is the planted world and,
  * apart from it, the file's own lines counted by their `table` key. The rows hold a table's key and the owner's marker
  * and no other column of the export, so the test pins no field list. The neon half (D2's six owner counts) is deferred
@@ -39,14 +39,16 @@ const TABLES: readonly PriceDashboardTable[] = [
   "kitchen_defaults",
   "translation_draft",
   "translation_versions",
+  "organization_settings",
 ];
 const SINGLETON_TABLES: readonly PriceDashboardTable[] = [
   "catalogue_availability_head",
   "kitchen_defaults",
   "translation_draft",
+  "organization_settings",
 ];
 
-/** How many rows each paged table of one organization holds; the three singletons hold one each. */
+/** How many rows each paged table of one organization holds; the four singletons hold one each. */
 interface PagedTableSizes {
   readonly versions: number;
   readonly changes: number;
@@ -63,6 +65,7 @@ function oracleOf(sizes: PagedTableSizes): RowCountByTable {
     kitchen_defaults: 1,
     translation_draft: 1,
     translation_versions: sizes.translationVersions,
+    organization_settings: 1,
   };
 }
 
@@ -154,6 +157,7 @@ function honestSourceOf(
           pageSize,
         ),
       ),
+    fetchOrganizationSettings: singleton,
     findUnauditedTranslationVersions: () => Promise.resolve([] as string[]),
   };
   // The export serialises a row as it is given, so a fixture holds a key and a marker and none of the table's columns.
@@ -246,6 +250,7 @@ function countsByTableOf(
     kitchen_defaults: 0,
     translation_draft: 0,
     translation_versions: 0,
+    organization_settings: 0,
   };
   for (const { table } of records) counts[table] += 1;
   return counts;

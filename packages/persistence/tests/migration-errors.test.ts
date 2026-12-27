@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   MigrationExecutionError,
   MigrationSequenceError,
+  describeErrorType,
   isPrintableFailure,
   reducedCauseOf,
 } from "../src/migration-errors.js";
@@ -178,5 +179,42 @@ describe("the type name the two CLIs print for an error that is not their own", 
       expect(line).toMatch(new RegExp(`unexpected ${printedType}\\.$`));
       expect(line).not.toContain(SECRET);
     }
+  });
+});
+
+describe("describeErrorType for a value that refuses to be asked what it is", () => {
+  const refusesItsPrototype = new Proxy(new Error(SECRET), {
+    getPrototypeOf() {
+      throw new Error(SECRET);
+    },
+  });
+  const revoked = (() => {
+    const { proxy, revoke } = Proxy.revocable(new Error(SECRET), {});
+    revoke();
+    return proxy;
+  })();
+
+  it.each([
+    ["a proxy whose getPrototypeOf throws", refusesItsPrototype],
+    ["a revoked proxy", revoked],
+  ])(
+    "answers the unknown form for %s, and lets nothing out",
+    (_label, value) => {
+      expect(describeErrorType(value)).toBe("UnknownError");
+      expect(causeOf(value)).toEqual({ name: "UnknownError" });
+    },
+  );
+
+  it.each([
+    ["an error", new TypeError("x"), "TypeError"],
+    ["a text", SECRET, "string"],
+    ["null", null, "object"],
+    [
+      "an error whose name is free text",
+      Object.assign(new Error("x"), { name: "no good" }),
+      "UnknownError",
+    ],
+  ])("answers what it did before for %s", (_label, value, expected) => {
+    expect(describeErrorType(value)).toBe(expected);
   });
 });

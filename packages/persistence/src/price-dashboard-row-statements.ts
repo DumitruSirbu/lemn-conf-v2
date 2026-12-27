@@ -146,6 +146,24 @@ export function translationDraftStatement<Statement>(
 }
 
 /**
+ * The organization's one `organization_settings` row (migration `0057`), every column. `locales` is read as `jsonb` so
+ * the array reaches the file as the driver's own parsed JSON, whatever the driver does with a `text[]`, as
+ * `organization-settings-statements.ts` reads it; this is the one function the export's statements hold, and it changes
+ * the type, never the content.
+ */
+export function organizationSettingsExportStatement<Statement>(
+  scope: StatementScope<Statement>,
+): Statement {
+  return scope.sql`
+    select s.organization_id::text as organization_id, to_jsonb(s.locales) as locales, s.default_locale,
+           s.display_name, s.notification_address, s.uses_deployment_notification_address,
+           s.uses_deployment_shop_phone, s.uses_deployment_origin
+    from organization_settings s
+    where s.organization_id = ${scope.organizationId}::bigint
+  `;
+}
+
+/**
  * The cross-check of the translation versions, **the one statement of the source that joins two tables**: a version
  * after the first that no `translation-published` row of the staff audit log accounts for, with its own
  * `sequenceNumber` and an equal `changeCount`. Both tables are the organization's own.

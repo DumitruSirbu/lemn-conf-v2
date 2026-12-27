@@ -25,9 +25,7 @@ export function schedulePasswordChangedNotice(
   account: Pick<StoredAccount, "email" | "locale">,
 ): void {
   try {
-    after(() => {
-      sendPasswordChangedNotice(organization, account);
-    });
+    after(() => sendPasswordChangedNotice(organization, account));
   } catch {
     reportAccountEvent({
       organizationId: organization,
@@ -39,10 +37,10 @@ export function schedulePasswordChangedNotice(
 
 /** A stored address that the policy no longer accepts, an unavailable mailer or a failed send drops the notice and
  *  changes no answer; each is written down, without the address. */
-function sendPasswordChangedNotice(
+async function sendPasswordChangedNotice(
   organization: OrganizationId,
   account: Pick<StoredAccount, "email" | "locale">,
-): void {
+): Promise<void> {
   try {
     if (!judgeAccountEmail(account.email).ok) {
       reportAccountEvent({
@@ -52,7 +50,7 @@ function sendPasswordChangedNotice(
       });
       return;
     }
-    const mail = prepareAccountMail(organization);
+    const mail = await prepareAccountMail(organization);
     if (mail.kind === "unavailable") return;
     queueAccountMail(mail.readiness, {
       kind: "password-changed",

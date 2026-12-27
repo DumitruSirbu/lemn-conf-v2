@@ -18,6 +18,7 @@ import {
   LINE_BREAKING_CHARACTER,
   type MailMessage,
 } from "@/lib/server/mail/mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import {
   forbidFetch,
@@ -121,7 +122,11 @@ describe("a message the predicate accepts, through everything that then receives
   it("is composed by the library, whatever it holds, into the clean header set and the one recipient", async () => {
     await fc.assert(
       fc.asyncProperty(sendableMessage, async (message) => {
-        const options = buildGmailMessage(message, QA_CONFIGURATION);
+        const options = buildGmailMessage(
+          message,
+          QA_CONFIGURATION,
+          DEPLOYMENT_SHOP_ADDRESSING,
+        );
 
         const composed = await composeRaw(options);
 
@@ -145,6 +150,7 @@ describe("a message the predicate accepts, through everything that then receives
 
         const outcome = await createGmailMailSender(
           QA_CONFIGURATION,
+          DEPLOYMENT_SHOP_ADDRESSING,
           transports.make,
         ).send(message);
 
@@ -178,6 +184,7 @@ describe("a message the predicate accepts, through everything that then receives
 
         const fromAdapter = await createGmailMailSender(
           QA_CONFIGURATION,
+          DEPLOYMENT_SHOP_ADDRESSING,
           transports.make,
         ).send(message);
         const fromFake = await fake.send(message);
@@ -200,6 +207,7 @@ describe("a message the predicate refuses", () => {
 
         const fromAdapter = await createGmailMailSender(
           QA_CONFIGURATION,
+          DEPLOYMENT_SHOP_ADDRESSING,
           transports.make,
         ).send(message);
         const fromFake = await fake.send(message);
@@ -227,6 +235,7 @@ describe("a message the predicate refuses", () => {
 
       const outcome = await createGmailMailSender(
         QA_CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
         transports.make,
       ).send(message);
 
@@ -317,12 +326,18 @@ describe("what a message can add to the options beyond its three fields", () => 
     "hands the transport exactly the plain message's options, and composes to the plain message's headers, for %s",
     async (_label, message) => {
       const plain = acceptingTransports();
-      await createGmailMailSender(QA_CONFIGURATION, plain.make).send(
-        QA_MESSAGE,
-      );
+      await createGmailMailSender(
+        QA_CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
+        plain.make,
+      ).send(QA_MESSAGE);
       const hostile = acceptingTransports();
 
-      await createGmailMailSender(QA_CONFIGURATION, hostile.make).send(message);
+      await createGmailMailSender(
+        QA_CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
+        hostile.make,
+      ).send(message);
 
       expect(hostile.sentOptions).toStrictEqual(plain.sentOptions);
       const [options] = hostile.sentOptions;
@@ -339,6 +354,7 @@ describe("what a message can add to the options beyond its three fields", () => 
 
     const outcome = await createGmailMailSender(
       QA_CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
       transports.make,
     ).send(proxyAnsweringEveryMember());
 
@@ -361,8 +377,16 @@ describe("what a message can add to the options beyond its three fields", () => 
     const plain = acceptingTransports();
     const wide = acceptingTransports();
 
-    await createGmailMailSender(QA_CONFIGURATION, plain.make).send(QA_MESSAGE);
-    await createGmailMailSender(widened, wide.make).send(QA_MESSAGE);
+    await createGmailMailSender(
+      QA_CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
+      plain.make,
+    ).send(QA_MESSAGE);
+    await createGmailMailSender(
+      widened,
+      DEPLOYMENT_SHOP_ADDRESSING,
+      wide.make,
+    ).send(QA_MESSAGE);
 
     expect(wide.sentOptions).toStrictEqual(plain.sentOptions);
     expect(wide.transportOptions).toStrictEqual(plain.transportOptions);
@@ -382,10 +406,16 @@ describe("the same message, the same bytes", () => {
     const first = acceptingTransports();
     const second = acceptingTransports();
 
-    await createGmailMailSender(QA_CONFIGURATION, first.make).send(QA_MESSAGE);
-    await createGmailMailSender({ ...QA_CONFIGURATION }, second.make).send(
-      reordered,
-    );
+    await createGmailMailSender(
+      QA_CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
+      first.make,
+    ).send(QA_MESSAGE);
+    await createGmailMailSender(
+      { ...QA_CONFIGURATION },
+      DEPLOYMENT_SHOP_ADDRESSING,
+      second.make,
+    ).send(reordered);
 
     expect(second.sentOptions).toStrictEqual(first.sentOptions);
   });
@@ -399,7 +429,11 @@ describe("the same message, the same bytes", () => {
       const answer = answers.shift();
       return answer === undefined ? undefined : answer();
     });
-    const sender = createGmailMailSender(QA_CONFIGURATION, transports.make);
+    const sender = createGmailMailSender(
+      QA_CONFIGURATION,
+      DEPLOYMENT_SHOP_ADDRESSING,
+      transports.make,
+    );
 
     await sender.send(QA_MESSAGE);
     await sender.send(QA_MESSAGE);
@@ -474,13 +508,18 @@ describe.each(CHANGING_MESSAGES)(
 
       const outcome = await createGmailMailSender(
         QA_CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
         transports.make,
       ).send(message);
 
       expect(outcome).toEqual({ ok: true });
       expect(reads).toEqual({ key: 1, subject: 1, text: 1 });
       expect(transports.sentOptions).toStrictEqual([
-        buildGmailMessage(QA_MESSAGE, QA_CONFIGURATION),
+        buildGmailMessage(
+          QA_MESSAGE,
+          QA_CONFIGURATION,
+          DEPLOYMENT_SHOP_ADDRESSING,
+        ),
       ]);
     });
 
@@ -510,6 +549,7 @@ describe.each(CHANGING_MESSAGES)(
 
         const fromAdapter = await createGmailMailSender(
           QA_CONFIGURATION,
+          DEPLOYMENT_SHOP_ADDRESSING,
           transports.make,
         ).send(answering(unsendableFirst, QA_MESSAGE).message);
         const fromFake = await fake.send(
@@ -567,6 +607,7 @@ describe("what is handed to a sender in place of a readable message", () => {
 
       const fromAdapter = await createGmailMailSender(
         QA_CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
         transports.make,
       ).send(message);
       const fromFake = await fake.send(message);

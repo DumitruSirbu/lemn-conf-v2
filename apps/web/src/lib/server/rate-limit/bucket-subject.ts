@@ -23,13 +23,21 @@ export const STORED_REQUEST_KIND = "contact-request";
  *  them apart; this kind, digested with the text, does: equal text under another kind is another key. */
 export const ACCOUNT_KIND = "account";
 
+/** The kind of the whole platform's one subject, which a platform ceiling counts every organization's hits under (ADR
+ *  0197 decision 13). Apart from every other kind's, as the others are. */
+export const WHOLE_PLATFORM_KIND = "whole-platform";
+
+/** The one text of the whole platform's subject: there is a single bucket, so there is nothing to tell apart. */
+const WHOLE_PLATFORM_SUBJECT = "platform";
+
 export type BucketSubjectKind =
   | NetworkBlockKind
   | typeof WRITE_CREDENTIAL_KIND
   | typeof VISITOR_KIND
   | typeof ADDRESS_KIND
   | typeof STORED_REQUEST_KIND
-  | typeof ACCOUNT_KIND;
+  | typeof ACCOUNT_KIND
+  | typeof WHOLE_PLATFORM_KIND;
 
 declare const MADE_BY_A_CONSTRUCTOR: unique symbol;
 
@@ -112,6 +120,12 @@ export function subjectOfAccountId(accountId: string): BucketSubject {
     throw new BucketSubjectError(ACCOUNT_KIND);
   }
   return subjectOf(ACCOUNT_KIND, accountId);
+}
+
+/** The whole platform as one subject, for a ceiling over what every organization shares. It names no organization and
+ *  takes no text, so no caller can split the platform's bucket or write one for a subject it invents. */
+export function subjectOfWholePlatform(): BucketSubject {
+  return subjectOf(WHOLE_PLATFORM_KIND, WHOLE_PLATFORM_SUBJECT);
 }
 
 /** Whether a constructor of this module made `candidate`, by identity: a look-alike object or a copy is not. */

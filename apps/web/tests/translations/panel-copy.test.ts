@@ -1,4 +1,5 @@
 import { FakeTranslationStore } from "@lemnaria/persistence";
+import { usableNameForTest } from "../support/mail-display-name";
 import { TRANSLATION_AUDIT_LOCALES } from "@lemnaria/configurator-domain";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -25,6 +26,7 @@ import {
   currentAccountWorld,
   freshAccountWorld,
 } from "../support/account-world";
+import { shopCatalogueOf } from "../support/catalogues";
 import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 // M14 W4 copy coverage: the panel's own words exist, in both languages, for everything the server can say. A word the
@@ -45,7 +47,9 @@ describe.each(LANGUAGES)("the panel's copy in %s", (language) => {
   const copy = COPY[language].staffTranslations;
 
   it("has a place word for every namespace of the catalogue, and for nothing else", () => {
-    const namespaces = Object.keys(COPY[language]).sort();
+    const namespaces = Object.keys(
+      shopCatalogueOf(COPY[language] as typeof roMessages),
+    ).sort();
 
     expect(Object.keys(copy.where).sort()).toEqual(namespaces);
     expect([...GROUPED_NAMESPACES].sort()).toEqual(namespaces);
@@ -148,6 +152,7 @@ describe("the e-mail preview covers every account e-mail the catalogue holds", (
           locale: language,
           fields: {},
           origin: origin.origin,
+          displayName: usableNameForTest("Lemnaria"),
         });
 
         expect(previewed.kind).toBe("previewed");
@@ -155,7 +160,9 @@ describe("the e-mail preview covers every account e-mail the catalogue holds", (
         const catalogueFamily = COPY[language].accountMail[name] as {
           subject: string;
         };
-        expect(previewed.content.subject).toBe(catalogueFamily.subject);
+        expect(previewed.content.subject).toBe(
+          catalogueFamily.subject.replace("{brand}", COPY[language].brand),
+        );
         expect(previewed.content.text).not.toMatch(/\{|\}/);
         if (previewed.content.text.includes("token=")) {
           expect(previewed.content.text).toContain(PREVIEW_TOKEN);

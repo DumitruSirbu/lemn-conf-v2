@@ -12,6 +12,7 @@ import {
   type MailEnvironment,
 } from "@/lib/server/mail/mail-configuration";
 import { selectMailSender } from "@/lib/server/mail/select-mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import {
   forbidNetwork,
@@ -129,7 +130,10 @@ describe("a hostile value in one of the three names", () => {
 
         const read = readMailConfiguration(environment);
         const selection = selectMailSender(environment);
-        const creation = createMailSender(environment);
+        const creation = createMailSender(
+          environment,
+          DEPLOYMENT_SHOP_ADDRESSING,
+        );
 
         const expected = { kind: "unavailable", variables: [name] };
         const answers = JSON.stringify([

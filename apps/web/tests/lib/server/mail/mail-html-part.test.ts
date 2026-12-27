@@ -14,6 +14,7 @@ import {
   sendableCopyOf,
   type MailMessage,
 } from "@/lib/server/mail/mail-sender";
+import { DEPLOYMENT_SHOP_ADDRESSING } from "@/lib/server/mail/mail-identity";
 
 import { fixtureNamed } from "./lead-notice-fixtures";
 import { forbidNetwork, releaseNetwork } from "./mail-test-support";
@@ -140,9 +141,11 @@ describe("the fake and the adapter", () => {
         const transports = transportsAnswering(() => ACCEPTED_ONE_RECIPIENT);
 
         await fake.send(message);
-        await createGmailMailSender(QA_CONFIGURATION, transports.make).send(
-          message,
-        );
+        await createGmailMailSender(
+          QA_CONFIGURATION,
+          DEPLOYMENT_SHOP_ADDRESSING,
+          transports.make,
+        ).send(message);
 
         expect(transports.sentOptions.length).toBe(fake.sent.length);
         expect(transports.sentOptions[0]?.html).toBe(fake.sent[0]?.html);
@@ -162,7 +165,11 @@ describe("buildGmailMessage with an html alternative", () => {
         );
         if (copy === undefined) throw new Error("the copy was refused");
 
-        const options = buildGmailMessage(copy, QA_CONFIGURATION);
+        const options = buildGmailMessage(
+          copy,
+          QA_CONFIGURATION,
+          DEPLOYMENT_SHOP_ADDRESSING,
+        );
 
         expect(Object.keys(options)).toEqual([
           "from",
@@ -184,7 +191,7 @@ describe("the composed notice, through the library's own stream transport", () =
 
   it("is one multipart/alternative of a UTF-8 text part and then a UTF-8 html part, nothing else", async () => {
     const composed = await composeRaw(
-      buildGmailMessage(notice, QA_CONFIGURATION),
+      buildGmailMessage(notice, QA_CONFIGURATION, DEPLOYMENT_SHOP_ADDRESSING),
     );
 
     const parts = alternativePartsOf(composed);
@@ -202,7 +209,7 @@ describe("the composed notice, through the library's own stream transport", () =
 
   it("has one To, no Reply-To, Cc or Bcc, and the subject the notice was given", async () => {
     const composed = await composeRaw(
-      buildGmailMessage(notice, QA_CONFIGURATION),
+      buildGmailMessage(notice, QA_CONFIGURATION, DEPLOYMENT_SHOP_ADDRESSING),
     );
 
     expect(composed.headerNames.filter((name) => name === "to")).toHaveLength(
@@ -219,7 +226,11 @@ describe("the composed notice, through the library's own stream transport", () =
 
   it("stays a single text/plain part for a message with no html", async () => {
     const composed = await composeRaw(
-      buildGmailMessage(QA_MESSAGE, QA_CONFIGURATION),
+      buildGmailMessage(
+        QA_MESSAGE,
+        QA_CONFIGURATION,
+        DEPLOYMENT_SHOP_ADDRESSING,
+      ),
     );
 
     expect(composed.headers.get("content-type")).toMatch(/^text\/plain\b/);

@@ -28,6 +28,7 @@ import {
   resolvePriceNoticeCopy,
   resolveSentKitchenNoteCopy,
   resolveSessionExpiredSheetCopy,
+  resolveSignUpCopy,
   resolveStaffActionsCopy,
   resolveStaffAuditCopy,
   resolveStaffChangesCopy,
@@ -55,6 +56,10 @@ export function useContent() {
 
 export function usePresetUpdateCopy() {
   return useResolved(resolvePresetUpdateCopy);
+}
+
+export function useSignUpCopy() {
+  return useResolved(resolveSignUpCopy);
 }
 
 export function useAccountKitCopy() {
