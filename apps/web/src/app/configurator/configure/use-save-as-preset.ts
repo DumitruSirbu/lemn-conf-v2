@@ -49,6 +49,7 @@ export function presetSaveReadinessOf(
   if (
     state.saveStatus === "conflict" ||
     state.saveStatus === "stopped" ||
+    state.saveStatus === "premium-locked" ||
     state.saveStatus === "unauthorized"
   ) {
     return "blocked";

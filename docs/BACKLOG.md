@@ -404,7 +404,7 @@ status corrections, in one of these two files:
 | 369 | Gate G4, before organization 1 opens to the public | open.md — recorded 2026-12-11; platform roadmap P8 (`PLATFORM_ROADMAP.md`) |
 | 370 | Gate G5, before the marketplace opens | open.md — recorded 2026-12-11; platform roadmap P8 (`PLATFORM_ROADMAP.md`) |
 | 371 | The platform launch gate | open.md — recorded 2026-12-11; platform roadmap P8 (`PLATFORM_ROADMAP.md`) |
-| 372 | Build-pack PDF | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
+| 372 | Build-pack PDF | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`); the consumers' simple free PDF is M21 W7, a separate item (planned) |
 | 373 | 360° and 4K renders, and AR export | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
 | 374 | Affiliate links | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
 | 375 | Ads and sponsored manufacturer cards | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
@@ -465,7 +465,23 @@ status corrections, in one of these two files:
 
 *Notes of 2026-12-23 (M23 W2b, built, database checks pending) on existing entries:* 388 (the fourth gate is met in code, not proven; stays open), 392 (built, closable at M23's merge; stays open) and 415 (cause known) carry dated notes in `open.md`.
 | 430 | Two M10 release-note items were owed and had no backlog entry | open.md — recorded 2026-12-25 (documentation clean-up); not re-checked |
-| 441 | A landing page on the platform's main domain: what the app does, pricing, two kinds of registration | open.md — recorded 2026-12-26 (owner, relayed: later, not now) |
+| 440 | The rule "one organization's failure fails the night" exists in three copies | open.md — recorded 2026-12-25 (M21 W3 offline part) |
+| 441 | Organization 1 has no price book, so its settings sheet offers no tiers and its review is refused | resolved.md — recorded 2026-12-27 (M21 W5 close); fixed on the branch 2026-12-28 by M21 W7, not merged |
+| 442 | The whole price book still reaches a consumer page's data | open.md — recorded 2026-12-27 (M21 W5 close); before any consumer organization gets a book |
+| 443 | Sign-in from Step 1 cannot return to the room | open.md — recorded 2026-12-27 (M21 W5 close); needs a security review |
+| 444 | The account copy route's allowance refusal reads as a generic rate limit | open.md — recorded 2026-12-27 (M21 W5 close) |
+| 445 | A labelled price estimate for consumers, maybe later | open.md — recorded 2026-12-27 (M21 W5 close; owner, relayed); not to be built now |
+| 446 | A landing page on the platform's main domain: what the app does, pricing, two kinds of registration | open.md — recorded 2026-12-26 (owner, relayed: later, not now) |
+| 447 | In a narrow L the live wall-A view is hidden by B's cabinets | open.md — recorded 2026-12-28 (M21 W7 close) |
+| 448 | A painted kitchen's colour is printed as a code (#eceeeb) in the PDF | open.md — recorded 2026-12-28 (M21 W7 close) |
+| 449 | Neighbouring cabinets are cropped at the edge of a wall's picture | open.md — recorded 2026-12-28 (M21 W7 close) |
+| 450 | An overflowing kitchen's 3D box can still be loading when the PDF captures it | open.md — recorded 2026-12-28 (M21 W7 close); not investigated |
+| 451 | The deploy job exposes the production migration credential to the install step | open.md — recorded 2026-12-28 (M21 W7 close); owner decides |
+| 452 | A price word typed into a translation override reaches the consumer PDF | open.md — recorded 2026-12-28 (M21 W7 close) |
+| 453 | A real iPhone check of the consumer PDF | open.md — recorded 2026-12-28 (M21 W7 close) |
+| 454 | Two Romanian texts that look wrong (depth warning; session-expired sheet) | open.md — recorded 2026-12-28 (M21 W7 close) |
+| 455 | The registration and profile pages tell a consumer about "oferta ta" | open.md — recorded 2026-12-28 (M21 W7 close) |
+| 456 | A stored material or hardware id the catalogue lacks reads differently on the review and in the settings sheet | open.md — recorded 2026-12-28 (M21 W7 close) |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

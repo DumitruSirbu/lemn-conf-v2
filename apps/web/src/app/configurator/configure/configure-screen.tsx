@@ -13,6 +13,7 @@ import { useSessionExpiry } from "@/account/session/use-session-expiry";
 import { EditorPanel } from "@/panel/editor-panel";
 import { FlaggedTotalWarning } from "@/price/flagged-total-warning";
 import { PriceBar } from "@/price/price-bar";
+import { usePriceDisplay } from "@/price/price-book-provider";
 import { PriceBreakdown } from "@/price/price-breakdown";
 import { PriceNoticeBanner } from "@/price/price-notice-banner";
 import {
@@ -105,6 +106,9 @@ export function ConfigureScreen({
   const presetId = useCameraPreset((state) => state.presetId);
   const standAt = useCameraPreset((state) => state.standAt);
   const panel = usePanelView();
+  // A consumer organization's customer is shown no price (ADR 0197 decision 3): the row below, the breakdown and the
+  // flagged total are not drawn, as update mode already omits the row. The page's wrapper decides it, never the client.
+  const isPriceShown = usePriceDisplay() === "shown";
   // The open-fronts view's instruction replaces the orbit hint while the view is on.
   const openFrontsHint = useOpenFrontsHint();
   // Leaving the editor leaves the view: the next arrival starts with every cabinet shut and a tap that selects.
@@ -349,7 +353,7 @@ export function ConfigureScreen({
                 <span>{openFrontsHint ?? content.configure.orbitHint}</span>
               </p>
             )}
-            {!showUpdateChrome && <FlaggedTotalWarning />}
+            {!showUpdateChrome && isPriceShown && <FlaggedTotalWarning />}
             <OverflowWarning />
           </div>
         </div>
@@ -363,7 +367,7 @@ export function ConfigureScreen({
           The breakdown's control stands beside the figure it explains in both frames — which is also
           what makes the desktop popover a popover *anchored to the price* rather than a panel that
           happens to open near it. */}
-      {!showUpdateChrome && (
+      {!showUpdateChrome && isPriceShown && (
         <div className={styles.priceRow} data-testid="price-row">
           <div className={styles.priceColumn}>
             <PriceBar

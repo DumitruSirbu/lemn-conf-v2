@@ -240,6 +240,24 @@
   border-radius: 50%;
 }
 
+/* A preset that holds a cabinet the visitor may not add: a padlock and one line, in the
+ * muted ink of a disabled thing, but at full strength so the reason reads at 390 px. */
+.lockedLine {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  margin: 0;
+  font: 400 12px/1.35 var(--font-ui);
+  color: var(--ink-muted);
+}
+
+.lockMark {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
 /* The card's width, and 44 px tall (DEVELOPMENT-SPEC section 10.1); a longer label wraps and grows the button. */
 .previewButton {
   min-height: var(--touch-target);

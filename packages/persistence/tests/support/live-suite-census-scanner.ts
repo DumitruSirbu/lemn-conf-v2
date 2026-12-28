@@ -59,6 +59,25 @@ interface ImportBinding {
 /** A file that names any of these can reach a database. */
 const DATABASE_URL_SOURCE =
   /liveTestDatabaseUrl|isLiveTestDatabaseConfigured|resolveTestDatabaseUrl|readDatabaseUrl|readMigrationDatabaseUrl|process\.env\["(?:TEST_|MIGRATION_)?DATABASE_URL"\]/;
+/** The variables a connection string is read from. A file that reads one itself has not had it looked at by the guard;
+ *  the guarded route is `liveTestDatabaseUrl`, resolved once by `support/live-test-database.ts`. */
+const DATABASE_URL_VARIABLES: ReadonlySet<string> = new Set([
+  "DATABASE_URL",
+  "TEST_DATABASE_URL",
+  "MIGRATION_DATABASE_URL",
+  "PROVISIONING_DATABASE_URL",
+]);
+/** The functions that read `DATABASE_URL` or `MIGRATION_DATABASE_URL` themselves. */
+const URL_READERS: ReadonlySet<string> = new Set([
+  "readDatabaseUrl",
+  "readMigrationDatabaseUrl",
+]);
+/** The runner entry points: called with no URL, or an `undefined` one, they read `MIGRATION_DATABASE_URL` past the
+ *  test-URL guard. */
+const MIGRATION_RUNNERS: ReadonlySet<string> = new Set([
+  "runMigrations",
+  "applyMigrations",
+]);
 const APPLICATION_DATABASE_GATE = 'Boolean(process.env["DATABASE_URL"])';
 /** T-J7's destructive pattern: schema mutation, ledger surgery (W9's seed-reapply helper included), or a whole-table aggregate. */
 const DESTRUCTIVE_PATTERN =
@@ -152,9 +171,31 @@ export function databaseReachingFiles(
   return testFiles.filter(
     (name) =>
       DATABASE_URL_SOURCE.test(withoutComments(sourceOf(tree, name))) ||
+      readsAUrlOrRunsMigrations(parse(sourceOf(tree, name))) ||
       relativeImportsOf(tree, name).some((imported) =>
         connectingModules.has(imported),
       ),
+  );
+}
+
+/** The files among `names` that read a database URL from the environment themselves, not through the guarded gate. */
+export function filesReadingAUrlWithoutTheGuard(
+  tree: TestTree,
+  names: readonly string[],
+): string[] {
+  return names.filter((name) =>
+    readsAUrlFromTheEnvironment(parse(sourceOf(tree, name))),
+  );
+}
+
+/** The files among `names` that run the migration runner with no URL, an `undefined` one, or one read straight from the
+ *  environment, so it takes `MIGRATION_DATABASE_URL` unguarded. */
+export function filesRunningMigrationsWithoutAUrl(
+  tree: TestTree,
+  names: readonly string[],
+): string[] {
+  return names.filter((name) =>
+    someNode(parse(sourceOf(tree, name)), isRunnerCallWithoutAGuardedUrl),
   );
 }
 
@@ -400,6 +441,117 @@ export function destructiveFilesNotExclusive(
       DESTRUCTIVE_PATTERN.test(withoutComments(sourceOf(tree, name))),
     )
     .filter((name) => registrations.get(name)?.mode !== "exclusive");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reading a connection string from the environment, in any form the compiler can see
+// ---------------------------------------------------------------------------------------------
+
+function readsAUrlOrRunsMigrations(sourceFile: ts.SourceFile): boolean {
+  return (
+    readsAUrlFromTheEnvironment(sourceFile) ||
+    someNode(sourceFile, (node) => calledNameOf(node, MIGRATION_RUNNERS))
+  );
+}
+
+/** `process.env.X`, `process.env["X"]`, `process.env[`X`]`, a template key naming one, `const { X } = process.env`, and
+ *  a call of `readDatabaseUrl` or `readMigrationDatabaseUrl`. Not seen: a key held in a variable, or `process.env`
+ *  copied into another binding first. */
+function readsAUrlFromTheEnvironment(sourceFile: ts.SourceFile): boolean {
+  return someNode(sourceFile, readsAUrlFromTheEnvironmentNode);
+}
+
+function isEnvironmentMemberNaming(node: ts.Node): boolean {
+  if (ts.isPropertyAccessExpression(node))
+    return isProcessEnv(node.expression) && isUrlVariable(node.name.text);
+  if (!ts.isElementAccessExpression(node) || !isProcessEnv(node.expression))
+    return false;
+  return namesAUrlVariable(node.argumentExpression);
+}
+
+function namesAUrlVariable(key: ts.Expression): boolean {
+  if (ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key))
+    return isUrlVariable(key.text);
+  if (!ts.isTemplateExpression(key)) return false;
+  const literalParts = [
+    key.head.text,
+    ...key.templateSpans.map((span) => span.literal.text),
+  ];
+  return literalParts.some((part) => part.includes("DATABASE_URL"));
+}
+
+function isDestructuringOfAUrlVariable(node: ts.Node): boolean {
+  if (
+    !ts.isVariableDeclaration(node) ||
+    node.initializer === undefined ||
+    !isProcessEnv(node.initializer) ||
+    !ts.isObjectBindingPattern(node.name)
+  )
+    return false;
+  return node.name.elements.some((element) => {
+    const key = element.propertyName ?? element.name;
+    return (
+      (ts.isIdentifier(key) || ts.isStringLiteral(key)) &&
+      isUrlVariable(key.text)
+    );
+  });
+}
+
+function isProcessEnv(node: ts.Node): boolean {
+  const target = ts.isParenthesizedExpression(node) ? node.expression : node;
+  if (ts.isPropertyAccessExpression(target))
+    return isProcessIdentifier(target.expression) && target.name.text === "env";
+  return (
+    ts.isElementAccessExpression(target) &&
+    isProcessIdentifier(target.expression) &&
+    ts.isStringLiteral(target.argumentExpression) &&
+    target.argumentExpression.text === "env"
+  );
+}
+
+function isProcessIdentifier(node: ts.Node): boolean {
+  return ts.isIdentifier(node) && node.text === "process";
+}
+
+function isUrlVariable(name: string): boolean {
+  return DATABASE_URL_VARIABLES.has(name);
+}
+
+function calledNameOf(node: ts.Node, names: ReadonlySet<string>): boolean {
+  return (
+    ts.isCallExpression(node) && names.has(calleeNameOf(node.expression) ?? "")
+  );
+}
+
+function calleeNameOf(callee: ts.Expression): string | undefined {
+  if (ts.isIdentifier(callee)) return callee.text;
+  return ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined;
+}
+
+function isRunnerCallWithoutAGuardedUrl(node: ts.Node): boolean {
+  if (!ts.isCallExpression(node) || !calledNameOf(node, MIGRATION_RUNNERS))
+    return false;
+  const [url] = node.arguments;
+  return (
+    url === undefined ||
+    isUndefinedValue(url) ||
+    someNode(url, readsAUrlFromTheEnvironmentNode)
+  );
+}
+
+function readsAUrlFromTheEnvironmentNode(node: ts.Node): boolean {
+  return (
+    isEnvironmentMemberNaming(node) ||
+    isDestructuringOfAUrlVariable(node) ||
+    calledNameOf(node, URL_READERS)
+  );
+}
+
+function isUndefinedValue(node: ts.Expression): boolean {
+  return (
+    (ts.isIdentifier(node) && node.text === "undefined") ||
+    ts.isVoidExpression(node)
+  );
 }
 
 // ---------------------------------------------------------------------------------------------

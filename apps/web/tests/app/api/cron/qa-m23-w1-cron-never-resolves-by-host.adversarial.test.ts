@@ -18,7 +18,7 @@ import {
  * M23 W1 S4/S3, adversarial QA (part B), plan sections 2 and 9: a cron run is never refused and never skips a
  * suspended organization's backup. The route census (`qa-m18-w1b-route-census`) sends every cron call WITHOUT the
  * secret, so each is answered `401` before it could reach a resolver, and "a cron route never resolves by host" is
- * therefore not shown there. This file calls each of the five jobs WITH the secret, on the host of a suspended
+ * therefore not shown there. This file calls each of the six jobs WITH the secret, on the host of a suspended
  * organization and on a host nobody mapped, and requires that the host directory is never asked about a host and that no
  * organization-resolution failure (suspended, unmapped) comes out of the route. What the job does after that (it has no
  * database here) is not the claim.
@@ -29,6 +29,7 @@ const CRON_ROUTES = [
   "backup-designs",
   "backup-presets",
   "backup-price-dashboard",
+  "prune-daily-allowance",
   "prune-rate-limits",
   "staff-change-digest",
 ] as const;

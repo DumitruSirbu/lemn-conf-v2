@@ -125,7 +125,12 @@ export {
   type VoidMesh,
 } from "./void-mesh.js";
 
-export { applyCutaway, cutawayWallsFor } from "./cutaway.js";
+export {
+  applyCutaway,
+  cutawayWallsFor,
+  cutawayWallsForShot,
+  type ShotCutawayInput,
+} from "./cutaway.js";
 
 export {
   createFrontOpener,
@@ -173,10 +178,14 @@ export {
   seatObjectOnStage,
   STAGE_BACKGROUND,
   TONE_MAPPING_EXPOSURE,
+  wallOfView,
+  wallViewFittedToFrame,
   type CameraPreset,
   type CameraPresetId,
   type CanvasFactory,
   type LightRig,
   type StageSeatingInput,
   type Vector3Tuple,
+  type WallViewId,
+  type WallViewInput,
 } from "./stage.js";

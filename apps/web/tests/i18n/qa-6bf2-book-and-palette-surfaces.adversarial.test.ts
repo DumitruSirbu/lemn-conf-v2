@@ -125,6 +125,7 @@ const SHIPPED_OFFER: WholeKitchenTierOffer = offerWholeKitchenTiers({
 
 function settingsViewIn(content: Content): GlobalSettingsView {
   return describeGlobalSettings({
+    display: "shown",
     deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
     content,
     pricing: SHIPPED_PRICING,

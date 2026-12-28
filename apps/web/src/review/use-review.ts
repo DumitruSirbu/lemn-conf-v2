@@ -4,6 +4,7 @@ import { projectDesignForDisplay } from "@lemnaria/configurator-domain";
 import { useMemo } from "react";
 
 import { useContent } from "@/i18n/use-content";
+import { usePriceDisplay } from "@/price/price-book-provider";
 import { usePricedDesign } from "@/price/use-priced-design";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
@@ -21,6 +22,7 @@ export function useReview(): ReviewView {
   const design = useConfiguratorStore((state) => state.design);
   const catalog = useConfiguratorStore((state) => state.catalog);
   const pricing = usePricedDesign();
+  const display = usePriceDisplay();
 
   const groups = useMemo(
     () => projectDesignForDisplay(design, catalog),
@@ -28,7 +30,7 @@ export function useReview(): ReviewView {
   );
 
   return useMemo(
-    () => describeReview({ content, design, pricing, groups }),
-    [content, design, pricing, groups],
+    () => describeReview({ content, design, pricing, groups, display }),
+    [content, design, pricing, groups, display],
   );
 }

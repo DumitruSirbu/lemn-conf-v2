@@ -87,6 +87,16 @@ replaced it — nothing is deleted or rewritten silently.
   **ADR 0107** decision 3. Decisions 2, 3 and 4 outlived it: one `RejectionDetail` through one guard,
   the rule stated abstractly, and backlog 13 still closed. Only the *display* of a refusal is
   reversed, and re-proposing greyed rows contradicts an owner ruling made against shipped behaviour.
+  **Narrow later exception, owner, 2026-12-27:** a premium cabinet the account may not use is shown **locked**, with its
+  reason, **at the end of the list**, and only where `offersFor` already offers the row. A misfit stays absent. See the
+  dated notes on **ADR 0032** and **ADR 0107**.
+- **M21 W5 plan, N2's default** (*prose that names a price without a figure is out of W5*, `milestones/M21-W5-editor-plan.md`
+  §3.a row 14, §10 N2) → **replaced** by the owner's ruling of 2026-12-27, relayed by the coordinating session: a consumer
+  organization shows no price in version one and its pages mention none (**ADR 0197**, dated amendment 2026-12-27,
+  Amendment 1). The sentence *"now prices can be show"* is read as "cannot", a reading and not the owner's words. W5's
+  review-fix round (`92831032`) took the prose out of the pages it reached; *"ofertă"* and *"Cere oferta"* stay until the
+  PDF wave (W7, planned, not built) replaces the call to action. **ADR 0148** and **ADR 0150** stand for manufacturers and
+  are not yet narrowed for consumers.
 - **ADR 0104**'s frame-D2A declaration `de la {{ priceTotal }} MDL` at `700 21px` → **overridden for
   the prefix** by the owner's ruling of 2026-09-10 (**ADR 0104** Amendment A1, **ADR 0107** decision
   6): label 400, amount 700, on all four figure surfaces. The frame's number stays quoted in place —
@@ -465,6 +475,15 @@ replaced it — nothing is deleted or rewritten silently.
   ADR 0161 Amendment D are ratified, not superseded. Its own Q-L4 default (customer mail from the shop's Gmail) is
   superseded within the record by the owner's later domain-mail ruling (Amendment E item 1); ADR 0164 is not yet
   amended for it because nothing is built.
+- **ADR 0207** (2026-12-28, M21 W7; owner answers Q0, Q1, Q2 relayed, the rest not ruled): for **consumer organizations
+  only**, **ADR 0148 A3 item 4** (*"without WebGL the review is the editor's exit … deci nici preț"*) is **narrowed** (the review
+  opens without the scene and the PDF has no pictures); ADR 0148's refusals and its *"Cere oferta"* call to action, and **ADR 0150**'s
+  contact request, are **replaced by the PDF** there and **stand** for manufacturers. **ADR 0132 A2**'s *"An L and a straight room
+  never cut anything away"* is **narrowed for stills** (an L hides the other wall by A8.1's rule) and is **false for the live
+  wall-A view in L rooms of 900 to 1000 by 6000 mm** (pre-existing; backlog 447). Each is a dated note on that record, and the
+  old text stays. **W5 plan §3.a** (organization 1's review is `PRICING_FAILED`, `PriceFreeReview`) is **replaced** on the consumer
+  path by the book-free review. **M21 W6** (English) **leaves M21's close criteria** and is its own follow-up after M23, under
+  the owner's 12-hour delegation (relayed 2026-12-27, valid to 2026-12-28 10:56 EET); it is not an owner ruling in the repository.
 
 ## Moved from the index Status column
 

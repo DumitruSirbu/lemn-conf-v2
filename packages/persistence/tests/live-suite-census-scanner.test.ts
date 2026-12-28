@@ -9,6 +9,8 @@ import {
   databaseReachingFiles,
   destructiveFilesNotExclusive,
   discoverTestFiles,
+  filesReadingAUrlWithoutTheGuard,
+  filesRunningMigrationsWithoutAUrl,
   gateOf,
   lockRegistrationOf,
   opensConnection,
@@ -448,3 +450,105 @@ function writeSources(
     writeFileSync(path, source);
   }
 }
+
+describe("the scanner's URL-source reader, on synthetic trees", () => {
+  const READS: readonly (readonly [string, string])[] = [
+    ["dot", "const url = process.env.TEST_DATABASE_URL;"],
+    ["dot, plain variable", "const url = process.env.DATABASE_URL;"],
+    ["double-quoted key", 'const url = process.env["MIGRATION_DATABASE_URL"];'],
+    [
+      "single-quoted key",
+      "const url = process.env['PROVISIONING_DATABASE_URL'];",
+    ],
+    ["template key", "const url = process.env[`TEST_DATABASE_URL`];"],
+    [
+      "template key with a substitution",
+      "const url = process.env[`${prefix}DATABASE_URL`];",
+    ],
+    ["destructuring", "const { MIGRATION_DATABASE_URL } = process.env;"],
+    [
+      "renamed destructuring",
+      "const { TEST_DATABASE_URL: url } = process.env;",
+    ],
+    ["process['env']", 'const url = process["env"].DATABASE_URL;'],
+    ["readDatabaseUrl", "const url = readDatabaseUrl();"],
+    ["readMigrationDatabaseUrl", "const url = readMigrationDatabaseUrl();"],
+  ];
+  const NOT_READS: readonly (readonly [string, string])[] = [
+    [
+      "a guarded gate",
+      'import { liveTestDatabaseUrl } from "./support/live-test-database.js";\nconst url = liveTestDatabaseUrl;',
+    ],
+    ["a comment", '// process.env["DATABASE_URL"]\nconst url = 1;'],
+    [
+      "a string that names a reader",
+      'expect(cli).toContain("readMigrationDatabaseUrl()");',
+    ],
+    ["another variable", "const home = process.env.HOME;"],
+    ["a destructured other variable", "const { HOME } = process.env;"],
+  ];
+
+  it.each(READS)(
+    "finds a file that reads a database URL by %s",
+    (_form, source) => {
+      const tree: TestTree = new Map([["x.test.ts", source]]);
+
+      expect(filesReadingAUrlWithoutTheGuard(tree, ["x.test.ts"])).toEqual([
+        "x.test.ts",
+      ]);
+    },
+  );
+
+  it.each(NOT_READS)("does not mistake %s for a read", (_form, source) => {
+    const tree: TestTree = new Map([["x.test.ts", source]]);
+
+    expect(filesReadingAUrlWithoutTheGuard(tree, ["x.test.ts"])).toEqual([]);
+  });
+
+  it.each([
+    ["runMigrations()", "await runMigrations();"],
+    ["runMigrations(undefined)", "await runMigrations(undefined);"],
+    ["runMigrations(void 0)", "await runMigrations(void 0);"],
+    [
+      "a URL read straight from the environment",
+      "await runMigrations(process.env.MIGRATION_DATABASE_URL!);",
+    ],
+    [
+      "a URL read from the environment by a template key",
+      "await runMigrations(process.env[`TEST_DATABASE_URL`] ?? '');",
+    ],
+    [
+      "a URL from readMigrationDatabaseUrl",
+      "await runMigrations(readMigrationDatabaseUrl());",
+    ],
+    ["applyMigrations()", "await applyMigrations();"],
+    ["a member call", "await runner.runMigrations();"],
+  ])("finds a file that runs the migration runner with %s", (_form, source) => {
+    const tree: TestTree = new Map([["x.test.ts", source]]);
+
+    expect(filesRunningMigrationsWithoutAUrl(tree, ["x.test.ts"])).toEqual([
+      "x.test.ts",
+    ]);
+  });
+
+  it.each([
+    ["the guarded URL", "await runMigrations(liveTestDatabaseUrl);"],
+    ["a URL and files", "await applyMigrations(url, files);"],
+    ["a comment", "// await runMigrations();\nconst x = 1;"],
+  ])("does not flag the migration runner called with %s", (_form, source) => {
+    const tree: TestTree = new Map([["x.test.ts", source]]);
+
+    expect(filesRunningMigrationsWithoutAUrl(tree, ["x.test.ts"])).toEqual([]);
+  });
+
+  it("counts a file that only runs the runner with no URL as database-reaching, so a new live file cannot go unclassified", () => {
+    const tree: TestTree = new Map([
+      ["new.live.test.ts", "await runMigrations();"],
+      ["quiet.test.ts", "expect(1).toBe(1);"],
+    ]);
+
+    expect(
+      databaseReachingFiles(tree, ["new.live.test.ts", "quiet.test.ts"]),
+    ).toEqual(["new.live.test.ts"]);
+  });
+});

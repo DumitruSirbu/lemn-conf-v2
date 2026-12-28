@@ -10,6 +10,8 @@ import { OrbitControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import type { ReactNode } from "react";
 
+import { DocumentCaptureRegistration } from "./document-capture-registration";
+import { markDocumentSceneSettled } from "./document-capture-registry";
 import { SceneCaptureRegistration } from "./scene-capture-registration";
 import {
   KitchenStage,
@@ -45,21 +47,43 @@ export default function KitchenCanvas(props: KitchenCanvasProps) {
   );
 }
 
+export interface ViewOnlyKitchenCanvasProps extends KitchenCanvasProps {
+  /** Offers this canvas to a document that wants stills of the kitchen (`captureDocumentImages`). Off unless a screen
+   *  asks, so the confirmation and the shared link stay as they were. */
+  isCapturable?: boolean;
+}
+
 /** The same scene, to look at and not to touch. It selects nothing, mounts no orbit controls (so a drag moves no
  *  camera), and declares `touch-action: pan-y pinch-zoom` on its canvas: nothing in `OrbitControls` sets
  *  `none`, so a vertical swipe that starts on it scrolls the page. The editor's `touchend` cancelling (ADR 0023) is
  *  absent too: it stops a pick's overlay from receiving the same tap's compatibility click, and this canvas has
  *  neither a pick nor an overlay. */
-export function ViewOnlyKitchenCanvas(props: KitchenCanvasProps) {
+export function ViewOnlyKitchenCanvas({
+  isCapturable = false,
+  onSettled,
+  ...props
+}: ViewOnlyKitchenCanvasProps) {
+  const reportSettled = isCapturable ? settledThen(onSettled) : onSettled;
   return (
     <SceneCanvas
       {...props}
+      {...(reportSettled ? { onSettled: reportSettled } : {})}
       useEditing={useNoEditing}
       onCreated={({ gl }) => {
         gl.domElement.style.touchAction = VIEW_ONLY_TOUCH_ACTION;
       }}
-    />
+    >
+      {isCapturable ? <DocumentCaptureRegistration /> : null}
+    </SceneCanvas>
   );
+}
+
+/** A capturable canvas tells the document registry its camera has landed, and then its screen. */
+function settledThen(onSettled: (() => void) | undefined): () => void {
+  return () => {
+    markDocumentSceneSettled();
+    onSettled?.();
+  };
 }
 
 /** A vertical pan and a pinch belong to the page; nothing else is wanted from a touch on the scene. */

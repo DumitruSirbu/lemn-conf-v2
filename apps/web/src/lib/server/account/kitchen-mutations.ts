@@ -3,7 +3,7 @@ import "server-only";
 import type { NextResponse } from "next/server";
 
 import { isDesignId, judgeKitchenName } from "@lemnaria/configurator-domain";
-import type { OrganizationId } from "@lemnaria/persistence";
+import type { OrganizationId, OrganizationKind } from "@lemnaria/persistence";
 
 import { getAccountKitchenStore } from "@/lib/server/account/account-kitchen-store-instance";
 import { reportAccountEvent } from "@/lib/server/account/account-log";
@@ -17,14 +17,19 @@ import {
   kitchenNotSentResponse,
   kitchenRenamedResponse,
   kitchenSentResponse,
+  rateLimitedResponse,
+  unavailableResponse,
 } from "@/lib/server/account/account-responses";
 import type { SignedInSession } from "@/lib/server/account/current-session";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
+import { spendConsumerNewKitchen } from "@/lib/server/entitlement/request-entitlements";
 import {
   judgeAccountBlock,
   judgeAccountSubject,
 } from "@/lib/server/rate-limit/judge-account-request";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
+import { unplacedKindFailure } from "@/lib/server/organization/unplaced-kind-failure";
+import { getEditableDesignRepository } from "@/lib/server/repository";
 
 // E2 to E5 of the Lot 2 plan: what a signed-in client does to a kitchen it owns. From step 5 of the common order on;
 // the route has checked the origin, the media type and size (where there is a body), the session and `design.edit.own`.
@@ -53,6 +58,14 @@ export interface KitchenNaming extends KitchenChange {
   readonly bodyText: string;
 }
 
+/** A copy is made in an organization of one kind, which decides whether it spends a unit of the day's allowance. */
+export interface KitchenCopy extends KitchenNaming {
+  readonly organizationKind: OrganizationKind;
+}
+
+/** The policy a refused copy is written down under: the account's daily allowance of new kitchens. */
+const DAILY_ALLOWANCE_POLICY = "daily-allowance";
+
 type JudgedName =
   | { readonly kind: "name"; readonly name: string }
   | { readonly kind: "refused"; readonly response: NextResponse };
@@ -79,9 +92,13 @@ export async function renameOwnKitchen(
   return succeeded(scope, kitchenRenamedResponse(judged.name));
 }
 
-/** E3. The copy is named as the client composed it; the mint's per-network bucket is counted before the account's. */
+/**
+ * E3. The copy is named as the client composed it; the mint's per-network bucket is counted before the account's.
+ * In a consumer organization the source must then exist for this account (nothing is spent for one that does not) and
+ * the copy spends the one unit a new kitchen costs, shared with the mint.
+ */
 export async function duplicateOwnKitchen(
-  change: KitchenNaming,
+  change: KitchenCopy,
 ): Promise<NextResponse> {
   const event = "kitchen-duplicate";
   const scope: KitchenEventScope = {
@@ -92,10 +109,96 @@ export async function duplicateOwnKitchen(
   if (judged.kind === "refused") return judged.response;
   const limited = await refusalOfCopyLimit(change);
   if (limited !== undefined) return limited;
+  return copyForKind(change, scope, judged.name);
+}
+
+/** After the buckets. A kind outside the union throws, which the route answers as unavailable: never "not consumer". */
+function copyForKind(
+  change: KitchenCopy,
+  scope: KitchenEventScope,
+  name: string,
+): Promise<NextResponse> {
+  switch (change.organizationKind) {
+    case "consumer":
+      return copyAgainstAllowance(change, scope, name);
+    case "manufacturer":
+      return copyKitchen(change, scope, name);
+    default:
+      return Promise.reject(
+        unplacedKindFailure("A copy", change.organizationKind),
+      );
+  }
+}
+
+async function copyAgainstAllowance(
+  change: KitchenCopy,
+  scope: KitchenEventScope,
+  name: string,
+): Promise<NextResponse> {
+  const spend = await spendConsumerNewKitchen({
+    organization: change.organization,
+    nowMs: Date.now(),
+    ownerOfSpend: () => ownerOfExistingSource(change, scope),
+  });
+  switch (spend.kind) {
+    case "spent":
+      return copyKitchen(change, scope, name);
+    case "stopped":
+      return spend.response;
+    case "refused":
+      return allowanceReached(scope, spend.retryAfterSeconds);
+    case "misconfigured":
+      return figureMisconfigured(scope);
+  }
+}
+
+/** The source is read under the copy's own predicate, so the copy is spent for only when it can be found. */
+async function ownerOfExistingSource(
+  { organization, session, designId }: KitchenCopy,
+  scope: KitchenEventScope,
+): Promise<string | NextResponse> {
+  const found = await getEditableDesignRepository(organization).loadEditable({
+    id: designId,
+    credential: { kind: "account", accountId: session.accountId },
+  });
+  return found.kind === "found" ? session.accountId : notFound(scope, designId);
+}
+
+/** The figure cannot be read, so the copy cannot be judged: told apart from a driver failure, answered the same way. */
+function figureMisconfigured({
+  organization,
+  event,
+}: KitchenEventScope): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "unavailable",
+  });
+  return unavailableResponse();
+}
+
+function allowanceReached(
+  { organization, event }: KitchenEventScope,
+  retryAfterSeconds: number,
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "refused",
+    policy: DAILY_ALLOWANCE_POLICY,
+  });
+  return rateLimitedResponse(retryAfterSeconds);
+}
+
+async function copyKitchen(
+  change: KitchenCopy,
+  scope: KitchenEventScope,
+  name: string,
+): Promise<NextResponse> {
   const outcome = await getAccountKitchenStore(change.organization).duplicate({
     accountId: change.session.accountId,
     designId: change.designId,
-    name: judged.name,
+    name,
   });
   if (outcome.kind === "none") return notFound(scope, change.designId);
   return succeeded(scope, kitchenDuplicatedResponse(outcome.id));

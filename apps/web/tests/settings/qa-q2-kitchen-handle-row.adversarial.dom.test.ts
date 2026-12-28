@@ -75,6 +75,8 @@ function mountUnder(priceRoot: PriceBookRoot): void {
   act(() => {
     root.render(
       createElement(PriceBookProvider, {
+        reviewMode: "quote",
+        catalogue: undefined,
         root: priceRoot,
         children: [
           createElement(GlobalSettings, {
@@ -523,6 +525,8 @@ describe("useCatalogueAvailability", () => {
         priceBook === "no provider"
           ? createElement(Probe)
           : createElement(PriceBookProvider, {
+              reviewMode: "quote",
+              catalogue: undefined,
               root: priceBook,
               children: createElement(Probe),
             }),

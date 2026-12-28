@@ -78,6 +78,8 @@ export const TABLES_OF_AN_ORGANIZATION: readonly string[] = [
   "rate_limit_counters",
   "csp_reports",
   "csp_report_cursor",
+  "daily_allowance_usage",
+  "account_premium_passes",
   "organization_settings",
   "organization_signups",
   "organization_domains",

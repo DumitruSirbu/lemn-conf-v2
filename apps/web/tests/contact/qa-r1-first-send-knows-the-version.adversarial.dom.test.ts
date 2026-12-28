@@ -59,6 +59,8 @@ function pressedUnder(priceBook: PriceBookRoot): Pressed {
   act(() => {
     root.render(
       createElement(PriceBookProvider, {
+        reviewMode: "quote",
+        catalogue: undefined,
         root: priceBook,
         children: createElement(NextIntlClientProvider, {
           locale: "ro",

@@ -153,6 +153,7 @@ function offeredDeltaFor(
 
 function viewOf(design: Design, book: PriceBook = BOOK): GlobalSettingsView {
   return describeGlobalSettings({
+    display: "shown",
     deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
     content: ro,
     pricing: pricingOf(design, book),
@@ -687,6 +688,7 @@ describe("the tier that states nothing is still a tier a customer can choose", (
    *  pricing below the default keeps it. */
   it("distinguishes one silent tier from a sheet that could not be priced at all", () => {
     const unpriceable = describeGlobalSettings({
+      display: "shown",
       deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
       content: ro,
       pricing: priceDesign({

@@ -136,6 +136,7 @@ function viewFor(options: {
     availability: NOTHING_DISABLED,
   };
   return describeGlobalSettings({
+    display: "shown",
     deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
     content: content,
     pricing: priceDesign(priceInput),

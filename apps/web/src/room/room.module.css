@@ -1019,6 +1019,19 @@
   color: var(--ink);
 }
 
+/* A link inside the band, in the ink of the sentence beside it and underlined, so it reads as one where the band's
+ * colour alone would not say so. The touch target is the phone's. */
+.composeNoticeLink {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 0 6px;
+  font: 700 12.5px/1.45 var(--font-ui);
+  color: var(--ink);
+  text-decoration: underline;
+}
+
 .composeSpinner {
   flex: 0 0 15px;
   width: 15px;

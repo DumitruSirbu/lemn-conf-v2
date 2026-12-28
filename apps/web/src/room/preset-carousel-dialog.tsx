@@ -15,6 +15,7 @@
 //
 // The staff presets screen opens the same pop-up in its close-only mode (M13 P-9, frame S5G): the same carousel, with no
 // Select and no copy status, and one button, to close it, where Select stands. It takes its words from the caller.
+import { useLocale, useTranslations } from "next-intl";
 import {
   useCallback,
   useEffect,
@@ -30,16 +31,19 @@ import {
   useBackgroundInert,
   useEscapeToDismiss,
 } from "@/components/use-modal-focus";
+import { accountPathOf } from "@/account/account-paths";
 import { useContent } from "@/i18n/use-content";
 import { keepFocus } from "@/preset/keep-focus";
 import {
   PresetStatusNotice,
   type PresetStatus,
+  type PresetStatusLink,
 } from "@/preset/preset-status-notice";
 
 import styles from "./preset-chooser.module.css";
 import { AdjustedNote, PresetImage } from "./preset-image";
 import { slideTransition, type SlideStep } from "./slide-transition";
+import { isAccountRefusalStatus } from "./creation-refusal-status";
 import type { PresetCopyStatus } from "./use-generation";
 import { useSlideSwipe, type SlideSwipeHandlers } from "./use-slide-swipe";
 
@@ -59,6 +63,9 @@ export interface PresetSlide {
   readonly name: string;
   readonly imageUrl: string;
   readonly isAdjusted: boolean;
+  /** Present, and `true`, only when the preset holds a cabinet the visitor may not add, or the server refused its copy
+   *  as holding one: Select is then inert. */
+  readonly isLocked?: true;
 }
 
 interface PresetCarouselBaseProps {
@@ -102,6 +109,13 @@ export function PresetCarouselDialog(props: PresetCarouselDialogProps) {
   const onShownChange =
     props.mode === "close-only" ? props.onShownChange : ignore;
   const content = useContent();
+  const translate = useTranslations();
+  const locale = useLocale();
+  const signInLink: PresetStatusLink = {
+    label: translate("room.compose.signInLink"),
+    href: accountPathOf(locale, "login"),
+    testId: "preset-carousel-sign-in",
+  };
   const hostRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const previousRef = useRef<HTMLButtonElement>(null);
@@ -111,9 +125,11 @@ export function PresetCarouselDialog(props: PresetCarouselDialogProps) {
   const { index, show } = useCurrentSlide(slides, startIndex);
   const slide = slides[index];
   const isWriting = copyStatus === "saving";
-  // The day's limit and a write in flight both leave Select unable to act. It stays focusable (`aria-disabled`, not
-  // `disabled`) so that the focus the press left on it is not dropped to the page, outside the Tab ring.
-  const isSelectInert = isWriting || copyStatus === "limited";
+  // An account refusal, a preset that cannot be copied and a write in flight all leave Select unable to act. It stays
+  // focusable (`aria-disabled`, not `disabled`) so that the focus the press left on it is not dropped to the page,
+  // outside the Tab ring.
+  const isSelectInert =
+    isWriting || isAccountRefusalStatus(copyStatus) || slide?.isLocked === true;
   // A request in flight cannot be taken back, so nothing leaves the pop-up until it is answered.
   const dismiss = isWriting ? ignore : onClose;
 
@@ -227,7 +243,12 @@ export function PresetCarouselDialog(props: PresetCarouselDialogProps) {
           ) : null}
         </div>
         <PresetStatusNotice
-          status={statusOf(copyStatus, content)}
+          status={statusOf({
+            copyStatus,
+            isSlideLocked: slide.isLocked === true,
+            content,
+            signInLink,
+          })}
           testId="preset-carousel-status"
         />
         <div className={styles.dialogActions}>
@@ -326,10 +347,22 @@ function useCurrentSlide(
 }
 
 /** What the status area says for the copy's progress: nothing while idle. */
-function statusOf(
-  copyStatus: PresetCopyStatus,
-  content: ReturnType<typeof useContent>,
-): PresetStatus | undefined {
+function statusOf({
+  copyStatus,
+  isSlideLocked,
+  content,
+  signInLink,
+}: {
+  readonly copyStatus: PresetCopyStatus;
+  readonly isSlideLocked: boolean;
+  readonly content: ReturnType<typeof useContent>;
+  readonly signInLink: PresetStatusLink;
+}): PresetStatus | undefined {
+  // A locked slide cannot be chosen, and says why whatever was said about another. `premium-locked` is said only
+  // there: it is the refusal of one preset's document, so on any other slide there is nothing to say.
+  if (isSlideLocked) {
+    return { tone: "warn", sentence: content.presetChooser.selectLocked };
+  }
   switch (copyStatus) {
     case "saving":
       return { tone: "progress", sentence: content.presetChooser.selecting };
@@ -340,6 +373,23 @@ function statusOf(
         tone: "warn",
         sentence: content.presetChooser.selectLimitReached,
       };
+    case "allowance-spent":
+      return {
+        tone: "warn",
+        sentence: content.presetChooser.selectAllowanceReached,
+      };
+    case "sign-in-required":
+      return {
+        tone: "warn",
+        sentence: content.presetChooser.selectSignInRequired,
+        link: signInLink,
+      };
+    case "client-account-required":
+      return {
+        tone: "warn",
+        sentence: content.presetChooser.selectClientAccountRequired,
+      };
+    case "premium-locked":
     case "idle":
       return undefined;
   }

@@ -19,7 +19,8 @@ interface RouteParams {
 /**
  * Copies one of the signed-in client's kitchens (M8B Lot 2, E3). Steps 1 to 4 of the common order are the route's:
  * origin, media type, bounded body, then the session and `design.edit.own`. The copy counts the mint's per-network
- * bucket (ADR 0147) and the account's own copy bucket, in `duplicateOwnKitchen`.
+ * bucket (ADR 0147) and the account's own copy bucket, in `duplicateOwnKitchen`, which also spends the day's
+ * allowance in a consumer organization.
  */
 export async function POST(
   request: NextRequest,
@@ -29,7 +30,7 @@ export async function POST(
   if (body.kind === "refused") return body.response;
   const requested = await readRouteOrganization("kitchen-duplicate");
   if (requested.kind === "refused") return requested.response;
-  const { organization } = requested;
+  const { organization, organizationKind } = requested;
   const { id } = await params;
   return answerUnavailableOnFailure(
     { organization, event: "kitchen-duplicate" },
@@ -42,6 +43,7 @@ export async function POST(
       if (own.kind === "refused") return own.response;
       return duplicateOwnKitchen({
         organization,
+        organizationKind,
         session: own.session,
         designId: id,
         bodyText: body.text,

@@ -218,7 +218,8 @@ describe("the columns", () => {
   it("is no tenant table: organization_id is nullable, so the batch seed derivation never lists it", () => {
     expect(text.isNotNull(TABLE, "organization_id")).toBe(false);
     expect(text.tablesOwnedByAnOrganization()).not.toContain(TABLE);
-    expect(text.tablesCreatedFrom(59)).toEqual(new Set([TABLE]));
+    // Read from this file alone: a later migration (M21's 0061 and 0062 create two tables) is another file's.
+    expect(new MigrationText([migration]).createdTables()).toEqual([TABLE]);
     expect(text.tablesWithASeedInsert().has(TABLE)).toBe(false);
   });
 });

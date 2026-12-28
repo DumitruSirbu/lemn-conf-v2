@@ -729,6 +729,13 @@ describe("QA part B: an allowlist entry whose reason can stop holding is pinned 
       "@/lib/server/cron-auth",
       "@/lib/server/organization/organization-directory-instance",
     ],
+    "api/cron/prune-daily-allowance/route.ts": [
+      "@lemnaria/persistence",
+      "next/server",
+      "@/lib/server/cron-auth",
+      "@/lib/server/entitlement/prune-daily-allowance",
+      "@/lib/server/organization/organization-directory-instance",
+    ],
     "api/cron/prune-rate-limits/route.ts": [
       "@lemnaria/persistence",
       "next/server",

@@ -79,6 +79,7 @@ function viewOpenedOn(design: Design, availability: CatalogueAvailability) {
   const applied = design.settings ?? {};
   const pending = resolveOpeningChoice(applied, offer);
   const view = describeGlobalSettings({
+    display: "shown",
     content: ro,
     pricing: AN_UNPRICEABLE_KITCHEN,
     offer,

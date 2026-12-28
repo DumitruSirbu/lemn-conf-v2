@@ -302,6 +302,7 @@ describe("the global settings sheet is the level being followed, so it offers no
       availability: NOTHING_DISABLED,
     };
     const view = describeGlobalSettings({
+      display: "shown",
       deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
       content,
       pricing: priceDesign(priced),

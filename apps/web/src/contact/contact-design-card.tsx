@@ -1,4 +1,4 @@
-import type { AvailableReview } from "@/review/review-model";
+import type { AvailableReview, PriceFreeReview } from "@/review/review-model";
 
 import styles from "./contact.module.css";
 
@@ -10,7 +10,7 @@ import styles from "./contact.module.css";
 export function ContactDesignCard({
   review,
 }: {
-  readonly review: AvailableReview;
+  readonly review: AvailableReview | PriceFreeReview;
 }) {
   return (
     <div className={styles.card} data-testid="contact-design-card">
@@ -19,9 +19,11 @@ export function ContactDesignCard({
         <span className={styles.cardRoom} data-section="roomLine">
           {review.roomLine}
         </span>
-        <span className={styles.cardFigure} data-section="figure">
-          {review.figure.label} {review.figure.amountText}
-        </span>
+        {review.kind === "available" ? (
+          <span className={styles.cardFigure} data-section="figure">
+            {review.figure.label} {review.figure.amountText}
+          </span>
+        ) : null}
       </div>
     </div>
   );

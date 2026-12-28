@@ -275,13 +275,13 @@ describe("the break-glass generator (after 0055) and the live tenant list", () =
     }
   });
 
-  it("names every live tenant table, so the generator's STOP fires for none of them: 0054's 27 and the table 0057 adds", () => {
+  it("names every live tenant table, so the generator's STOP fires for none of them: 0054's 27 and the tables 0057, 0061 and 0062 add", () => {
     expect(sorted(allValuesListsOf(AFTER_0055))).toEqual(
       sorted(liveTenantTables()),
     );
   });
 
-  it("keeps organization_settings out of 0054's own list and in the later one, which the generator may find absent", () => {
+  it("keeps organization_settings out of 0054's own list and in the later one, with M21's two, which the generator may find absent", () => {
     expect(valuesListOf(AFTER_0055)).not.toContain(ORGANIZATION_SETTINGS);
     expect(
       allValuesListsOf(AFTER_0055).filter(
@@ -289,7 +289,7 @@ describe("the break-glass generator (after 0055) and the live tenant list", () =
       ),
     ).toHaveLength(1);
     expect(collapseWhitespace(AFTER_0055)).toContain(
-      "expected_later(table_name) as ( values ('organization_settings') )",
+      "expected_later(table_name) as ( values ('organization_settings'), ('daily_allowance_usage'), ('account_premium_passes') )",
     );
   });
 
@@ -316,13 +316,21 @@ describe("the break-glass generator (after 0055) and the live tenant list", () =
 
 describe("the break-glass re-enable of organization_settings, when the ledger holds 0057", () => {
   const BREAK_GLASS = readRepositoryFile("docs/runbooks/m18-break-glass.md");
+  /** M21 W3 made the settings table's transaction one of three, under a heading for the later tables. */
   const HEADING =
-    "#### The settings table, when the ledger holds `0057`: a second transaction, after the form that matches the ledger";
+    "#### The later tables, when the ledger holds their files: one more transaction for each, after the form that matches the ledger";
+  const SETTINGS_HEADING = "##### `0057`: `organization_settings`";
+  const NEXT_TABLE_HEADING = "##### `0061`: `daily_allowance_usage`";
   const CURRENT_FORM =
     "#### Ledger holds `0055` (the current form): `0054`'s text, then `0055`'s, in one transaction";
   const MIGRATION_0057 =
     "packages/persistence/src/migrations/0057_create_organization_settings.sql";
-  const section = textBetween(BREAK_GLASS, HEADING, CURRENT_FORM);
+  const laterTables = textBetween(BREAK_GLASS, HEADING, CURRENT_FORM);
+  const section = textBetween(
+    BREAK_GLASS,
+    SETTINGS_HEADING,
+    NEXT_TABLE_HEADING,
+  );
   const [reEnableBlock = "", postCheck = ""] =
     fencedBlocksOf(section).map(collapseWhitespace);
 
@@ -332,6 +340,9 @@ describe("the break-glass re-enable of organization_settings, when the ledger ho
     );
     expect(BREAK_GLASS.indexOf(HEADING)).toBeLessThan(
       BREAK_GLASS.indexOf(CURRENT_FORM),
+    );
+    expect(BREAK_GLASS.indexOf(SETTINGS_HEADING)).toBeGreaterThan(
+      BREAK_GLASS.indexOf(HEADING),
     );
   });
 
@@ -348,8 +359,11 @@ describe("the break-glass re-enable of organization_settings, when the ledger ho
 
   it("names 0057's file by a path that exists, and says never to run it when the ledger lacks 0057", () => {
     expect(() => readRepositoryFile(MIGRATION_0057)).not.toThrow();
-    expect(collapseWhitespace(section)).toContain(
-      "**Never run this when the ledger does not hold `0057`**",
+    expect(collapseWhitespace(laterTables)).toContain(
+      "**Never run a file the ledger does not hold.**",
+    );
+    expect(collapseWhitespace(laterTables)).toMatch(
+      /\| 57 to 60 \(M23 without M21\) \| `0057` \|/,
     );
   });
 
@@ -366,13 +380,13 @@ describe("the break-glass re-enable of organization_settings, when the ledger ho
         /^create policy organization_isolation on organization_settings /,
       ),
     ]);
-    expect(collapseWhitespace(section)).toContain(
-      "Of the file's statements only the last four write what this step is for",
+    expect(collapseWhitespace(laterTables)).toContain(
+      "Of each file's statements only the last four write what this step is for",
     );
   });
 
   it("says what running the whole file also does: the guard refuses a policy of another name, the policy gets a new oid, a deleted row is seeded again with Lemnaria's flags true", () => {
-    const text = collapseWhitespace(section);
+    const text = collapseWhitespace(laterTables);
 
     expect(text).toContain(
       "raises, rolling the whole transaction back, when a policy of another name is on the table",
@@ -393,18 +407,21 @@ describe("the break-glass re-enable of organization_settings, when the ledger ho
       "Any organization can read and change that table's rows",
     );
     expect(text).toContain(
-      "reads **every** organization's settings rows, notification addresses included. The application role holds `select` only on that table, so it changes nothing.",
+      "so a session that row security would bind, the application role among them, sees **every** organization's rows of it",
+    );
+    expect(text).toContain(
+      "`organization_settings`: it holds `select` only, so it changes nothing, but notification addresses can be read.",
     );
   });
 
   it("holds no set default and no 0054 text, so the frozen forms still hold their own fragments", () => {
-    expect(section).not.toMatch(/set default/i);
-    expect(section).not.toContain("-- 0054's file text, unedited");
+    expect(laterTables).not.toMatch(/set default/i);
+    expect(laterTables).not.toContain("-- 0054's file text, unedited");
   });
 
   it("says the catalogue query reads the table as a 28th, unlisted row, and that the settings check judges it", () => {
-    expect(collapseWhitespace(section)).toContain(
-      "also returns a 28th row, for `organization_settings`, with `is_listed` false",
+    expect(collapseWhitespace(BREAK_GLASS)).toContain(
+      "row for each later table the database holds, each with `is_listed` false: a 28th for `organization_settings` (ledger 57 or later)",
     );
   });
 });

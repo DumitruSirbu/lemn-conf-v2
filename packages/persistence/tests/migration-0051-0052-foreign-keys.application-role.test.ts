@@ -1,4 +1,4 @@
-// Against the application database, as the application role, after migrations 0048 to 0054: the 22 organization keys the role can reach refuse a row of an organization that does not exist, and the six composite keys refuse a row of a real organization that names a parent which does not exist. Every statement here is refused, and each is sent in a transaction that is forced to fail, so nothing is written even if a key regressed. Since 0054 each transaction first sets the context of the organization the row names (W8b D17), so the row-security policy passes and only the key can refuse: a 42501 can no longer stand in for the 23503.
+// Against the application database, as the application role, after migrations 0048 to 0054: the 23 organization keys the role can reach refuse a row of an organization that does not exist, and the six composite keys refuse a row of a real organization that names a parent which does not exist. Every statement here is refused, and each is sent in a transaction that is forced to fail, so nothing is written even if a key regressed. Since 0054 each transaction first sets the context of the organization the row names (W8b D17), so the row-security policy passes and only the key can refuse: a 42501 can no longer stand in for the 23503.
 import { neon } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
@@ -55,13 +55,13 @@ function refusalOf(organizationId: string, statement: string) {
 }
 
 describe("W8a-8, as the application role: the inserts are written for exactly the tables the role can reach", () => {
-  it("has one insert per tenant table the role can insert into, in the order of TENANT_TABLES, and none for the six it cannot", () => {
+  it("has one insert per tenant table the role can insert into, in the order of TENANT_TABLES, and none for the seven it cannot", () => {
     const reachable = TENANT_TABLES.filter(
       (table) => !TABLES_THE_ROLE_CANNOT_INSERT_INTO.includes(table),
     );
 
     expect(INSERT_STATEMENTS.map(({ table }) => table)).toEqual(reachable);
-    expect(reachable).toHaveLength(22);
+    expect(reachable).toHaveLength(23);
     expect(
       TABLES_THE_ROLE_CANNOT_INSERT_INTO.filter(
         (table) => !TENANT_TABLES.includes(table),
@@ -92,7 +92,7 @@ describe("W8a-8, as the application role: the inserts are written for exactly th
 describe.skipIf(!hasLiveDatabase)(
   "W8a-8, as the application role: the foreign keys refuse what they guard (application database)",
   () => {
-    it("holds INSERT on each of the 22 tables a case is written for, and on none of the six it is not", async () => {
+    it("holds INSERT on each of the 23 tables a case is written for, and on none of the seven it is not", async () => {
       const sql = neon(readDatabaseUrl());
       const insertable: string[] = [];
       for (const table of TENANT_TABLES) {

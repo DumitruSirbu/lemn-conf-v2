@@ -1,6 +1,7 @@
 // Renders a hook inside a real React root and hands back what it returned, as the DOM tests of this project render a
 // component: `react-dom/client` driven through `act` (there is no testing library in this workspace). The latest return
 // value is `result.current`; `rerender` runs the hook again with new props.
+import type { WholeKitchenCatalogue } from "@lemnaria/configurator-domain";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -20,6 +21,7 @@ export function renderHook<Result>(
   useHook: () => Result,
   wrap: (children: ReactNode) => ReactNode = (children) => children,
   priceBook: PriceBookRoot = SAMPLE_PRICE_ROOT,
+  catalogue: WholeKitchenCatalogue | undefined = undefined,
 ): RenderedHook<Result> {
   const result = { current: undefined as Result };
   const container = document.createElement("div");
@@ -35,6 +37,8 @@ export function renderHook<Result>(
   const underTheBook = () =>
     wrap(
       createElement(PriceBookProvider, {
+        reviewMode: "quote",
+        catalogue,
         root: priceBook,
         children: createElement(Probe),
       }),

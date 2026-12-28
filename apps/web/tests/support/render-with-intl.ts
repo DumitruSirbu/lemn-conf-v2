@@ -1,11 +1,20 @@
 // Mounts a React element in a real root inside the shipped catalogue, the way the DOM tests of this project mount a
 // screen: `react-dom/client` through `act`, no testing library. The catalogue is the real `ro.json` or `ru.json`, so a
 // test reads the words a person reads.
+import { CONSUMER_WHOLE_KITCHEN_CATALOGUE } from "@lemnaria/configurator-domain";
 import { NextIntlClientProvider } from "next-intl";
-import { act, createElement, type ReactElement } from "react";
+import {
+  act,
+  createElement,
+  type ComponentProps,
+  type ReactElement,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import { PriceBookProvider } from "@/price/price-book-provider";
+import {
+  PriceBookProvider,
+  type PriceDisplay,
+} from "@/price/price-book-provider";
 import type { PriceBookRoot } from "@/price/price-book-root";
 
 import roMessages from "../../src/messages/ro.json";
@@ -26,11 +35,41 @@ export interface MountedScreen {
 }
 
 /** Under the sample book unless the test says otherwise: a page always supplies a root, and `NO_PRICE_BOOK` is a test's
- *  choice to make. */
+ *  choice to make. Prices are shown unless the test names the display a consumer organization's page hands down. */
 export function mountInCatalogue(
   element: ReactElement,
   locale: TestLocale = "ro",
   priceBook: PriceBookRoot = SAMPLE_PRICE_ROOT,
+  display: PriceDisplay = "shown",
+): MountedScreen {
+  return mountUnder(element, locale, {
+    root: priceBook,
+    display,
+    reviewMode: "quote",
+    catalogue: undefined,
+  });
+}
+
+/** What a consumer organization's page hands its screen: prices hidden, a PDF in place of a quote, and the catalogue
+ *  the wrapper derives from the organization's kind. `priceBook` is a test's choice, `NO_PRICE_BOOK` production's. */
+export function mountAsConsumerOrganization(
+  element: ReactElement,
+  priceBook: PriceBookRoot,
+): MountedScreen {
+  return mountUnder(element, "ro", {
+    root: priceBook,
+    display: "hidden",
+    reviewMode: "pdf",
+    catalogue: CONSUMER_WHOLE_KITCHEN_CATALOGUE,
+  });
+}
+
+type ProviderProps = Omit<ComponentProps<typeof PriceBookProvider>, "children">;
+
+function mountUnder(
+  element: ReactElement,
+  locale: TestLocale,
+  provider: ProviderProps,
 ): MountedScreen {
   const container = document.createElement("div");
   document.body.append(container);
@@ -38,7 +77,7 @@ export function mountInCatalogue(
   act(() => {
     root.render(
       createElement(PriceBookProvider, {
-        root: priceBook,
+        ...provider,
         children: createElement(NextIntlClientProvider, {
           locale,
           messages: CATALOGUE_OF[locale],

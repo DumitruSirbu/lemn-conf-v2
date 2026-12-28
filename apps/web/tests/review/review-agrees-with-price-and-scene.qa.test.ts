@@ -135,6 +135,7 @@ function designOf({ base, own, floors, kitchen, topRow }: Variation): Design {
 
 function reviewOf(design: Design): AvailableReview | undefined {
   const view = describeReview({
+    display: "shown",
     content: contentFor("ro", roMessages),
     ...priceAndProject(design),
   });

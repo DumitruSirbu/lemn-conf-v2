@@ -25,6 +25,7 @@ import {
 } from "@lemnaria/configurator-domain";
 
 import type { Content, ReviewRoomLine } from "@/i18n/content";
+import type { PriceDisplay } from "@/price/price-display";
 import {
   describeBreakdownRows,
   describePlacementLabel,
@@ -73,6 +74,18 @@ export interface ReviewDisclaimer {
  *  error. */
 export type SubmitRefusalCode = keyof Content["review"]["refusalReasons"];
 
+/** The sentence a refusal is told in. A kitchen that cannot be priced is refused in words that do not speak of a price
+ *  for a customer who is shown none. */
+export function refusalSentenceOf(
+  content: Content,
+  code: SubmitRefusalCode,
+  display: PriceDisplay,
+): string {
+  return code === "PRICING_FAILED" && display === "hidden"
+    ? content.review.pricingFailedWithoutPrice
+    : content.review.refusalReasons[code];
+}
+
 /** A body named by the words its row prints, so the refusal and the list read alike. */
 export interface NamedBody {
   readonly placementId: string;
@@ -117,7 +130,40 @@ export interface AvailableReview {
   readonly overflowWarning?: string;
 }
 
-export type ReviewView = UnavailableReview | AvailableReview;
+/** What `describeReview` answers: the review as a customer who is shown prices reads it. */
+export type PricedReviewView = UnavailableReview | AvailableReview;
+
+/** A row of a review as a screen lists it: the label, and its amount only where the customer is shown a price. A
+ *  `BreakdownRow` is one. */
+export type ReviewRowFields = Pick<BreakdownRow, "key" | "label"> &
+  Partial<BreakdownRow>;
+
+export interface ReviewGroupFields {
+  readonly key: string;
+  readonly heading: string;
+  readonly rows: readonly ReviewRowFields[];
+}
+
+/**
+ * The review of a customer who is shown no price (a consumer organization): everything `AvailableReview` says except
+ * the figure, the flagged total's sentence, every row's amount, the depth line, whose label states a percentage, and
+ * the two blocks of prose about the price (what it leaves out, and that it is an estimate): there is nothing to
+ * qualify. The rows, their names and facts, the refusal and the way to the contact form are the same, and so is the
+ * eligibility: hiding a price decides nothing about whether a kitchen may be sent.
+ */
+export interface PriceFreeReview {
+  readonly kind: "available-without-prices";
+  readonly title: string;
+  readonly roomLine: string;
+  readonly settingsRow: ReviewSettingsRow;
+  readonly groups: readonly ReviewGroupFields[];
+  readonly rowDetails: Readonly<Record<string, ReviewRowDetail>>;
+  readonly wholeKitchenRows: readonly ReviewRowFields[];
+  readonly submit: SubmitEligibility;
+}
+
+/** What a screen is handed: the review as the customer's display allows it. */
+export type ReviewView = PricedReviewView | PriceFreeReview;
 
 export type ReviewSection =
   | Exclude<
@@ -159,6 +205,12 @@ export interface DescribeReviewInput {
   readonly groups: readonly DisplayGroup[];
 }
 
+/** The same inputs and the display, which every caller names: a caller that could leave it out would fail open, and
+ * read the review a customer who is shown prices reads. */
+export interface DescribeDisplayedReviewInput extends DescribeReviewInput {
+  readonly display: PriceDisplay;
+}
+
 /** The priced design holds no line for a tier every priced kitchen carries. */
 export class MissingWholeKitchenTierError extends Error {
   constructor(kind: WholeKitchenPriceLine["kind"]) {
@@ -189,8 +241,19 @@ export class ReviewInputDivergenceError extends Error {
   }
 }
 
-/** The inputs are checked before the rule is asked, so a mismatch is this module's error and not the rule's. */
-export function describeReview(input: DescribeReviewInput): ReviewView {
+/**
+ * The review under a display, which is required. `"shown"` is the review a manufacturer's customer reads and the
+ * shop's notice prints; `"hidden"` is the same review without a price in it (`PriceFreeReview`), decided here and
+ * never by the screen. The inputs are checked before the rule is asked, so a mismatch is this module's error and not
+ * the rule's; a kitchen that cannot be shown is unavailable under either display.
+ */
+export function describeReview(
+  input: DescribeDisplayedReviewInput & { readonly display: "shown" },
+): PricedReviewView;
+export function describeReview(input: DescribeDisplayedReviewInput): ReviewView;
+export function describeReview(
+  input: DescribeDisplayedReviewInput,
+): ReviewView {
   const overflowingIds = findOverflowingPlacementIds(input.design);
   if (!input.pricing.ok) {
     assertEveryPlacementIsListed(input.design, input.groups);
@@ -200,7 +263,12 @@ export function describeReview(input: DescribeReviewInput): ReviewView {
   }
   const { priced } = input.pricing;
   assertInputsAreOneDesigns(input, priced, overflowingIds);
-  return describePricedReview(input, priced, judgeFor(input, overflowingIds));
+  return describePricedReview(
+    input,
+    priced,
+    judgeFor(input, overflowingIds),
+    input.display,
+  );
 }
 
 function judgeFor(
@@ -218,6 +286,7 @@ function describePricedReview(
   input: DescribeReviewInput,
   priced: PricedDesign,
   eligibility: SubmissionEligibility,
+  display: PriceDisplay,
 ): ReviewView {
   // What to draw is not the refusal rule: this asks the domain's predicate, which the rule uses too, for
   // whether any figure is worth showing. A kitchen past its wall that supplies nothing is refused for the wall
@@ -225,7 +294,9 @@ function describePricedReview(
   if (holdsNothingLemnariaSupplies(priced)) {
     return unavailable(refusedSubmitOfUnavailable(input, eligibility));
   }
-  return describeAvailableReview(input, priced, eligibility);
+  return display === "hidden"
+    ? describePriceFreeReview(input, priced, eligibility)
+    : describeAvailableReview(input, priced, eligibility);
 }
 
 function describeAvailableReview(
@@ -259,6 +330,45 @@ function describeAvailableReview(
         : { kind: "allowed" },
     ...(warning === undefined ? {} : { overflowWarning: warning }),
   };
+}
+
+function describePriceFreeReview(
+  input: DescribeReviewInput,
+  priced: PricedDesign,
+  eligibility: SubmissionEligibility,
+): PriceFreeReview {
+  const { content, design, groups } = input;
+  const rows = describeBreakdownRows({ content, priced, groups });
+  return {
+    kind: "available-without-prices",
+    title: content.review.title,
+    roomLine: content.reviewRoomLine(
+      describeRoomLine(design, countDisplayedBodies(groups)),
+    ),
+    settingsRow: describeSettingsRow(priced, content),
+    groups: rows.groups.map((group) => ({
+      ...group,
+      rows: group.rows.map(withoutAmount),
+    })),
+    rowDetails: describeRowDetails(groups, content),
+    wholeKitchenRows: rows.wholeKitchenRows.map(withoutAmount),
+    submit:
+      eligibility.kind === "refused"
+        ? toRefusedSubmit(input, eligibility.refusal)
+        : { kind: "allowed" },
+  };
+}
+
+function withoutAmount({ key, label }: ReviewRowFields): ReviewRowFields {
+  return { key, label };
+}
+
+/** What a review without prices lists among its whole-kitchen rows: the tiers and the accessories, with no depth line,
+ *  whose label states a percentage. */
+export function priceFreeWholeKitchenRows(
+  review: PriceFreeReview,
+): readonly ReviewRowFields[] {
+  return review.wholeKitchenRows;
 }
 
 /** The two lines of a listed body's row. A body with none is the model's defect and throws; no screen picks another
@@ -306,7 +416,7 @@ function describeRowDetail(
 
 /** A palette finish by its approved name; a free colour has no name, so by its value, as the settings pill speaks
  *  it. */
-function describeFinish(finish: Finish, content: Content): string {
+export function describeFinish(finish: Finish, content: Content): string {
   return finish.kind === "palette-entry"
     ? content.finishName(finish.entryId)
     : content.globalSettings.pillColourValue(finish.value);
@@ -425,7 +535,10 @@ function describeDisclaimer(content: Content): ReviewDisclaimer {
   };
 }
 
-function describeRoomLine(design: Design, bodyCount: number): ReviewRoomLine {
+export function describeRoomLine(
+  design: Design,
+  bodyCount: number,
+): ReviewRoomLine {
   const { room } = design;
   const wallAMm = wallLengthMm(design, "wallA");
   switch (room.shape) {

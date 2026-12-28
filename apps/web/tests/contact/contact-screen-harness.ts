@@ -11,7 +11,10 @@ import { ContactScreen } from "@/contact/contact-screen";
 import { CONTACT_SUBMISSIONS_ENDPOINT } from "@/contact/send-contact-request";
 import type { SentReferenceAnswer } from "@/done/result-to-show";
 import type { OrganizationPresentation } from "@/organization/organization-presentation";
-import { PriceBookProvider } from "@/price/price-book-provider";
+import {
+  PriceBookProvider,
+  type PriceDisplay,
+} from "@/price/price-book-provider";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import { SAMPLE_PRICE_ROOT } from "../support/sample-price-root";
@@ -37,6 +40,8 @@ export interface ScreenOptions {
   readonly isSendable?: boolean;
   /** The server's answer for the page's revision; the page was loaded at `FIRST_REVISION`. */
   readonly sentReference?: SentReferenceAnswer;
+  /** What the page's wrapper decides for the organization's kind; a manufacturer's page shows prices. */
+  readonly display?: PriceDisplay;
   /** What the layout provides for the organization; by default one whose settings show the shop's phone, as today's
    *  pages do, so a test of the phone's absence says so. */
   readonly presentation?: OrganizationPresentation;
@@ -48,6 +53,7 @@ export function mountContactScreen(options: ScreenOptions = {}): MountedScreen {
     locale = "ro",
     isSendable = true,
     sentReference = { kind: "none" },
+    display = "shown",
     presentation = SHOP_PHONE_SHOWN,
   } = options;
   useConfiguratorStore.setState(useConfiguratorStore.getInitialState());
@@ -63,7 +69,10 @@ export function mountContactScreen(options: ScreenOptions = {}): MountedScreen {
   act(() => {
     root.render(
       createElement(PriceBookProvider, {
+        reviewMode: "quote",
+        catalogue: undefined,
         root: SAMPLE_PRICE_ROOT,
+        display,
         children: createElement(NextIntlClientProvider, {
           locale,
           messages: MESSAGES[locale] as typeof roMessages,

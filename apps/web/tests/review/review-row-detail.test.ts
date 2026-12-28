@@ -17,6 +17,7 @@ import { contentFor } from "../support/catalogues";
 function reviewOf(design: Design): AvailableReview {
   const kitchen = priceAndProject(design);
   const view = describeReview({
+    display: "shown",
     content: contentFor("ro", roMessages),
     ...kitchen,
   });

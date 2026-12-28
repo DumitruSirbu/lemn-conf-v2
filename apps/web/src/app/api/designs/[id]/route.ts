@@ -13,6 +13,7 @@ import {
   isDesignRevision,
   type DesignRevision,
   type OrganizationId,
+  type OrganizationKind,
   type RequestVisitor,
   type SaveCredential,
   type SaveOutcome,
@@ -43,6 +44,11 @@ import {
   readSessionFailingClosed,
 } from "@/lib/server/preset/preset-authoring-policy";
 import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
+import {
+  refusalOfLockedAdditions,
+  type PremiumSave,
+} from "@/lib/server/entitlement/premium-save-check";
+import { unplacedKindFailure } from "@/lib/server/organization/unplaced-kind-failure";
 import { presetToUpdateOf } from "@/lib/server/preset/preset-update-target";
 import {
   refusalOfReadLimitUnlessExempt,
@@ -196,7 +202,7 @@ async function saveDesign(
   // before any credential is judged.
   const requested = await readDesignRouteOrganization("save");
   if (requested.kind === "refused") return requested.response;
-  const { organization } = requested;
+  const { organization, organizationKind } = requested;
   const credential = await saveCredentialOf(organization, request, id);
   if (credential === undefined) return writeForbiddenResponse(organization);
   // After the credential check and before the body is read: an unauthorised caller must not be able
@@ -224,6 +230,15 @@ async function saveDesign(
     // Inside the try: `readDesign` is not expected to throw, but nothing above a `try` has a handler.
     const body = await readDesign(organization, request);
     if (!body.ok) return body.response;
+    const locked = await refusalOfLockedAdditionsIn(organizationKind, {
+      organization,
+      request,
+      id,
+      candidate: body.design,
+      credential,
+      expectedRevision,
+    });
+    if (locked !== undefined) return locked;
 
     const saved = await getRepository(organization).saveAuthorized({
       id,
@@ -247,6 +262,25 @@ async function saveDesign(
       operation: "save",
       error,
     });
+  }
+}
+
+/**
+ * What a consumer organization's save may not add. Asked after the body is valid and before `saveAuthorized`,
+ * which stays the only authority to write. A manufacturer is never asked: it reads no row, no session and no pass. A
+ * kind outside the union throws, and the save's own handler answers it.
+ */
+function refusalOfLockedAdditionsIn(
+  organizationKind: OrganizationKind,
+  save: PremiumSave,
+): Promise<NextResponse | undefined> {
+  switch (organizationKind) {
+    case "consumer":
+      return refusalOfLockedAdditions(save);
+    case "manufacturer":
+      return Promise.resolve(undefined);
+    default:
+      return Promise.reject(unplacedKindFailure("A save", organizationKind));
   }
 }
 

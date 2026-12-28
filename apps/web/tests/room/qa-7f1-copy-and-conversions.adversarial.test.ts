@@ -83,7 +83,9 @@ describe("every leaf the wave added is a leaf the screen reads (ADR 0113)", () =
     // `room.heightLetter`, `room.measureNote`, the eight `room.picture.*`, and `room.status.remaining`,
     // `room.status.required` and the four `room.status.field.*` — and removes `room.dimensionsLater`.
     // Retiring the plan removes `room.planCaption` and `room.planWallLabel`.
-    expect(ROOM_KEYS.length).toBe(86);
+    // M21 W5 S9 adds four: `room.compose.allowanceReached`, `signInRequired`, `signInLink` and `clientAccountRequired`,
+    // and one more, `room.compose.premiumLocked`: the Step 1 write refused for a premium cabinet.
+    expect(ROOM_KEYS.length).toBe(91);
   });
 
   it.each(ROOM_KEYS)("reads %s somewhere under src/room", (key) => {

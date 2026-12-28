@@ -13,6 +13,7 @@ import {
   clonedFromOrganizationTwo,
 } from "./support/m18-singleton-clone.js";
 import { insertsWithoutOrganization } from "./support/no-default-inserts.js";
+import { TABLES_A_NEW_ORGANIZATION_HOLDS_NO_ROW_IN } from "./support/tables-without-a-seeded-row.js";
 import {
   INSERT_STATEMENTS,
   TABLES_THE_ROLE_CANNOT_INSERT_INTO,
@@ -83,10 +84,16 @@ describe("every live tenant table is probed, cloned or both, and the two classes
     ).toEqual([]);
   });
 
-  it("clones exactly the tables the role cannot insert into, in the same order (orphanRefusals needs a statement for each)", () => {
-    expect([...TABLES_CLONED_FROM_ORGANIZATION_TWO]).toEqual([
-      ...TABLES_THE_ROLE_CANNOT_INSERT_INTO,
-    ]);
+  it("clones exactly the tables the role cannot insert into and that organization 2 holds a row of, in the same order (orphanRefusals needs a statement for each)", () => {
+    const holdsARowOfOrganizationTwo =
+      TABLES_THE_ROLE_CANNOT_INSERT_INTO.filter(
+        (table) =>
+          !Object.hasOwn(TABLES_A_NEW_ORGANIZATION_HOLDS_NO_ROW_IN, table),
+      );
+
+    expect([...TABLES_CLONED_FROM_ORGANIZATION_TWO]).toEqual(
+      holdsARowOfOrganizationTwo,
+    );
     expect(new Set(TABLES_CLONED_FROM_ORGANIZATION_TWO).size).toBe(
       TABLES_CLONED_FROM_ORGANIZATION_TWO.length,
     );
@@ -94,6 +101,19 @@ describe("every live tenant table is probed, cloned or both, and the two classes
     expect(TABLES_CLONED_FROM_ORGANIZATION_TWO.at(-1)).toBe(
       ORGANIZATION_SETTINGS,
     );
+  });
+
+  it("leaves out of the clone only a table that a new organization holds no row in, which the role cannot insert into either way", () => {
+    const leftOut = TABLES_THE_ROLE_CANNOT_INSERT_INTO.filter(
+      (table) => !TABLES_CLONED_FROM_ORGANIZATION_TWO.includes(table),
+    );
+
+    expect(leftOut).toEqual(["account_premium_passes"]);
+    for (const table of leftOut) {
+      expect(Object.keys(TABLES_A_NEW_ORGANIZATION_HOLDS_NO_ROW_IN)).toContain(
+        table,
+      );
+    }
   });
 
   it.each(TABLES_CLONED_FROM_ORGANIZATION_TWO.map((table) => [table]))(

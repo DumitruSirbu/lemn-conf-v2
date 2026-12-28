@@ -45,6 +45,8 @@ function mountUnder(priceRoot: ActivePriceBook): void {
   act(() => {
     root.render(
       createElement(PriceBookProvider, {
+        reviewMode: "quote",
+        catalogue: undefined,
         root: priceRoot,
         children: [
           createElement(GlobalSettings, {
