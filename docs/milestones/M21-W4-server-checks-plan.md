@@ -1,5 +1,8 @@
 # M21 W4 — The server checks: dispatch plan
 
+> **Dated 2026-12-28: merged and live** as pull request 42 (`b5eaa554`, 2026-12-28); `0061` and `0062` are applied on preview and
+> production. The status below is as of its own date.
+
 > **STATUS: DONE ON THE BRANCH, 2026-12-27. Not pushed, not merged, not on preview or production.** Planned
 > 2026-12-26 at `44f45605`; built on `claude/m21-free-limits-aef6a8`. Outcome, evidence and deviations: §11. The text
 > below is the plan as written, with the corrections marked *Corrected 2026-12-27* in §2.6, §2.7, §9 and §10.

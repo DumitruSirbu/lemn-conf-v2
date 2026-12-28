@@ -1,5 +1,9 @@
 # M21 — Consumer organization 1: free limits and premium cabinet types (roadmap §0, L4)
 
+> **Dated 2026-12-28, later: MERGED AND LIVE** as pull request 42 (`b5eaa554`, 2026-12-28). `0061`, `0062` and their
+> grants are applied on preview and production (ADR 0204, last note). Every "not merged" and "not run yet" below, in
+> this plan and its wave plans, is history. The plans are not archived yet.
+
 > **Dated 2026-12-28 (the scribe): W7 is built on the branch; M21 is prepared for its close and is NOT closed, NOT merged, NOT
 > archived.** `main` is at `f6c8bd60` (M23's pull request 40) and is merged into the branch as `7f5d59da`; HEAD was `058f7fad`
 > [git, coordinator]. W7 (the consumer PDF): [`M21-consumer-pdf-plan.md`](M21-consumer-pdf-plan.md) §13; decisions in ADR 0207.

@@ -5,11 +5,11 @@ past decision. See `docs/BACKLOG.md` for the index and `docs/backlog/open.md` fo
 
 ---
 
-## 441. Organization 1 has no price book, so its settings sheet offers no material or hardware and its review is refused — RECORDED 2026-12-27 (M21 W5 close; W5 plan F1, N1), FIXED ON THE BRANCH 2026-12-28 BY M21 W7 (NOT MERGED)
+## 441. Organization 1 has no price book, so its settings sheet offers no material or hardware and its review is refused — RECORDED 2026-12-27 (M21 W5 close; W5 plan F1, N1), FIXED 2026-12-28 BY M21 W7 (merged as `b5eaa554`)
 
 **What.** [doc: W5 plan §3.a F1, §10 N1] Every price-dashboard row belongs to organization 2 (`0040`), and no migration inserts a book for organization 1. In a consumer organization the review was `PRICING_FAILED` and the settings sheet showed `optionsUnavailable`.
 
-**Resolved on the branch `claude/m21-free-limits-aef6a8`, not on `main`:** W7's price-free catalogue and book-free review, [`M21-consumer-pdf-plan.md`](../milestones/M21-consumer-pdf-plan.md) §3.1 and §13, [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md) decision 1; no book was seeded. It is fixed when the branch merges. Related, still open: 442.
+**Resolved, on `main` since `b5eaa554`:** W7's price-free catalogue and book-free review, [`M21-consumer-pdf-plan.md`](../milestones/M21-consumer-pdf-plan.md) §3.1 and §13, [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md) decision 1; no book was seeded. Related, still open: 442.
 
 ## 387. M18's migrations 0036–0042 were applied to the shared test database by mistake — RECORDED 2026-12-11, CLOSED 2026-12-12 (reverted)
 

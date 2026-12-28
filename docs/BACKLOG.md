@@ -466,7 +466,7 @@ status corrections, in one of these two files:
 *Notes of 2026-12-23 (M23 W2b, built, database checks pending) on existing entries:* 388 (the fourth gate is met in code, not proven; stays open), 392 (built, closable at M23's merge; stays open) and 415 (cause known) carry dated notes in `open.md`.
 | 430 | Two M10 release-note items were owed and had no backlog entry | open.md — recorded 2026-12-25 (documentation clean-up); not re-checked |
 | 440 | The rule "one organization's failure fails the night" exists in three copies | open.md — recorded 2026-12-25 (M21 W3 offline part) |
-| 441 | Organization 1 has no price book, so its settings sheet offers no tiers and its review is refused | resolved.md — recorded 2026-12-27 (M21 W5 close); fixed on the branch 2026-12-28 by M21 W7, not merged |
+| 441 | Organization 1 has no price book, so its settings sheet offers no tiers and its review is refused | resolved.md — recorded 2026-12-27 (M21 W5 close); fixed 2026-12-28 by M21 W7, merged as `b5eaa554` |
 | 442 | The whole price book still reaches a consumer page's data | open.md — recorded 2026-12-27 (M21 W5 close); before any consumer organization gets a book |
 | 443 | Sign-in from Step 1 cannot return to the room | open.md — recorded 2026-12-27 (M21 W5 close); needs a security review |
 | 444 | The account copy route's allowance refusal reads as a generic rate limit | open.md — recorded 2026-12-27 (M21 W5 close) |
@@ -482,6 +482,7 @@ status corrections, in one of these two files:
 | 454 | Two Romanian texts that look wrong (depth warning; session-expired sheet) | open.md — recorded 2026-12-28 (M21 W7 close) |
 | 455 | The registration and profile pages tell a consumer about "oferta ta" | open.md — recorded 2026-12-28 (M21 W7 close) |
 | 456 | A stored material or hardware id the catalogue lacks reads differently on the review and in the settings sheet | open.md — recorded 2026-12-28 (M21 W7 close) |
+| 457 | The first page after a deploy can miss the 300 ms host-lookup deadline (served, not counted; logged once per process) | open.md — recorded 2026-12-28 (M21 go-live) |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

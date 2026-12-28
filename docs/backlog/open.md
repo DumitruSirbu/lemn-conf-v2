@@ -26,6 +26,10 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 457. The first page after a deploy can miss the 300 ms host-lookup deadline — RECORDED 2026-12-28 (M21 go-live; coordinator)
+
+**Observed (coordinator's relay).** After the deploy of `b5eaa554`, the first `GET /ro` on the live site logged one `host-resolution-unavailable` warning with `ReadDeadlinePassedError`. Five later requests logged none. **What it means** [src: `apps/web/src/proxy.ts`]: looking up the organization took longer than `COUNTED_READ_DEADLINE_MS` (300 ms), so the proxy let that page read through without counting it against the page limit. The page is not refused. **The silence afterwards proves little:** the line is written once for each server process and error name (`claimFirstLine`), so a process that has logged it stays silent if it happens again. **Likely cause [inference]:** the first database connection of a cold process; module loading is outside the deadline. Not measured, and not shown to come from M21. **Fix direction.** Count the misses before changing the deadline. **Owner:** unassigned.
+
 ## 456. A stored material or hardware id the catalogue lacks reads "Indisponibil" on the review and as the default in the settings sheet — RECORDED 2026-12-28 (M21 W7 logic review)
 
 **What.** [src, by reading] For a consumer design stored with, say, `hardwareTierId: "hardware.gone"`, the review and the PDF print *"Indisponibil"* (`kitchen-specification.ts`), and the settings sheet opens with the default checked (`global-settings-model.ts`, its older rule). Consumers are offered catalogue ids only, so it needs an id removed from the catalogue later. **Fix direction.** Decide when an id is first retired. **Owner:** unassigned.

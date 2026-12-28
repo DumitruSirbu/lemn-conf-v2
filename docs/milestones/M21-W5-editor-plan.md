@@ -1,5 +1,8 @@
 # M21 W5 — The editor: dispatch plan
 
+> **Dated 2026-12-28: merged and live** as pull request 42 (`b5eaa554`, 2026-12-28); `0061` and `0062` are applied on preview and
+> production. The status below is as of its own date.
+
 > **STATUS: BUILT AND CLOSED ON THE BRANCH, 2026-12-27. Not pushed, not merged, no migration applied.** S1 to S11 are
 > committed on `claude/m21-free-limits-aef6a8`: `51225d86` (S1), `29baf991` (S2, S3), `b26460bf` (S4 to S6), `4eb933fb` (the
 > owner's locked-row ruling, docs), `4ce9ae7e` (S7, S8), `59509d2c` (S9, S10), `84169a43` (QA's tests, the S11 captures, and

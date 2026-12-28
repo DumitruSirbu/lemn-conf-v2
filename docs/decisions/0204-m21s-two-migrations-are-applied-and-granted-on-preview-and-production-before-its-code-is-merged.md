@@ -55,3 +55,19 @@ coordinating session; not typed in M21's session].
 
 The note covers `0061`, `0062` and their grants, on preview and production, and no later migration. The order, the
 read-back and decisions 2 to 4 are unchanged. Neither had been run when this was written.
+
+## Dated note — 2026-12-28, done: applied, granted, read back and merged
+
+The sentence just above no longer holds. The coordinating session ran the steps and relayed the results; M21's session
+re-ran nothing against either database.
+
+- `0061`, `0062` and their three grants are applied and read back on preview and on production. Both ledgers are at 62
+  [relayed].
+- The privilege test, on both: 111 passed, 1 skipped (the role `app_provisioning` does not exist there) and 1 failed, the
+  known e-mail-change case whose grant is withheld on purpose (ADR 0197, note of 2026-12-24) [relayed].
+- The code was merged as pull request 42, `b5eaa5548ddda1847ff3a5c822234ea5c7dc2460`, 2026-12-28 20:30 UTC [git], and is
+  live [relayed].
+- That the apply came before the merge, as decision 1 orders, is [inference]: the relay gives the merge's time and not the
+  apply's.
+
+The two migration files are frozen. A later change to either table is a new migration, from `0063`.

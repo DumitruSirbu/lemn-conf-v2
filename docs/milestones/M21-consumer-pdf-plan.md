@@ -1,5 +1,8 @@
 # M21 W7 — A free PDF of the kitchen for consumer organizations: dispatch plan
 
+> **Dated 2026-12-28: merged and live** as pull request 42 (`b5eaa554`, 2026-12-28); `0061` and `0062` are applied on preview and
+> production. The status below is as of its own date.
+
 > **STATUS (2026-12-28): BUILT ON THE BRANCH `claude/m21-free-limits-aef6a8`, NOT CLOSED, NOT MERGED.** Slices S1 to S7 are
 > committed (commits and evidence: §13). The fix round is `57b7a313` (§13.2) and the gate results are in §13.3. The logic
 > review found C-1 to C-16 and C-18 met by the code; C-17's captures passed, 18 of 18 in Chromium, again after the fix round. Owner answers of 2026-12-27 (typed in the M21 session): Q0 yes, Q1 yes, Q2 yes;

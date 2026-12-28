@@ -1,5 +1,8 @@
 # M21 W3 — The two tables: dispatch plan
 
+> **Dated 2026-12-28: merged and live** as pull request 42 (`b5eaa554`, 2026-12-28); `0061` and `0062` are applied on preview and
+> production. The status below is as of its own date.
+
 > **STATUS: W3 DONE ON THE BRANCH, NOT MERGED — 2026-12-26.** Wave W3 of
 > [`M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](M21-consumer-organization-free-limits-and-premium-cabinet-types.md)
 > (the parent plan). Branch `claude/m21-free-limits-aef6a8`, nothing pushed. This plan was written against `9ab7f1a0`,
