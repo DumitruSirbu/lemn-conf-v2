@@ -69,6 +69,8 @@ describe("the interceptor's matcher: a static file still does not reach it", () 
     "/favicon.ico",
     "/textures/oak.png",
     "/models/kitchen.glb",
+    "/fonts/NotoSans-Regular.ttf",
+    "/fonts/OFL.txt",
     "/ro/textures/oak.png",
     "/ro/models/kitchen.glb",
     "/ro/x/abc123.png",
@@ -93,6 +95,20 @@ describe("the interceptor's matcher: a static file still does not reach it", () 
       expect(reaches(url), url).toBe(true);
     }
   });
+});
+
+describe("the interceptor's matcher: only the font folder's own files skip it", () => {
+  it.each([
+    "/fonts/d/abc/review",
+    "/fonts/ro/d/abc/review",
+    "/fonts/api/designs",
+    "/fonts/staff/kitchens",
+  ])(
+    "hands %s, a path that only starts with the folder's name, to the interceptor",
+    (url) => {
+      expect(reaches(url)).toBe(true);
+    },
+  );
 });
 
 describe("the interceptor's matcher: the entries are written as the framework reads them", () => {

@@ -155,7 +155,9 @@ const announcedFailures = new Set<string>();
 const NO_ORGANIZATION_SCOPE = "no-organization";
 
 /**
- * Everything except the immutable build output and static files, which carry no scripts and already receive the static
+ * Everything except the immutable build output, the font folder's own files (`/fonts/<name>.ttf` and `.txt`, the PDF's font
+ * and its licence, which reach no lookup; a deeper path under `/fonts/` is no file of it and does reach this file, since the
+ * framework routes `/fonts/ro/d/abc/review` to a page) and static files, which carry no scripts and already receive the static
  * headers from `next.config.ts`; and, whatever their last segment ends in, the design and share families. The
  * framework routes `/ro/d/abc.png` to the design's page with the id `abc.png`, so an address of either family that
  * ends in a static extension must still reach this file, or its lookup runs uncounted. A staff kitchen's address is
@@ -164,7 +166,7 @@ const NO_ORGANIZATION_SCOPE = "no-organization";
  */
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|glb|gltf|hdr|bin|woff|woff2)$).*)",
+    "/((?!_next/static|_next/image|fonts/[^/]+\\.(?:ttf|txt)$|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|glb|gltf|hdr|bin|woff|woff2)$).*)",
     "/:locale/d/:id",
     "/:locale/s/:token",
     "/:locale/staff/kitchens/:id",

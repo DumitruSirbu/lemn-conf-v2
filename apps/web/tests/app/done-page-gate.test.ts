@@ -9,6 +9,7 @@ import type { DesignRevision } from "@lemnaria/persistence";
 import { isValidElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PriceBookProvider } from "../../src/price/price-book-provider";
 import ContactPage from "../../src/app/[locale]/d/[id]/contact/page";
 import DonePage from "../../src/app/[locale]/d/[id]/done/page";
 import DesignPage from "../../src/app/[locale]/d/[id]/page";
@@ -20,7 +21,11 @@ import {
 } from "../lib/server/organization/directory-for-tests";
 import { readSource } from "../lib/server/server-source-support";
 import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
-import { serveRequestsFrom } from "../support/request-world";
+import {
+  serveRequestsAsConsumerOrganization,
+  serveRequestsFrom,
+} from "../support/request-world";
+import { withoutPriceDisplay } from "../support/without-price-display";
 
 /**
  * The confirmation page is the fourth door to a design, and opens only in its owning browser (ADR 0114 decision 5, ADR
@@ -131,7 +136,7 @@ function renderDoor(door: Door, id: string): Promise<unknown> {
     case "contact":
       return ContactPage({ params });
     case "done":
-      return DonePage({ params });
+      return DonePage({ params }).then(withoutPriceDisplay);
   }
 }
 
@@ -296,6 +301,27 @@ describe("the owner is served the confirmation", () => {
       accessor: { visitorHash: sha256Hex(OWNER_VALUE) },
     });
   });
+
+  it.each([
+    ["a manufacturer's host", "shown", (): void => undefined],
+    [
+      "a consumer organization's host",
+      "hidden",
+      serveRequestsAsConsumerOrganization,
+    ],
+  ] as const)(
+    "inside the wrapper that tells the page whether a price is shown, on %s: %s",
+    async (_host, display, serveTheHost) => {
+      serveTheHost();
+
+      const page = await DonePage({
+        params: Promise.resolve({ locale: "ro", id: OWNED_ROW_ID }),
+      });
+
+      expect(isValidElement(page) && page.type).toBe(PriceBookProvider);
+      expect(propsOf(page).display).toBe(display);
+    },
+  );
 
   it("reads the store once, for this design at the revision the owned load answered", async () => {
     await renderDoor("done", OWNED_ROW_ID);

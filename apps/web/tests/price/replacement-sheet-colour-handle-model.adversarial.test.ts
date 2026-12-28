@@ -216,6 +216,7 @@ describe("the confirmation's lines: the price sentence is said once", () => {
       "one line carries the sentence: the last change in the mockup's order; a single change is the approved leaf",
       (changes) => {
         const lines = describeConfirmationLines({
+          display: "shown",
           changes,
           alsoUpdated: false,
           copy,
@@ -243,6 +244,7 @@ describe("the confirmation's lines: the price sentence is said once", () => {
 
   it("says nothing but the extras when no change was made, and never the sentence", () => {
     const lines = describeConfirmationLines({
+      display: "shown",
       changes: [],
       accessoryNames: ["Raft"],
       alsoUpdated: true,
@@ -261,6 +263,7 @@ describe("the confirmation's lines: the price sentence is said once", () => {
 
   it("says no reset line after a material change: the material line is followed straight by hardware, with the sentence on the last change only", () => {
     const lines = describeConfirmationLines({
+      display: "shown",
       changes: [
         { kind: "handle", name: "H" },
         { kind: "hardware", name: "F" },
@@ -280,6 +283,7 @@ describe("the confirmation's lines: the price sentence is said once", () => {
   it("is only the material's own line when a material is the one change, so nothing about a colour is said after it", () => {
     expect(
       describeConfirmationLines({
+        display: "shown",
         changes: [{ kind: "material", name: "M" }],
         alsoUpdated: false,
         copy: copyRo,

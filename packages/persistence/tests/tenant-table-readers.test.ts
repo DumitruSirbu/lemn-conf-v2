@@ -16,7 +16,6 @@ const FROZEN_LIST_IMPORT = new RegExp('/m18-tables\\.js"');
 
 /** Files that compare the live catalogue, current statements, current grants or a synthetic control with every table. */
 const RULE_READERS = [
-  "m18-deploy-order-runbook.test.ts",
   "migration-0051-0052-foreign-keys.application-role.test.ts",
   "migration-0051-0052-foreign-keys.live.test.ts",
   "migration-0054-catalogue.live.test.ts",
@@ -29,6 +28,8 @@ const RULE_READERS = [
   "qa-m18-w1-organization-tables.adversarial.test.ts",
   "qa-m18-w6b-preset-statements.adversarial.test.ts",
   "qa-m18-w8b-guard-drift-and-break-glass.live.test.ts",
+  "qa-m21-w3-s2-every-list-knows-the-tables.adversarial.test.ts",
+  "qa-m21-w3-s2-runbook-claims.adversarial.test.ts",
   "rls-isolation-property.application-role.test.ts",
   "rls-organization-isolation.application-role.test.ts",
   "row-security-catalogue.test.ts",
@@ -60,6 +61,7 @@ const HISTORY_READERS = [
   "migration-ledger-probe.test.ts",
   "qa-m18-w1-organization-tables.adversarial.test.ts",
   "qa-m18-w8a-catalogue-checks.adversarial.test.ts",
+  "qa-m21-w3-s2-every-list-knows-the-tables.adversarial.test.ts",
   "row-security-catalogue.test.ts",
   "support/m18-rehearsal-plants.ts",
   "support/seed-reapply.ts",

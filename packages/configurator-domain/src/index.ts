@@ -196,6 +196,7 @@ export * from "./commands/set-cabinet-depth.js";
 export * from "./commands/set-width.js";
 export * from "./commands/move-column.js";
 export * from "./queries/describe-selection.js";
+export * from "./queries/document-eligibility.js";
 export {
   compareDisplayOrder,
   countDisplayedBodies,
@@ -432,6 +433,7 @@ export * from "./generation/generate-kitchen.js";
 export * from "./generation/index.js";
 export * from "./commands/reconcile-command-result.js";
 export * from "./contact/index.js";
+export * from "./consumer/whole-kitchen-catalogue.js";
 export * from "./account/index.js";
 export {
   INITIAL_REQUEST_STATUS,

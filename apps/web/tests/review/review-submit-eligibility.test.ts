@@ -41,6 +41,7 @@ function overflowingIdsOf(design: Design): ReadonlySet<string> {
 
 function viewOf(kitchen: PricedKitchen, content = ro): ReviewView {
   return describeReview({
+    display: "shown",
     content,
     design: kitchen.design,
     pricing: kitchen.pricing,

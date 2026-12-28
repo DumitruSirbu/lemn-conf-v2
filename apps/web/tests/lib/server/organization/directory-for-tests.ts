@@ -4,6 +4,7 @@ import type {
   HostResolution,
   OrganizationDirectory,
   OrganizationId,
+  OrganizationKind,
 } from "@lemnaria/persistence";
 
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
@@ -11,10 +12,13 @@ import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization
 export const LEMNARIA = organization(LEMNARIA_ORGANIZATION_ID, "lemnaria", {
   isFallback: true,
 });
+/** Organization 1, the one `consumer` organization of the directory. */
+export const CONSUMER = organization(1, "consumer", { kind: "consumer" });
 export const ACME = organization(3, "acme");
 export const BETA = organization(4, "beta");
 export const SUSPENDED = organization(5, "suspended", { status: "suspended" });
 
+export const CONSUMER_HOST = "consumer.example";
 export const ACME_HOST = "acme.example";
 export const BETA_HOST = "beta.example";
 export const SUSPENDED_HOST = "suspended.example";
@@ -24,12 +28,16 @@ export const IDN_HOST_STORED = "xn--bcher-kva.example";
 function organization(
   id: number,
   slug: string,
-  { isFallback = false, status = "active" } = {},
+  {
+    isFallback = false,
+    status = "active",
+    kind = "manufacturer" as OrganizationKind,
+  } = {},
 ): FakeOrganization {
   return {
     id: id as OrganizationId,
     slug,
-    kind: "manufacturer",
+    kind,
     displayName: slug,
     status,
     isFallbackForUnmappedHosts: isFallback,
@@ -50,6 +58,15 @@ export function directoryWithFallback(): OrganizationDirectory {
       domain(SUSPENDED_HOST, SUSPENDED),
       domain(IDN_HOST_STORED, BETA),
     ],
+  });
+}
+
+/** Lemnaria is the fallback and the consumer organization is mapped; no other organization exists. A suite that lists
+ *  every organization uses `directoryWithFallback`, which holds no consumer. */
+export function directoryWithConsumer(): OrganizationDirectory {
+  return new FakeOrganizationDirectory({
+    organizations: [LEMNARIA, CONSUMER],
+    domains: [domain(CONSUMER_HOST, CONSUMER)],
   });
 }
 

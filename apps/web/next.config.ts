@@ -24,6 +24,10 @@ const nextConfig: NextConfig = {
   // mobile, so it is disabled rather than relocated.
   devIndicators: false,
   transpilePackages: ["@lemnaria/three-adapter"],
+  // React writes its preloads into the `Link` header from the stylesheets it has found by the moment the headers leave, so
+  // the same request sometimes names fewer of them. A refused design's answer must never differ from an unknown id's
+  // (ADR 0114 decision 5), by chance included. The document's own `<link rel="stylesheet">` elements are untouched.
+  reactMaxHeadersLength: 0,
   // The CSP is not here: it carries a per-request nonce and is set in `src/proxy.ts`.
   headers() {
     return Promise.resolve([

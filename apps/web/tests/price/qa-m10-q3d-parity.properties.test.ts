@@ -161,6 +161,7 @@ function refusalItemsOf(
 
 function vocabularyOf(root: ActivePriceBook, design: Design): SheetVocabulary {
   return {
+    display: "shown",
     content: ro,
     copy,
     offer: offerThroughRoot(root.availability, design),

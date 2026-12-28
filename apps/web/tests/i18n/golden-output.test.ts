@@ -172,8 +172,8 @@ describe("golden-output fixture coverage", () => {
     expect(
       sortedUnique(REJECTION_FIXTURES.map((fixture) => fixture.messageKey)),
     ).toEqual([...REJECTION_CATALOGUE_MESSAGE_KEYS].sort());
-    expect(REJECTION_CODES).toHaveLength(44);
-    expect(REJECTION_CATALOGUE_MESSAGE_KEYS).toHaveLength(47);
+    expect(REJECTION_CODES).toHaveLength(45);
+    expect(REJECTION_CATALOGUE_MESSAGE_KEYS).toHaveLength(48);
   });
 
   it("covers both band branches, all width-clause forms, and every side/reason branch", () => {
@@ -269,9 +269,17 @@ describe("golden-output fixture coverage", () => {
     // +2 for the *Poziție* row's jump confirmations, `confirmMovedLeftAcrossCorner` and `…RightAcrossCorner`.
     // +2 for `configure.cameraRowExpand` and `.cameraRowCollapse`, the phone camera row's fold chevron.
     // M19 W1b: +1 for `panel.position.moveWord`, the word between the phone's two move arrows.
+    // M21 W5 S2: +1 for `globalSettings.optionsUnavailable`, the sheet's line for a consumer when no book can be read.
+    // M21 W5 S6: +1 for `panel.lockedBodyNote`, the note before a premium body is removed or swapped out.
+    // M21 W5 S7 and S8: +3 for `panel.offerLocked`, `presetChooser.lockedCard` and `presetChooser.selectLocked`.
+    // M21 W5 S9 and S10: +4 for `panel.premiumLockedNotice` and three `presetChooser.select*` refusals.
+    // Price-free prose: +6 for the six `...WithoutPrice` leaves a consumer organization's customer reads.
+    // M21 W7 S3: +3 for `review.documentRefusalReasons.*` and `review.tierUnavailable`, a consumer organization's review.
+    // M21 W7 S5: +5 for `review.hardwareCountHeading` and the four `review.document.*` leaves, the consumer's document.
+    // M21 W7 S6: +4 for `review.document.{download,preparing,open,failed}`, the download button.
     // M23 W2 S6: +1 for `submissionResult.alreadySentAdviceWithoutPhone`.
     // M23, 2026-12-26: +2 for `designLoadError.suspendedTitle` and `.suspendedBody`, the suspended organization's page.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(287);
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(314);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -287,15 +295,18 @@ describe("golden-output fixture coverage", () => {
     // 2026-12-03 (Step 1 on one screen): +16 for the picture, status line, height letter and measure
     // note, -1 for the retired `room.dimensionsLater`, -2 for the retired plan's `room.planCaption` and
     // `room.planWallLabel`.
-    expect(ROOM_FIXTURES).toHaveLength(86);
+    // M21 W5 S9: +4 for `room.compose.allowanceReached`, `signInRequired`, `signInLink` and `clientAccountRequired`; +1 for `room.compose.premiumLocked` (the Step 1 write refused as premium).
+    expect(ROOM_FIXTURES).toHaveLength(91);
     // M8 8C S1: the review leaves `Content` reaches through `reviewRoomLine`.
-    expect(REVIEW_FIXTURES).toHaveLength(12);
+    // M21 W7 S5: +35 for the five `review.hardwareCounts.*` plurals, each at the seven boundaries `review.bodyCount` has.
+    expect(REVIEW_FIXTURES).toHaveLength(47);
     // M8 8L S2: the contact leaves reached by field code and by class of answer: 11 field errors, 7 outcomes.
     // M8 8M S4: -2 for the retired `contact.outcomes.sent` and `.failed`.
     expect(CONTACT_FIXTURES).toHaveLength(17);
     // M10 H1: +1 for `UNKNOWN_HANDLE`.
     // ADR 0196: +2 for `MOVE_ACROSS_CORNER_WIDTH_DIFFERS`, one per form (an occupied and an empty partner).
-    expect(REJECTION_FIXTURES).toHaveLength(51);
+    // M21 W5 S5: +1 for `CABINET_TYPE_LOCKED`.
+    expect(REJECTION_FIXTURES).toHaveLength(52);
     expect(INSERTABLE_BODY_DEFINITIONS).toHaveLength(16);
     expect(CATALOGUE_FIXTURES).toHaveLength(98);
     // 7L S3: +2 for `room.suggestion.title` and `room.suggestion.switchToLinear`.
@@ -341,9 +352,18 @@ describe("golden-output fixture coverage", () => {
     // ADR 0196: +2 static fixtures for the jump confirmations.
     // +2 static fixtures for `configure.cameraRowExpand` and `.cameraRowCollapse`.
     // M19 W1b: +1 static fixture for `panel.position.moveWord`, the segmented control's centre word.
+    // M21 W5 S2: +1 static fixture for `globalSettings.optionsUnavailable`.
+    // M21 W5 S5: +1 rejection fixture for `CABINET_TYPE_LOCKED`.
+    // M21 W5 S6: +1 static fixture for `panel.lockedBodyNote`.
+    // M21 W5 S7 and S8: +3 static fixtures for the same three keys.
+    // M21 W5 S9 and S10: +8 in all: the four static ones above and the four `room.compose` ones below.
+    // Price-free prose: +6 static fixtures for the same six leaves.
+    // M21 W7 S3: +3 static fixtures for the same three leaves.
+    // M21 W7 S5: +5 static fixtures and +35 review fixtures for the leaves named above.
+    // M21 W7 S6: +4 static fixtures for the button's four leaves.
     // M23 W2 S6: +1 static fixture for `submissionResult.alreadySentAdviceWithoutPhone`.
     // M23, 2026-12-26: +2 static fixtures for `designLoadError.suspendedTitle` and `.suspendedBody`.
-    expect(GOLDEN_FIXTURES).toHaveLength(637);
+    expect(GOLDEN_FIXTURES).toHaveLength(705);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

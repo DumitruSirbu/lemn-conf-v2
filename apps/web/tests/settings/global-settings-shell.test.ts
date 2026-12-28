@@ -347,6 +347,7 @@ describe("the overflow flag travels with the total onto this surface too", () =>
 
   function viewOf(design: Design): GlobalSettingsView {
     const view = describeGlobalSettings({
+      display: "shown",
       deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
       content: content,
       pricing: pricingOf(design),
@@ -443,6 +444,7 @@ describe("the markup preconditions the focus trap is written against", () => {
       selections: design.settings,
     });
     const view = describeGlobalSettings({
+      display: "shown",
       deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
       content: content,
       pricing,

@@ -8,6 +8,8 @@ import {
   databaseReachingFiles,
   destructiveFilesNotExclusive,
   discoverTestFiles,
+  filesReadingAUrlWithoutTheGuard,
+  filesRunningMigrationsWithoutAUrl,
   gateOf,
   lockRegistrationOf,
   misplacedRegistrations,
@@ -557,7 +559,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 30 listed tables (the 28 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
+      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 32 listed tables (the 30 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
   },
   "migration-0051-0052-foreign-keys.live.test.ts": {
     gate: "live test database",
@@ -593,7 +595,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 28 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 28 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
+      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 30 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 30 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
   },
   "no-default.application-role.test.ts": {
     gate: "DATABASE_URL",
@@ -658,6 +660,54 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "none",
     reason:
       "unit test of the resolver: sets its variables and connects nowhere",
+  },
+  "migrate.already-applied.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "runs applyMigrations over a scripted driver the file mocks, on an unreachable well-formed value: no database is reachable",
+    constructsWithoutConnecting:
+      "the driver module is replaced by a scripted ledger and the value names an unreachable host",
+  },
+  "migrate.driver-failure.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "runs applyMigrations over a driver the file mocks to fail, on an unreachable well-formed value: no database is reachable",
+    constructsWithoutConnecting:
+      "the driver module is replaced by one that fails and the value names an unreachable host",
+  },
+  "migration-connection-errors.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "feeds applyMigrations and runMigrations malformed or unreachable values to read the refusals: no database is reachable",
+    constructsWithoutConnecting:
+      "every value is malformed or names an unreachable host, so the opener refuses or the connect fails",
+  },
+  "qa-8b-connection-leaks.adversarial.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "adversarial QA of M8B wave 8b: stubs DATABASE_URL and MIGRATION_DATABASE_URL to values whose hosts end in .invalid or do not parse, and reads every refusal for leaked markers",
+    constructsWithoutConnecting:
+      "every value names a .invalid host or does not parse; runMigrations() with no argument reads only the stubbed value",
+  },
+  "qa-8b-query-through.adversarial.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "adversarial QA of M8B wave 8b: sends hostile values through the opener and the runner and reads the refusals for leaked markers: no database is reachable",
+    constructsWithoutConnecting:
+      "every value is malformed or names an unreachable host",
+  },
+  "qa-8b-thrown-cause.adversarial.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "adversarial QA of M8B wave 8b: runs applyMigrations over a driver the file mocks to throw hostile causes: no database is reachable",
+    constructsWithoutConnecting:
+      "the driver module is replaced by one that throws and the value names an unreachable host",
   },
   "read-database-url.test.ts": {
     gate: "none",
@@ -768,6 +818,42 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "plants one organization's share link under another organization's design id, with designs it mints under two organizations it creates (ids from 3, never organization 2), deletes them by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4a QA)",
   },
+  "migration-0061-0062.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M21 W3 (W3-1b, W3-2): applies 0036, 0061 and 0062 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of the scratch schema, shows each named check refusing its row by constraint name and a second run changing nothing, calls no runner and writes nothing in public",
+  },
+  "neon-daily-allowance-store.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M21 W3 (W3-3 Neon arm, W3-4): runs the allowance contract over the scoped executor for two organizations it creates under the marker m21-allowance-store-live- (ids from 3, never organizations 1 or 2), spends and prunes only their rows, reads Lemnaria's and the platform's rows before and after and finds them equal, removes its rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "neon-premium-pass-store.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M21 W3 (W3-3 Neon arm): runs the pass contract over the scoped executor for two organizations it creates under the marker m21-pass-store-live- (ids from 3, never organizations 1 or 2), plants passes for them as the owner, reads Lemnaria's and the platform's rows before and after and finds them equal, removes its rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "daily-allowance-concurrency.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M21 W3 (W3-5): races concurrent spends of one account's day over separate executors for two organizations it creates under the marker m21-allowance-race-live- (ids from 3, never organizations 1 or 2), compares the answers with the stored use the owner reads, runs an unguarded upsert as the control, removes its rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "daily-allowance-prune.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M21 W3 (W3-8, W3-11): runs the allowance prune over the job executor for two organizations it creates under the marker m21-allowance-prune-live- (ids from 3, never organizations 1 or 2), plants rows on days around a cutoff, compares what each prune removed with the owner's count of that organization's rows only (counts that name an organization, never the whole table), removes its rows and the organizations when it finishes",
+  },
+  "daily-allowance-store.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M21 W3 (W3-5 role upsert, W3-7 row security): as the application role, spends, reads and prunes the allowance and reads the pass under row security for two organizations it creates under the marker m21-allowance-role- (ids from 3, never organizations 1 or 2), shows each isolation claim against the owner's reading of the same rows, commits only those organizations' rows and removes them when it finishes",
+  },
   "migration-0057.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",
@@ -866,9 +952,70 @@ const EXPECTED_CLASSIFICATION: Readonly<
   },
 };
 
+/**
+ * M21 W3 D3: every test file and every `tests/support` module that reads a database URL from the environment itself, so
+ * no guard has looked at it, each with why that is safe. Every other file gets its URL from `liveTestDatabaseUrl`, which
+ * `support/live-test-database.ts` resolves through `resolveTestDatabaseUrl`, the allowlist guard. A new reader is red
+ * until it is pinned here, with a reason, whether or not the table classifies it.
+ */
+const READS_A_URL_WITHOUT_THE_GUARD: Readonly<Record<string, string>> = {
+  "application-role-privileges.test.ts":
+    "connects as the application role on DATABASE_URL and sends catalogue reads, deletes of a row that does not exist after the catalogue has refused the role, and one insert its own check forbids; it holds no owner credential and migrates nothing",
+  "write-token-schema.adversarial.test.ts":
+    "connects as the application role on DATABASE_URL and sends catalogue reads only; it migrates nothing",
+  "migration-0051-0052-foreign-keys.application-role.test.ts":
+    "connects as the application role on DATABASE_URL and sends statements inside transactions made to fail or read-only selects; it holds no owner credential and migrates nothing",
+  "migration-0060.provisioning-role.live.test.ts":
+    "opens TEST_DATABASE_URL and the provisioning role's URL itself, then asks the server for current_database() and refuses unless ALLOWED_TEST_DATABASE_NAMES lists it, before it writes",
+  "neon-provisioning-store.provisioning-role.live.test.ts":
+    "reads the three variables as its skip gate only; its connections come from requireProvisioningConnections, which goes through requireTwoRoleConnections (see no-default.application-role.test.ts) and then shows the provisioning role is on the owner's database, before anything is written",
+  "neon-public-sign-up-store.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "qa-m23-w4-0060.provisioning-role.live.test.ts":
+    "reads TEST_DATABASE_URL, PROVISIONING_DATABASE_URL and DATABASE_URL itself, then asks the server for current_database() on each and refuses unless ALLOWED_TEST_DATABASE_NAMES lists it, before it writes",
+  "qa-m23-w4-provisioning-store.provisioning-role.live.test.ts":
+    "reads the three variables as its skip gate only; its connections come from requireProvisioningConnections (see neon-provisioning-store.provisioning-role.live.test.ts)",
+  "neon-configuration-repository.test.ts":
+    "reads DATABASE_URL only to compare its database name with the test URL's; its connections use liveTestDatabaseUrl",
+  "no-default.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections, which refuses unless the server's current_database() is allowlisted, before anything is written",
+  "daily-allowance-store.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "qa-m18-w8b-on-conflict-do-nothing.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "rls-isolation-property.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "rls-on-conflict.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "rls-organization-isolation.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "delete-designs-for-tests.test.ts":
+    "offline: sets and deletes the variables to exercise the guard, with the driver module replaced so no connection opens",
+  "read-database-url.test.ts":
+    "offline: sets and deletes the variables to read the two readers' refusals; the values name .invalid hosts and nothing connects",
+  "test-database-url.test.ts":
+    "offline: sets and deletes the variables to exercise the guard; it parses and refuses and nothing connects",
+};
+
+/**
+ * Files that call the migration runner with no URL, an `undefined` one, or one read straight from the environment, so it
+ * would take `MIGRATION_DATABASE_URL` past the test-URL guard. A live file must never; an offline one says why it may.
+ */
+const RUNS_MIGRATIONS_WITHOUT_A_GUARDED_URL: Readonly<Record<string, string>> =
+  {
+    "qa-8b-connection-leaks.adversarial.test.ts":
+      "offline: calls runMigrations() after stubbing MIGRATION_DATABASE_URL to a value whose host ends in .invalid or that does not parse, to read the refusal for leaked markers",
+  };
+
 /** The only files allowed to call a connection opener while connecting nowhere. A new one needs a
  *  ruling, not just a table edit, so the set is pinned here as well as in the table. */
 const EXPECTED_CONSTRUCTS_WITHOUT_CONNECTING: readonly string[] = [
+  "migrate.already-applied.test.ts",
+  "migrate.driver-failure.test.ts",
+  "migration-connection-errors.test.ts",
+  "qa-8b-connection-leaks.adversarial.test.ts",
+  "qa-8b-query-through.adversarial.test.ts",
+  "qa-8b-thrown-cause.adversarial.test.ts",
   "test-database-connection-errors.test.ts",
 ];
 
@@ -937,6 +1084,30 @@ describe("the live-suite census (T-J7)", () => {
             expected.gate !== "none" ||
             expected.lock !== "none",
         )
+        .map(([name]) => name),
+    ).toEqual([]);
+  });
+
+  const everyTestAndSupportFile = [...tree.keys()].sort();
+
+  it("gives every file its URL through the guard: the files that read one from the environment themselves, classified or not, are pinned with a reason", () => {
+    expect(
+      filesReadingAUrlWithoutTheGuard(tree, everyTestAndSupportFile),
+    ).toEqual(Object.keys(READS_A_URL_WITHOUT_THE_GUARD).sort());
+    expect(
+      Object.entries(READS_A_URL_WITHOUT_THE_GUARD)
+        .filter(([, reason]) => reason.trim() === "")
+        .map(([name]) => name),
+    ).toEqual([]);
+  });
+
+  it("runs the migration runner with a URL in every file but the pinned offline ones, which would otherwise read MIGRATION_DATABASE_URL past the guard", () => {
+    expect(
+      filesRunningMigrationsWithoutAUrl(tree, everyTestAndSupportFile),
+    ).toEqual(Object.keys(RUNS_MIGRATIONS_WITHOUT_A_GUARDED_URL).sort());
+    expect(
+      Object.entries(RUNS_MIGRATIONS_WITHOUT_A_GUARDED_URL)
+        .filter(([, reason]) => reason.trim() === "")
         .map(([name]) => name),
     ).toEqual([]);
   });

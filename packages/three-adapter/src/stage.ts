@@ -3,15 +3,22 @@
 import {
   cornerDirectionOf,
   LEVELS,
+  occupiedDepthM,
   toMetres,
   wallLengthMm,
   type CornerDirection,
   type DesignRoom,
+  type DesignWall,
+  type PlacementRecord,
 } from "@lemnaria/configurator-domain";
 import * as THREE from "three";
 
 import { mirroredX } from "./corner-direction.js";
-import { floorDepthMm, floorPlanBoundsM } from "./room-extent.js";
+import {
+  floorDepthMm,
+  floorPlanBoundsM,
+  type FloorPlanBoundsM,
+} from "./room-extent.js";
 import { context2d } from "./three-guards.js";
 
 /** CSS colour behind the (alpha) canvas, and the background the reference preset shots were captured on.
@@ -372,20 +379,137 @@ export function overviewFittedToFrame(
   aspect: number,
 ): CameraPreset {
   const overview = findCameraPresetForRoom("overview", room);
-  const eyeDirection = new THREE.Vector3(...overview.position)
-    .sub(new THREE.Vector3(...overview.target))
+  return presetFittedToBox({
+    id: overview.id,
+    box: roomBoundsM(room),
+    eyeDirection: eyeDirectionOf(overview),
+    aspect,
+  });
+}
+
+/** The views `wallViewFittedToFrame` offers: one per wall. */
+export type WallViewId = Exclude<CameraPresetId, "overview">;
+
+export interface WallViewInput {
+  readonly id: WallViewId;
+  readonly room: DesignRoom;
+  /** The design's placement records, derived at the design's own cabinet depth: the wall's run box is as deep as the
+   *  deepest body on it, so a record of another wall's, or of another depth's, would frame the wrong box. */
+  readonly records: readonly PlacementRecord[];
+  readonly aspect: number;
+}
+
+/**
+ * One wall's view, backed off until the wall's whole run box fits a frame of `aspect`: `cameraPresetsForRoom`'s
+ * viewing direction for the same id (mirrored for a right-hand room, wall C derived from wall B), looking at the
+ * middle of the box, at the nearest distance where all eight corners project inside the frustum less
+ * `FRAME_FIT_MARGIN`. The distance grows with the wall; the live presets keep their fixed one (DEVELOPMENT-SPEC §11
+ * row 21), so this is for a capture and not for the live camera.
+ *
+ * The box spans the wall's entered length, the floor to the top of the taller of the room and the kitchen, and out
+ * from the wall plane as far as the deepest body filed on that wall reaches (`occupiedDepthM`: the worktop's front
+ * edge, an oven's bar, a freestanding fridge's door bars). A wall with no body is a plane. Throws for a wall the room
+ * does not have (wall B of a straight room, wall C of anything but a U), as `findCameraPresetForRoom` does.
+ */
+export function wallViewFittedToFrame(input: WallViewInput): CameraPreset {
+  const { id, room, records, aspect } = input;
+  const live = findCameraPresetForRoom(id, room);
+  const wall = wallOfView(id);
+  return presetFittedToBox({
+    id,
+    box: wallRunBoxM({ wall, room, depthM: deepestReachM({ wall, records }) }),
+    eyeDirection: eyeDirectionOf(live),
+    aspect,
+  });
+}
+
+/** The wall a wall view looks at. */
+export function wallOfView(id: WallViewId): DesignWall {
+  switch (id) {
+    case "wallA":
+      return "A";
+    case "wallB":
+      return "B";
+    case "wallC":
+      return "C";
+  }
+}
+
+/** How far from the wall plane the deepest body filed on `wall` finishes; 0 for a wall with none. */
+function deepestReachM(input: {
+  readonly wall: DesignWall;
+  readonly records: readonly PlacementRecord[];
+}): number {
+  return input.records
+    .filter((record) => record.wall === input.wall)
+    .reduce((deepest, record) => Math.max(deepest, occupiedDepthM(record)), 0);
+}
+
+interface WallRunInput {
+  readonly wall: DesignWall;
+  readonly room: DesignRoom;
+  readonly depthM: number;
+}
+
+/** The space a wall's bodies can fill, in world metres, mirrored with the room. */
+function wallRunBoxM(input: WallRunInput): THREE.Box3 {
+  const { room } = input;
+  const footprint = wallRunFootprintM(input);
+  const direction = cornerDirectionOf(room);
+  const topM = Math.max(toMetres(room.heightMm), KITCHEN_TOP_M);
+  return new THREE.Box3().setFromPoints([
+    new THREE.Vector3(mirroredX(direction, footprint.minX), 0, footprint.minZ),
+    new THREE.Vector3(
+      mirroredX(direction, footprint.maxX),
+      topM,
+      footprint.maxZ,
+    ),
+  ]);
+}
+
+/** In the canonical (left-hand) frame wall A runs along +x from the corner with its bodies reaching +z, wall B runs
+ *  along +z reaching +x, and wall C, at x = W, runs along +z reaching −x. */
+function wallRunFootprintM(input: WallRunInput): FloorPlanBoundsM {
+  const { wall, room, depthM } = input;
+  const lengthM = toMetres(wallLengthMm(wall, room));
+  const widthM = toMetres(room.widthMm);
+  switch (wall) {
+    case "A":
+      return { minX: 0, maxX: lengthM, minZ: 0, maxZ: depthM };
+    case "B":
+      return { minX: 0, maxX: depthM, minZ: 0, maxZ: lengthM };
+    case "C":
+      return { minX: widthM - depthM, maxX: widthM, minZ: 0, maxZ: lengthM };
+  }
+}
+
+function eyeDirectionOf(preset: CameraPreset): THREE.Vector3 {
+  return new THREE.Vector3(...preset.position)
+    .sub(new THREE.Vector3(...preset.target))
     .normalize();
-  const bounds = roomBoundsM(room);
-  const target = bounds.getCenter(new THREE.Vector3());
+}
+
+interface BoxShotInput {
+  readonly id: CameraPresetId;
+  readonly box: THREE.Box3;
+  /** Unit vector from the box's centre to the eye. */
+  readonly eyeDirection: THREE.Vector3;
+  readonly aspect: number;
+}
+
+/** The shot that looks at the middle of `box` from `eyeDirection`, at the nearest distance that fits it. */
+function presetFittedToBox(input: BoxShotInput): CameraPreset {
+  const { id, box, eyeDirection, aspect } = input;
+  const target = box.getCenter(new THREE.Vector3());
   const distance = distanceFittingCorners({
-    corners: cornersOf(bounds),
+    corners: cornersOf(box),
     target,
     eyeDirection,
     aspect,
   });
   const eye = target.clone().addScaledVector(eyeDirection, distance);
   return {
-    id: overview.id,
+    id,
     position: [eye.x, eye.y, eye.z],
     target: [target.x, target.y, target.z],
   };

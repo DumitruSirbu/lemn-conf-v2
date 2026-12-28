@@ -48,6 +48,7 @@ function withOwnHandle(design: Design, id: string, handle: Handle): Design {
 
 function reviewOf(design: Design): AvailableReview {
   const view = describeReview({
+    display: "shown",
     content: contentFor("ro", roMessages),
     ...priceAndProject(design),
   });

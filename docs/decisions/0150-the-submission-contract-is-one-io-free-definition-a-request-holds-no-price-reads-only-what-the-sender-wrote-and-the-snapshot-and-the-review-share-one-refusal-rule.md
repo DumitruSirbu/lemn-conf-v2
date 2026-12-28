@@ -292,3 +292,11 @@ Each with its trigger.
 The shared refusal rule is unchanged. "The book" is the organization's in intent; that is realised by W6a, not W5:
 `contact-production-ports.ts` still judges against the active book with no organization. [doc-quoted: W5 logic review
 R1.L2]
+
+## Dated note — 2026-12-28, M21 W7: consumer organizations (the scribe; the earlier text is not edited; nothing re-run)
+
+For organizations of kind `consumer`, the PDF of [ADR 0207](0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md)
+**takes the place of the quote and the contact request** on the review: no link to `/d/{id}/contact` is offered and the shared
+submission rule is not called on that path. The rule is **not edited** and still serves the contact endpoint and the snapshot for
+manufacturers. A consumer's contact and done pages stay reachable by address and the design-target send is still refused for want
+of a book version; that refusal is incidental, not decided (W7 plan §3.4, Q4 default: left alone).

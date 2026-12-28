@@ -25,6 +25,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
   { path: "api/cron/backup-designs/route.ts", reason: CRON_REASON },
   { path: "api/cron/backup-presets/route.ts", reason: CRON_REASON },
   { path: "api/cron/backup-price-dashboard/route.ts", reason: CRON_REASON },
+  { path: "api/cron/prune-daily-allowance/route.ts", reason: CRON_REASON },
   { path: "api/cron/prune-rate-limits/route.ts", reason: CRON_REASON },
   { path: "api/cron/staff-change-digest/route.ts", reason: CRON_REASON },
   { path: "internal/[...unmatched]/route.ts", reason: INTERNAL_REASON },

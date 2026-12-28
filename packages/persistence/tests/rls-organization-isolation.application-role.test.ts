@@ -1,4 +1,4 @@
-// Against the application database, as the application role, after migration 0054 (M18 W8b-6): on each of the 28 tenant tables (0054's 27 and organization_settings, which 0057 forces), with two test organizations' rows planted by the owner, a transaction with no context sees no row and writes none, one with A's context sees exactly A's rows and can neither read, change, delete nor insert B's, and B's is the mirror. Only runs as the application role prove this: the owner holds BYPASSRLS, and the owner control arm shows it. A probe is sent only where the catalogue says the role holds the grant, and every refusal asserts both SQLSTATE 42501 and a message naming row-level security, because a missing grant answers 42501 too. Every probe write is rolled back; the planted organizations and their rows are removed by the owner at the end.
+// Against the application database, as the application role, after migration 0054 (M18 W8b-6): on each of the 30 tenant tables (0054's 27, organization_settings, which 0057 forces, and daily_allowance_usage and account_premium_passes, which 0061 and 0062 force), with two test organizations' rows planted by the owner, a transaction with no context sees no row and writes none, one with A's context sees exactly A's rows and can neither read, change, delete nor insert B's, and B's is the mirror. Only runs as the application role prove this: the owner holds BYPASSRLS, and the owner control arm shows it. A probe is sent only where the catalogue says the role holds the grant, and every refusal asserts both SQLSTATE 42501 and a message naming row-level security, because a missing grant answers 42501 too. Every probe write is rolled back; the planted organizations and their rows are removed by the owner at the end.
 import type { Client } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -140,7 +140,7 @@ describe.skipIf(!hasLiveDatabase)(
           if (!grant.canInsert) {
             expect(
               TABLES_THE_ROLE_CANNOT_INSERT_INTO,
-              `${table}: no INSERT is granted, and it is not one of the six that are read-only to the role`,
+              `${table}: no INSERT is granted, and it is not one of the seven that are read-only to the role`,
             ).toContain(table);
             coverageOf(table).notGranted.push("insert");
             return;
@@ -182,7 +182,7 @@ describe.skipIf(!hasLiveDatabase)(
         expect([...insertable, ...notInsertable].sort()).toEqual(
           [...TENANT_TABLES].sort(),
         );
-        expect(insertable).toHaveLength(22);
+        expect(insertable).toHaveLength(23);
         expect(notInsertable).toEqual([...TABLES_THE_ROLE_CANNOT_INSERT_INTO]);
       });
     });

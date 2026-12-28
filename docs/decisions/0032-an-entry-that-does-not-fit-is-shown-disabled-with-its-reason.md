@@ -147,3 +147,19 @@ closed. Only the *display* of a refusal in the offer list is reversed.
 - **It closes the offer path's half of a defect class this project keeps meeting** — a rule stated in
   prose that the data or a second code path did not implement (ADRs 0016, 0017, 0021, 0028, 0029).
   After this, insert and resize cannot disagree about a width.
+
+## Dated note, 2026-12-27 — a cabinet the account may not use is shown locked, at the end of the list (appended)
+
+Nothing above is changed. [owner ruling of 2026-12-27, relayed by the coordinator and typed in the M21 session after the
+owner saw a drawing of both options; not re-read from a transcript by the scribe]
+
+Asked how a premium cabinet the customer cannot use should appear in the list, with option A a row shown locked with a
+lock icon and its reason and option B the row left out, the owner answered *"Show it locked"* and added *"and order them
+at the end of the list"*. This is a narrow, later exception to the 2026-09-10 ruling in *Superseded* above. It governs an
+**entitlement** lock only, on a row `offersFor` already offers because it fits. A body the engine cannot place **stays
+absent**: the 2026-09-10 ruling stands for misfits. No type is premium at launch.
+
+Coordinator's reading, not the owner's words: usable rows keep today's order, then the locked rows in today's order among
+themselves; the row of the cabinet already in place is never locked and keeps its place among the usable ones; with
+nothing locked the list is unchanged; the count line still counts locked rows. See
+[`M21-W5-editor-plan.md`](../milestones/M21-W5-editor-plan.md) §2, §10 B1.

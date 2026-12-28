@@ -5,18 +5,18 @@ import type { DesignId } from "@lemnaria/configurator-domain";
 import styles from "@/app/d/[id]/review/review.module.css";
 import { Link } from "@/i18n/navigation";
 import { useContent } from "@/i18n/use-content";
-import type {
-  BreakdownGroup,
-  BreakdownRow,
-  WholeKitchenListingRow,
-} from "@/price/price-breakdown-model";
 
 import { editorHref, type EditorArrival } from "./design-hrefs";
-import { rowDetailOf, type ReviewRowDetail } from "./review-model";
+import {
+  rowDetailOf,
+  type ReviewGroupFields,
+  type ReviewRowDetail,
+  type ReviewRowFields,
+} from "./review-model";
 
 export interface ReviewGroupsProps {
   readonly designId: DesignId;
-  readonly groups: readonly BreakdownGroup[];
+  readonly groups: readonly ReviewGroupFields[];
   /** Each body's two lines by placement id, the model's words. */
   readonly rowDetails: Readonly<Record<string, ReviewRowDetail>>;
   /** The rows of bodies the refusal names, which are marked and tied to the sentence that says why. */
@@ -50,7 +50,7 @@ export function ReviewGroups({
 export function ReviewWholeKitchenRows({
   rows,
 }: {
-  readonly rows: readonly WholeKitchenListingRow[];
+  readonly rows: readonly (ReviewRowFields & { readonly scope?: string })[];
 }) {
   if (rows.length === 0) return null;
   return (
@@ -70,7 +70,7 @@ export function ReviewWholeKitchenRows({
 
 /** The arrival that selects the first of these rows' bodies; with no row there is no body to name, and it is none. */
 export function selectingTheFirstBody(
-  rows: readonly BreakdownRow[],
+  rows: readonly ReviewRowFields[],
 ): EditorArrival {
   const firstBody = rows[0];
   return firstBody === undefined ? {} : { select: firstBody.key };
@@ -84,7 +84,7 @@ function ReviewGroup({
   refusalSentenceId,
 }: {
   readonly designId: DesignId;
-  readonly group: BreakdownGroup;
+  readonly group: ReviewGroupFields;
   readonly rowDetails: Readonly<Record<string, ReviewRowDetail>>;
   readonly markedPlacementIds: ReadonlySet<string>;
   readonly refusalSentenceId: string;
@@ -132,7 +132,7 @@ function ReviewRow({
   detail,
   refusalSentenceId,
 }: {
-  readonly row: BreakdownRow;
+  readonly row: ReviewRowFields;
   /** The body's two lines. A whole-kitchen row is not a body and has none: it is its label alone. */
   readonly detail?: ReviewRowDetail;
   readonly refusalSentenceId?: string;
@@ -164,9 +164,11 @@ function ReviewRow({
           </span>
         )}
       </span>
-      <span className={styles.rowAmount} data-testid="review-row-amount">
-        {row.amountText}
-      </span>
+      {row.amountText === undefined ? null : (
+        <span className={styles.rowAmount} data-testid="review-row-amount">
+          {row.amountText}
+        </span>
+      )}
     </li>
   );
 }

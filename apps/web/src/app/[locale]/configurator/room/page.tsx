@@ -1,8 +1,12 @@
+import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 import { hasLocale } from "next-intl";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { routing } from "@/i18n/routing";
+import { cabinetTieringOf } from "@/lib/server/entitlement/cabinet-tiering";
+import { cabinetLocksOf } from "@/lib/server/entitlement/page-cabinet-locks";
 import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { readNewKitchenDefaults } from "@/lib/server/price-dashboard/new-kitchen-defaults";
 import { RoomScreen } from "@/room/room-screen";
@@ -32,7 +36,22 @@ export default async function RoomPage({
   await connection();
   // The settings a kitchen created from this load starts with. The read waits at most its deadline, then gives the fixed
   // fallbacks (ADR 0178).
-  const { id: organization } = await resolveRequestOrganization();
-  const newKitchenSettings = await readNewKitchenDefaults(organization);
-  return <RoomScreen newKitchenSettings={newKitchenSettings} />;
+  const organization = await resolveRequestOrganization();
+  const newKitchenSettings = await readNewKitchenDefaults(organization.id);
+  // No design exists yet: a kitchen made here starts as the seeded one, and a tier does not depend on depth.
+  const cabinetLocks = await cabinetLocksOf({
+    organization,
+    readCookies: cookies,
+    nowMs: Date.now(),
+    tiering: cabinetTieringOf(KITCHEN_L_DESIGN),
+  });
+  // Nothing locked is the screen's own default, so the prop is passed only when there is something to say.
+  return cabinetLocks.length === 0 ? (
+    <RoomScreen newKitchenSettings={newKitchenSettings} />
+  ) : (
+    <RoomScreen
+      newKitchenSettings={newKitchenSettings}
+      cabinetLocks={cabinetLocks}
+    />
+  );
 }

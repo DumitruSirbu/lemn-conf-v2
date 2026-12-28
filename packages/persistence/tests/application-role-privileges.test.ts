@@ -24,6 +24,12 @@ import {
 } from "../src/account-kitchen-statements.js";
 import { exportedKitchenNotesStatement } from "../src/account-kitchen-notes-statement.js";
 import {
+  pruneDaysBeforeStatement,
+  spendOneStatement,
+  usedOnStatement,
+} from "../src/daily-allowance-statements.js";
+import { expiryOfStatement } from "../src/premium-pass-statements.js";
+import {
   changePasswordStatements,
   completeResetStatements,
   confirmEmailStatement,
@@ -341,6 +347,19 @@ const CONTACT_SUBMISSIONS = "public.contact_submissions";
 const ORGANIZATION_SETTINGS = "public.organization_settings";
 const PLATFORM_RATE_LIMIT_COUNTERS = "public.platform_rate_limit_counters";
 const ORGANIZATION_SIGN_UPS = "public.organization_signups";
+const DAILY_ALLOWANCE_USAGE = "public.daily_allowance_usage";
+const ACCOUNT_PREMIUM_PASSES = "public.account_premium_passes";
+/** The role that creates new organizations (M23). It exists on some databases only, and holds nothing on M21's tables. */
+const PROVISIONING_ROLE = "app_provisioning";
+/** D7 of the M21 W3 plan: the columns the spend's upsert names, written out here and not read from the repository.
+ *  `used` is the only one an update may touch, so no key column moves. */
+const DAILY_ALLOWANCE_INSERTABLE_COLUMNS = [
+  "organization_id",
+  "account_id",
+  "day",
+  "used",
+];
+const DAILY_ALLOWANCE_UPDATABLE_COLUMNS = ["used"];
 /** ADR 0201 decision 6, with the notes that remove `password_hash` and `consent_version`: what a sign-up form may write, written out here and
  *  not read from the repository. `consumed_at`, `organization_id` and `created_at` are not among them. */
 const SIGN_UP_INSERTABLE_COLUMNS = [
@@ -1463,6 +1482,40 @@ function sorted(columns: readonly string[]): string[] {
   return [...columns].sort();
 }
 
+/** Skips, with the reason named, unless the database reached holds the role. A read of `pg_roles`, which answers no row
+ *  for a missing role where `has_table_privilege` would raise. */
+async function skipUnlessTheRoleExists(
+  context: TestContext,
+  roleName: string,
+): Promise<void> {
+  const [probe] = (await neon(readDatabaseUrl())`
+    select count(*)::int as present from pg_roles where rolname = ${roleName}
+  `) as { present: number }[];
+  context.skip(
+    probe?.present !== 1,
+    `the role ${roleName} does not exist on this database`,
+  );
+}
+
+/** Which of `privileges` the named role holds on `tableName`, whole table or any column, `PUBLIC` included. */
+async function privilegesHeldByRoleOn(
+  sql: NeonQueryFunction<false, false>,
+  roleName: string,
+  tableName: string,
+  privileges: readonly string[],
+): Promise<string[]> {
+  const rows = (await sql`
+    select privilege
+    from unnest(${[...privileges]}::text[]) as asked (privilege)
+    where has_table_privilege(${roleName}::name, ${tableName}::text, privilege)
+      or case when privilege in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES')
+        then has_any_column_privilege(${roleName}::name, ${tableName}::text, privilege)
+        else false end
+    order by privilege
+  `) as { privilege: string }[];
+  return rows.map((row) => row.privilege);
+}
+
 describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   guardedTest(
     "is not the database owner and inherits no other role",
@@ -1988,6 +2041,121 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         await expect(
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // `0061`'s table is the daily allowance's: the spend's upsert inserts and raises `used`, the read selects, and the
+  // nightly prune deletes. Table-level `SELECT` and `DELETE`, then `INSERT` of four columns and `UPDATE` of `used` alone
+  // (ADR 0197 W0 note, S0.4: a conflict target naming `organization_id` needs `SELECT` on it). Asked of the catalog, so
+  // a grant to `PUBLIC` or an inherited role counts. Table-level `INSERT` and `UPDATE` stay false: a column grant does
+  // not hold them.
+  guardedTest(
+    "effectively holds exactly delete and select, insert of four columns and update of used on public.daily_allowance_usage, and no truncate, references, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, DAILY_ALLOWANCE_USAGE);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(await privilegesHeldOn(sql, DAILY_ALLOWANCE_USAGE, known)).toEqual(
+        ["DELETE", "SELECT"],
+      );
+      expect(
+        sorted(await columnsHolding(sql, DAILY_ALLOWANCE_USAGE, "INSERT")),
+      ).toEqual(sorted(DAILY_ALLOWANCE_INSERTABLE_COLUMNS));
+      expect(
+        sorted(await columnsHolding(sql, DAILY_ALLOWANCE_USAGE, "UPDATE")),
+      ).toEqual(sorted(DAILY_ALLOWANCE_UPDATABLE_COLUMNS));
+      expect(
+        await columnsHolding(sql, DAILY_ALLOWANCE_USAGE, "REFERENCES"),
+      ).toEqual([]);
+      await expectNothingHeldWithGrantOption(sql, DAILY_ALLOWANCE_USAGE, known);
+      expect(await grantsToPublicOn(sql, DAILY_ALLOWANCE_USAGE)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, DAILY_ALLOWANCE_USAGE)).toEqual(
+        [],
+      );
+    },
+  );
+
+  // `0062`'s table is read by the application and written by nobody it can name until M22 W5 brings its own grant.
+  guardedTest(
+    "effectively holds exactly select on public.account_premium_passes, and no insert, update, delete, truncate, references, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, ACCOUNT_PREMIUM_PASSES);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(
+        await privilegesHeldOn(sql, ACCOUNT_PREMIUM_PASSES, known),
+      ).toEqual(["SELECT"]);
+      for (const privilege of ["INSERT", "UPDATE", "REFERENCES"]) {
+        expect(
+          await columnsHolding(sql, ACCOUNT_PREMIUM_PASSES, privilege),
+          privilege,
+        ).toEqual([]);
+      }
+      await expectNothingHeldWithGrantOption(
+        sql,
+        ACCOUNT_PREMIUM_PASSES,
+        known,
+      );
+      expect(await grantsToPublicOn(sql, ACCOUNT_PREMIUM_PASSES)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, ACCOUNT_PREMIUM_PASSES)).toEqual(
+        [],
+      );
+    },
+  );
+
+  // The two M21 tables' four statements, each built by its own builder under the probe organization and planned as the
+  // role with plain `explain`, which writes and deletes nothing. A grant missing or narrowed answers 42501 here, naming
+  // the statement, and not at the first spend.
+  guardedTest(
+    "can have the daily allowance's spend, read and prune and the premium pass's read planned, once both tables exist",
+    async (context) => {
+      await skipUnlessTheTableExists(context, DAILY_ALLOWANCE_USAGE);
+      await skipUnlessTheTableExists(context, ACCOUNT_PREMIUM_PASSES);
+      const accountId = "a".repeat(21);
+      const day = "2001-01-01";
+
+      await expectPlannedUnderProbeOrganization({
+        spendOneStatement: (scope) =>
+          spendOneStatement(scope, { accountId, day, figure: 3 }),
+        usedOnStatement: (scope) => usedOnStatement(scope, { accountId, day }),
+        pruneDaysBeforeStatement: (scope) =>
+          pruneDaysBeforeStatement(scope, day),
+        expiryOfStatement: (scope) => expiryOfStatement(scope, accountId),
+      });
+    },
+  );
+
+  // W3-7: the role that creates organizations needs nothing of either table, because a new organization holds no usage
+  // row and no pass. A separate case, so the role's absence (preview and production) skips this and never the exact
+  // grants above.
+  guardedTest(
+    "gives the provisioning role no privilege, table or column, on public.daily_allowance_usage or public.account_premium_passes, where the role exists",
+    async (context) => {
+      await skipUnlessTheRoleExists(context, PROVISIONING_ROLE);
+      await skipUnlessTheTableExists(context, DAILY_ALLOWANCE_USAGE);
+      await skipUnlessTheTableExists(context, ACCOUNT_PREMIUM_PASSES);
+      const sql = neon(readDatabaseUrl());
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      for (const table of [DAILY_ALLOWANCE_USAGE, ACCOUNT_PREMIUM_PASSES]) {
+        expect(
+          await privilegesHeldByRoleOn(sql, PROVISIONING_ROLE, table, known),
+          table,
+        ).toEqual([]);
       }
     },
   );

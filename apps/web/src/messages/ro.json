@@ -116,6 +116,11 @@
     "selecting": "Se creează bucătăria ta…",
     "selectFailed": "Nu am putut crea bucătăria din acest preset. Încearcă din nou.",
     "selectLimitReached": "Astăzi nu se mai pot crea alte bucătării. Încearcă mâine.",
+    "selectAllowanceReached": "Bucătăriile noi gratuite de azi s-au terminat. Poți crea altele după miezul nopții (UTC).",
+    "selectSignInRequired": "Ca să alegi un preset, intră în contul tău.",
+    "selectClientAccountRequired": "Presetele se aleg doar dintr-un cont de client cu adresa de e-mail confirmată.",
+    "lockedCard": "Conține dulapuri premium",
+    "selectLocked": "Acest preset are dulapuri premium, indisponibile în contul tău, așa că nu îl poți alege.",
     "composingNotice": "Compunem o bucătărie pe măsura camerei tale — durează puțin mai mult."
   },
   "room": {
@@ -217,6 +222,11 @@
       "failed": "Compunerea nu s-a putut finaliza. Întoarce-te la dimensiuni și încearcă din nou.",
       "saveFailed": "Bucătăria e gata, dar nu am putut-o deschide. Încearcă din nou.",
       "limitReached": "Astăzi nu se mai pot crea alte bucătării. Limita revine mâine, iar camera ta rămâne aici.",
+      "allowanceReached": "Bucătăriile noi gratuite de azi s-au terminat. Poți crea altele după miezul nopții (UTC), iar camera ta rămâne aici.",
+      "signInRequired": "Ca să creezi o bucătărie, intră în contul tău.",
+      "signInLink": "Intră în cont",
+      "clientAccountRequired": "Bucătăriile se creează doar dintr-un cont de client cu adresa de e-mail confirmată.",
+      "premiumLocked": "Bucătăria are un dulap premium, indisponibil în contul tău, așa că nu a putut fi salvată.",
       "retry": "Încearcă din nou"
     },
     "heightLetter": "H",
@@ -331,6 +341,9 @@
     "structuralReasons": {
       "corner": "Dulapul din colț nu poate fi înlocuit, șters sau redimensionat. Alege un dulap de lângă el."
     },
+    "lockedBodyNote": "Dacă elimini sau înlocuiești acest dulap premium, nu îl vei mai putea adăuga la loc.",
+    "premiumLockedNotice": "Modificările nu se mai salvează: un dulap premium adăugat nu este disponibil în contul tău. Reîncarcă pagina ca să revii la ultima versiune salvată.",
+    "offerLocked": "Dulap premium, indisponibil în contul tău",
     "finishFollowsKitchen": "Preia culoarea bucătăriei"
   },
   "price": {
@@ -377,7 +390,31 @@
       "PRICING_FAILED": "Nu am putut calcula prețul acestei bucătării, așa că oferta nu poate fi cerută acum.",
       "NO_CABINET": "Adaugă cel puțin un dulap în bucătărie înainte să ceri oferta.",
       "BODIES_PAST_WALL": "Unele dulapuri depășesc lungimea peretelui. Modifică lățimile sau elimină un dulap înainte să ceri oferta."
-    }
+    },
+    "documentRefusalReasons": {
+      "NO_CABINET": "Adaugă cel puțin un dulap în bucătărie înainte să descarci PDF-ul.",
+      "BODIES_PAST_WALL": "Unele dulapuri depășesc lungimea peretelui. Modifică lățimile sau elimină un dulap înainte să descarci PDF-ul."
+    },
+    "hardwareCountHeading": "Mecanisme de feronerie",
+    "hardwareCounts": {
+      "hinges": "{count, plural, one {# balama} few {# balamale} other {# de balamale}}",
+      "drawers": "{count, plural, one {# pereche de glisiere} few {# perechi de glisiere} other {# de perechi de glisiere}}",
+      "pushRunners": "{count, plural, one {# glisieră push-to-open} few {# glisiere push-to-open} other {# de glisiere push-to-open}}",
+      "pushToOpen": "{count, plural, one {# mecanism push-to-open} few {# mecanisme push-to-open} other {# de mecanisme push-to-open}}",
+      "lifts": "{count, plural, one {# mecanism rabatabil} few {# mecanisme rabatabile} other {# de mecanisme rabatabile}}"
+    },
+    "document": {
+      "title": "Bucătăria ta",
+      "cabinetsHeading": "Dulapurile bucătăriei",
+      "imagesNone": "Imaginile bucătăriei nu au putut fi generate.",
+      "imagesSome": "Unele imagini ale bucătăriei nu au putut fi generate.",
+      "download": "Descarcă PDF",
+      "preparing": "Se pregătește…",
+      "open": "Deschide PDF-ul",
+      "failed": "Nu am putut crea PDF-ul. Apasă din nou ca să încerci încă o dată."
+    },
+    "tierUnavailable": "Indisponibil",
+    "pricingFailedWithoutPrice": "Bucătăria nu poate fi trimisă acum. Încearcă din nou mai târziu."
   },
   "reviewScreen": {
     "callToAction": "Cere oferta",
@@ -403,15 +440,19 @@
     },
     "tierDelta": "de la {addedAmount}",
     "materialWarning": "Schimbarea materialului recalculează întreaga estimare.",
+    "materialWarningWithoutPrice": "Schimbarea materialului se aplică întregii bucătării.",
     "depthHeading": "Adâncimea dulapurilor",
     "depthOption": "{cabinetDepthMm, number, ::group-off} mm",
     "depthWarning": "Schimbarea adâncimii blatului reconstruiește toate dulapurile și schimbă prețul acestora.",
+    "depthWarningWithoutPrice": "Schimbarea adâncimii blatului reconstruiește toate dulapurile.",
     "depthNotePriced": "{percent, plural, =0 {Adâncimea de {cabinetDepthMm, number, ::group-off} mm nu schimbă prețul.} other {Adâncimea de {cabinetDepthMm, number, ::group-off} mm scumpește dulapurile care se adâncesc cu # %.}}",
     "pricesUnavailable": "Prețurile nu pot fi afișate acum",
+    "optionsUnavailable": "Opțiunile nu pot fi afișate acum",
     "kitchenHandleHeading": "Mânere",
     "kitchenHandleHint": "Se pune pe toate dulapurile care au mâner. Mânerul unui singur dulap îl poți schimba apoi din editorul lui.",
     "colourHeading": "Culoarea bucătăriei",
     "colourNote": "Culoarea nu schimbă prețul bucătăriei. Dulapurile cu o culoare individuală la modificarea culorii pentru întreagă bucătărie își păstrează culoarea.",
+    "colourNoteWithoutPrice": "Dulapurile cu o culoare individuală la modificarea culorii pentru întreagă bucătărie își păstrează culoarea.",
     "colourWarning": "Fiecare material are propriile culori, așa că la schimbarea materialului culoarea bucătăriei preia culoarea implicită a materialului nou.",
     "apply": "Aplică",
     "cancel": "Renunță",
@@ -436,6 +477,7 @@
     "bodyMobile": "Configurarea se face direct în model, așa că nu putem continua fără 3D. Deschide configuratorul pe alt telefon sau pe calculator — sau lasă-ne datele și îl configurăm împreună.",
     "bodyDesktop": "Configurarea se face direct în model, așa că nu putem continua fără 3D. Încearcă alt browser sau activează accelerarea grafică — ori lasă-ne datele și îl configurăm împreună.",
     "contactLink": "Vreau să mă contactați",
+    "noFakePreviewWithoutPrice": "Nu afișăm o previzualizare statică falsă: fără 3D nu există configurare reală.",
     "noFakePreview": "Nu afișăm o previzualizare statică falsă: fără 3D nu există configurare reală, deci nici preț."
   },
   "designLoadError": {
@@ -469,6 +511,7 @@
     "topBarTitle": "Contact",
     "heading": "Unde îți trimitem oferta?",
     "subheading": "Design-ul tău se atașează automat. Un consultant îl verifică și revine cu prețul final.",
+    "subheadingWithoutPrice": "Design-ul tău se atașează automat. Un consultant îl verifică și revine la tine.",
     "headingNoDesign": "Cum te putem contacta?",
     "subheadingNoDesign": "Spune-ne cum putem să te contactăm, iar un consultant revine la tine ca să configurăm bucătăria împreună.",
     "nameLabel": "Nume",
@@ -703,6 +746,7 @@
     "NOT_DELETABLE": "„{label}” face parte din structura bucătăriei și nu poate fi șters.",
     "NOT_IN_LIBRARY": "Dulapul acesta nu există în catalog.",
     "NOT_INSERTABLE": "„{label}” face parte din configurația inițială și nu poate fi adăugat din catalog.",
+    "CABINET_TYPE_LOCKED": "„{label}” este un dulap premium și nu poate fi adăugat din contul tău.",
     "TARGET_NOT_REPLACEABLE": "„{label}” face parte din structura bucătăriei și nu poate fi înlocuit.",
     "BAND_MISMATCH": "{slotBand, select, base {„{label}” este un dulap suspendat: nu are soclu și nici blat, deci nu poate sta pe podea.} other {„{label}” este un dulap de bază și nu poate fi montat pe perete. Doar coloanele pot depăși un nivel.}}",
     "WIDTH_TOO_LARGE": "„{label}” are {requiredMm, number, ::group-off} mm lățime, iar spațiul liber are doar {availableMm, number, ::group-off} mm.",
@@ -2099,6 +2143,8 @@
     "title": "Unele opțiuni nu mai sunt disponibile",
     "bodyOne": "Producătorul nu mai oferă: {items}. Alege o opțiune dintre cele disponibile ca să vezi prețul actualizat.",
     "bodyMany": "Producătorul nu mai oferă: {items}. Alege câte o opțiune pentru fiecare; prețul apare când le-ai ales pe toate.",
+    "bodyOneUnpriced": "Producătorul nu mai oferă: {items}. Alege o opțiune dintre cele disponibile.",
+    "bodyManyUnpriced": "Producătorul nu mai oferă: {items}. Alege câte o opțiune pentru fiecare.",
     "unavailable": "nu mai este disponibil",
     "unavailableAria": "{name} nu mai este disponibil",
     "choose": "Alege",

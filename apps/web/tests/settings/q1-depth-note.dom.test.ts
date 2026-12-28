@@ -52,6 +52,8 @@ function openSettingsPublishing(deepCabinetPercent: number): HTMLElement {
   act(() => {
     root?.render(
       createElement(PriceBookProvider, {
+        reviewMode: "quote",
+        catalogue: undefined,
         root: rootPublishingDeepCabinetPercent(deepCabinetPercent),
         children: createElement(GlobalSettings, {
           visibleCount: VISIBLE_SETTING_COUNT,

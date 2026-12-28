@@ -218,6 +218,12 @@ describe.each(MISCONFIGURATIONS)(
           (line) => line.stage === "organizations",
         ],
         [
+          "prune-daily-allowance",
+          () => import("@/app/api/cron/prune-daily-allowance/route"),
+          (line) =>
+            line.event === "daily-allowance-prune-organizations-unavailable",
+        ],
+        [
           "prune-rate-limits",
           () => import("@/app/api/cron/prune-rate-limits/route"),
           (line) => line.event === "rate-limit-prune-organizations-unavailable",

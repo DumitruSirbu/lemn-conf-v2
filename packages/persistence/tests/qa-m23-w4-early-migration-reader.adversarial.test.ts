@@ -5,6 +5,7 @@ import {
   MigrationText,
   shippedMigrationText,
 } from "./support/provisioning-migration-text.js";
+import { needsASeededRow } from "./support/tables-without-a-seeded-row.js";
 
 /**
  * M23 W4 early statements, adversarial: the reader of the migrations' text that the seed-list tests derive from
@@ -40,7 +41,10 @@ function tablesTheBatchMustSeed(text: MigrationText): string[] {
     .filter((table) => table !== DOMAIN_TABLE);
   const seeded = text.tablesWithASeedInsert();
   const added = text.tablesCreatedFrom(FIRST_MIGRATION_AFTER_M18);
-  return tenant.filter((table) => seeded.has(table) || added.has(table));
+  return tenant.filter(
+    (table) =>
+      (seeded.has(table) || added.has(table)) && needsASeededRow(table),
+  );
 }
 
 function derivedFrom(sql: string): string[] {

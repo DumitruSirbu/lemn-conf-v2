@@ -14,7 +14,6 @@ import {
   valuesListOf,
 } from "./support/m18-runbook-text.js";
 import { M18_TENANT_TABLES } from "./support/m18-tables.js";
-import { TENANT_TABLES } from "./support/tenant-tables.js";
 
 /**
  * The deploy-order runbook read as text, with no database (M18 W8b, W8b-14; parent plan W8-3). Each stop condition is a
@@ -604,9 +603,9 @@ describe("the three classes of tenant table, read from the runbook and held to t
     expect(sorted(tablesWithDelete)).toContain("rate_limit_counters");
   });
 
-  it("classes as pruned exactly the tenant tables the normal-path source deletes from", () => {
+  it("classes as pruned exactly M18's tenant tables the normal-path source deletes from (the classes are M18's and frozen: a later table the source prunes is not one)", () => {
     const deletedTenantTables = tablesWithDelete.filter((table) =>
-      TENANT_TABLES.includes(table),
+      M18_TENANT_TABLES.includes(table),
     );
 
     expect(sorted(tablesOfClass("pruned"))).toEqual(

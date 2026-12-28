@@ -231,3 +231,15 @@ Nothing above is changed. Decision 6 names four figure surfaces, one of them *"t
 `panel/editor-panel.module.css` and still one element (`panel-price`). The rule is unchanged and still four surfaces:
 label at 400 and lowercase, amount at 700, **at one size**. Frame C draws 13.5 / 14.5 px; that departure is refused, as
 ADR 0104 Amendment A1 refused D2A's. `price-bar-layout.test.ts` `FIGURE_SURFACES` follows the surface in M19 W2.
+
+## Dated note, 2026-12-27 — decision 3 has one narrow later exception: an entitlement lock (appended)
+
+Nothing above is changed. [owner ruling of 2026-12-27, relayed by the coordinator, typed in the M21 session after the
+owner saw a drawing of both options; not re-read from a transcript by the scribe]
+
+Decision 3 (*no greyed offers*) stands for every body the engine cannot place. The owner has since ruled that a premium
+cabinet the customer cannot use is **shown locked** (a lock icon and its reason) and **ordered at the end of the list**
+(*"Show it locked"*, *"and order them at the end of the list"*). The lock appears only where `offersFor` already offers
+the row, so a misfit stays absent. No type is premium at launch. The ordering detail is the coordinator's reading: usable
+rows in today's order, then locked rows in today's order; the row of the cabinet in place is never locked. The full note
+is in [ADR 0032](0032-an-entry-that-does-not-fit-is-shown-disabled-with-its-reason.md), *Dated note, 2026-12-27*.

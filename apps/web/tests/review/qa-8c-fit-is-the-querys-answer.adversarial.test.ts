@@ -36,6 +36,7 @@ vi.mock("@lemnaria/configurator-domain", async (importOriginal) => ({
 
 function viewOf(kitchen: PricedKitchen): ReviewView {
   return describeReview({
+    display: "shown",
     content: ro,
     design: kitchen.design,
     pricing: kitchen.pricing,

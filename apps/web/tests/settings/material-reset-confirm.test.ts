@@ -116,6 +116,7 @@ function viewFor(options: {
 }): GlobalSettingsView {
   const { design } = options;
   return describeGlobalSettings({
+    display: "shown",
     deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
     content: ro,
     pricing: priceDesign({

@@ -5,6 +5,7 @@
 // whatever is not drawn (`picking.ts`).
 import {
   buildKitchenLBodyCatalog,
+  cornerDirectionOf,
   occupiedDepthOfEntryM,
   toMetres,
   wallsOf,
@@ -14,6 +15,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import type * as THREE from "three";
 
+import { mirroredX } from "./corner-direction.js";
 import type { Vector3Tuple } from "./stage.js";
 import { isDesignWall, wallOf } from "./wall-tag.js";
 
@@ -48,6 +50,51 @@ export function cutawayWallsFor(
   const zoneDepthM = bodyZoneDepthM(cabinetDepthMm);
   return U_WALLS.filter(
     (wall) => distanceFromPlaneM(wall, eye, room) < zoneDepthM,
+  );
+}
+
+export interface ShotCutawayInput {
+  readonly eye: Vector3Tuple;
+  readonly room: DesignRoom;
+  readonly cabinetDepthMm: number;
+  /** The wall the shot is of, never cut. Absent for a shot of the whole room. */
+  readonly ownWall?: DesignWall | undefined;
+}
+
+/**
+ * The walls to hide for a still picture taken from `eye`, where the customer cannot orbit away from what stands in
+ * front of the lens. A U answers as `cutawayWallsFor` does. An L, which the live view never cuts, additionally loses
+ * the **other** wall whenever the eye stands in or behind that wall's body zone, **wherever along it**: the run bound
+ * is withdrawn here as it was for the U (ADR 0132 A8.1). A still's eye often stands past the end of the other wall's
+ * run, looking back along its body zone, and what hides the picture is what its sight line crosses, not where the eye
+ * is, so a tall body at that wall's free end would stand in front of the lens. A straight room cuts nothing. The wall
+ * the shot is of is never cut. The live rule and its behaviour (ADR 0132 Amendment A2) are unchanged.
+ */
+export function cutawayWallsForShot(
+  input: ShotCutawayInput,
+): readonly DesignWall[] {
+  const { eye, room, cabinetDepthMm, ownWall } = input;
+  const cut =
+    room.shape === "L"
+      ? wallsOfAnLTheEyeIsBeside(eye, room, cabinetDepthMm)
+      : cutawayWallsFor(eye, room, cabinetDepthMm);
+  return cut.filter((wall) => wall !== ownWall);
+}
+
+/** The eye is read in the room's canonical (left-hand) frame, as the walls' planes are. */
+function wallsOfAnLTheEyeIsBeside(
+  eye: Vector3Tuple,
+  room: DesignRoom,
+  cabinetDepthMm: number,
+): readonly DesignWall[] {
+  const zoneDepthM = bodyZoneDepthM(cabinetDepthMm);
+  const canonicalEye: Vector3Tuple = [
+    mirroredX(cornerDirectionOf(room), eye[0]),
+    eye[1],
+    eye[2],
+  ];
+  return wallsOf("L").filter(
+    (wall) => distanceFromPlaneM(wall, canonicalEye, room) < zoneDepthM,
   );
 }
 

@@ -298,11 +298,14 @@ function reviewOfSnapshot(
   content: Content,
 ): AvailableReview {
   const catalog = buildKitchenLBodyCatalog(cabinetDepthMmOf(design));
+  // The shop's notice prints the stored review with its figure, whatever organization the kitchen was made in: it is
+  // addressed to the shop and never to the visitor, so the visitor's price display does not reach it.
   const review = describeReview({
     content,
     design,
     pricing: { ok: true, priced: snapshot.priced },
     groups: projectDesignForDisplay(design, catalog),
+    display: "shown",
   });
   if (review.kind !== "available" || review.submit.kind !== "allowed") {
     throw new NoticeKitchenError("review-not-sendable");

@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   CABINET_TIERS,
-  FREE_CONSUMER_ENTITLEMENTS,
   INSERTABLE_BODY_DEFINITIONS,
   UNRESTRICTED_ENTITLEMENTS,
   UnknownCabinetTypeError,
   canUse,
   canUseTier,
+  freeConsumerEntitlements,
   cabinetTierOf,
   tieredBuildIds,
   type CabinetTier,
@@ -15,12 +15,14 @@ import {
   type EntitlementSubject,
 } from "../../src/index.js";
 
+const FREE_CONSUMER = freeConsumerEntitlements(1);
+
 const INSERTABLE_BUILD_IDS = INSERTABLE_BODY_DEFINITIONS.map(
   ([buildId]) => buildId,
 );
 const EXPORTED_ENTITLEMENTS: readonly [string, Entitlements][] = [
   ["UNRESTRICTED_ENTITLEMENTS", UNRESTRICTED_ENTITLEMENTS],
-  ["FREE_CONSUMER_ENTITLEMENTS", FREE_CONSUMER_ENTITLEMENTS],
+  ["freeConsumerEntitlements(1)", FREE_CONSUMER],
 ];
 
 const cabinetSubject = (buildId: string): EntitlementSubject => ({
@@ -29,7 +31,10 @@ const cabinetSubject = (buildId: string): EntitlementSubject => ({
 });
 
 function entitlementsUnlocking(tiers: readonly CabinetTier[]): Entitlements {
-  return { unlockedTiers: Object.freeze([...tiers]) };
+  return {
+    unlockedTiers: Object.freeze([...tiers]),
+    newKitchensPerDay: 0,
+  };
 }
 
 describe("basic is usable by every entitlement value, however the tier set is shaped", () => {
@@ -67,7 +72,7 @@ describe("canUseTier with injected tiers", () => {
   it("a tier name outside CABINET_TIERS is never granted by accident", () => {
     const outsider = "gold" as CabinetTier;
 
-    expect(canUseTier(FREE_CONSUMER_ENTITLEMENTS, outsider)).toBe(false);
+    expect(canUseTier(FREE_CONSUMER, outsider)).toBe(false);
     expect(canUseTier(UNRESTRICTED_ENTITLEMENTS, outsider)).toBe(false);
   });
 
@@ -124,7 +129,7 @@ describe("canUse refuses ids that are not insertable catalogue rows", () => {
       kind: "daily-generation",
     } as unknown as EntitlementSubject;
 
-    expect(() => canUse(FREE_CONSUMER_ENTITLEMENTS, unknownKind)).toThrow(
+    expect(() => canUse(FREE_CONSUMER, unknownKind)).toThrow(
       /daily-generation/,
     );
   });
@@ -239,8 +244,8 @@ describe("the exported entitlements are read-only at runtime", () => {
     expect([...UNRESTRICTED_ENTITLEMENTS.unlockedTiers].sort()).toEqual(
       [...CABINET_TIERS].sort(),
     );
-    expect([...FREE_CONSUMER_ENTITLEMENTS.unlockedTiers]).toEqual(["basic"]);
-    expect(canUseTier(FREE_CONSUMER_ENTITLEMENTS, "premium")).toBe(false);
+    expect([...FREE_CONSUMER.unlockedTiers]).toEqual(["basic"]);
+    expect(canUseTier(FREE_CONSUMER, "premium")).toBe(false);
     expect(canUseTier(UNRESTRICTED_ENTITLEMENTS, "premium")).toBe(true);
   });
 
@@ -248,12 +253,12 @@ describe("the exported entitlements are read-only at runtime", () => {
     expect([...UNRESTRICTED_ENTITLEMENTS.unlockedTiers].sort()).toEqual(
       [...CABINET_TIERS].sort(),
     );
-    expect([...FREE_CONSUMER_ENTITLEMENTS.unlockedTiers]).toEqual(["basic"]);
+    expect([...FREE_CONSUMER.unlockedTiers]).toEqual(["basic"]);
     expect(UNRESTRICTED_ENTITLEMENTS.unlockedTiers).not.toBe(CABINET_TIERS);
   });
 
   it("the free account and the unrestricted account do not share a tier array", () => {
-    expect(FREE_CONSUMER_ENTITLEMENTS.unlockedTiers).not.toBe(
+    expect(FREE_CONSUMER.unlockedTiers).not.toBe(
       UNRESTRICTED_ENTITLEMENTS.unlockedTiers,
     );
   });

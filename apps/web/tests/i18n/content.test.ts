@@ -112,6 +112,7 @@ const FUNCTION_FAMILIES = [
   "finishName",
   "bookText",
   "reviewRoomLine",
+  "hardwareCountLines",
   // 8L S2's two: a contact field code and a class of contact answer, each resolved to one sentence.
   "contactFieldError",
   "contactOutcome",
@@ -172,12 +173,12 @@ describe("the localized content resolver", () => {
   });
 
   it.each(CATALOGUES)(
-    "maps all 287 resolved strings through the %s catalogue",
+    "maps all 314 resolved strings through the %s catalogue",
     (locale, messages) => {
       const { content, translate } = contentAndOracleFor(locale, messages);
       const leaves = stringLeaves(content);
 
-      expect(leaves).toHaveLength(287);
+      expect(leaves).toHaveLength(314);
       for (const { path, value } of leaves) {
         // The step is stated twice — as a sentence and as the top bar's pill — from one pair of
         // numbers, so neither spelling can drift from the other.
@@ -194,7 +195,7 @@ describe("the localized content resolver", () => {
   );
 
   it.each(CATALOGUES)(
-    "backs exactly 51 public functions with %s ICU messages",
+    "backs exactly 52 public functions with %s ICU messages",
     (locale, messages) => {
       const { content, translate } = contentAndOracleFor(locale, messages);
 
@@ -388,12 +389,12 @@ describe("the localized content resolver", () => {
   );
 
   it.each(CATALOGUES)(
-    "resolves all 44 rejection codes and 51 branch fixtures in %s",
+    "resolves all 45 rejection codes and 52 branch fixtures in %s",
     (locale, messages) => {
       const { content } = contentAndOracleFor(locale, messages);
       const codes = new Set<string>();
 
-      expect(REJECTION_FIXTURES).toHaveLength(51);
+      expect(REJECTION_FIXTURES).toHaveLength(52);
       for (const fixture of REJECTION_FIXTURES) {
         codes.add(fixture.code);
         const rendered = content.rejection(fixture.detail);
@@ -402,7 +403,7 @@ describe("the localized content resolver", () => {
         expect(rendered, fixture.id).not.toContain("NaN");
         expect(rendered, fixture.id).not.toContain(fixture.sourceKey);
       }
-      expect(codes.size).toBe(44);
+      expect(codes.size).toBe(45);
     },
   );
 

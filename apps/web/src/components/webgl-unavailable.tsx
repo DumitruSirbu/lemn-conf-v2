@@ -1,5 +1,6 @@
 import { useContent } from "@/i18n/use-content";
 import { Link } from "@/i18n/navigation";
+import { usePriceDisplay } from "@/price/price-book-provider";
 
 import styles from "./webgl-unavailable.module.css";
 
@@ -12,6 +13,7 @@ import styles from "./webgl-unavailable.module.css";
  */
 export function WebGLUnavailable() {
   const content = useContent();
+  const isPriceShown = usePriceDisplay() === "shown";
   return (
     <main
       className={styles.screen}
@@ -49,7 +51,9 @@ export function WebGLUnavailable() {
             </Link>
           </div>
           <p className={styles.footnote}>
-            {content.webglUnavailable.noFakePreview}
+            {isPriceShown
+              ? content.webglUnavailable.noFakePreview
+              : content.webglUnavailable.noFakePreviewWithoutPrice}
           </p>
         </div>
       </div>

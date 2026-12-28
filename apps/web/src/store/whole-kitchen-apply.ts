@@ -43,7 +43,8 @@ export type AppearanceReplacement =
   | { readonly kind: "handle"; readonly from: Handle; readonly to: Handle };
 
 /**
- * What one press asks for: the settings a customer chose and the ids the caller's price book offers. An absent
+ * What one press asks for: the settings a customer chose and the ids on offer (the book's, or a consumer organization's
+ * catalogue). An absent
  * field means "leave this setting alone", never "reset it to the default" (`global-settings.tsx`: apply writes
  * only what changed). A field naming what the design already carries is dropped too, so an untouched sheet
  * runs no command.
@@ -86,7 +87,12 @@ export interface WholeKitchenPreflightContext {
  */
 export type WholeKitchenPreflight =
   | { readonly outcome: "unchanged" }
-  | { readonly outcome: "ready"; readonly result: CommandSuccess }
+  | {
+      readonly outcome: "ready";
+      readonly result: CommandSuccess;
+      /** The setting whose change produced `result`, the press's last: what a refusal of the commit names. */
+      readonly setting: WholeKitchenSetting;
+    }
   | {
       readonly outcome: "refused";
       readonly setting: WholeKitchenSetting;
@@ -115,7 +121,9 @@ export function preflightWholeKitchenSettings(
 ): WholeKitchenPreflight {
   const planned = planChanges(request, context);
   let design = context.design;
-  let last: CommandSuccess | undefined;
+  let last:
+    | { result: CommandSuccess; setting: WholeKitchenSetting }
+    | undefined;
   for (const change of planned) {
     const result = change.run(design);
     if (!result.ok)
@@ -125,11 +133,11 @@ export function preflightWholeKitchenSettings(
         reason: result.reason,
       };
     design = result.design;
-    last = result;
+    last = { result, setting: change.setting };
   }
   return last === undefined
     ? { outcome: "unchanged" }
-    : { outcome: "ready", result: last };
+    : { outcome: "ready", ...last };
 }
 
 /** The changes this press asks for: an unnamed setting and one already stored are both dropped, so *apply

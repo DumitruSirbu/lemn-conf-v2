@@ -553,3 +553,17 @@ Written by the documentation scribe at wave 8K2's close from the plan's *8K2, re
 ## Dated note — 2026-10-13, waves 8L and 8M (the scribe; relayed; nothing re-run)
 
 **8L (ADR 0159; the plan's point 12 left this note owed):** E3 and A3 ruling 4 were applied to the contact page (it hydrates through the review's own predicate, `store/newest-copy.ts`, and makes no request to hydrate); the contact page was the **second door** to the shared hydrator. **8M** (ADR 0160): `/d/{id}/done` is the **third door**, and the hydrator became one `HydrateStoredDesign` serving the review and contact pages (S0 `5720fc80`; backlog 191 item 1 closed by that move, per the plan; the scribe did not diff it) with `/done` hydrated through it with no request. **Four doors, one answer:** `/d/{id}`, `/review`, `/contact` and `/done` each call the shared owned load first and answer one request alike; a refused door makes no contact-store read (plan criterion 9). After a send, Back from 5A lands on the review (one `router.replace`, not a push) and the review is E3's tab copy, locked if older, with the review-again link the way to the newest (Q41 (a)). 5A shows no price, so it does not wait on the WebGL probe (A3 ruling 4 does not apply to it); 5A mounts the view-only scene at `overview` without chips and without writing the remembered camera view. Not proven: the camera view remembered after returning to the editor (criterion 17, dom only).
+
+## Dated note — 2026-12-28, M21 W7: consumer organizations (the scribe; the earlier text is not edited; nothing re-run)
+
+[ADR 0207](0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md)
+narrows this record **for organizations of kind `consumer` only**; for a manufacturer, d1, d2, A3 and *"Cere oferta"* stand
+unchanged. Owner's answer to W7 Q2, typed in the M21 session on 2026-12-27 and relayed: a consumer's device without 3D gets the
+summary and a PDF without pictures.
+
+- **A3 item 4 (*"without WebGL the review is the editor's exit"*).** Its reason was a price (*"deci nici preț"*). A consumer shows
+  none, so the review opens without the scene and the PDF has no pictures. The editor still needs WebGL.
+- **The refusals and the call to action.** On the consumer review the call to action is *"Descarcă PDF"*, not *"Cere oferta"*. It is
+  refused first for bodies past a wall, then for no cabinet, by a rule of its own (`judgeDocumentEligibility`); `PRICING_FAILED` and
+  *nothing Lemnaria supplies* do not apply, because no price is computed there. The refusal sentences are new consumer keys
+  (`review.documentRefusalReasons.*`) and are not approved by the owner.

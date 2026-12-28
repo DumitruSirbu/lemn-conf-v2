@@ -28,6 +28,7 @@ import {
 
 import { swatchOf } from "@lemnaria/three-adapter";
 
+import { NOTHING_LOCKED } from "@/entitlement/cabinet-locks";
 import { pausedUntilMs, type SaveStatus } from "@/persistence/save-coalescer";
 import { describeEditability, type Editability } from "@/store/editability";
 import type { WriteAccess } from "@/store/configurator-store";
@@ -59,6 +60,10 @@ export interface OfferRow {
   readonly isCurrent: boolean;
   /** Whether §9's row is clickable, resolved here rather than inferred from the copy downstream. */
   readonly isDisabled: boolean;
+  /** Present, and `true`, only for a premium cabinet the visitor may not add: the row is shown, after the usable ones,
+   * `aria-disabled` and never `disabled`. Absent otherwise, so an organization that locks nothing gets the rows it
+   * always did. The row of the cabinet in place is never locked. */
+  readonly isLocked?: true;
   /** Mockup frame 2B's thumbnail URL, resolved here; absent when no drawing is vendored (see
    *  `findCabinetThumbnailUrl`). */
   readonly thumbnailUrl?: string;
@@ -103,6 +108,13 @@ export interface RejectionSection {
 export interface StructuralSection {
   readonly kind: "structural";
   readonly title: string;
+  readonly message: string;
+}
+
+/** R11a: the selected body is of a type the visitor may not add, so removing or swapping it out is for good in this
+ *  session. Said before the action, because after it the type cannot be put back. */
+export interface LockedBodySection {
+  readonly kind: "locked-body";
   readonly message: string;
 }
 
@@ -271,6 +283,7 @@ export type PanelSection =
   | PositionSection
   | RejectionSection
   | StructuralSection
+  | LockedBodySection
   | ReplaceSection
   | FinishSection
   | HandleSection
@@ -321,6 +334,7 @@ export interface PanelNotice {
     | "access-uncheckable"
     | "save-failed"
     | "save-stopped"
+    | "save-premium-locked"
     | "save-paused"
     | "save-conflict"
     | "position-confirmation";
@@ -383,6 +397,13 @@ export interface DescribePanelInput {
    *  shows the row is not made to name it. */
   readonly positionActions?: PositionActions | undefined;
   readonly rejection: RejectionReason | null;
+  /** Whether the selected body is of a cabinet type the visitor may not add, resolved by the caller from the page's
+   * list through the catalogue (`isBodyOfLockedType`). Optional: absent is "no", so a surface that locks nothing says
+   * nothing. */
+  readonly isSelectedBodyOfLockedType?: boolean;
+  /** The cabinet types the visitor may not add, as the page's list names them. An offer row is a catalogue row, so its
+   *  `buildId` is its type. Optional: absent is nothing locked. */
+  readonly lockedCabinetTypes?: readonly string[];
   /** The design's material, already looked up; it decides the shape of the Finisaj control. Required, no safe
    *  default. A `MaterialLookup`: an undeclared tier is reachable (ADR 0078 decision 3). */
   readonly material: MaterialLookup;
@@ -496,6 +517,12 @@ function describeNotice(
       kind: "save-stopped",
       tone: "error",
       message: input.content.panel.saveStoppedNotice,
+    };
+  if (input.saveStatus === "premium-locked")
+    return {
+      kind: "save-premium-locked",
+      tone: "error",
+      message: input.content.panel.premiumLockedNotice,
     };
   if (input.saveStatus === "conflict")
     return describeConflictNotice(input.content);
@@ -631,6 +658,8 @@ function collectSections(
   // hide why there is no swap list or delete. Pushed before the offers so the body is read first.
   const structural = describeStructuralSection(meta, input.content);
   if (structural) sections.push(structural);
+  const lockedBody = describeLockedBodySection(input, meta, editability);
+  if (lockedBody) sections.push(lockedBody);
   sections.push(...collectOfferedSections(input, meta, editability));
   return sections;
 }
@@ -670,6 +699,19 @@ function collectOfferedSections(
   return sections;
 }
 
+/** Present only where the sentence is true: a body of a locked type, on a panel that can edit, that offers a remove or
+ * a swap. A read-only panel, a void and a structural body offer neither, so they are told nothing. */
+function describeLockedBodySection(
+  input: DescribePanelInput,
+  meta: SelectionMeta,
+  editability: PanelEditability,
+): LockedBodySection | undefined {
+  if (input.isSelectedBodyOfLockedType !== true) return undefined;
+  if (meta.empty || editability.isReadOnly) return undefined;
+  if (!meta.canDelete && !meta.canReplace) return undefined;
+  return { kind: "locked-body", message: input.content.panel.lockedBodyNote };
+}
+
 /** `undefined` when the catalogue declared no reason, as for every ordinary body; a body offering nothing and
  *  declaring no reason is a catalogue gap, left visible as the empty panel it is. */
 function describeStructuralSection(
@@ -694,12 +736,15 @@ function describeReplaceSection(
   if (!meta.canReplace) return undefined;
   if (!meta.empty && !isKnownKind(meta.kind)) return undefined;
 
-  const rows = input.offers.map((offer) =>
-    describeOfferRow(offer, {
-      isBodyProbeAttached: input.isBodyProbeAttached,
-      editability,
-      content: input.content,
-    }),
+  const rows = usableRowsFirst(
+    input.offers.map((offer) =>
+      describeOfferRow(offer, {
+        isBodyProbeAttached: input.isBodyProbeAttached,
+        editability,
+        content: input.content,
+        lockedTypes: input.lockedCabinetTypes ?? NOTHING_LOCKED,
+      }),
+    ),
   );
   const title = meta.empty
     ? input.content.panel.replaceTitleEmpty
@@ -730,6 +775,16 @@ interface OfferRowAvailability {
   readonly isBodyProbeAttached: boolean;
   readonly editability: PanelEditability;
   readonly content: Content;
+  readonly lockedTypes: readonly string[];
+}
+
+/** Usable rows in `offersFor`'s order, then the locked ones in `offersFor`'s order: a stable partition that adds and
+ *  removes none, and leaves the list as it was when nothing is locked. */
+function usableRowsFirst(rows: readonly OfferRow[]): readonly OfferRow[] {
+  const usable = rows.filter((row) => row.isLocked !== true);
+  return usable.length === rows.length
+    ? rows
+    : [...usable, ...rows.filter((row) => row.isLocked === true)];
 }
 
 /** §9's row: the size it would build to, or the reason the whole panel is unclickable. No refused arm (`offersFor`
@@ -743,23 +798,36 @@ function describeOfferRow(
     offer.buildId,
     offer.buildsToWidthMm,
   );
+  const isLocked = isOfferLocked(offer, availability);
   return {
     buildId: offer.buildId,
     label: availability.content.bodyLabel(offer.label),
-    secondaryLine: describeOfferSecondaryLine(offer, availability),
+    secondaryLine: describeOfferSecondaryLine(offer, availability, isLocked),
     isCurrent: offer.isCurrent,
     isDisabled:
       availability.editability.isReadOnly || !availability.isBodyProbeAttached,
+    ...(isLocked ? { isLocked: true as const } : {}),
     ...(thumbnailUrl === undefined ? {} : { thumbnailUrl }),
   };
 }
 
+/** The body in place is never locked: swapping a cabinet for its own type adds none. */
+function isOfferLocked(
+  offer: CatalogOffer,
+  { lockedTypes }: OfferRowAvailability,
+): boolean {
+  return !offer.isCurrent && lockedTypes.includes(offer.buildId);
+}
+
+/** Read-only and a probe still attaching say their own reason ahead of the lock: they keep the native `disabled`. */
 function describeOfferSecondaryLine(
   offer: CatalogOffer,
   { isBodyProbeAttached, editability, content }: OfferRowAvailability,
+  isLocked: boolean,
 ): string {
   if (editability.isReadOnly) return editability.disabledReason;
   if (!isBodyProbeAttached) return content.panel.probeUnavailable;
+  if (isLocked) return content.panel.offerLocked;
   return content.panel.offerSize(offer.buildsToWidthMm, offer.buildsToHeightMm);
 }
 

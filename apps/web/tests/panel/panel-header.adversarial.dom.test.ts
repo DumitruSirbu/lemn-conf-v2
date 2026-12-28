@@ -43,6 +43,7 @@ const EVERY_SAVE_STATUS: Readonly<Record<SaveStatus, true>> = {
   error: true,
   stopped: true,
   unauthorized: true,
+  "premium-locked": true,
   conflict: true,
 };
 const SAVE_STATUSES = Object.keys(EVERY_SAVE_STATUS) as SaveStatus[];
@@ -91,8 +92,8 @@ const A_FLAGGED_PRICE = {
 } as const;
 
 describe("the header's remove reason over every write access, save status and deletability (AC-H5, §7 row 13)", () => {
-  it("covers the whole product: 4 write accesses x 6 save statuses x 2 resume times x 2 deletabilities", () => {
-    expect(EVERY_CASE).toHaveLength(96);
+  it("covers the whole product: 4 write accesses x 7 save statuses x 2 resume times x 2 deletabilities", () => {
+    expect(EVERY_CASE).toHaveLength(112);
   });
 
   it.each(EVERY_CASE.map((headerCase) => [caseName(headerCase), headerCase]))(

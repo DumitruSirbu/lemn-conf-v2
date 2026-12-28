@@ -68,6 +68,7 @@ function reviewOf(
 ): ReviewView {
   const catalog = buildKitchenLBodyCatalog(cabinetDepthMmOf(design));
   return describeReview({
+    display: "shown",
     content,
     design,
     pricing: { ok: false, failure },
@@ -235,6 +236,7 @@ describe("8H criterion 15: a failure priceDesign itself returned", () => {
         const published = CONTENTS.map((content) =>
           JSON.stringify(
             describeReview({
+              display: "shown",
               content,
               design,
               pricing,

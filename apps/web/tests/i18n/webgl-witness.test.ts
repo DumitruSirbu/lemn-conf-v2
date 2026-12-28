@@ -4,25 +4,47 @@ import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 
 import { WebGLUnavailable } from "@/components/webgl-unavailable";
+import {
+  PriceBookProvider,
+  type PriceDisplay,
+} from "@/price/price-book-provider";
+import { NO_PRICE_BOOK } from "@/price/price-book-root";
 import ro from "@/messages/ro.json";
 import ru from "@/messages/ru.json";
 
-function renderClient(locale: "ro" | "ru", messages: typeof ro) {
+function renderClient(
+  locale: "ro" | "ru",
+  messages: typeof ro,
+  display: PriceDisplay = "shown",
+) {
   return renderToStaticMarkup(
-    createElement(NextIntlClientProvider, {
-      children: createElement(WebGLUnavailable, {}),
-      locale,
-      messages,
-      timeZone: "Europe/Chisinau",
+    createElement(PriceBookProvider, {
+      reviewMode: "quote",
+      catalogue: undefined,
+      root: NO_PRICE_BOOK,
+      display,
+      children: createElement(NextIntlClientProvider, {
+        children: createElement(WebGLUnavailable, {}),
+        locale,
+        messages,
+        timeZone: "Europe/Chisinau",
+      }),
     }),
   );
+}
+
+/** Both displays' markup together: a footnote has a form for a customer who is shown a price and one for a customer who
+ *  is shown none, and every leaf is drawn by one of them. */
+function renderClientInBothDisplays(locale: "ro" | "ru", messages: typeof ro) {
+  return `${renderClient(locale, messages, "shown")}${renderClient(locale, messages, "hidden")}`;
 }
 
 describe("webglUnavailable next-intl witness", () => {
   it("renders the complete Romanian client namespace without key or empty leakage", () => {
     const markup = renderClient("ro", ro);
+    const inBothDisplays = renderClientInBothDisplays("ro", ro);
     for (const message of Object.values(ro.webglUnavailable)) {
-      expect(markup).toContain(message);
+      expect(inBothDisplays).toContain(message);
     }
     expect(markup).not.toContain("webglUnavailable.");
     expect(markup).not.toContain(">undefined<");
@@ -33,11 +55,15 @@ describe("webglUnavailable next-intl witness", () => {
 
   it("renders Russian independently from Romanian on the client", () => {
     const russian = renderClient("ru", ru as typeof ro);
+    const russianInBothDisplays = renderClientInBothDisplays(
+      "ru",
+      ru as typeof ro,
+    );
     for (const message of Object.values(ru.webglUnavailable)) {
-      expect(russian).toContain(message);
+      expect(russianInBothDisplays).toContain(message);
     }
     for (const romanianMessage of Object.values(ro.webglUnavailable)) {
-      expect(russian).not.toContain(romanianMessage);
+      expect(russianInBothDisplays).not.toContain(romanianMessage);
     }
     expect(russian).not.toContain("webglUnavailable.");
     expect(russian).not.toContain(">undefined<");

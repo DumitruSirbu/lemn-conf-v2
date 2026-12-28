@@ -49,6 +49,7 @@ function figureOfReview(stored: PricedDesign): unknown {
     buildKitchenLBodyCatalog(DEFAULT_CABINET_DEPTH_MM),
   );
   const review = describeReview({
+    display: "shown",
     content: ro,
     design: DESIGN,
     pricing: { ok: true, priced: stored },

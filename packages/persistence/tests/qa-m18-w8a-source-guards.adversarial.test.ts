@@ -159,6 +159,7 @@ const EXPECTED_CONFLICT_CLAUSES: readonly string[] = [
   "configuration-statements.ts: (none)",
   "contact-submission-statements.ts: organization_id, client_request_id",
   "csp-report-statements.ts: organization_id, slot",
+  "daily-allowance-statements.ts: organization_id, account_id, day",
   "design-thumbnail-statements.ts: design_id",
   "kitchen-change-statements.ts: design_id",
   "kitchen-change-statements.ts: organization_id, day_key",

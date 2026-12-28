@@ -47,6 +47,7 @@ const SAVE_STATUS_BY_NAME: Readonly<Record<SaveStatus, SaveStatus>> = {
   error: "error",
   stopped: "stopped",
   unauthorized: "unauthorized",
+  "premium-locked": "premium-locked",
   conflict: "conflict",
 };
 

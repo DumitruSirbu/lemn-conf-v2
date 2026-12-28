@@ -31,6 +31,7 @@ const SEEDED = priceAndProject(KITCHEN_L_DESIGN);
 
 function reviewViewOf(kitchen: PricedKitchen): ReviewView {
   return describeReview({
+    display: "shown",
     content: ro,
     design: kitchen.design,
     pricing: kitchen.pricing,

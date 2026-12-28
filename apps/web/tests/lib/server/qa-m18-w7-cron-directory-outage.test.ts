@@ -8,12 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as backupDesignsRoute } from "../../../src/app/api/cron/backup-designs/route";
 import { GET as backupPresetsRoute } from "../../../src/app/api/cron/backup-presets/route";
 import { GET as backupPriceDashboardRoute } from "../../../src/app/api/cron/backup-price-dashboard/route";
+import { GET as pruneDailyAllowanceRoute } from "../../../src/app/api/cron/prune-daily-allowance/route";
 import { GET as pruneRateLimitsRoute } from "../../../src/app/api/cron/prune-rate-limits/route";
 import { GET as staffChangeDigestRoute } from "../../../src/app/api/cron/staff-change-digest/route";
 import { useOrganizationDirectory } from "../../support/request-world";
 
 /**
- * M18 W7 QA probe 10: the five crons list the organizations before they run for any of them, and a directory that cannot
+ * M18 W7 QA probe 10: the six crons list the organizations before they run for any of them, and a directory that cannot
  * answer is one failure line and a `503` for each. The failure's closed kind is on the line; the variable that is wrong is
  * on it **only** for `misconfigured` (`DATABASE_URL`, the name and never the value); and nothing of an error's message or
  * cause, a connection string among them, reaches a line or a body. The directory's own error carries the secret in its
@@ -68,6 +69,11 @@ const CRONS: readonly (readonly [
     "backup-price-dashboard",
     backupPriceDashboardRoute,
     (line) => line.stage === "organizations",
+  ],
+  [
+    "prune-daily-allowance",
+    pruneDailyAllowanceRoute,
+    (line) => line.event === "daily-allowance-prune-organizations-unavailable",
   ],
   [
     "prune-rate-limits",

@@ -99,6 +99,7 @@ function settingsViewFor(
     selections: design.settings,
   };
   return describeGlobalSettings({
+    display: "shown",
     deepCabinetPercent,
     content: ro,
     pricing: priceDesign(pricingInput),

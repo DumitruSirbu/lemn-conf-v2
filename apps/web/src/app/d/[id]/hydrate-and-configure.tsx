@@ -5,6 +5,7 @@ import type { DesignRevision } from "@lemnaria/persistence";
 import { useEffect } from "react";
 
 import { ConfigureScreen } from "@/app/configurator/configure/configure-screen";
+import { NOTHING_LOCKED } from "@/entitlement/cabinet-locks";
 import { sessionConfigurationRepository } from "@/persistence/fetch-configuration-repository";
 import {
   PresetUpdateCandidateProvider,
@@ -12,6 +13,7 @@ import {
 } from "@/preset/preset-authoring-store";
 import {
   ConfiguratorSnapshotProvider,
+  applyCabinetLocksInBrowser,
   hydrateSessionStoreInBrowser,
 } from "@/store/configurator-snapshot";
 import { useConfiguratorStore } from "@/store/configurator-store";
@@ -26,12 +28,17 @@ export function HydrateAndConfigure({
   designId,
   revision,
   presetUpdateCandidate,
+  cabinetLocks,
 }: {
   design: Design;
   designId: DesignId;
   revision: DesignRevision;
   /** The server's hint that this design may be a preset's working copy, so the first frame can draw update mode. */
   presetUpdateCandidate: boolean;
+  /** The cabinet types this visitor may not add, as the server decided at this load. Absent is nothing locked, and it
+   *  empties the store's list: a list kept from an earlier visit (before a pass, or before signing in) must not outlive
+   *  the server's newer answer. */
+  cabinetLocks?: readonly string[];
 }) {
   // `"checking"`, not a guess: this page's own request could not carry the `Path=/api/designs/{id}` write-token
   // cookie, so nothing here knows. `useWriteAccessProbe` asks the one route that does, and until it answers the
@@ -41,6 +48,7 @@ export function HydrateAndConfigure({
     loaded,
     (session) => session.designId === designId,
   );
+  applyCabinetLocksInBrowser(cabinetLocks ?? NOTHING_LOCKED);
   useWriteAccessProbe(designId);
   usePresetAuthoringProbe(designId);
   return (

@@ -50,6 +50,7 @@ function noBookInput(
   overrides: Partial<DescribeGlobalSettingsInput> = {},
 ): DescribeGlobalSettingsInput {
   return {
+    display: "shown",
     content: ro,
     pricing: NO_BOOK_REFUSAL,
     offer: NO_TIER_OFFER,

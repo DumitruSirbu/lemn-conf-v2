@@ -1209,6 +1209,38 @@ because the organization could not be told. No other field is added, and the clo
 policy-name shape check are unchanged. This is the rule of [ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)'s
 2026-12-14 note (D3); the plan assigned the call sites to its Phase B slices (B4a, B4b).
 
+## Dated note, 2026-12-27, on D8 and Amendment B item 1 — in a consumer organization every mint stores its account (M21 W4; the scribe; the earlier text is not edited)
+
+Recorded from the [W4 plan](../milestones/M21-W4-server-checks-plan.md) (§2.3, §8) and the code at `7fe98cf9` on
+`claude/m21-free-limits-aef6a8`, not merged [source-verified: `apps/web/src/lib/server/entitlement/consumer-mint.ts`,
+`apps/web/src/app/api/designs/route.ts:140-163`]. D8 says a design minted while signed in stores `account_id`. For an
+organization of kind `consumer` that is now the only way to mint:
+
+- **A signed-in, confirmed client's mint always stores that account**, the one the session names and the day's allowance
+  was spent for (ADR 0147, amendment of 2026-12-27). The account is read once, from the session, never from the request.
+- **No session answers 401** `SIGN_IN_REQUIRED`. **A session without `design.edit.own` answers 403**
+  `VERIFIED_CLIENT_ACCOUNT_REQUIRED`: an unconfirmed address, an operator, an administrator. Nothing is written, no
+  cookie is set, and no visitor is resolved.
+- **This supersedes Amendment B item 1's line** *"A design minted by a staff session is stored as a visitor's, with no
+  `account_id`"* **for consumer organizations only**: there a staff session is refused with 403 and mints nothing. In a
+  manufacturer organization that line stands and its mint is unchanged (`accountIdToOwnNewDesign`). Amendment B's other
+  lines (the claim routes, `claimable: 0`) are not touched.
+
+## Dated note, 2026-12-27, on D9 — on a write-token save in a consumer organization, the token decides who may write and the signed-in client's own pass decides whether premium cabinets may be added (M21 W4; the scribe; the earlier text is not edited)
+
+Same sources as the note above, plus `apps/web/src/lib/server/entitlement/premium-save-check.ts` and
+`apps/web/src/app/api/designs/[id]/route.ts:197-285` [source-verified at `7fe98cf9`].
+
+- **Who may write is unchanged.** The write token alone authorises a write-token save; a session grants nothing on an
+  unclaimed design. The new check only ever refuses; `saveAuthorized`'s own predicate stays the authority to write.
+- **Whose pass counts.** On the account arm, the credential's account. On the write-token arm, only for a same-site
+  request, the signed-in client's own account, if its session holds `design.edit.own`. **Never the design owner's
+  pass.** No session, a cross-site request, or a session without `design.edit.own` (staff) has no account, no pass, and
+  the free entitlements: such a save cannot add a premium cabinet, even when the design's owner holds a pass.
+- **When.** Only when the candidate holds a gated or unresolved body; the stored row is then read under the save's own
+  credential, so a caller who could not write the design gets today's 403 or 409, never the 422. The pass is read only
+  when premium is added. A pass that cannot be read answers 503 and writes nothing.
+
 ## Note, 2026-12-28 — `organization.manage`
 
 M20 W0 adds the capability `organization.manage` (settings and team), held by `administrator` only. No route asks for it

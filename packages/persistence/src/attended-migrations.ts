@@ -20,4 +20,6 @@ export const ATTENDED_MIGRATIONS: readonly string[] = [
   "0055_organization_has_no_default.sql",
   "0057_create_organization_settings.sql",
   "0060_guard_provisioning_inserts.sql",
+  "0061_create_daily_allowance_usage.sql",
+  "0062_create_account_premium_passes.sql",
 ];

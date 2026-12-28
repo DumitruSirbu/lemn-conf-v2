@@ -1,9 +1,11 @@
 import type {
   CspReportStore,
+  DailyAllowanceStore,
   FakeCspReportTables,
   FakeRateLimitTables,
   OrganizationDirectory,
   OrganizationId,
+  PremiumPassStore,
   RateLimitStore,
 } from "@lemnaria/persistence";
 
@@ -19,6 +21,9 @@ export interface RequestWorldState {
   cspReportTables: FakeCspReportTables | undefined;
   readonly rateLimitStores: Map<OrganizationId, RateLimitStore>;
   readonly cspReportStores: Map<OrganizationId, CspReportStore>;
+  /** Only the consumer organizations a test registered: no other organization has either store. */
+  readonly dailyAllowanceStores: Map<OrganizationId, DailyAllowanceStore>;
+  readonly premiumPassStores: Map<OrganizationId, PremiumPassStore>;
   hostSourceBefore: { readonly value: string | undefined } | undefined;
 }
 
@@ -32,6 +37,8 @@ export interface RequestWorldApi {
   currentOrganizationDirectory(): OrganizationDirectory;
   rateLimitStoreOf(organization: OrganizationId): RateLimitStore;
   cspReportStoreOf(organization: OrganizationId): CspReportStore;
+  dailyAllowanceStoreOf(organization: OrganizationId): DailyAllowanceStore;
+  premiumPassStoreOf(organization: OrganizationId): PremiumPassStore;
 }
 
 declare global {
@@ -62,6 +69,8 @@ export function worldState(): RequestWorldState {
     cspReportTables: undefined,
     rateLimitStores: new Map(),
     cspReportStores: new Map(),
+    dailyAllowanceStores: new Map(),
+    premiumPassStores: new Map(),
     hostSourceBefore: undefined,
   };
   return globalThis.lemnariaRequestWorld;

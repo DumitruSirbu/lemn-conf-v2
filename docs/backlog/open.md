@@ -26,6 +26,67 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 456. A stored material or hardware id the catalogue lacks reads "Indisponibil" on the review and as the default in the settings sheet — RECORDED 2026-12-28 (M21 W7 logic review)
+
+**What.** [src, by reading] For a consumer design stored with, say, `hardwareTierId: "hardware.gone"`, the review and the PDF print *"Indisponibil"* (`kitchen-specification.ts`), and the settings sheet opens with the default checked (`global-settings-model.ts`, its older rule). Consumers are offered catalogue ids only, so it needs an id removed from the catalogue later. **Fix direction.** Decide when an id is first retired. **Owner:** unassigned.
+
+## 455. The registration and profile pages tell a consumer about "oferta ta" — RECORDED 2026-12-28 (M21 W7 logic review)
+
+**What.** [src] `accountRegister.phoneHint` and `accountProfile.phoneHint` say *"Îl folosim doar ca să te putem suna despre oferta ta"* on every organization's pages (`register-form.tsx`, `profile-form.tsx`). A consumer organization gives no offer (ADR 0197), so the sentence is untrue there. It predates M21. **Fix direction.** A consumer wording, or no phone field there; the owner approves the text. **Owner:** unassigned.
+
+## 454. Two Romanian texts that look wrong — RECORDED 2026-12-28 (M21 W7 close; coordinator)
+
+**What.** [src: `apps/web/src/messages/ro.json`, read 2026-12-28] (1) `globalSettings.depthWarning` and `depthWarningWithoutPrice` speak of the worktop (*"adâncimea blatului"*) under the group *"Adâncimea dulapurilor"*. (2) `sessionExpiredSheet.body` says *"Bucătăria rămâne deschisă aici"* and `returnNote` says *"Modificările nesalvate nu se păstrează"*; the coordinator reads the pair as saying the kitchen stays open and that changes are lost, which look contradictory [coordinator's reading; not verified against the screen]. **Fix direction.** The owner approves the wording. **Owner:** the owner.
+
+## 453. A real iPhone check of the consumer PDF — RECORDED 2026-12-28 (M21 W7 close)
+
+**What.** Nothing of W7 ran in Safari or on an iPhone: the download after an asynchronous gap, the visible *"Deschide PDF-ul"* link, and canvas memory at 1280 x 960 are unmeasured (W7 plan §3.3, §9). Captures were Chromium at 390 and 1440. **Owner:** owner or coordinator, before a public launch.
+
+## 452. A price word typed into a translation override reaches the consumer PDF — RECORDED 2026-12-28 (M21 W7 close)
+
+**What.** [coordinator, relayed] The PDF's no-price guard (plan C-4) tests the deployed message files. A staff translation override that puts a price word in a consumer-facing key is merged over them (ADR 0188) and would be printed. **Fix direction.** Reject, or ignore for the PDF, an override matching `priceWordsIn`. **Owner:** unassigned.
+
+## 451. The deploy job exposes the production migration credential to the install step — RECORDED 2026-12-28 (M21 W7 close; security review, coordinator)
+
+**What.** [src: `.github/workflows/deploy.yml`] `MIGRATION_DATABASE_URL` is set in the job's `env` (lines 64 to 71 at the time of reading), and `pnpm install --frozen-lockfile` (line 83) runs under it, so install scripts of every dependency, including the one W7 added (jsPDF and its optional packages), could read it. W7 blocks `core-js`'s script only. **Fix direction.** Scope the variable to the migrate step. **Owner:** the owner decides.
+
+## 450. An overflowing kitchen's 3D box can still be loading when the PDF captures it — RECORDED 2026-12-28 (M21 W7 close; coordinator)
+
+**What.** [coordinator, relayed] In a kitchen with bodies past a wall, the picture's box was seen still loading at capture. **Not investigated.** The plan's rule is to omit an image that fails (C-9), so the PDF should still be made. **Owner:** unassigned.
+
+## 449. Neighbouring cabinets are cropped at the edge of a wall's picture — RECORDED 2026-12-28 (M21 W7 close; coordinator)
+
+**What.** [coordinator, relayed] In a wall's fitted view, cabinets of the next wall can be cut by the frame's edge. Related to the known limit in ADR 0207 decision 5. **Owner:** unassigned.
+
+## 448. A painted kitchen's colour is printed as a code (#eceeeb) — RECORDED 2026-12-28 (M21 W7 close; coordinator)
+
+**What.** [coordinator, relayed] The PDF's colour line for a painted kitchen shows the hexadecimal code, not a word the customer knows. **Fix direction.** A name from a palette key, or a swatch. **Owner:** unassigned.
+
+## 447. In a narrow L the live wall-A view is hidden by B's cabinets — RECORDED 2026-12-28 (M21 W7 close; coordinator)
+
+**What.** [coordinator, relayed from W7's captures] In L rooms of 900 to 1000 mm by 6000 mm, the live preset for wall A stands where B's cabinets block it; the live view cuts nothing in an L (ADR 0132 A2, corrected by a dated note of 2026-12-28). Pre-existing, not W7's. The still has its own cutaway (ADR 0207 decision 5). **Fix direction.** Cut away in the live view too, or move the eye; a product decision. **Owner:** unassigned.
+
+## 445. A labelled price estimate for consumers, maybe later — RECORDED 2026-12-27 (M21 W5 close; owner, relayed)
+
+**What.** The owner, relayed by the coordinating session: *"Maybe we can only send a estimation with a clear claim that this is only a estimation based on internet researches and not a real price"*. Consumer organizations show no price in version one ([ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md), dated amendment 2026-12-27). This is a "maybe", **not to be built now**, with no wave and no source for such an estimate. **Depends on.** The owner's go, and ADR 0198 (the marketplace send, Proposed). **Owner:** unassigned.
+
+## 444. The account copy route's allowance refusal reads as a generic rate limit — RECORDED 2026-12-27 (M21 W5 close; W5 plan N9)
+
+**What.** [doc: W5 plan §10 N9, W4 plan §2.9] A copy of a kitchen from the account that is refused by the daily allowance reaches the client as `rate-limited`, not as the allowance's own code, so the customer is not told the day's free kitchens are spent. Not fixed in W5. **Fix direction.** Add the code to that route's wire, and word it as the mint's refusal is worded. **Owner:** unassigned.
+
+## 443. Sign-in from Step 1 cannot return to the room — RECORDED 2026-12-27 (M21 W5 close; W5 plan N6)
+
+**What.** [doc: W5 plan §3.e, §10 N6] The 401 `SIGN_IN_REQUIRED` prompt links to the login page, and `returnTo` accepts only `/{locale}/d/{id}` (`apps/web/src/account/return-path.ts`), while Step 1 has no design yet. So signing in lands at the start of the configurator. **Fix direction.** Widen `returnTo` to the room page, as a separate item **with a security review**. **Owner:** unassigned.
+
+## 442. The whole price book still reaches a consumer page's data — RECORDED 2026-12-27 (M21 W5 close; W5 plan N3, §3.a row 12)
+
+**What.** [doc: W5 plan §3.a row 12, §10 N3] W5 hides prices at render time by a display value decided on the server. `withActivePriceBook` still passes the whole active book to the client as a prop, so it travels in the page payload of every page it wraps. Today organization 1 has no book to ship (W5 plan F1), so nothing leaks. **Must be settled before any consumer organization gets a price book:** either the book is not handed to a consumer page, or the owner accepts that the payload carries it. W7's plan recommends a price-free catalogue instead of seeding a book, so none would be needed; that is a recommendation in a plan, not built. **Dated 2026-12-28:** W7 built that catalogue on the branch `claude/m21-free-limits-aef6a8` (not merged; [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md) decision 1), so no book is needed. This item **stays open**: it still binds if a book is ever seeded for a consumer organization. **Owner:** unassigned.
+
+
+## 440. The rule "one organization's failure fails the night" exists in three copies — RECORDED 2026-12-25 (M21 W3 offline part)
+
+**What.** The rule (an empty or failing organization list answers failure; one organization's failure does not skip the rest and makes the night `failed`) is written out in three places: `pruneEveryOrganization` (`apps/web/src/lib/server/rate-limit/prune-rate-limits.ts:121`), the staff digest (`runStaffChangeDigestForEveryManufacturer`, `apps/web/src/lib/server/staff/run-staff-change-digest-for-manufacturers.ts:61`), and `runForListedOrganizations` (`apps/web/src/lib/server/organization/run-for-listed-organizations.ts:47`, built in M21 W3, used only by `pruneDailyAllowance`). The helper's own doc comment says to change all three together. **Fix direction.** Fold the first two into the helper. **When:** after M23 merges, because it edits Lemnaria's rate-limit job and M23's diff. **Owner:** unassigned.
+
 ## 430. Two M10 release-note items were owed and had no backlog entry — RECORDED 2026-12-25 (documentation clean-up)
 
 **What.** The archived M10 release notes (`docs/archive/m10-price-dashboard-release-notes.md`) name two items no other record
@@ -297,6 +358,8 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
 **What.** Report 02 §6 idea 1, ranked first for fit; priced in credits. **Depends on.** P4 (credits). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
+*Note 2026-12-27:* the consumer organizations' **simple free PDF** (cabinet list, sizes, materials, hardware, a few images, no prices) is planned as M21 W7, [`M21-consumer-pdf-plan.md`](../milestones/M21-consumer-pdf-plan.md) §3.7. It builds the shared parts once (the room, settings and cabinet sections, the font, the writer, the fitted capture views). It is **not** this item: the dimensioned plan, elevations, cut list and the price in credits stay here. W7 is planned and not built.
+
 ## 371. The platform launch gate — RECORDED 2026-12-11 (platform roadmap, P8)
 
 **What.** Pen test scoped to tenancy, auth, domains, payments and webhooks; Neon PITR raised to 7 days (a paid plan; ties to M18 Q5 and OD-6, since report 07 §6 puts the database provider itself in question); encrypted EU backups and a timed restore drill; secret scanning and dependency audit; error monitoring in the EU with PII scrubbing; edge limits and bot protection on forms; SEC-001; `pnpm gate:launch-placeholders` (report 03 §8). M9 already owns a single-shop launch gate; the architect recommends re-planning M9 as this gate (OD-13). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3 *Gates*. **Owner:** the owner (OD-13).
@@ -447,7 +510,7 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
 ## 335. M8B accounts: unbuilt follow-ups and owner items carried from the archived plans — RECORDED 2026-12-11 (documentation cleanup)
 
-**What.** M8B shipped as PR #14 (2026-10-25). The plans in `milestones/done/` ([login-register](../milestones/done/M8B-login-register-plan.md), [lot1](../milestones/done/M8B-account-screens-lot1-review.md), [lot2](../milestones/done/M8B-account-screens-lot2-plan.md), [lot3](../milestones/done/M8B-account-screens-lot3-plan.md), [customer profiles](../milestones/done/M8B-customer-profiles.md)) still name items no record shows done: (1) **GDPR, retention and erasure waves** of the customer-profiles plan (erasure must also remove thumbnails, entry 311); (2) the **login back-off** (plan [`M8B-login-backoff-design.md`](../milestones/M8B-login-backoff-design.md), Planned, no code: source-verified by the coordinator) and the **`@lemnaria.md` mail sender** ([`M8B-mail-sender-lemnaria-md.md`](../milestones/M8B-mail-sender-lemnaria-md.md), Planned; the only SMTP sender is Gmail), both still in `milestones/`; (3) the e-mail change is gated by `EMAIL_CHANGE_ENABLED = false` (Lot 2 S13e, enablement, was blocked on grant 4b, a preview SQL check and a visual pass; whether it was enabled is not recorded); (4) owner questions O19 to O27 of Lot 2 and the Lot 3 retention and erasure question for notes, audit rows and invitations. **Wanted.** Confirm each against code and the runbook before treating it as open or closed. **Owner:** the owner and the architect.
+**What.** M8B shipped as PR #14 (2026-10-25). The plans in `milestones/done/` ([login-register](../milestones/done/M8B-login-register-plan.md), [lot1](../milestones/done/M8B-account-screens-lot1-review.md), [lot2](../milestones/done/M8B-account-screens-lot2-plan.md), [lot3](../milestones/done/M8B-account-screens-lot3-plan.md), [customer profiles](../milestones/done/M8B-customer-profiles.md)) still name items no record shows done: (1) **GDPR, retention and erasure waves** of the customer-profiles plan (erasure must also remove thumbnails, entry 311); (2) the **login back-off** (plan [`M8B-login-backoff-design.md`](../milestones/M8B-login-backoff-design.md), Planned, no code: source-verified by the coordinator) and the **`@lemnaria.md` mail sender** ([`M8B-mail-sender-lemnaria-md.md`](../milestones/M8B-mail-sender-lemnaria-md.md), Planned; the only SMTP sender is Gmail), both still in `milestones/`; (3) the e-mail change is gated by `EMAIL_CHANGE_ENABLED = false` (Lot 2 S13e, enablement, was blocked on grant 4b, a preview SQL check and a visual pass; whether it was enabled is not recorded); (4) owner questions O19 to O27 of Lot 2 and the Lot 3 retention and erasure question for notes, audit rows and invitations; (5) added 2026-12-26, from M21 W3: an account's deletion must also remove its row in `account_premium_passes` (`0062`, which nothing prunes and the application role may not delete) and its rows in `daily_allowance_usage` (`0061`, pruned after 35 days), and the export of a person's own data must name both. **Wanted.** Confirm each against code and the runbook before treating it as open or closed. **Owner:** the owner and the architect.
 
 ## 334. M8C and M8D owner obligations carried from the archived plans — RECORDED 2026-12-11 (documentation cleanup)
 
@@ -2424,6 +2487,12 @@ measurement, 2026-10-09: see below.)** Widening the
 lock to cover saves would contradict the plan's decision D2 (nothing but the mint rotates).
 **Recorded to tell the owner**, per the close-out; not fixed here. No owner yet; no phase.
 
+**Dated 2026-12-28 (M21 close; relayed by the coordinating session, nothing re-run by the scribe).** In main's CI run 52176751903
+(`f6c8bd60`), mobile e2e shard 6/14 failed one test, `qa-7e3b-s6-lock.adversarial`, *"release timing, round 3"*; the same code
+passed every browser job on pull request 40. **Read as flaky [inference, not proven].** Entry 125's triage (resolved.md) already
+classed that test's rounds as this race, from a failure signature, and did not reproduce it (144 rounds, 0 failed). This line is
+a second sighting, not a new entry; the cause is not investigated. Related: 293, 332.
+
 **Measured 2026-10-09 [QA-run by the agent `m8-e2e-triage` at `af55c16`, relayed; traces in the session scratchpad].** The sentence
 struck above is contradicted: the mobile two-tab spec (`qa-7e3b-s6-two-tab-convergence.adversarial.e2e.spec.ts`) failed **12 of 100
 rounds under eight workers** and **1 of 10 in a whole `CI=1` run**; alone 0 of 100, one worker 0 of 40 (250 rounds, 13 failed in all;
@@ -3812,7 +3881,7 @@ remains** for the account. **Owner:** the account-erasure wave (not scheduled).
 
 **Wanted.** Give each active branch its own test database, or serialise the gates. **Owner:** owner.
 
-## 441. A landing page on the platform's main domain — RECORDED 2026-12-26 (owner, relayed by the M18 session)
+## 446. A landing page on the platform's main domain — RECORDED 2026-12-26 (owner, relayed by the M18 session)
 
 **Owner's words (relayed).** "on main domain will be the the landing page that will describe the app , what it can do with mini videos and
 clear ui, from it will be for manufacturers and for simple users 2 types of registrsation. There will be published pricing and other
@@ -3821,7 +3890,7 @@ details, but now lets focus on app not on landing"
 **What.** A page on the bare platform domain that describes the app with short videos, publishes the pricing, and leads to two kinds of
 registration: manufacturers and ordinary users. **Not now:** no work starts on it until the owner asks. M23's sign-up covers manufacturers
 only. **Until then** the bare domain is owner question Q-H-1 in `docs/milestones/M23-blocked-and-owner-questions.md`. Numbered 441
-because M21's branch uses the numbers up to 440. **Owner:** owner.
+on `main` until 2026-12-28; renumbered 446 at M21's merge, because M21's records already used 441 to 445. **Owner:** owner.
 
 ## 427. The M23 test audit was partial, and three of its findings are open — RECORDED 2026-12-26 (M23 W6)
 
