@@ -158,8 +158,8 @@ export interface StaffAuditStore {
   /** Writes exactly one row or throws a `StaffAuditStoreError`. */
   record(record: StaffAuditRecord): Promise<void>;
   /**
-   * Newest first, by `(occurred_at desc, id desc)`. `visibility` is required, with no default: under `sent-only` a row
-   * that names a kitchen that exists and was never sent is in no page and no total.
+   * Newest first, by `(occurred_at desc, id desc)`. Under `sent-only` a row naming a kitchen that exists and was never
+   * sent is in no page and no total.
    */
   page(
     request: StaffAuditPageRequest,

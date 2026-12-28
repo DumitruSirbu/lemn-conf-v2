@@ -2,7 +2,11 @@ import "server-only";
 
 import type { NextResponse } from "next/server";
 
-import type { Capability } from "@lemnaria/configurator-domain";
+import {
+  staffKitchenVisibilityOf,
+  type Capability,
+  type StaffKitchenVisibility,
+} from "@lemnaria/configurator-domain";
 import type { OrganizationId, OrganizationKind } from "@lemnaria/persistence";
 
 import {
@@ -28,8 +32,8 @@ export type StaffAdmission =
       readonly session: SignedInSession;
       /** The organization the admission resolved, for the caller to pass down rather than resolve again. */
       readonly organization: OrganizationId;
-      /** The kind of the same resolution: what decides the kitchens and the pages this organization's staff have. */
-      readonly organizationKind: OrganizationKind;
+      /** The kitchens this organization's staff may reach, decided once from the kind of the same resolution. */
+      readonly kitchenVisibility: StaffKitchenVisibility;
     }
   | { readonly kind: "refused"; readonly response: NextResponse };
 
@@ -124,7 +128,12 @@ async function admitSeenStaff(
   const check = requireCapability(session, capability);
   if (check.kind === "allowed" && session.kind === "signed-in") {
     return {
-      admission: { kind: "admitted", session, organization, organizationKind },
+      admission: {
+        kind: "admitted",
+        session,
+        organization,
+        kitchenVisibility: staffKitchenVisibilityOf(organizationKind),
+      },
       lastSeenAt,
     };
   }

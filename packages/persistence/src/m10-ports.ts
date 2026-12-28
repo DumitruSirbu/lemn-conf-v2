@@ -452,7 +452,7 @@ export interface MarkKitchenSeenRequest {
   readonly displayedRevision: DesignRevision;
   /** `kitchen-seen`, naming the design. */
   readonly audit: DashboardAuditRecord;
-  /** Required, with no default: under `sent-only` an unsent kitchen is `not-found`. */
+  /** Required, no default: under `sent-only` an unsent kitchen is `not-found`. */
   readonly visibility: StaffKitchenVisibility;
 }
 
@@ -463,8 +463,8 @@ export const DISPLAYED_REVISION_AHEAD = Object.freeze({
 export type DisplayedRevisionAhead = typeof DISPLAYED_REVISION_AHEAD;
 
 /**
- * `not-found` is the one kitchen refusal: unknown, malformed, deleted by its client, or an unsent draft (P-L3-4), and
- * under `sent-only` any unsent kitchen.
+ * `not-found` is the one kitchen refusal: unknown, malformed, deleted by its client, an unsent draft (P-L3-4), or, under
+ * `sent-only`, any unsent kitchen.
  *
  * `ok` carries `changedAfterSeen`: whether the kitchen's revision still differs from its effective seen revision once the
  * mark is stored (`greatest(held, displayed)`, taken with the latest request's), computed by the statement that wrote the

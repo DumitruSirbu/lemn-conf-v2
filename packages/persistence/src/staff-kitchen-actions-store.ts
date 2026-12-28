@@ -97,7 +97,7 @@ export type StaffActingSession = Pick<
   "sessionTokenHash" | "idleLifetimeSeconds"
 >;
 
-/** The three requests below each carry `visibility`, required and with no default: the kitchens the staff may act on. */
+/** The three requests below each carry a required `visibility`: the kitchens the staff may act on. */
 export interface AddStaffNoteRequest {
   readonly session: StaffActingSession;
   readonly designId: string;
@@ -127,7 +127,7 @@ export interface UnhideKitchenRequest {
 
 /**
  * `kitchen-not-found` answers an unknown id, a malformed id, a kitchen its client deleted, and a visitor's unsent draft
- * alike, and under `sent-only` any unsent kitchen: the one kitchen refusal.
+ * alike, and, under `sent-only`, any unsent kitchen: the one kitchen refusal.
  *
  * The answer a route gives: `added` is `201` with the note; `kitchen-not-found` is the byte-identical kitchen refusal
  * every staff route gives.

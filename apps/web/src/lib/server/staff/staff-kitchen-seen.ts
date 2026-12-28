@@ -2,10 +2,7 @@ import "server-only";
 
 import type { NextResponse } from "next/server";
 
-import {
-  isDesignId,
-  staffKitchenVisibilityOf,
-} from "@lemnaria/configurator-domain";
+import { isDesignId } from "@lemnaria/configurator-domain";
 import type {
   DesignRevision,
   MarkKitchenSeenResult,
@@ -71,7 +68,7 @@ export async function markKitchenSeenAsStaff(
       session: actingSessionOf(cookies),
       entry: { action: "kitchen-seen", detail: {} },
     },
-    visibility: staffKitchenVisibilityOf(admission.organizationKind),
+    visibility: admission.kitchenVisibility,
   });
   return answerOfSeen(result, { organization, designId });
 }

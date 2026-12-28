@@ -13,7 +13,6 @@ import {
   presetFromCustomerDesign,
   presetRoomOf,
   refusalOfPresetCandidate,
-  staffKitchenVisibilityOf,
   tierRef,
   type BodyCatalog,
   type CustomerDesignRefusal,
@@ -134,11 +133,7 @@ export async function makePresetFromKitchenAsStaff(
   if (limited !== undefined) return limited;
   const body = await readBody(request);
   if (body.kind === "refused") return refused(organization, body.response);
-  return makeFromKitchen(
-    fromKitchen,
-    body.value,
-    staffKitchenVisibilityOf(admission.organizationKind),
-  );
+  return makeFromKitchen(fromKitchen, body.value, admission.kitchenVisibility);
 }
 
 type BodyReading =

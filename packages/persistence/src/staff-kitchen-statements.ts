@@ -44,9 +44,9 @@ import {
  * seen mark stays in the list, the count and the reading. It is a conjunct beside the constants below, never inside
  * them, so each constant is still the one text every copy of it is compared with.
  *
- * **Which kitchens (M20 Q5) is one more conjunct, `(d.sent_at is not null or ${includesUnsent}::boolean)`**, in the list's
- * `matching` and in the kitchen's `where`, beside `STAFF_VISIBLE_PREDICATE` and never inside it. The consumer
- * organization's visibility is `sent-only`, so an unsent kitchen is in no total, page or reading.
+ * The list's `matching` and the kitchen's `where` also carry `(d.sent_at is not null or ${includesUnsent}::boolean)`,
+ * beside `STAFF_VISIBLE_PREDICATE` and never inside it, so under `sent-only` an unsent kitchen is in no total, page or
+ * reading (see ADR 0173).
  */
 
 /**

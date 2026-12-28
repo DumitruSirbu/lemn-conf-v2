@@ -6,7 +6,6 @@ import {
   isDesignId,
   isKitchenViewed3dVersion,
   readStaffKitchenQuery,
-  staffKitchenVisibilityOf,
   type KitchenViewed3dVersion,
   type StaffAuditEntry,
   type StaffKitchenQuery,
@@ -101,11 +100,7 @@ export async function listKitchensForStaff(
     request.headers,
   );
   if (limited !== undefined) return limited;
-  return servePage(
-    staffRequest,
-    reading.query,
-    staffKitchenVisibilityOf(admission.organizationKind),
-  );
+  return servePage(staffRequest, reading.query, admission.kitchenVisibility);
 }
 
 /**
@@ -131,7 +126,7 @@ export async function openKitchenForStaff(
   if (limited !== undefined) return limited;
   const reading = await getStaffKitchenReader(organization).readOne(
     designId,
-    staffKitchenVisibilityOf(admission.organizationKind),
+    admission.kitchenVisibility,
   );
   if (reading.kind === "none") return notFound(organization, designId);
   return serveKitchen(staffRequest, reading.kitchen);
@@ -161,7 +156,7 @@ export async function openKitchenIn3dForStaff(
   if (limited !== undefined) return limited;
   const reading = await getStaffKitchenReader(organization).readOne(
     designId,
-    staffKitchenVisibilityOf(admission.organizationKind),
+    admission.kitchenVisibility,
   );
   if (reading.kind === "none") return notFound(organization, designId);
   const shown = shownDesignOf(reading.kitchen, requested.version);

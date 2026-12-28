@@ -236,8 +236,7 @@ export interface StaffKitchenReader {
    * a request reference, so the screen's label must say the client's name. It is case-insensitive, and folds the
    * Romanian cedilla letters to their comma-below forms (`foldRomanianSearchText`) and nothing else.
    *
-   * `visibility` is required, with no default: under `sent-only` an unsent kitchen is in no segment, no total and no
-   * page, as if it did not exist.
+   * Under `sent-only` an unsent kitchen is in no segment, total or page, as if it did not exist.
    */
   listPage(
     query: StaffKitchenQuery,

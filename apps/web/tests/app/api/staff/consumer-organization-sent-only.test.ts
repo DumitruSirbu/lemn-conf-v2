@@ -58,11 +58,7 @@ const { GET: PRICES } = await import("@/app/api/staff/prices/route");
 const { GET: VERSIONS } = await import("@/app/api/staff/prices/versions/route");
 const { PUT: DRAFT } = await import("@/app/api/staff/prices/draft/route");
 
-/**
- * M20 Q5, W1: the consumer organization's staff see only the kitchens that were sent, and none of the price dashboard.
- * An unsent kitchen answers exactly as an unknown id does; a price route answers the empty `404` before the session is
- * read.
- */
+/** The consumer organization's staff see only sent kitchens, and a price route answers `404` before the session is read. */
 
 const NETWORK_HEADERS = { "x-forwarded-for": "192.0.2.10" };
 

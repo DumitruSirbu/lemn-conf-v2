@@ -24,9 +24,8 @@ import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
  * conflict target is `design_id`, which is unique across organizations, so a row of another organization is left alone
  * and the save finds the status moved.
  *
- * **Which kitchens (M20 Q5)** is one more conjunct beside the visibility test, `(d.sent_at is not null or
- * ${includesUnsent}::boolean)`, in every statement that looks the kitchen up (the unhide update has it bare). Under
- * the consumer organization's `sent-only` visibility an unsent kitchen is `kitchen-not-found` to every write.
+ * Every kitchen lookup also carries `(d.sent_at is not null or ${includesUnsent}::boolean)` (bare in the unhide update),
+ * so under `sent-only` an unsent kitchen is `kitchen-not-found` to every write (see ADR 0173).
  */
 
 /**

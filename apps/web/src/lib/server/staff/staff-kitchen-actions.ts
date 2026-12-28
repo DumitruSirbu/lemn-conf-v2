@@ -6,7 +6,6 @@ import {
   isDesignId,
   judgeNoteText,
   judgeRequestStatus,
-  staffKitchenVisibilityOf,
   type Capability,
   type RequestStatus,
   type StaffKitchenVisibility,
@@ -201,7 +200,7 @@ async function runStaffWrite<Input, Result>(
       write,
       request,
       bodyText,
-      staffKitchenVisibilityOf(admission.organizationKind),
+      admission.kitchenVisibility,
     );
   } catch (failure) {
     return answerOfStoreFailure({ ...write, organization }, failure);

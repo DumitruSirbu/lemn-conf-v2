@@ -27,9 +27,8 @@ import type { StaffAuditPageRequest } from "./staff-audit-store.js";
  * it everywhere. Whether a row is a preset action is the domain's reading, made after the statement
  * (`presetIdNamedBy`).
  *
- * **Which kitchens (M20 Q5)** is one more conjunct of the `filtered` CTE, so `total` and the paging agree: under
- * `sent-only` a row that names a kitchen that exists and was never sent is left out. A row naming a kitchen that no
- * longer exists, or that was sent and then deleted by its client, is listed as before.
+ * Under `sent-only` the `filtered` CTE leaves out a row naming a kitchen that exists and was never sent, so `total` and
+ * the paging agree; a row naming a missing or sent-then-deleted kitchen stays (see ADR 0173).
  */
 export function staffAuditPageStatement<Statement>(
   scope: StatementScope<Statement>,

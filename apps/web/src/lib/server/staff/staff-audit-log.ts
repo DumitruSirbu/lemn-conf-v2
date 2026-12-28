@@ -3,7 +3,6 @@ import "server-only";
 import type { NextRequest, NextResponse } from "next/server";
 
 import {
-  staffKitchenVisibilityOf,
   type StaffAuditEntry,
   type StaffKitchenVisibility,
 } from "@lemnaria/configurator-domain";
@@ -78,11 +77,7 @@ export async function readAuditLogForStaff(
     }),
   );
   if (refusal !== undefined) return refusal;
-  return servePage(
-    readRequest,
-    reading.request,
-    staffKitchenVisibilityOf(admission.organizationKind),
-  );
+  return servePage(readRequest, reading.request, admission.kitchenVisibility);
 }
 
 async function servePage(
