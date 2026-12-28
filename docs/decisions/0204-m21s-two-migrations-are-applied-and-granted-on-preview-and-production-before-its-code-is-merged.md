@@ -67,7 +67,8 @@ re-ran nothing against either database.
   known e-mail-change case whose grant is withheld on purpose (ADR 0197, note of 2026-12-24) [relayed].
 - The code was merged as pull request 42, `b5eaa5548ddda1847ff3a5c822234ea5c7dc2460`, 2026-12-28 20:30 UTC [git], and is
   live [relayed].
-- That the apply came before the merge, as decision 1 orders, is [inference]: the relay gives the merge's time and not the
-  apply's.
+- The order of decision 1 was kept [relayed, from that session's commands]: preview applied and granted before 20:27:46 UTC,
+  the production restore point it noted; production applied, granted and read back after that and before the merge at
+  20:30:33 UTC. The exact apply times were not recorded.
 
 The two migration files are frozen. A later change to either table is a new migration, from `0063`.

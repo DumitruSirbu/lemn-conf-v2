@@ -2,7 +2,7 @@
 
 This folder holds the plans of milestones that are still open. It is the plan and its ordering, not the
 current state. As of 2026-12-11 every milestone through M16, plus the open-fronts view (PR #25, ADR 0195), has
-shipped to main and is archived. M17, M18 (live 2026-12-24) and M19 have shipped since. The current phase is the
+shipped to main and is archived. M17, M18 (live 2026-12-24), M19 and M21 (live 2026-12-28) have shipped since. The current phase is the
 platform expansion, whose program is [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md).
 
 - **[`../STATUS.md`](../STATUS.md) is the source of truth for status.** The status column below was brought up to
@@ -26,7 +26,7 @@ it open. Deviating is a decision to record in `../decisions/`.
 | [M8B mail sender `@lemnaria.md`](M8B-mail-sender-lemnaria-md.md) | Follow-up to the shipped accounts: mail under the domain provider's SMTP. | Planned, nothing built (the only SMTP sender is Gmail, source-verified by the coordinator, 2026-12-11) |
 | [M23](M23-organization-sign-up.md) | Launch step L2 (roadmap §0): organization sign-up on its own host, verify first, then one transaction creates the organization, its first administrator, its `slug.sirbu.xyz` mapping and its per-organization seed rows (the singletons M18 W8a enables, a price book from the platform template); languages per organization; the platform rate-limit ceiling; Lemnaria's single-shop values made per organization; a command-line suspend. Proposes amending ADR 0197 d5 and ADR 0172 d7 (a provisioning role, no `BYPASSRLS`). | **Planned** 2026-12-12; being built on `claude/m23-organization-sign-up-1e51ff`, not merged; 7 waves (W0 to W6); entry gate (M18 merged and its §5.4 applied) met 2026-12-24 |
 | [M20](M20-organization-admin.md) | Launch step L3: the staff dashboard per organization: navigation gated by organization kind, translations moved to the platform organization (organization 1's overlay read by every organization), empty states, settings (name, languages, notification address, shop phone, logo), team invitations, and the route-level IDOR suite. | **Planned** 2026-12-12; nothing built; 7 waves (W1 to W7); entry gate: M23 merged |
-| [M21](M21-consumer-organization-free-limits-and-premium-cabinet-types.md) | Roadmap L4: organization 1's consumer accounts, one entitlement check, premium cabinet types shown locked, a daily free allowance counted at the mint, the no-price editor, English. Manufacturers unchanged. | **Merged and live** 2026-12-28 (PR #42, `b5eaa554`): W1 to W5 and W7 (the consumer PDF); W6 (English) is a follow-up outside M21. Plans not archived yet |
+| [M21 W6, English](M21-W6-english-plan.md) | English as the third platform locale. Moved out of M21, which is done; its own pull request. | Not started |
 | [M22](M22-credit-ledger-and-payment-port-with-a-mock-provider.md) | Roadmap L5: the append-only credit ledger (the only balance), the `PaymentGateway` port, a mock adapter refused in production, checkout, callback, reconciliation, spends wired to M21. ADR 0200. | **Planned** 2026-12-12; 6 waves (W1, W2, W3a, W3b, W4, W5); W1 (domain only) implemented (`b5f2d9fc`), merged into `m18-multi-tenant-foundation` 2026-12-12; W2 onward not started |
 
 ## Done milestones
@@ -47,7 +47,7 @@ All are archived in [`done/`](done/README.md) and must not be read.
 | M11 (PR #17) | M12 (direct push) | M13 (PR #18) |
 | M14 (PR #19) | M15 (PR #23) | M16 (PR #24) |
 | migration-environment-safety-check | M17 (PR #26) | M18 (PR #28) |
-| M19 (PRs #32, #33) | | |
+| M19 (PRs #32, #33) | M21 and its wave plans, W6 excepted (PR #42) | |
 
 ## Phase sequence and why it holds
 

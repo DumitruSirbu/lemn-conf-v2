@@ -4,11 +4,11 @@ Status: **Mixed, by who decided.** **Owner, typed in the M21 session on 2026-12-
 its helper packages, and ship Noto Sans) yes; Q1 (three materials, three hardware tiers, no accessory) yes; Q2 (a consumer's
 device without 3D gets the summary and a PDF without pictures) yes; Lemnaria unchanged. **Everything else below is the plan's
 own default (Q3 to Q7) or the architect's design, built on and not ruled by the owner. The owner has not yet approved the PDF's
-look or its new Romanian sentences** (list: [W7 plan §13.4](../milestones/M21-consumer-pdf-plan.md)). While Proposed in those
+look or its new Romanian sentences** (list: [W7 plan §13.4](../milestones/done/M21-consumer-pdf-plan.md)). While Proposed in those
 parts, nothing here says the owner accepted them.
 Date: 2026-12-28
 Type: Decision (the W7 plan's §3.1 to §3.4, recorded after the wave was built; written by the scribe)
-Milestone: M21 W7 ([plan](../milestones/M21-consumer-pdf-plan.md))
+Milestone: M21 W7 ([plan](../milestones/done/M21-consumer-pdf-plan.md))
 
 **Evidence tiers.** **[owner]** typed or relayed as above. **[coordinator]** relayed by the M21 session, not re-run by the
 scribe. **[src]** read in the tree by the scribe on 2026-12-28 (the tree has the fix round's edits uncommitted; symbols are cited,

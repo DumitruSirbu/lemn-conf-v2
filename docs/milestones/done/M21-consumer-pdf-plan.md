@@ -1,13 +1,13 @@
 # M21 W7 — A free PDF of the kitchen for consumer organizations: dispatch plan
 
-> **Dated 2026-12-28: merged and live** as pull request 42 (`b5eaa554`, 2026-12-28); `0061` and `0062` are applied on preview and
-> production. The status below is as of its own date.
+> **Closed 2026-12-28, archived. Do not read this to act.** M21 is merged (PR #42, `b5eaa554`) and live on preview and
+> production. Live knowledge: ADR 0204, ADR 0207, ADR 0197 (dated notes of 2026-12-27) and [`STATUS.md`](../../STATUS.md).
 
 > **STATUS (2026-12-28): BUILT ON THE BRANCH `claude/m21-free-limits-aef6a8`, NOT CLOSED, NOT MERGED.** Slices S1 to S7 are
 > committed (commits and evidence: §13). The fix round is `57b7a313` (§13.2) and the gate results are in §13.3. The logic
 > review found C-1 to C-16 and C-18 met by the code; C-17's captures passed, 18 of 18 in Chromium, again after the fix round. Owner answers of 2026-12-27 (typed in the M21 session): Q0 yes, Q1 yes, Q2 yes;
 > Q3 to Q7 stay defaults; the PDF's look and the new Romanian are **not approved** (§13.4). The decisions are recorded in
-> [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md).
+> [ADR 0207](../../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md).
 > Two deviations from §4: no organization name in the PDF, and the title is *"Bucătăria ta"*. The older banners below are
 > history.
 >
@@ -609,7 +609,7 @@ relayed; **the scribe ran nothing (no test, no format check) and copied each fig
 | `7f5d59da` | merge of `main` (M23, pull request 40, `f6c8bd60`) |
 | `058f7fad` | the censuses of M21 and M23 know each other's tables, pages and jobs |
 
-Built decisions: [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md).
+Built decisions: [ADR 0207](../../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md).
 `core-js`'s install script is blocked by `pnpm.neverBuiltDependencies` in the root `package.json` [src].
 
 ### 13.2 Fix round [coordinator]
@@ -629,8 +629,9 @@ limit, takes six clean-ups from the code-quality review, and closes the test aud
   found, fixed in `57b7a313`.
 - **Logic review:** no blocker; C-1 to C-16 and C-18 match the code. It corrected C-7's wording (the writer's code is also
   fetched) and gave backlog 455 and 456. **Visual review:** the coordinator read the captures and the sample PDFs. **PDFKit text extraction of a ro and a
-  ru sample (§6, owed outside CI):** **not reported to the scribe.** Sample PDFs exist in the shared notes folder (not opened).
-- **Test audit:** [`../test-audits/2026-12-28-m21-close.md`](../test-audits/2026-12-28-m21-close.md): one "cannot fail" row, **C-1**
+  ru sample (§6, owed outside CI):** done 2026-12-28 on the merged code, by the M21 session: one kitchen (U, 42 cabinets, 6 pages) written in
+  each language by the real writer; every text of the document model was found in PDFKit's extracted text, in both.
+- **Test audit:** [`../test-audits/2026-12-28-m21-close.md`](../../test-audits/2026-12-28-m21-close.md): one "cannot fail" row, **C-1**
   (`jspdf-import-census.test.ts`, "is pinned to 4.2.1 exactly, in the web package alone" reads only `apps/web/package.json`); by ADR
   0152 Amendment A it kept the milestone open; **fixed in `57b7a313`** (every workspace manifest is read, seen red). **U-1**
   (`download-pdf-button-census.test.ts`, a regex stops at `=>`): fixed there too (read through the TypeScript parser, seen red). The

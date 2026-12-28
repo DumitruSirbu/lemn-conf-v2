@@ -9,7 +9,7 @@
 > on branch `claude/payments-premium-l4-l5-775efe`; at the time of writing its files were an untracked draft, so
 > nothing below claims it is built, tested or merged. Governing record:
 > [ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md)
-> (Proposed). Sister plan: [`M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](M21-consumer-organization-free-limits-and-premium-cabinet-types.md)
+> (Proposed). Sister plan: [`M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](done/M21-consumer-organization-free-limits-and-premium-cabinet-types.md)
 > (L4), whose gated actions this milestone's W5 makes purchasable. Every wave follows [`../WORKFLOW.md`](../WORKFLOW.md);
 > QA gates review.
 
@@ -233,6 +233,21 @@ also true on a replay. Two rules follow.
   dispatch to settle; the invariant is the criterion (W5-1, W5-2).
 - **The premium pass is extended in the same statement as its spend**, reading the spend CTE's `returning`, so a
   refused or replayed spend extends nothing and a retried purchase extends once.
+
+### 5.7 Handed over from M21 (copied 2026-12-28, when its plans were archived)
+
+M21 is merged and live (`b5eaa554`). Its plans left these to W5, which writes the first premium pass:
+
+- **Bound `expires_at` when writing it.** The database check allows `'2000-01-01'` up to before `'10000-01-01'` only.
+- **Passes need a backup.** No nightly export covers `account_premium_passes` or `daily_allowance_usage`.
+- **Passes must go with the account.** There is no prune and no `DELETE` grant on the pass table (backlog 335).
+- **Re-evaluate the locks** when a pass is bought or expires in an open editor, and on sign-in and sign-out. The editor
+  derives the list once, when the page renders.
+- **Let a 422 recover without a reload.** The `premium-locked` latch already clears when a load shows the stored copy again
+  (`releasePremiumLock`); a refusal of another kind stays.
+- **A refused preset blocks only itself;** any other preset is still copied.
+- **Tell customers two things:** a premium cabinet removed after the pass ends cannot be put back, and one inserted during
+  the pass but saved after it ends is refused.
 
 ## 6. Waves
 

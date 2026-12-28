@@ -1,8 +1,10 @@
 # M21 — Consumer organization 1: free limits and premium cabinet types (roadmap §0, L4)
 
-> **Dated 2026-12-28, later: MERGED AND LIVE** as pull request 42 (`b5eaa554`, 2026-12-28). `0061`, `0062` and their
-> grants are applied on preview and production (ADR 0204, last note). Every "not merged" and "not run yet" below, in
-> this plan and its wave plans, is history. The plans are not archived yet.
+> **Closed 2026-12-28, archived. Do not read this to act.** M21 is merged (PR #42, `b5eaa554`) and live on preview and
+> production. Live knowledge: ADR 0204, ADR 0207, ADR 0197 (dated notes of 2026-12-27) and [`STATUS.md`](../../STATUS.md).
+
+> `0061`, `0062` and their grants were applied on preview and production before the merge (ADR 0204, last note). Every "not
+> merged" and "not run yet" below, in this plan and its wave plans, is history.
 
 > **Dated 2026-12-28 (the scribe): W7 is built on the branch; M21 is prepared for its close and is NOT closed, NOT merged, NOT
 > archived.** `main` is at `f6c8bd60` (M23's pull request 40) and is merged into the branch as `7f5d59da`; HEAD was `058f7fad`
@@ -11,7 +13,7 @@
 > 12-hour delegation, relayed by the coordinating session on 2026-12-27 and valid to 2026-12-28 10:56 EET; it is not an owner
 > ruling typed in a repository session. M21 merges with the PDF and without English. Everywhere below that lists W6 as remaining
 > work for M21 (the scope paragraph, §5, the W6 row of §7, and W6-1 and W6-2 of §8) is read with this note: W6 is not part of M21.
-> The plan: [`M21-W6-english-plan.md`](M21-W6-english-plan.md). Organization 1's switch to English is a production data change
+> The plan: [`M21-W6-english-plan.md`](../M21-W6-english-plan.md). Organization 1's switch to English is a production data change
 > for the owner.
 >
 > **Before the merge, in this order (items 1, 2 and 5 are done):**
@@ -67,13 +69,13 @@
 > `b5f2d9fc` (this plan and ADR 0200 are `7964ca7f`) [git, coordinator]. Evidence: `docs/STATUS.md` §2, M21 row. The
 > sentence below about an untracked draft describes the moment of writing.
 >
-> **STATUS: PLANNED — 2026-12-12.** Roadmap row L4 ([`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0). **W1 is
+> **STATUS: PLANNED — 2026-12-12.** Roadmap row L4 ([`../PLATFORM_ROADMAP.md`](../../PLATFORM_ROADMAP.md) §0). **W1 is
 > domain-only and was dispatched from the coordinator's design concurrently with this plan's writing (2026-12-12)**,
 > on branch `claude/payments-premium-l4-l5-775efe`; at the time of writing its files were an untracked draft, so
 > nothing below claims it is built, tested or merged. Every later wave waits on the M18 waves named in §5. Sister plan:
-> [`M22-credit-ledger-and-payment-port-with-a-mock-provider.md`](M22-credit-ledger-and-payment-port-with-a-mock-provider.md)
-> (L5). Payment record: [ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md)
-> (Proposed). Every wave follows [`../WORKFLOW.md`](../WORKFLOW.md); QA gates review.
+> [`M22-credit-ledger-and-payment-port-with-a-mock-provider.md`](../M22-credit-ledger-and-payment-port-with-a-mock-provider.md)
+> (L5). Payment record: [ADR 0200](../../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md)
+> (Proposed). Every wave follows [`../WORKFLOW.md`](../../WORKFLOW.md); QA gates review.
 
 **Evidence tiers.** **[owner]** the owner in chat, 2026-12-11 (launch-first ruling, roadmap §0) or 2026-12-12 (*"keep
 working, don't stop on decisions — record recommendations and proceed"*), relayed by the coordinator. **[src]** read in
@@ -557,7 +559,7 @@ tiering whose `tierOf` answers `premium` for each id in an injected set and defe
 **W5 note (2026-12-25):** tell customers two things. A premium cabinet removed after the pass ends cannot be put back.
 A premium cabinet inserted during the pass but saved after it ends is refused.
 
-**For M22 (recorded here, not in M22's file):** bound `expires_at` when writing it (W3's check allows only
+**For M22 (copied into M22's plan, §5.7, at this plan's archiving):** bound `expires_at` when writing it (W3's check allows only
 `'2000-01-01'` up to before `'10000-01-01'`). Passes need backup and must be deleted with the account.
 
 **W5 built, 2026-12-27:** criteria W5-1 to W5-4 were built to as refined in [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md) §6; its §12 states what
@@ -565,7 +567,7 @@ was run (coordinator-run, relayed) and what was not (no browser view of a consum
 tried). *Plan items replaced by later rulings:* the review and contact pages show no figure, and **their prose mentions no
 price either** (owner, relayed, ADR 0197 dated amendment 2026-12-27); W7 replaces the quote request.
 
-**For M22, corrected for what was built (recorded here, not in M22's file; W5 plan §11):**
+**For M22, corrected for what was built (copied into M22's plan, §5.7; W5 plan §11):**
 - Re-evaluate the locks when a pass is bought or expires in an open editor, and refresh them on sign-in and sign-out. W5
   derives the list once, when the page renders.
 - Let a 422 recover without a reload. **As built, the `premium-locked` latch already clears when a load shows the stored

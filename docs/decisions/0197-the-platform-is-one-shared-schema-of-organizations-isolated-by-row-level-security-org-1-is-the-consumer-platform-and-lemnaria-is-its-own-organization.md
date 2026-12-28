@@ -739,7 +739,7 @@ The owner, relayed:
   around it (*"no prices will be shown"*, *"first version will not include prices"*). If the owner meant otherwise, this
   amendment is wrong and needs a new one.
 - **What it replaces.** The W5 plan's default for N2, that prose naming a price without a figure is out of scope
-  ([`M21-W5-editor-plan.md`](../milestones/M21-W5-editor-plan.md) §3.a row 14, §10 N2). W5 hid every figure; the owner's
+  ([`M21-W5-editor-plan.md`](../milestones/done/M21-W5-editor-plan.md) §3.a row 14, §10 N2). W5 hid every figure; the owner's
   words reach the sentences too, and the W5 review-fix round (`92831032`) removed price prose from the consumer pages it
   reached. **What still says "ofertă" or "Cere oferta"** (14 lines of `messages/ro.json` match `ofert`, by the scribe's
   grep count of matching lines) **stays until the PDF wave replaces the call to action** (Amendment 2).
@@ -763,7 +763,7 @@ and, to the coordinator's question *"Build a simple consumer PDF right after W5?
   prices**. It ships with the fix that opens the consumer review without a price list (organization 1 has none, W5 plan F1).
   Photoreal renders stay later and paid (roadmap P6; backlog 362 to 365). Manufacturers are unchanged.
 - **Planned, not built.** It is proposed as wave **W7** of M21 (W6 is English); plan
-  [`M21-consumer-pdf-plan.md`](../milestones/M21-consumer-pdf-plan.md). The proposal, the one owner question still open (what a
+  [`M21-consumer-pdf-plan.md`](../milestones/done/M21-consumer-pdf-plan.md). The proposal, the one owner question still open (what a
   consumer may choose for materials, hardware and accessories) and the review tier are there. Until it is built, the
   consumer review still carries today's call to action.
 - **A later decision of its own.** The plan's §3.1 to §3.4 (the catalogue, in-browser generation, the fitted views) ask for
@@ -781,7 +781,7 @@ materials and three hardware levels (Standard, Hettich, Blum)?"* The owner:
   hardware tiers (Standard, Hettich, Blum). **Neither built-in accessory (sink cover, dish drying rack) is listed in version
   one.** Accessories are derived by the configurator and never chosen by a customer.
 - **W7 has started** (nothing built at the time of this note). The plan's other open items (its Q0 and Q2 to Q7) remain
-  recommended defaults, not owner approvals. Plan: [`M21-consumer-pdf-plan.md`](../milestones/M21-consumer-pdf-plan.md) §10.
+  recommended defaults, not owner approvals. Plan: [`M21-consumer-pdf-plan.md`](../milestones/done/M21-consumer-pdf-plan.md) §10.
 
 ### What this supersedes
 

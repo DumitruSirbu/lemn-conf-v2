@@ -1,7 +1,7 @@
 # M21 W5 — The editor: dispatch plan
 
-> **Dated 2026-12-28: merged and live** as pull request 42 (`b5eaa554`, 2026-12-28); `0061` and `0062` are applied on preview and
-> production. The status below is as of its own date.
+> **Closed 2026-12-28, archived. Do not read this to act.** M21 is merged (PR #42, `b5eaa554`) and live on preview and
+> production. Live knowledge: ADR 0204, ADR 0207, ADR 0197 (dated notes of 2026-12-27) and [`STATUS.md`](../../STATUS.md).
 
 > **STATUS: BUILT AND CLOSED ON THE BRANCH, 2026-12-27. Not pushed, not merged, no migration applied.** S1 to S11 are
 > committed on `claude/m21-free-limits-aef6a8`: `51225d86` (S1), `29baf991` (S2, S3), `b26460bf` (S4 to S6), `4eb933fb` (the
@@ -801,8 +801,8 @@ lines each [coordinator, relayed: "accepted as is"; who accepted it was not stat
 
 **Dated 2026-12-28 (pointers only; the table above is as written on 2026-12-27):** backlog 441 is fixed on the branch by W7 and
 moved to `resolved.md` (not merged); W7 is built on the branch, not closed: [`M21-consumer-pdf-plan.md`](M21-consumer-pdf-plan.md)
-§13, [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md);
-W6 (English) is no longer part of M21, see [`M21-W6-english-plan.md`](M21-W6-english-plan.md).
+§13, [ADR 0207](../../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md);
+W6 (English) is no longer part of M21, see [`M21-W6-english-plan.md`](../M21-W6-english-plan.md).
 
 ### 12.8 Documentation updated
 

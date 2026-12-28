@@ -246,7 +246,7 @@ P4. Nothing else in this record changes.
 
 ## Amendment — 2026-12-27: in a consumer organization the mint and the account copy also spend a per-account daily allowance (M21 W4; the scribe; the earlier text is not edited)
 
-Recorded from the [W4 plan](../milestones/M21-W4-server-checks-plan.md) (§2.3, §2.4, §2.5, §8) and from the code at
+Recorded from the [W4 plan](../milestones/done/M21-W4-server-checks-plan.md) (§2.3, §2.4, §2.5, §8) and from the code at
 `7fe98cf9` on `claude/m21-free-limits-aef6a8`, read by the scribe [source-verified: `apps/web/src/app/api/designs/route.ts`,
 `lib/server/entitlement/{consumer-mint,request-entitlements,free-allowance-figure}.ts`,
 `lib/server/account/kitchen-mutations.ts`]. **Built on that branch only: not pushed, not merged, not on preview or

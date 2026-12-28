@@ -342,7 +342,7 @@ The destructive-mutant rule in *Incident* is unaffected. Nothing else here is su
 
 ## Dated note — 2026-12-27, on decision 9: a mint's 429 is the day's limit for either of two codes (M21 W4; the scribe; this record's text is not edited)
 
-Recorded from the [W4 plan](../milestones/M21-W4-server-checks-plan.md) (§2.9, §8) and the code at `7fe98cf9` on
+Recorded from the [W4 plan](../milestones/done/M21-W4-server-checks-plan.md) (§2.9, §8) and the code at `7fe98cf9` on
 `claude/m21-free-limits-aef6a8`, not merged [source-verified: `apps/web/src/persistence/design-request-errors.ts:65-68`,
 `fetch-configuration-repository.ts:139`]. Decision 9 reads a mint's `429` as the day's limit only when the body's `code`
 equals `MINT_LIMIT_REACHED`. A consumer organization's mint can now also answer 429 with `DAILY_ALLOWANCE_REACHED` (ADR

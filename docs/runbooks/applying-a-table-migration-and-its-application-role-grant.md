@@ -3508,7 +3508,7 @@ failed (the known e-mail-change case) on both. The code is merged as `b5eaa554`.
 
 **First run on the test database.** On 2026-12-26 the coordinator ran the apply, the grants and the read-backs on
 `lemn_conf_m21_test`, with the role `app_m18`, and every answer matched (section 7 of
-`docs/milestones/M21-W3-tables-plan.md`).
+`docs/milestones/done/M21-W3-tables-plan.md`).
 
 You run these statements yourself, in one session for each environment, **preview first, then production**. Steps 0 to 7
 are run on each. **The merge is not one of those steps.** It is made once, after steps 0 to 7 are quoted on both

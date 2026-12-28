@@ -362,7 +362,7 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
 **What.** Report 02 §6 idea 1, ranked first for fit; priced in credits. **Depends on.** P4 (credits). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
-*Note 2026-12-27:* the consumer organizations' **simple free PDF** (cabinet list, sizes, materials, hardware, a few images, no prices) is planned as M21 W7, [`M21-consumer-pdf-plan.md`](../milestones/M21-consumer-pdf-plan.md) §3.7. It builds the shared parts once (the room, settings and cabinet sections, the font, the writer, the fitted capture views). It is **not** this item: the dimensioned plan, elevations, cut list and the price in credits stay here. W7 is planned and not built.
+*Note 2026-12-27:* the consumer organizations' **simple free PDF** (cabinet list, sizes, materials, hardware, a few images, no prices) is planned as M21 W7, [`M21-consumer-pdf-plan.md`](../milestones/done/M21-consumer-pdf-plan.md) §3.7. It builds the shared parts once (the room, settings and cabinet sections, the font, the writer, the fitted capture views). It is **not** this item: the dimensioned plan, elevations, cut list and the price in credits stay here. W7 is planned and not built.
 
 ## 371. The platform launch gate — RECORDED 2026-12-11 (platform roadmap, P8)
 
