@@ -2959,30 +2959,42 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
 
       await expectPlannedUnderProbeOrganization({
         "R1 the list, all kitchens searched": (scope) =>
-          staffKitchenListStatement(scope, {
-            segment: "all",
-            status: null,
-            search: "ana",
-            page: 1,
-          }),
+          staffKitchenListStatement(
+            scope,
+            {
+              segment: "all",
+              status: null,
+              search: "ana",
+              page: 1,
+            },
+            "sent-or-owned",
+          ),
         "R1 the list, sent kitchens of one status": (scope) =>
-          staffKitchenListStatement(scope, {
-            segment: "sent",
-            status: "new",
-            search: null,
-            page: 2,
-          }),
+          staffKitchenListStatement(
+            scope,
+            {
+              segment: "sent",
+              status: "new",
+              search: null,
+              page: 2,
+            },
+            "sent-or-owned",
+          ),
         "R1 the list, changed kitchens only": (scope) =>
-          staffKitchenListStatement(scope, {
-            segment: "sent",
-            status: null,
-            search: null,
-            page: 1,
-            onlyChanged: true,
-          }),
+          staffKitchenListStatement(
+            scope,
+            {
+              segment: "sent",
+              status: null,
+              search: null,
+              page: 1,
+              onlyChanged: true,
+            },
+            "sent-or-owned",
+          ),
         "R2 the changed count": staffChangedCountStatement,
         "R3 the kitchen": (scope) =>
-          staffKitchenStatement(scope, "0".repeat(21)),
+          staffKitchenStatement(scope, "0".repeat(21), "sent-or-owned"),
         "R4 the notes": (scope) =>
           staffKitchenNotesStatement(scope, "0".repeat(21)),
       });
@@ -3069,6 +3081,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
             designId: "0".repeat(21),
             displayedRevision: "1",
             audit,
+            visibility: "sent-or-owned",
           }),
         "K2 the day's claim": (scope) =>
           claimDigestDayStatement(scope, "2000-01-01"),
@@ -3167,6 +3180,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
             designId: A_PROBE_ID,
             text: "a probe",
             session,
+            visibility: "sent-or-owned",
           }),
         "A2 the first status save": (scope) =>
           saveStatusStatement(scope, {
@@ -3174,6 +3188,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
             status: "new",
             expectedStored: null,
             session,
+            visibility: "sent-or-owned",
           }),
         "A2 a status save over a stored one": (scope) =>
           saveStatusStatement(scope, {
@@ -3181,13 +3196,16 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
             status: "new",
             expectedStored: "new",
             session,
+            visibility: "sent-or-owned",
           }),
-        "A3 the unhide": (scope) => unhideStatement(scope, A_PROBE_ID),
+        "A3 the unhide": (scope) =>
+          unhideStatement(scope, A_PROBE_ID, "sent-or-owned"),
         "A4 the status facts": (scope) =>
           statusFactsStatement(
             scope,
             A_PROBE_ID,
             sessionStatementInputOf(session),
+            "sent-or-owned",
           ),
         "A5 the audit insert": (scope) =>
           staffAuditInsertStatement(scope, audit),
@@ -3212,21 +3230,29 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
 
       await expectPlannedUnderProbeOrganization({
         "S2 the unfiltered page": (scope) =>
-          staffAuditPageStatement(scope, {
-            actorAccountId: null,
-            action: null,
-            occurredFrom: null,
-            occurredBefore: null,
-            page: 1,
-          }),
+          staffAuditPageStatement(
+            scope,
+            {
+              actorAccountId: null,
+              action: null,
+              occurredFrom: null,
+              occurredBefore: null,
+              page: 1,
+            },
+            "sent-or-owned",
+          ),
         "S2 a filtered page": (scope) =>
-          staffAuditPageStatement(scope, {
-            actorAccountId: A_PROBE_ID,
-            action: "kitchen-opened",
-            occurredFrom: new Date("2026-10-01T00:00:00.000Z"),
-            occurredBefore: new Date("2026-11-01T00:00:00.000Z"),
-            page: 2,
-          }),
+          staffAuditPageStatement(
+            scope,
+            {
+              actorAccountId: A_PROBE_ID,
+              action: "kitchen-opened",
+              occurredFrom: new Date("2026-10-01T00:00:00.000Z"),
+              occurredBefore: new Date("2026-11-01T00:00:00.000Z"),
+              page: 2,
+            },
+            "sent-or-owned",
+          ),
       });
     },
   );

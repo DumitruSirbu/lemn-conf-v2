@@ -405,6 +405,7 @@ function markOf(
     designId,
     displayedRevision: String(displayedRevision),
     audit: auditRowOf(member),
+    visibility: "sent-or-owned",
   });
 }
 
@@ -419,7 +420,10 @@ function queryOf(
 }
 
 async function detailOf(designId: string) {
-  const reading = await readerOverTransaction().readOne(designId);
+  const reading = await readerOverTransaction().readOne(
+    designId,
+    "sent-or-owned",
+  );
   if (reading.kind !== "found") throw new Error("the kitchen was not found");
   return reading.kitchen;
 }
@@ -443,9 +447,11 @@ async function expectAgreement(
   const detail = await detailOf(kitchen.id);
   const listed = await reader.listPage(
     queryOf({ segment: "all", search: token }),
+    "sent-or-owned",
   );
   const filtered = await reader.listPage(
     queryOf({ segment: "all", search: token, onlyChanged: true }),
+    "sent-or-owned",
   );
   const digested = await digestAmong([kitchen]);
 
@@ -540,7 +546,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           const member = await aStaffMember();
           const token = randomToken();
           const reader = readerOverTransaction();
-          const baseline = (await reader.listPage(queryOf())).changedCount;
+          const baseline = (await reader.listPage(queryOf(), "sent-or-owned"))
+            .changedCount;
           const kitchen = await aKitchen({
             emailToken: token,
             revision: 3,
@@ -555,17 +562,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
             isChanged: false,
             isEligible: false,
           });
-          expect((await reader.listPage(queryOf())).changedCount).toBe(
-            baseline,
-          );
+          expect(
+            (await reader.listPage(queryOf(), "sent-or-owned")).changedCount,
+          ).toBe(baseline);
           await saveKitchen(kitchen.id);
           await expectAgreement(kitchen, token, {
             isChanged: true,
             isEligible: true,
           });
-          expect((await reader.listPage(queryOf())).changedCount).toBe(
-            baseline + 1,
-          );
+          expect(
+            (await reader.listPage(queryOf(), "sent-or-owned")).changedCount,
+          ).toBe(baseline + 1);
           expect(await markOf(member, kitchen.id, 4)).toEqual({
             kind: "ok",
             changedAfterSeen: false,
@@ -752,7 +759,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
       it("leaves an unchanged kitchen unchanged in every place when its stored mark is above its revision, and never hides a change", async () => {
         await inARolledBackTransaction(async () => {
           const reader = readerOverTransaction();
-          const baseline = (await reader.listPage(queryOf())).changedCount;
+          const baseline = (await reader.listPage(queryOf(), "sent-or-owned"))
+            .changedCount;
           const unchangedToken = randomToken();
           const changedToken = randomToken();
           const unchanged = await aKitchen({
@@ -783,9 +791,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
             isEligible: true,
           });
           expect((await detailOf(noRequest.id)).isChangedSinceSeen).toBe(false);
-          expect((await reader.listPage(queryOf())).changedCount).toBe(
-            baseline + 1,
-          );
+          expect(
+            (await reader.listPage(queryOf(), "sent-or-owned")).changedCount,
+          ).toBe(baseline + 1);
         });
       });
 
@@ -1148,8 +1156,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
                   const member = await aStaffMember();
                   const token = randomToken();
                   const reader = readerOverTransaction();
-                  const baseline = (await reader.listPage(queryOf()))
-                    .changedCount;
+                  const baseline = (
+                    await reader.listPage(queryOf(), "sent-or-owned")
+                  ).changedCount;
                   const kitchen = await aKitchen({
                     emailToken: token,
                     sentAt: isSent ? A_SENT_INSTANT : null,
@@ -1201,6 +1210,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
                   const detail = await detailOf(kitchen.id);
                   const listed = await reader.listPage(
                     queryOf({ segment: "all", search: token }),
+                    "sent-or-owned",
                   );
                   const filtered = await reader.listPage(
                     queryOf({
@@ -1208,8 +1218,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
                       search: token,
                       onlyChanged: true,
                     }),
+                    "sent-or-owned",
                   );
-                  const after = (await reader.listPage(queryOf())).changedCount;
+                  const after = (
+                    await reader.listPage(queryOf(), "sent-or-owned")
+                  ).changedCount;
                   expect(detail.isChangedSinceSeen).toBe(model());
                   expect(
                     listed.kitchens.map((k) => k.isChangedSinceSeen),
@@ -1274,6 +1287,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           expect(digested).toEqual([kitchen.id]);
           const firstPage = await reader.listPage(
             queryOf({ onlyChanged: true }),
+            "sent-or-owned",
           );
           const listedIds = new Set(firstPage.kitchens.map(({ id }) => id));
           expect(listedIds.has(swapped.id)).toBe(false);
@@ -1670,6 +1684,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           const detail = await detailOf(kitchen.id);
           const filtered = await reader.listPage(
             queryOf({ onlyChanged: true }),
+            "sent-or-owned",
           );
 
           expect(listed).toEqual([]);
@@ -1792,9 +1807,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
 
           const everything = await reader.listPage(
             queryOf({ segment: "all", search: token }),
+            "sent-or-owned",
           );
           const onlyChanged = await reader.listPage(
             queryOf({ segment: "all", search: token, onlyChanged: true }),
+            "sent-or-owned",
           );
 
           expect(everything.kitchens.map(({ id }) => id)).toEqual([
@@ -1820,7 +1837,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         await inARolledBackTransaction(async () => {
           const token = randomToken();
           const reader = readerOverTransaction();
-          const baseline = (await reader.listPage(queryOf())).changedCount;
+          const baseline = (await reader.listPage(queryOf(), "sent-or-owned"))
+            .changedCount;
           await aKitchen({ emailToken: token, revision: 2 });
           await aKitchen({ emailToken: token, revision: 2, isHidden: true });
           await aKitchen({ emailToken: token, revision: 2, isDeleted: true });
@@ -1840,9 +1858,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           ];
           const counts: number[] = [];
           for (const query of queries)
-            counts.push((await reader.listPage(query)).changedCount);
+            counts.push(
+              (await reader.listPage(query, "sent-or-owned")).changedCount,
+            );
           const unfilteredChanged = await reader.listPage(
             queryOf({ segment: "all", onlyChanged: true }),
+            "sent-or-owned",
           );
 
           expect(counts.every((count) => count === counts[0])).toBe(true);
@@ -1854,10 +1875,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
       it("answers a page past the end with no kitchens, the same total and the same count", async () => {
         await inARolledBackTransaction(async () => {
           const reader = readerOverTransaction();
-          const first = await reader.listPage(queryOf({ onlyChanged: true }));
+          const first = await reader.listPage(
+            queryOf({ onlyChanged: true }),
+            "sent-or-owned",
+          );
 
           const far = await reader.listPage(
             queryOf({ onlyChanged: true, page: 900_000 }),
+            "sent-or-owned",
           );
 
           expect(far.kitchens).toEqual([]);
@@ -1874,6 +1899,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           const failure = await rejectionOf(
             readerOverTransaction().listPage(
               queryOf({ onlyChanged: onlyChanged as never }),
+              "sent-or-owned",
             ),
           );
           expect(failure).toBeInstanceOf(StaffKitchenReaderError);

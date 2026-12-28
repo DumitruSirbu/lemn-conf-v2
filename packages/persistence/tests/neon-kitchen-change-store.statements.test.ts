@@ -151,6 +151,7 @@ function mark(overrides: Record<string, unknown> = {}) {
     designId: DESIGN_ID,
     displayedRevision: "7",
     audit: seenEntry(),
+    visibility: "sent-or-owned",
     ...overrides,
   });
 }
@@ -195,6 +196,7 @@ describe("a seen mark", () => {
       ORGANIZATION,
       DESIGN_ID,
       ORGANIZATION,
+      true,
       ORGANIZATION,
       "7",
       "7",

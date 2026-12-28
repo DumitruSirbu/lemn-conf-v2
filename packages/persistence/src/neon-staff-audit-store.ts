@@ -1,3 +1,5 @@
+import type { StaffKitchenVisibility } from "@lemnaria/configurator-domain";
+
 import { reducedCauseOptionsOf } from "./executor-failure-cause.js";
 import type { ReducedCauseOptions } from "./executor-failure-cause.js";
 import type { ReducedCause } from "./migration-errors.js";
@@ -91,11 +93,14 @@ export class NeonStaffAuditStore implements StaffAuditStore {
   /**
    * A read, so a transient failure is repeated (the executor's default). The statement is `staffAuditPageStatement`.
    */
-  async page(request: StaffAuditPageRequest): Promise<StaffAuditPage> {
+  async page(
+    request: StaffAuditPageRequest,
+    visibility: StaffKitchenVisibility,
+  ): Promise<StaffAuditPage> {
     requireValidPageRequest(request);
     const rows = await guarded(READ_OPERATION, () =>
       this.executor.queryOne((scope) =>
-        staffAuditPageStatement(scope, request),
+        staffAuditPageStatement(scope, request, visibility),
       ),
     );
     return pageFrom(rows, request.page);

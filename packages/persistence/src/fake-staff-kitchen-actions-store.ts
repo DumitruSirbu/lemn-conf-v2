@@ -1,5 +1,11 @@
-import { isRequestStatus } from "@lemnaria/configurator-domain";
-import type { StaffAuditEntry } from "@lemnaria/configurator-domain";
+import {
+  includesUnsentKitchens,
+  isRequestStatus,
+} from "@lemnaria/configurator-domain";
+import type {
+  StaffAuditEntry,
+  StaffKitchenVisibility,
+} from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 
 import type { FakeStaffAuditStore } from "./fake-staff-audit-store.js";
@@ -179,7 +185,7 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
   }
 
   async addNote(request: AddStaffNoteRequest): Promise<AddStaffNoteResult> {
-    const { session, designId, text } = request;
+    const { session, designId, text, visibility } = request;
     requireJudgedNoteText(text);
     if (!isActionableDesignId(designId)) return { kind: "kitchen-not-found" };
     const record = recordOf(session, designId, {
@@ -188,7 +194,9 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
     });
     const actorAccountId = await this.liveActorOf("add a staff note", record);
     const staged = await this.stage("add a staff note", record);
-    if (!this.isVisible(designId)) return { kind: "kitchen-not-found" };
+    if (!this.isVisible(designId, visibility)) {
+      return { kind: "kitchen-not-found" };
+    }
     const note: HeldDesignNote = {
       id: nanoid(),
       designId,
@@ -204,7 +212,7 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
   async setStatus(
     request: SetRequestStatusRequest,
   ): Promise<SetRequestStatusResult> {
-    const { session, designId, status, seenStatus } = request;
+    const { session, designId, status, seenStatus, visibility } = request;
     requireListedRequestStatus(status);
     requireListedSeenStatus(seenStatus);
     if (!isActionableDesignId(designId)) return { kind: "kitchen-not-found" };
@@ -217,7 +225,7 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
       probe,
     );
     const decision = decideStatusSave({
-      kitchen: this.statusFactsOf(designId),
+      kitchen: this.statusFactsOf(designId, visibility),
       requested: status,
       seen: seenStatus,
     });
@@ -252,7 +260,7 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
   }
 
   async unhide(request: UnhideKitchenRequest): Promise<UnhideKitchenResult> {
-    const { session, designId } = request;
+    const { session, designId, visibility } = request;
     if (!isActionableDesignId(designId)) return { kind: "kitchen-not-found" };
     const record = recordOf(session, designId, {
       action: "kitchen-unhidden",
@@ -261,7 +269,7 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
     await this.liveActorOf("unhide a kitchen", record);
     const staged = await this.stage("unhide a kitchen", record);
     const kitchen = this.ownKitchenOf(designId);
-    if (kitchen === undefined || !this.isVisible(designId)) {
+    if (kitchen === undefined || !this.isVisible(designId, visibility)) {
       return { kind: "kitchen-not-found" };
     }
     if (!kitchen.isHidden) return { kind: "not-hidden" };
@@ -340,18 +348,24 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
     return row !== undefined && row.organizationId !== this.organizationId;
   }
 
-  private isVisible(designId: string): boolean {
+  private isVisible(
+    designId: string,
+    visibility: StaffKitchenVisibility,
+  ): boolean {
     const kitchen = this.ownKitchenOf(designId);
     return (
       kitchen !== undefined &&
       !kitchen.isDeletedByClient &&
-      (kitchen.sentAt !== null || kitchen.accountId !== null)
+      (kitchen.sentAt !== null || kitchen.accountId !== null) &&
+      (kitchen.sentAt !== null || includesUnsentKitchens(visibility))
     );
   }
 
-  private statusFactsOf(designId: string) {
+  private statusFactsOf(designId: string, visibility: StaffKitchenVisibility) {
     const kitchen = this.ownKitchenOf(designId);
-    if (kitchen === undefined || !this.isVisible(designId)) return null;
+    if (kitchen === undefined || !this.isVisible(designId, visibility)) {
+      return null;
+    }
     return {
       isSent: kitchen.sentAt !== null,
       storedStatus: this.storedStatusOf(designId),

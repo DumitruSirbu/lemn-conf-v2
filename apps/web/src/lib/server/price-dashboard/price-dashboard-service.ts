@@ -5,6 +5,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import {
   countPendingPrices,
   createdItemsOf,
+  showsPrices,
   type CatalogueAvailability,
   type PriceCatalogueSection,
 } from "@lemnaria/configurator-domain";
@@ -44,6 +45,7 @@ import {
   draftUnreadableResponse,
   draftWireOf,
   itemInUseResponse,
+  noPriceDashboardResponse,
   publishedResponse,
   versionListResponse,
   versionNotFoundResponse,
@@ -113,10 +115,7 @@ import {
 import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
-import {
-  admitStaff,
-  admitStaffUnder,
-} from "@/lib/server/staff/staff-admission";
+import { admitStaffUnder } from "@/lib/server/staff/staff-admission";
 import { commitAuditRow } from "@/lib/server/staff/staff-audit-commit";
 import type { DashboardStateWire } from "@/price-dashboard/price-dashboard-wire-contract";
 
@@ -305,11 +304,18 @@ type ReaderAdmission =
   | { readonly kind: "admitted"; readonly organization: OrganizationId }
   | { readonly kind: "refused"; readonly response: NextResponse };
 
-/** The network's read limit (which fails open; an exempt session skips it), then the session and `price.edit`. */
+/**
+ * The organization's kind (an organization that shows no prices has no dashboard: `404`, before anything is counted or
+ * the session is read), the network's read limit (which fails open; an exempt session skips it), then the session and
+ * `price.edit`.
+ */
 async function admitReader(request: NextRequest): Promise<ReaderAdmission> {
   const requested = await readRouteOrganization(PRICE_READ_EVENT);
   if (requested.kind === "refused") return requested;
-  const { organization } = requested;
+  const { organization, organizationKind } = requested;
+  if (!showsPrices(organizationKind)) {
+    return { kind: "refused", response: noPriceDashboardResponse() };
+  }
   const limited = await refusalOfNetworkReadBlockUnlessExempt(
     organization,
     request,
@@ -317,6 +323,7 @@ async function admitReader(request: NextRequest): Promise<ReaderAdmission> {
   if (limited !== undefined) return { kind: "refused", response: limited };
   const admission = await admitStaffUnder({
     organization,
+    organizationKind,
     request: {
       cookies: request.cookies,
       event: PRICE_READ_EVENT,
@@ -601,7 +608,8 @@ async function refusalOfUsageCharge(
 }
 
 /**
- * Every staff request's pipeline, in the order the header gives: the session and `price.edit`, the body's members, what
+ * Every staff request's pipeline, in the order the header gives: the organization's kind (no dashboard is `404`, before
+ * the session is read), the session and `price.edit`, the body's members, what
  * may stop the work, and then the work itself. A store that finds no live session behind the request is `401`; any other
  * failure is thrown on to the route's wrapper.
  */
@@ -610,10 +618,15 @@ async function runAdmittedStaffRequest<Input>(
   { cookies, headers, bodyText }: DashboardWriteRequest,
   { event, beforeWork }: StaffPipeline,
 ): Promise<NextResponse> {
-  const admission = await admitStaff({
-    cookies,
-    event,
-    capability: "price.edit",
+  const requested = await readRouteOrganization(event);
+  if (requested.kind === "refused") return requested.response;
+  if (!showsPrices(requested.organizationKind)) {
+    return noPriceDashboardResponse();
+  }
+  const admission = await admitStaffUnder({
+    organization: requested.organization,
+    organizationKind: requested.organizationKind,
+    request: { cookies, event, capability: "price.edit" },
   });
   if (admission.kind === "refused") return admission.response;
   const reading = write.judge(bodyText);

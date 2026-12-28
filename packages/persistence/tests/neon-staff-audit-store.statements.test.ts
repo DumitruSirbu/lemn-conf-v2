@@ -195,7 +195,7 @@ async function sentByPage(
 ): Promise<SentQuery> {
   resetQueryDriver();
   answerQueryWith(rows);
-  await newStore().page(request);
+  await newStore().page(request, "sent-or-owned");
   return loneStatement();
 }
 
@@ -883,7 +883,9 @@ describe("how a failure leaves the store", () => {
       resetQueryDriver();
       failQueryWith(Object.assign(new Error("driver text"), { code }));
 
-      const failure = await failureOf(() => newStore().page(aPageRequest()));
+      const failure = await failureOf(() =>
+        newStore().page(aPageRequest(), "sent-or-owned"),
+      );
 
       expect(failure.failure).toBe(kind);
     },
@@ -1037,7 +1039,7 @@ describe("the repeat policy of each call", () => {
     failQueryWith(new SyntaxError("Unexpected end of JSON input"));
     answerQueryWith([{ total: 0, id: null }]);
 
-    await newStore().page(aPageRequest());
+    await newStore().page(aPageRequest(), "sent-or-owned");
 
     expect(queryDriver.transactions).toHaveLength(2);
   });
@@ -1096,7 +1098,10 @@ describe("the audit page (page)", () => {
         `${alias}.organization_id = ?::bigint and ${alias}.id`,
       );
     }
-    expect(text.match(/organization_id/g)).toHaveLength(6);
+    expect(text).toContain(
+      "from designs u where u.organization_id = ?::bigint and u.id = e.design_id and u.sent_at is null",
+    );
+    expect(text.match(/organization_id/g)).toHaveLength(7);
   });
 
   it("does not resolve a kitchen its client deleted", async () => {
@@ -1202,6 +1207,8 @@ describe("the audit page (page)", () => {
       "2026-03-28T22:00:00.000Z",
       "2026-03-29T21:00:00.000Z",
       "2026-03-29T21:00:00.000Z",
+      true,
+      ORGANIZATION,
       ...Array<number>(5).fill(ORGANIZATION),
       STAFF_AUDIT_PAGE_SIZE,
       2 * STAFF_AUDIT_PAGE_SIZE,
@@ -1213,10 +1220,24 @@ describe("the audit page (page)", () => {
 
     expect(values.slice(1, 9)).toEqual(Array<null>(8).fill(null));
     expect(values.slice(9)).toEqual([
+      true,
+      ORGANIZATION,
       ...Array<number>(5).fill(ORGANIZATION),
       STAFF_AUDIT_PAGE_SIZE,
       0,
     ]);
+  });
+
+  it("binds false for the unsent-kitchens conjunct under sent-only, and leaves out a row naming a kitchen never sent in the filtered rows", async () => {
+    resetQueryDriver();
+    answerQueryWith([{ total: 0, id: null }]);
+    await newStore().page(aPageRequest(), "sent-only");
+    const statement = loneStatement();
+
+    expect(statement.values.slice(9, 11)).toEqual([false, ORGANIZATION]);
+    expect(normalised(statement)).toMatch(
+      /with filtered as not materialized \( .* and \(\?::boolean or not exists \( select 1 from designs u .* u\.sent_at is null \)\) \) select/,
+    );
   });
 
   it("half-opens the time window: from included, before excluded", async () => {
@@ -1249,7 +1270,7 @@ describe("the audit page (page)", () => {
       resetQueryDriver();
 
       const failure = await failureOf(() =>
-        newStore().page(aPageRequest(overrides)),
+        newStore().page(aPageRequest(overrides), "sent-or-owned"),
       );
 
       expect(failure.failure).toBe("invalid-record");
@@ -1289,7 +1310,7 @@ describe("the rows the page reads", () => {
   async function pageOf(rows: unknown) {
     resetQueryDriver();
     answerQueryWith(rows);
-    return newStore().page(aPageRequest({ page: 2 }));
+    return newStore().page(aPageRequest({ page: 2 }), "sent-or-owned");
   }
 
   it("reads the total, the page number and the people and kitchen a row names", async () => {
@@ -1578,7 +1599,7 @@ describe("the preset a preset row names", () => {
   async function presetOfRow(overrides: Record<string, unknown> = {}) {
     resetQueryDriver();
     answerQueryWith([presetEventRow(overrides)]);
-    const page = await newStore().page(aPageRequest());
+    const page = await newStore().page(aPageRequest(), "sent-or-owned");
     return page.events[0]?.preset;
   }
 
@@ -1654,7 +1675,7 @@ describe("the preset a preset row names", () => {
       presetEventRow({ action: "kitchen-opened", detail: null }),
     ]);
 
-    const page = await newStore().page(aPageRequest());
+    const page = await newStore().page(aPageRequest(), "sent-or-owned");
 
     expect(page.events[0]?.preset).toBeNull();
   });
@@ -1665,7 +1686,8 @@ describe("the preset a preset row names", () => {
       presetEventRow({ detail: { presetId: PRESET_ID, note: "x" } }),
     ]);
 
-    const [event] = (await newStore().page(aPageRequest())).events;
+    const [event] = (await newStore().page(aPageRequest(), "sent-or-owned"))
+      .events;
 
     expect(event?.reading).toEqual({
       kind: "unrecognised",
@@ -1697,7 +1719,7 @@ describe("the preset a preset row names", () => {
       presetEventRow({ total: 2, id: "2".repeat(21) }),
     ]);
 
-    const page = await newStore().page(aPageRequest());
+    const page = await newStore().page(aPageRequest(), "sent-or-owned");
 
     expect(page.events.map(({ preset }) => preset)).toEqual([
       { id: PRESET_ID, name: null, nameFacts: null },

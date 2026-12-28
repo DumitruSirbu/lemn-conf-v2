@@ -68,13 +68,18 @@ export async function plantDesignIn(
     readonly accountId: string | null;
     readonly name: string | null;
     readonly isDeletedByClient: boolean;
+    /** Defaults to a kitchen never sent. */
+    readonly isSent?: boolean;
   },
 ): Promise<string> {
   const designId = nanoid();
+  const isSent = spec.isSent === true;
   await neon(connectionUrl)`
-    insert into designs (id, schema_version, document, account_id, name, deleted_by_client_at, organization_id)
+    insert into designs (id, schema_version, document, account_id, name, deleted_by_client_at, sent_at,
+      organization_id)
     values (${designId}, 1, '{}'::jsonb, ${spec.accountId}, ${spec.name},
-      case when ${spec.isDeletedByClient}::boolean then now() end, ${organizationId}::bigint)
+      case when ${spec.isDeletedByClient}::boolean then now() end,
+      case when ${isSent}::boolean then now() end, ${organizationId}::bigint)
   `;
   return designId;
 }

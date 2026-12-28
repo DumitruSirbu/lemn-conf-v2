@@ -6,8 +6,10 @@ import {
   isDesignId,
   judgeNoteText,
   judgeRequestStatus,
+  staffKitchenVisibilityOf,
   type Capability,
   type RequestStatus,
+  type StaffKitchenVisibility,
 } from "@lemnaria/configurator-domain";
 import {
   StaffKitchenActionError,
@@ -88,6 +90,7 @@ interface AnsweredKitchen {
 interface StoreTarget {
   readonly session: StaffActingSession;
   readonly designId: string;
+  readonly visibility: StaffKitchenVisibility;
 }
 
 /** A refusal of its input a store may throw for this write, and the field it is answered under. Each means the
@@ -194,7 +197,12 @@ async function runStaffWrite<Input, Result>(
   if (admission.kind === "refused") return admission.response;
   if (!isDesignId(designId)) return notFound({ organization, event }, designId);
   try {
-    return await performWrite(write, request, bodyText);
+    return await performWrite(
+      write,
+      request,
+      bodyText,
+      staffKitchenVisibilityOf(admission.organizationKind),
+    );
   } catch (failure) {
     return answerOfStoreFailure({ ...write, organization }, failure);
   }
@@ -204,12 +212,13 @@ async function performWrite<Input, Result>(
   write: StaffWrite<Input, Result>,
   { organization, cookies, designId }: StaffActionRequest,
   bodyText: string,
+  visibility: StaffKitchenVisibility,
 ): Promise<NextResponse> {
   const judged = write.judge(bodyText);
   if (judged.kind === "refused") {
     return refusal({ organization, event: write.event }, judged.response);
   }
-  const target = { session: actingSessionOf(cookies), designId };
+  const target = { session: actingSessionOf(cookies), designId, visibility };
   const result = await write.call(
     getStaffKitchenActionsStore(organization),
     target,

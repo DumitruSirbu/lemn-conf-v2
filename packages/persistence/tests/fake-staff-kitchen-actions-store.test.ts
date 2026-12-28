@@ -292,6 +292,7 @@ describe("FakeStaffKitchenActionsStore beyond the contract", () => {
           idleLifetimeSeconds: IDLE_LIFETIMES,
         },
         designId,
+        visibility: "sent-or-owned",
       }),
     );
 
@@ -316,12 +317,14 @@ describe("FakeStaffKitchenActionsStore beyond the contract", () => {
         designId,
         status: "contacted",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       }),
       world.store.setStatus({
         session: staff.session,
         designId,
         status: "closed",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       }),
     ]);
 

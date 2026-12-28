@@ -80,11 +80,15 @@ export interface AuditWorld {
   aStaffMember(): Promise<StaffMember>;
   aStaffMemberWhoseSessionIsRevoked(): Promise<StaffMember>;
   aClient(): Promise<ClientAccount>;
-  /** A kitchen, owned by `client` or by no account; `isDeletedByClient` marks it deleted by its client. */
+  /**
+   * A kitchen, owned by `client` or by no account; `isDeletedByClient` marks it deleted by its client; `isSent`
+   * (default: never sent) sets `sent_at`.
+   */
   aKitchen(spec: {
     readonly client: ClientAccount | null;
     readonly name: string | null;
     readonly isDeletedByClient?: boolean;
+    readonly isSent?: boolean;
   }): Promise<Kitchen>;
   /** Writes a row the way a script around the store would, with any action of the table's shape. */
   plantEvent(event: PlantedEvent): Promise<string>;
@@ -496,7 +500,10 @@ export function describeStaffAuditStoreContract(
       const idTieHigh = await plant(world, actor, at(5), letterId("c"));
       const idNewest = await plant(world, actor, at(9), letterId("y"));
 
-      const page = await world.store.page(pageRequestFor(actor));
+      const page = await world.store.page(
+        pageRequestFor(actor),
+        "sent-or-owned",
+      );
 
       expect(page.events.map(({ id }) => id)).toEqual([
         idNewest,
@@ -519,7 +526,7 @@ export function describeStaffAuditStoreContract(
 
       const [first, second, third] = await Promise.all(
         [1, 2, 3].map((page) =>
-          world.store.page(pageRequestFor(actor, { page })),
+          world.store.page(pageRequestFor(actor, { page }), "sent-or-owned"),
         ),
       );
 
@@ -554,7 +561,10 @@ export function describeStaffAuditStoreContract(
       await plant(world, actor, new Date(FIRST_INSTANT));
       await plant(world, other, new Date(FIRST_INSTANT));
 
-      const page = await world.store.page(pageRequestFor(other));
+      const page = await world.store.page(
+        pageRequestFor(other),
+        "sent-or-owned",
+      );
 
       expect(page.total).toBe(1);
       expect(page.events.map(({ actor: ref }) => ref.id)).toEqual([
@@ -582,6 +592,7 @@ export function describeStaffAuditStoreContract(
 
       const page = await world.store.page(
         pageRequestFor(actor, { action: "note-added" }),
+        "sent-or-owned",
       );
 
       expect(page.events.map(({ reading }) => reading)).toEqual([
@@ -606,6 +617,7 @@ export function describeStaffAuditStoreContract(
 
       const page = await world.store.page(
         pageRequestFor(actor, { occurredFrom: start, occurredBefore: end }),
+        "sent-or-owned",
       );
 
       const ids = page.events.map(({ id }) => id);
@@ -621,7 +633,10 @@ export function describeStaffAuditStoreContract(
       const id = await plant(world, actor, new Date(FIRST_INSTANT));
       await world.removeAccount(actor.accountId);
 
-      const page = await world.store.page(pageRequestFor(actor));
+      const page = await world.store.page(
+        pageRequestFor(actor),
+        "sent-or-owned",
+      );
 
       expect(page.events.map((event) => event.id)).toEqual([id]);
       expect(page.events[0]?.actor).toEqual({
@@ -636,7 +651,10 @@ export function describeStaffAuditStoreContract(
       const actor = await world.aStaffMember();
       await plant(world, actor, new Date(FIRST_INSTANT));
 
-      const page = await world.store.page(pageRequestFor(actor));
+      const page = await world.store.page(
+        pageRequestFor(actor),
+        "sent-or-owned",
+      );
 
       expect(page.events[0]?.actor).toEqual({
         id: actor.accountId,
@@ -676,7 +694,10 @@ export function describeStaffAuditStoreContract(
       );
       await plant(world, actor, at(3), undefined, "kitchen-opened", gone);
 
-      const page = await world.store.page(pageRequestFor(actor));
+      const page = await world.store.page(
+        pageRequestFor(actor),
+        "sent-or-owned",
+      );
 
       expect(page.events.map(({ design }) => design)).toEqual([
         { id: gone, name: null, client: null },
@@ -702,13 +723,63 @@ export function describeStaffAuditStoreContract(
         kitchen.designId,
       );
 
-      const page = await world.store.page(pageRequestFor(actor));
+      const page = await world.store.page(
+        pageRequestFor(actor),
+        "sent-or-owned",
+      );
 
       expect(page.events[0]?.design).toEqual({
         id: kitchen.designId,
         name: "Fara cont",
         client: null,
       });
+    });
+
+    it("leaves out, under sent-only, a row naming a kitchen never sent, in the page and in the total, and keeps the rest", async () => {
+      const world = await newWorld();
+      const actor = await world.aStaffMember();
+      const unsent = await world.aKitchen({ client: null, name: "Privata" });
+      const sent = await world.aKitchen({
+        client: null,
+        name: "Trimisa",
+        isSent: true,
+      });
+      const sentThenDeleted = await world.aKitchen({
+        client: null,
+        name: "Veche",
+        isSent: true,
+        isDeletedByClient: true,
+      });
+      const gone = nanoid();
+      const at = (minutes: number) =>
+        new Date(FIRST_INSTANT + minutes * ONE_MINUTE_MS);
+      for (const [minutes, designId] of [
+        [1, unsent.designId],
+        [2, sent.designId],
+        [3, sentThenDeleted.designId],
+        [4, gone],
+      ] as const) {
+        await plant(
+          world,
+          actor,
+          at(minutes),
+          undefined,
+          "kitchen-opened",
+          designId,
+        );
+      }
+      const request = pageRequestFor(actor);
+
+      const sentOnly = await world.store.page(request, "sent-only");
+      const sentOrOwned = await world.store.page(request, "sent-or-owned");
+
+      expect(sentOnly.total).toBe(3);
+      expect(sentOnly.events.map(({ design }) => design?.id)).toEqual([
+        gone,
+        sentThenDeleted.designId,
+        sent.designId,
+      ]);
+      expect(sentOrOwned.total).toBe(4);
     });
 
     it("names the subject account of a row by address while it exists", async () => {
@@ -722,7 +793,10 @@ export function describeStaffAuditStoreContract(
         subjectAccountId: subject.accountId,
       });
 
-      const page = await world.store.page(pageRequestFor(actor));
+      const page = await world.store.page(
+        pageRequestFor(actor),
+        "sent-or-owned",
+      );
 
       expect(page.events[0]?.subject).toEqual({
         id: subject.accountId,
@@ -761,7 +835,10 @@ export function describeStaffAuditStoreContract(
         detail: { from: "new", to: FORGED },
       });
 
-      const page = await world.store.page(pageRequestFor(actor));
+      const page = await world.store.page(
+        pageRequestFor(actor),
+        "sent-or-owned",
+      );
 
       expect(page.total).toBe(4);
       expect(
@@ -791,7 +868,10 @@ export function describeStaffAuditStoreContract(
         subjectAccountId: null,
       });
 
-      const page = await world.store.page(pageRequestFor(actor));
+      const page = await world.store.page(
+        pageRequestFor(actor),
+        "sent-or-owned",
+      );
 
       expect(page.events.map(({ reading }) => reading)).toEqual([
         { kind: "recognised", entry: KITCHENS_LISTED },
@@ -819,6 +899,7 @@ export function describeStaffAuditStoreContract(
 
       const page = await world.store.page(
         pageRequestFor(actor, { action: "kitchens-listed" }),
+        "sent-or-owned",
       );
 
       expect(page.total).toBe(1);
@@ -853,7 +934,10 @@ export function describeStaffAuditStoreContract(
           detail,
         });
 
-        const page = await world.store.page(pageRequestFor(actor));
+        const page = await world.store.page(
+          pageRequestFor(actor),
+          "sent-or-owned",
+        );
 
         expect(page.total).toBe(1);
         expect(page.events[0]?.reading).toEqual({
@@ -877,7 +961,10 @@ export function describeStaffAuditStoreContract(
         subjectAccountId: null,
       });
 
-      const page = await world.store.page(pageRequestFor(actor));
+      const page = await world.store.page(
+        pageRequestFor(actor),
+        "sent-or-owned",
+      );
 
       expect(page.events.map(({ reading }) => reading)).toEqual([
         { kind: "recognised", entry: STATUS_CHANGED },
@@ -896,7 +983,10 @@ export function describeStaffAuditStoreContract(
         const actor = await world.aStaffMember();
 
         const failure = await failureOf(
-          world.store.page(pageRequestFor(actor, { [member]: bound })),
+          world.store.page(
+            pageRequestFor(actor, { [member]: bound }),
+            "sent-or-owned",
+          ),
         );
 
         expect(failure.failure).toBe("invalid-record");
@@ -913,6 +1003,7 @@ export function describeStaffAuditStoreContract(
           occurredFrom: new Date("0001-01-01T00:00:00.000Z"),
           occurredBefore: new Date("9999-12-31T23:59:59.999Z"),
         }),
+        "sent-or-owned",
       );
 
       expect(page.events.map((event) => event.id)).toEqual([id]);
@@ -931,7 +1022,7 @@ export function describeStaffAuditStoreContract(
         const actor = await world.aStaffMember();
 
         const failure = await failureOf(
-          world.store.page(pageRequestFor(actor, overrides)),
+          world.store.page(pageRequestFor(actor, overrides), "sent-or-owned"),
         );
 
         expect(failure.failure).toBe("invalid-record");
@@ -1000,9 +1091,11 @@ export function describeStaffAuditStoreTwoOrganizationContract(
 
       const pageOfA = await a.store.page(
         pageRequestFor(memberA, { actorAccountId: null, action }),
+        "sent-or-owned",
       );
       const pageOfB = await b.store.page(
         pageRequestFor(memberB, { actorAccountId: null, action }),
+        "sent-or-owned",
       );
 
       expect(pageOfA.total).toBe(2);
@@ -1043,7 +1136,7 @@ export function describeStaffAuditStoreTwoOrganizationContract(
         detail: { presetId: ownPreset },
       });
 
-      const page = await a.store.page(pageRequestFor(memberA));
+      const page = await a.store.page(pageRequestFor(memberA), "sent-or-owned");
 
       const byId = new Map(page.events.map((event) => [event.id, event]));
       expect(byId.get(named)).toMatchObject({

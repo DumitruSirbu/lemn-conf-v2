@@ -118,7 +118,7 @@ describe("the capability census of the real staff routes", () => {
 
     expect(chain?.length).toBeGreaterThan(1);
     expect(chain?.[chain.length - 1]).toBe(
-      keyOf(ADMISSION_MODULE, "admitStaff"),
+      keyOf(ADMISSION_MODULE, "admitStaffUnder"),
     );
   });
 });

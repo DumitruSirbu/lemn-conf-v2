@@ -65,6 +65,7 @@ const SESSION = {
 /** The predicate as normalised statement text, and the two forms it takes where the statement has no alias or is a list. */
 const VISIBLE_TO_STAFF = STAFF_VISIBLE_PREDICATE.toLowerCase();
 const VISIBLE_WITHOUT_ALIAS = VISIBLE_TO_STAFF.replace(/\bd\./g, "");
+const UNSENT_KITCHENS_CONJUNCT = "and (d.sent_at is not null or ?::boolean)";
 const VISIBLE_DELETED_TEST = "d.deleted_by_client_at is null";
 const VISIBLE_SENT_OR_OWNED = /\((.*)\)$/.exec(VISIBLE_TO_STAFF)?.[1] ?? "";
 const NOTE_ID = "000000000000000000002";
@@ -154,6 +155,7 @@ function addAHelloNote() {
     session: SESSION,
     designId: DESIGN_ID,
     text: "hello",
+    visibility: "sent-or-owned",
   });
 }
 
@@ -225,6 +227,7 @@ describe("a note", () => {
       session: SESSION,
       designId: DESIGN_ID,
       text,
+      visibility: "sent-or-owned",
     });
     return { result, ...onlyBatch() };
   }
@@ -246,6 +249,7 @@ describe("a note", () => {
       session: SESSION,
       designId: DESIGN_ID,
       text: "hello",
+      visibility: "sent-or-owned",
       authorAccountId: ACTOR_ID,
       actorAccountId: ACTOR_ID,
     } as never);
@@ -262,6 +266,7 @@ describe("a note", () => {
       ORGANIZATION,
       DESIGN_ID,
       ORGANIZATION,
+      true,
       expect.stringMatching(/^[A-Za-z0-9_-]{21}$/),
       "hello",
       ORGANIZATION,
@@ -341,6 +346,7 @@ describe("a note", () => {
       session: SESSION,
       designId: DESIGN_ID,
       text: "hello",
+      visibility: "sent-or-owned",
     });
 
     expect(result).toEqual({ kind: "kitchen-not-found" });
@@ -437,6 +443,7 @@ describe("a status", () => {
       ORGANIZATION,
       DESIGN_ID,
       ORGANIZATION,
+      true,
       "closed",
       ORGANIZATION,
       null,
@@ -496,6 +503,7 @@ describe("a status", () => {
       designId: DESIGN_ID,
       status: "closed",
       seenStatus: "closed",
+      visibility: "sent-or-owned",
     });
 
     expect(result).toMatchObject({
@@ -541,6 +549,7 @@ describe("a status", () => {
       designId: DESIGN_ID,
       status: "closed",
       seenStatus: "closed",
+      visibility: "sent-or-owned",
     });
 
     expect(result).toMatchObject({
@@ -558,6 +567,7 @@ describe("a status", () => {
       designId: DESIGN_ID,
       status: "new",
       seenStatus: "new",
+      visibility: "sent-or-owned",
     });
 
     expect(result).toEqual({ kind: "unchanged", current: null });
@@ -577,6 +587,7 @@ describe("a status", () => {
         designId: DESIGN_ID,
         status: requested,
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "status-not-recognised" });
@@ -612,6 +623,7 @@ describe("a status", () => {
         designId: DESIGN_ID,
         status: requested,
         seenStatus: seen,
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "changed-meanwhile" });
@@ -630,6 +642,7 @@ describe("a status", () => {
           designId: DESIGN_ID,
           status: "closed",
           seenStatus: seen as "new",
+          visibility: "sent-or-owned",
         }),
       );
 
@@ -650,12 +663,14 @@ describe("a status", () => {
       designId: DESIGN_ID,
       status: "closed",
       seenStatus: "new",
+      visibility: "sent-or-owned",
     });
     const unseen = await newStore().setStatus({
       session: SESSION,
       designId: DESIGN_ID,
       status: "closed",
       seenStatus: "new",
+      visibility: "sent-or-owned",
     });
 
     expect([notSent, unseen]).toEqual([
@@ -677,6 +692,7 @@ describe("a status", () => {
         designId: DESIGN_ID,
         status: "closed",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       }),
     );
 
@@ -694,6 +710,7 @@ describe("a status", () => {
       designId: DESIGN_ID,
       status: "new",
       seenStatus: "new",
+      visibility: "sent-or-owned",
     });
 
     expect(result.kind).toBe("unchanged");
@@ -716,6 +733,7 @@ describe("a status", () => {
         designId: DESIGN_ID,
         status: "closed",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual(expected);
@@ -733,6 +751,7 @@ describe("a status", () => {
         designId: DESIGN_ID,
         status: "closed",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       }),
     );
 
@@ -749,6 +768,7 @@ describe("a status", () => {
       designId: DESIGN_ID,
       status: "closed",
       seenStatus: "new",
+      visibility: "sent-or-owned",
     });
 
     expect(result).toEqual({
@@ -782,6 +802,7 @@ async function saveStatusAndCapture(
     designId: DESIGN_ID,
     status,
     seenStatus: stored ?? "new",
+    visibility: "sent-or-owned",
   });
   return { read: onlyStatusRead(), ...onlyBatch() };
 }
@@ -793,6 +814,7 @@ describe("an unhide", () => {
     const result = await newStore().unhide({
       session: SESSION,
       designId: DESIGN_ID,
+      visibility: "sent-or-owned",
     });
     return { result, ...onlyBatch() };
   }
@@ -839,6 +861,7 @@ describe("an unhide", () => {
       const result = await newStore().unhide({
         session: SESSION,
         designId: DESIGN_ID,
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual(expected);
@@ -850,7 +873,11 @@ describe("an unhide", () => {
     failQueryWith(aDriverError("2201F"));
 
     const failure = await failureOf(() =>
-      newStore().unhide({ session: SESSION, designId: DESIGN_ID }),
+      newStore().unhide({
+        session: SESSION,
+        designId: DESIGN_ID,
+        visibility: "sent-or-owned",
+      }),
     );
 
     expect(failure.failure).toBe("database");
@@ -861,7 +888,11 @@ describe("an unhide", () => {
     answerBatchWith([{ id: "E".repeat(21) }]);
 
     const failure = await failureOf(() =>
-      newStore().unhide({ session: SESSION, designId: DESIGN_ID }),
+      newStore().unhide({
+        session: SESSION,
+        designId: DESIGN_ID,
+        visibility: "sent-or-owned",
+      }),
     );
 
     expect(failure.failure).toBe("unexpected-answer");
@@ -881,7 +912,7 @@ describe("the reader's visibility test, repeated", () => {
   it("ends the reader's readOne where clause, and is the other form in its list, so a one-sided change to the reader fails", async () => {
     resetQueryDriver();
     answerTransactionWith([[], [], []]);
-    await newReader().readOne(DESIGN_ID);
+    await newReader().readOne(DESIGN_ID, "sent-or-owned");
     const [kitchenStatement] = (
       queryDriver.transactions[0]?.statements ?? []
     ).slice(1);
@@ -889,19 +920,24 @@ describe("the reader's visibility test, repeated", () => {
     const readOne = normalised(kitchenStatement);
     resetQueryDriver();
     answerQueryWith([{ total: 0, changed_count: 0, id: null }]);
-    await newReader().listPage({
-      segment: "all",
-      status: null,
-      search: null,
-      page: 1,
-    });
+    await newReader().listPage(
+      {
+        segment: "all",
+        status: null,
+        search: null,
+        page: 1,
+      },
+      "sent-or-owned",
+    );
     const [listStatement] = (
       queryDriver.transactions[0]?.statements ?? []
     ).slice(1);
     if (listStatement === undefined) throw new Error("no statement sent");
     const list = normalised(listStatement);
 
-    expect(readOne.endsWith(VISIBLE_TO_STAFF)).toBe(true);
+    expect(
+      readOne.endsWith(`${VISIBLE_TO_STAFF} ${UNSENT_KITCHENS_CONJUNCT}`),
+    ).toBe(true);
     expect(list).toContain(
       `where d.organization_id = ?::bigint and ${VISIBLE_DELETED_TEST} and (case`,
     );
@@ -922,7 +958,9 @@ describe("the reader's visibility test, repeated", () => {
     expect(status).toContain(VISIBLE_TO_STAFF);
     expect(facts).toContain(VISIBLE_TO_STAFF);
     expect(unhide).toContain(VISIBLE_TO_STAFF);
-    expect(unhide).toContain(`and ${VISIBLE_WITHOUT_ALIAS} returning id`);
+    expect(unhide).toContain(
+      `and ${VISIBLE_WITHOUT_ALIAS} and (sent_at is not null or ?::boolean) returning id`,
+    );
   });
 
   async function noteBatch() {
@@ -932,6 +970,7 @@ describe("the reader's visibility test, repeated", () => {
       session: SESSION,
       designId: DESIGN_ID,
       text: "hello",
+      visibility: "sent-or-owned",
     });
     return onlyBatch();
   }
@@ -939,7 +978,11 @@ describe("the reader's visibility test, repeated", () => {
   async function unhideBatch() {
     resetQueryDriver();
     answerBatchWith([{ id: DESIGN_ID }]);
-    await newStore().unhide({ session: SESSION, designId: DESIGN_ID });
+    await newStore().unhide({
+      session: SESSION,
+      designId: DESIGN_ID,
+      visibility: "sent-or-owned",
+    });
     return onlyBatch();
   }
 });
@@ -953,6 +996,7 @@ describe("nothing is sent for a request the code refuses", () => {
           session: SESSION,
           designId: DESIGN_ID,
           text: " padded ",
+          visibility: "sent-or-owned",
         }),
     ],
     [
@@ -963,6 +1007,7 @@ describe("nothing is sent for a request the code refuses", () => {
           designId: DESIGN_ID,
           status: "won" as "new",
           seenStatus: "new",
+          visibility: "sent-or-owned",
         }),
     ],
     [
@@ -971,6 +1016,7 @@ describe("nothing is sent for a request the code refuses", () => {
         newStore().unhide({
           session: { ...SESSION, sessionTokenHash: "nope" },
           designId: DESIGN_ID,
+          visibility: "sent-or-owned",
         }),
     ],
     [
@@ -980,6 +1026,7 @@ describe("nothing is sent for a request the code refuses", () => {
           session: { ...SESSION, idleLifetimeSeconds: null as never },
           designId: DESIGN_ID,
           text: "hello",
+          visibility: "sent-or-owned",
         }),
     ],
   ])("%s", async (_name, call) => {
@@ -1000,6 +1047,7 @@ describe("nothing is sent for a request the code refuses", () => {
           session: SESSION,
           designId: "short",
           text: "hello",
+          visibility: "sent-or-owned",
         }),
     ],
     [
@@ -1010,11 +1058,17 @@ describe("nothing is sent for a request the code refuses", () => {
           designId: "short",
           status: "closed",
           seenStatus: "new",
+          visibility: "sent-or-owned",
         }),
     ],
     [
       "an unhide",
-      () => newStore().unhide({ session: SESSION, designId: "short" }),
+      () =>
+        newStore().unhide({
+          session: SESSION,
+          designId: "short",
+          visibility: "sent-or-owned",
+        }),
     ],
   ])(
     "%s on an id that is not a kitchen's shape answers the kitchen refusal",
@@ -1039,11 +1093,17 @@ describe("the batch is never retried", () => {
           session: SESSION,
           designId: DESIGN_ID,
           text: "hello",
+          visibility: "sent-or-owned",
         }),
     ],
     [
       "an unhide",
-      () => newStore().unhide({ session: SESSION, designId: DESIGN_ID }),
+      () =>
+        newStore().unhide({
+          session: SESSION,
+          designId: DESIGN_ID,
+          visibility: "sent-or-owned",
+        }),
     ],
   ])(
     "%s: a lost acknowledgement fails closed after one batch",
@@ -1073,6 +1133,7 @@ describe("the batch is never retried", () => {
         designId: DESIGN_ID,
         status: "closed",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       }),
     );
 
@@ -1101,7 +1162,11 @@ describe("how a failure leaves the store", () => {
       failQueryWith(aDriverError(code));
 
       const failure = await failureOf(() =>
-        newStore().unhide({ session: SESSION, designId: DESIGN_ID }),
+        newStore().unhide({
+          session: SESSION,
+          designId: DESIGN_ID,
+          visibility: "sent-or-owned",
+        }),
       );
 
       expect(failure.failure).toBe(kind);
@@ -1121,6 +1186,7 @@ describe("how a failure leaves the store", () => {
           designId: DESIGN_ID,
           status: "closed",
           seenStatus: "new",
+          visibility: "sent-or-owned",
         }),
       );
 
@@ -1145,6 +1211,7 @@ describe("how a failure leaves the store", () => {
         session: SESSION,
         designId: DESIGN_ID,
         text: SECRET_NOTE,
+        visibility: "sent-or-owned",
       }),
     );
 
@@ -1164,7 +1231,11 @@ describe("how a failure leaves the store", () => {
     );
 
     const failure = await failureOf(() =>
-      newStore().unhide({ session: SESSION, designId: DESIGN_ID }),
+      newStore().unhide({
+        session: SESSION,
+        designId: DESIGN_ID,
+        visibility: "sent-or-owned",
+      }),
     );
 
     expect(failure.cause).not.toHaveProperty("constraint");
@@ -1178,14 +1249,20 @@ describe("the store logs nothing, whatever the call comes to", () => {
     session: SESSION,
     designId: DESIGN_ID,
     text: SECRET_NOTE,
+    visibility: "sent-or-owned",
   } as const;
   const STATUS = {
     session: SESSION,
     designId: DESIGN_ID,
     status: "closed",
     seenStatus: "new",
+    visibility: "sent-or-owned",
   } as const;
-  const UNHIDE = { session: SESSION, designId: DESIGN_ID } as const;
+  const UNHIDE = {
+    session: SESSION,
+    designId: DESIGN_ID,
+    visibility: "sent-or-owned",
+  } as const;
 
   const CALLS: readonly (readonly [
     string,
@@ -1221,7 +1298,12 @@ describe("the store logs nothing, whatever the call comes to", () => {
     [
       "a note the code refuses before any statement",
       () => undefined,
-      () => newStore().addNote({ ...THE_NOTE, text: ` ${SECRET_NOTE} ` }),
+      () =>
+        newStore().addNote({
+          ...THE_NOTE,
+          text: ` ${SECRET_NOTE} `,
+          visibility: "sent-or-owned",
+        }),
     ],
     [
       "a status that is saved",
@@ -1317,7 +1399,11 @@ describe("the organization of the scope", () => {
   async function unhideFlow() {
     resetQueryDriver();
     answerBatchWith([{ id: DESIGN_ID }]);
-    await newStore().unhide({ session: SESSION, designId: DESIGN_ID });
+    await newStore().unhide({
+      session: SESSION,
+      designId: DESIGN_ID,
+      visibility: "sent-or-owned",
+    });
     return onlyBatch();
   }
 
@@ -1446,6 +1532,7 @@ describe("the organization of the scope", () => {
         designId: DESIGN_ID,
         status: "closed",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual(expected);

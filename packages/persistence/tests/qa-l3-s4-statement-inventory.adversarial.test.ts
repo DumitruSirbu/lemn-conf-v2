@@ -190,8 +190,8 @@ async function theThreeStatements(): Promise<{
   resetQueryDriver();
   answerQueryWith(NOTHING_FOUND);
   answerReadOneWith([aKitchenRow()]);
-  await newReader().listPage(aQuery({ search: "ana" }));
-  await newReader().readOne(DESIGN_ID);
+  await newReader().listPage(aQuery({ search: "ana" }), "sent-or-owned");
+  await newReader().readOne(DESIGN_ID, "sent-or-owned");
   const [list, kitchen, notes] = sentStatements().map(analysedText);
   if (list === undefined || kitchen === undefined || notes === undefined) {
     throw new Error("the reader did not send its three statements");
@@ -454,8 +454,12 @@ describe("the tables and columns the three statements name", () => {
 
     await newReader().listPage(
       aQuery({ segment: "sent", status: "offer-sent", search: probe, page: 7 }),
+      "sent-or-owned",
     );
-    await newReader().readOne(`${probe}${DESIGN_ID}`.slice(0, 21));
+    await newReader().readOne(
+      `${probe}${DESIGN_ID}`.slice(0, 21),
+      "sent-or-owned",
+    );
 
     for (const statement of sentStatements()) {
       expect(statement.text).not.toContain(probe);
@@ -725,7 +729,7 @@ describe("a list statement that is the same text for every query", () => {
   it("sends one text, whatever the segment, status, search and page, with the search only as an escaped value", async () => {
     resetQueryDriver();
     answerQueryWith(NOTHING_FOUND);
-    await newReader().listPage(aQuery());
+    await newReader().listPage(aQuery(), "sent-or-owned");
     const baseline = sentStatements()[0]?.text ?? "";
 
     await fc.assert(
@@ -737,22 +741,23 @@ describe("a list statement that is the same text for every query", () => {
         resetQueryDriver();
         answerQueryWith(NOTHING_FOUND);
 
-        await newReader().listPage(query);
+        await newReader().listPage(query, "sent-or-owned");
 
         const [statement, ...others] = sentStatements();
         const values = valuesOf(statement);
         expect(others).toEqual([]);
         expect(statement?.text).toBe(baseline);
-        expect(values).toHaveLength(13);
+        expect(values).toHaveLength(14);
         expect(values.at(-1)).toBe(staffKitchenOffsetOf(query.page));
         expect(values.filter((value) => typeof value === "boolean")).toEqual([
+          true,
           query.onlyChanged,
         ]);
         if (query.search !== null) {
-          expect(values.slice(5, 7)).toEqual(
+          expect(values.slice(6, 8)).toEqual(
             Array<string>(2).fill(likePatternContaining(query.search)),
           );
-          expect(values[9]).toBe(
+          expect(values[10]).toBe(
             likePatternContaining(foldRomanianSearchText(query.search)),
           );
         }
@@ -796,7 +801,9 @@ describe("what is refused before any statement", () => {
       aQuery({ search: `s${COMBINING_COMMA_BELOW}`.repeat(51) }),
     ],
   ])("refuses %s", async (_label, query) => {
-    const failure = await failureOf(() => newReader().listPage(query));
+    const failure = await failureOf(() =>
+      newReader().listPage(query, "sent-or-owned"),
+    );
 
     expect(failure.failure).toBe("invalid-query");
     expect(everySentQuery()).toHaveLength(0);
@@ -805,7 +812,10 @@ describe("what is refused before any statement", () => {
   it("accepts the last countable page and sends its exact offset as a number a bigint can hold", async () => {
     answerQueryWith(NOTHING_FOUND);
 
-    await newReader().listPage(aQuery({ page: LAST_COUNTABLE_PAGE }));
+    await newReader().listPage(
+      aQuery({ page: LAST_COUNTABLE_PAGE }),
+      "sent-or-owned",
+    );
 
     const offset = valuesOf(sentStatements()[0]).at(-1);
     expect(offset).toBe(9_007_199_254_740_960);
@@ -827,7 +837,7 @@ describe("what is refused before any statement", () => {
       { toString: () => "abc" } as unknown as string,
     ],
   ])("answers %s as none with no statement", async (_label, id) => {
-    const reading = await newReader().readOne(id);
+    const reading = await newReader().readOne(id, "sent-or-owned");
 
     expect(reading).toStrictEqual({ kind: "none" });
     expect(everySentQuery()).toHaveLength(0);
@@ -838,10 +848,10 @@ describe("what is refused before any statement", () => {
       resetQueryDriver();
       answerReadOneWith([]);
 
-      await newReader().readOne(id);
+      await newReader().readOne(id, "sent-or-owned");
 
       expect(sentStatements().map((statement) => valuesOf(statement))).toEqual([
-        [MAX_IDENTIFIER_LENGTH, MAX_PLACEMENTS, id],
+        [MAX_IDENTIFIER_LENGTH, MAX_PLACEMENTS, id, true],
         [id, NOTES_READ_LIMIT + 1],
       ]);
     }
@@ -856,10 +866,10 @@ describe("a search typed in decomposed form reaches the statement composed", () 
     if (!reading.ok) throw new Error("the query was refused");
     answerQueryWith(NOTHING_FOUND);
 
-    await newReader().listPage(reading.query);
+    await newReader().listPage(reading.query, "sent-or-owned");
 
     expect(reading.query.search).toBe(S_COMMA_BELOW_LOWER.repeat(100));
-    expect(valuesOf(sentStatements()[0])[5]).toBe(
+    expect(valuesOf(sentStatements()[0])[6]).toBe(
       `%${S_COMMA_BELOW_LOWER.repeat(100)}%`,
     );
   });
@@ -869,7 +879,7 @@ describe("a search typed in decomposed form reaches the statement composed", () 
 
     const reading = readStaffKitchenQuery({ q: decomposed });
     const failure = await failureOf(() =>
-      newReader().listPage(aQuery({ search: decomposed })),
+      newReader().listPage(aQuery({ search: decomposed }), "sent-or-owned"),
     );
 
     expect(reading.ok).toBe(false);
@@ -974,8 +984,8 @@ describe("a row that holds more than the statement names", () => {
       }),
     ]);
 
-    const page = await newReader().listPage(aQuery());
-    const reading = await newReader().readOne(DESIGN_ID);
+    const page = await newReader().listPage(aQuery(), "sent-or-owned");
+    const reading = await newReader().readOne(DESIGN_ID, "sent-or-owned");
 
     expect(JSON.stringify([page, reading])).not.toContain(LEAK);
     expect(page.kitchens[0]?.client).toStrictEqual({
@@ -1052,8 +1062,8 @@ describe("a driver or a reply that cannot be trusted", () => {
     "reads %s on the list and on one kitchen as a reader error with a fixed message and a cause of a name and a state",
     async (_label, thrown, kind) => {
       for (const call of [
-        () => newReader().listPage(aQuery({ search: LEAK })),
-        () => newReader().readOne(DESIGN_ID),
+        () => newReader().listPage(aQuery({ search: LEAK }), "sent-or-owned"),
+        () => newReader().readOne(DESIGN_ID, "sent-or-owned"),
       ]) {
         resetQueryDriver();
         failQueryWith(thrown);
@@ -1095,7 +1105,9 @@ describe("a driver or a reply that cannot be trusted", () => {
     async (_label, reply) => {
       answerQueryWith(reply);
 
-      const failure = await failureOf(() => newReader().listPage(aQuery()));
+      const failure = await failureOf(() =>
+        newReader().listPage(aQuery(), "sent-or-owned"),
+      );
 
       expect(failure.failure).toBe("unexpected-answer");
       expect(failure.cause).toBeUndefined();

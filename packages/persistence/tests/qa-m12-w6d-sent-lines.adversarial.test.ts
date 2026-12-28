@@ -44,7 +44,7 @@ async function readByFake(
     createdAt: SENT_AT,
     pricedLines,
   });
-  const reading = await reader.readOne(DESIGN_ID);
+  const reading = await reader.readOne(DESIGN_ID, "sent-or-owned");
   if (reading.kind !== "found") throw new Error("not found");
   return reading.kitchen.sentCabinetLines;
 }

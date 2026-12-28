@@ -102,6 +102,18 @@ export function restoredResponse(wire: RestoredWire): NextResponse {
   return jsonResponse(wire, 200);
 }
 
+/**
+ * `404`: the organization's kind has no price dashboard (the consumer organization, M20 Q5). It is the empty `404` that
+ * `api/[...unmatched]` gives an address that does not exist, and it is given before the session is read. The routes'
+ * own guards (cross-site, media type, body size, `HEAD`) answer first, as they do for every organization.
+ */
+export function noPriceDashboardResponse(): NextResponse {
+  return new NextResponse(null, {
+    status: 404,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
 /** `404`: the id names no version, or no id this store holds. Nothing of the id is echoed. */
 export function versionNotFoundResponse(): NextResponse {
   return jsonResponse({ status: "version-not-found" }, 404);

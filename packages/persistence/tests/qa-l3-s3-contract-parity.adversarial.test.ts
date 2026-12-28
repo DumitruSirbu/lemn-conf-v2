@@ -95,6 +95,7 @@ function newFakeWorld(): AuditWorld {
       name: string | null;
       ownerAccountId: string | null;
       isDeletedByClient: boolean;
+      isSent: boolean;
     }
   >();
   const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
@@ -162,12 +163,18 @@ function newFakeWorld(): AuditWorld {
       accounts.set(accountId, { email, name: null, role: "client" });
       return Promise.resolve({ accountId, email });
     },
-    aKitchen({ client, name, isDeletedByClient = false }): Promise<Kitchen> {
+    aKitchen({
+      client,
+      name,
+      isDeletedByClient = false,
+      isSent = false,
+    }): Promise<Kitchen> {
       const designId = nanoid();
       designs.set(designId, {
         name,
         ownerAccountId: client?.accountId ?? null,
         isDeletedByClient,
+        isSent,
       });
       return Promise.resolve({ designId, name, client });
     },
@@ -282,12 +289,15 @@ function newLiveWorld(): AuditWorld {
       client,
       name,
       isDeletedByClient = false,
+      isSent = false,
     }): Promise<Kitchen> {
       const designId = nanoid();
       await sql()`
-        insert into designs (id, schema_version, document, account_id, name, deleted_by_client_at, organization_id)
+        insert into designs (id, schema_version, document, account_id, name, deleted_by_client_at, sent_at,
+          organization_id)
         values (${designId}, 1, '{}'::jsonb, ${client?.accountId ?? null}, ${name},
-          case when ${isDeletedByClient}::boolean then now() end, ${liveOrganization}::bigint)
+          case when ${isDeletedByClient}::boolean then now() end,
+          case when ${isSent}::boolean then now() end, ${liveOrganization}::bigint)
       `;
       return { designId, name, client };
     },
@@ -392,7 +402,7 @@ async function allPages(
 ) {
   const pages = [];
   for (let page = 1; page <= pageCount; page += 1) {
-    pages.push(await world.store.page({ ...request, page }));
+    pages.push(await world.store.page({ ...request, page }, "sent-or-owned"));
   }
   return pages;
 }
@@ -437,7 +447,7 @@ function describeSecondSweep(
       for (const id of ids)
         await plant(world, actor, new Date(FIRST_INSTANT), { id });
 
-      const page = await world.store.page(requestFor(actor));
+      const page = await world.store.page(requestFor(actor), "sent-or-owned");
 
       expect(page.events.map(({ id }) => id)).toEqual(
         [...ids].sort().reverse(),
@@ -513,6 +523,7 @@ function describeSecondSweep(
 
       const page = await world.store.page(
         requestFor(actor, { action: "preset-hidden" }),
+        "sent-or-owned",
       );
 
       expect([page.total, page.events.map(({ reading }) => reading)]).toEqual([
@@ -538,6 +549,7 @@ function describeSecondSweep(
           occurredFrom: at(0),
           occurredBefore: at(10),
         }),
+        "sent-or-owned",
       );
 
       expect([page.total, page.events.map(({ id }) => id)]).toEqual([
@@ -563,6 +575,7 @@ function describeSecondSweep(
               FIRST_INSTANT + beforeMinutes * ONE_MINUTE_MS,
             ),
           }),
+          "sent-or-owned",
         );
 
         expect([page.total, page.events]).toEqual([0, []]);
@@ -598,6 +611,7 @@ function describeSecondSweep(
 
         const page = await world.store.page(
           requestFor(actor, { occurredFrom: start, occurredBefore: end }),
+          "sent-or-owned",
         );
 
         expect(page.events.map(({ id }) => id)).toEqual([lastInside, atStart]);
@@ -612,6 +626,7 @@ function describeSecondSweep(
 
       const page = await world.store.page(
         requestFor(actor, { page: MAX_STAFF_AUDIT_PAGE }),
+        "sent-or-owned",
       );
 
       expect([page.total, page.events, page.page]).toEqual([
@@ -634,7 +649,7 @@ function describeSecondSweep(
       });
       await world.removeAccount(client.accountId);
 
-      const page = await world.store.page(requestFor(actor));
+      const page = await world.store.page(requestFor(actor), "sent-or-owned");
 
       expect(page.events[0]?.design).toEqual({
         id: kitchen.designId,
@@ -655,7 +670,7 @@ function describeSecondSweep(
       });
       await world.removeAccount(subject.accountId);
 
-      const page = await world.store.page(requestFor(actor));
+      const page = await world.store.page(requestFor(actor), "sent-or-owned");
 
       expect(page.events[0]?.subject).toEqual({
         id: subject.accountId,
@@ -681,7 +696,7 @@ function describeSecondSweep(
       const id = await plant(world, actor, new Date(-1));
       await plant(world, actor, new Date(FIRST_INSTANT));
 
-      const page = await world.store.page(requestFor(actor));
+      const page = await world.store.page(requestFor(actor), "sent-or-owned");
 
       expect(page.events.map((event) => event.id)).toContain(id);
       expect(page.total).toBe(2);
@@ -740,7 +755,10 @@ function describeSecondSweep(
         const actor = await world.aStaffMember();
 
         const failure = await failureOf(
-          world.store.page({ ...requestFor(actor), ...overrides }),
+          world.store.page(
+            { ...requestFor(actor), ...overrides },
+            "sent-or-owned",
+          ),
         );
 
         expect(failure.failure).toBe("invalid-record");
@@ -757,8 +775,14 @@ function describeSecondSweep(
         const actor = await world.aStaffMember();
         await plant(world, actor, new Date(FIRST_INSTANT));
 
-        const page = await world.store.page(requestFor(actor, overrides));
-        const unfiltered = await world.store.page(requestFor(actor));
+        const page = await world.store.page(
+          requestFor(actor, overrides),
+          "sent-or-owned",
+        );
+        const unfiltered = await world.store.page(
+          requestFor(actor),
+          "sent-or-owned",
+        );
 
         expect([page.total, page.events]).toEqual([0, []]);
         expect(unfiltered.total).toBe(1);
@@ -778,10 +802,16 @@ function describeSecondSweep(
         await plant(world, actor, new Date(FIRST_INSTANT));
 
         const asStart = await outcomeOf(
-          world.store.page(requestFor(actor, { occurredFrom: instant })),
+          world.store.page(
+            requestFor(actor, { occurredFrom: instant }),
+            "sent-or-owned",
+          ),
         );
         const asEnd = await outcomeOf(
-          world.store.page(requestFor(actor, { occurredBefore: instant })),
+          world.store.page(
+            requestFor(actor, { occurredBefore: instant }),
+            "sent-or-owned",
+          ),
         );
 
         expect(PAGE_OR_REFUSAL).toContain(asStart);
@@ -929,7 +959,7 @@ function describeSecondSweep(
         subjectAccountId: client.accountId,
       });
 
-      const page = await world.store.page(requestFor(actor));
+      const page = await world.store.page(requestFor(actor), "sent-or-owned");
 
       const [row] = page.events;
       expect(Object.keys(page).sort()).toEqual([

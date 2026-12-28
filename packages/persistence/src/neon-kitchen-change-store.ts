@@ -97,7 +97,7 @@ export class NeonKitchenChangeStore implements KitchenChangeStore {
   async markSeen(
     request: MarkKitchenSeenRequest,
   ): Promise<MarkKitchenSeenResult> {
-    const { designId, displayedRevision, audit: record } = request;
+    const { designId, displayedRevision, audit: record, visibility } = request;
     if (!isStorableDesignRevision(displayedRevision)) {
       throw new DashboardStoreError(MARK_SEEN, "invalid-request");
     }
@@ -113,7 +113,12 @@ export class NeonKitchenChangeStore implements KitchenChangeStore {
     const [rows] = await this.send(
       MARK_SEEN,
       (scope) => [
-        markSeenStatement(scope, { designId, displayedRevision, audit }),
+        markSeenStatement(scope, {
+          designId,
+          displayedRevision,
+          audit,
+          visibility,
+        }),
       ],
       WRITE_ONCE,
     );

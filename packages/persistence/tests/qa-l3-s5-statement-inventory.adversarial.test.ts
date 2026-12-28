@@ -104,11 +104,20 @@ function normalised(statement: SentQuery): string {
 async function sendEachWriteOnce(): Promise<void> {
   failQueryWith(DRIVER_FAILURE);
   await newStore()
-    .addNote({ session: SESSION, designId: DESIGN_ID, text: NOTE_TEXT })
+    .addNote({
+      session: SESSION,
+      designId: DESIGN_ID,
+      text: NOTE_TEXT,
+      visibility: "sent-or-owned",
+    })
     .catch(() => undefined);
   failQueryWith(DRIVER_FAILURE);
   await newStore()
-    .unhide({ session: SESSION, designId: DESIGN_ID })
+    .unhide({
+      session: SESSION,
+      designId: DESIGN_ID,
+      visibility: "sent-or-owned",
+    })
     .catch(() => undefined);
   answerQueryWith([
     {
@@ -128,6 +137,7 @@ async function sendEachWriteOnce(): Promise<void> {
       designId: DESIGN_ID,
       status: "contacted",
       seenStatus: "new",
+      visibility: "sent-or-owned",
     })
     .catch(() => undefined);
 }

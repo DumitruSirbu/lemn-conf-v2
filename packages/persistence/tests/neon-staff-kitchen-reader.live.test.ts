@@ -314,7 +314,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   );
 
   async function foundOne(world: KitchenWorld, designId: string) {
-    const reading = await world.reader.readOne(designId);
+    const reading = await world.reader.readOne(designId, "sent-or-owned");
     if (reading.kind !== "found") throw new Error("the kitchen was not found");
     return reading.kitchen;
   }
@@ -360,12 +360,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       await sql()`update design_request_states set changed_at = '-infinity' where design_id = ${unbounded}`;
       await sql()`update design_notes set created_at = '280000-01-01T00:00:00Z' where id = ${note}`;
 
-      const page = await world.reader.listPage({
-        segment: "all",
-        status: null,
-        search: world.marker,
-        page: 1,
-      });
+      const page = await world.reader.listPage(
+        {
+          segment: "all",
+          status: null,
+          search: world.marker,
+          page: 1,
+        },
+        "sent-or-owned",
+      );
       const unboundedDetail = await foundOne(world, unbounded);
       const oldAndFarDetail = await foundOne(world, oldAndFar);
 
@@ -412,13 +415,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         design: CURRENT_DESIGN,
       });
 
-      const page = await world.reader.listPage({
-        segment: "sent",
-        status: null,
-        search: world.marker,
-        page: 1,
-      });
-      const reading = await world.reader.readOne(kitchen);
+      const page = await world.reader.listPage(
+        {
+          segment: "sent",
+          status: null,
+          search: world.marker,
+          page: 1,
+        },
+        "sent-or-owned",
+      );
+      const reading = await world.reader.readOne(kitchen, "sent-or-owned");
 
       const text = JSON.stringify([page, reading]);
       expect(text).toContain(client.email);

@@ -363,12 +363,15 @@ async function builtStatements(): Promise<
       ],
     ],
     ["staff: changed count", (s) => [staffChangedCountStatement(s)]],
-    ["staff: one kitchen", (s) => [staffKitchenStatement(s, DESIGN_ID)]],
+    [
+      "staff: one kitchen",
+      (s) => [staffKitchenStatement(s, DESIGN_ID, "sent-or-owned")],
+    ],
     ["staff: notes", (s) => [staffKitchenNotesStatement(s, DESIGN_ID)]],
     ...LIST_QUERIES.map(
       (query, index): [string, StatementListBuilder<RecordedStatement>] => [
         `staff: list ${String(index)}`,
-        (s) => [staffKitchenListStatement(s, query)],
+        (s) => [staffKitchenListStatement(s, query, "sent-or-owned")],
       ],
     ),
     [
@@ -379,6 +382,7 @@ async function builtStatements(): Promise<
           designId: DESIGN_ID,
           text: "hello",
           session: NOTE_SESSION,
+          visibility: "sent-or-owned",
         }),
       ],
     ],
@@ -390,6 +394,7 @@ async function builtStatements(): Promise<
           status: "contacted" as never,
           expectedStored: INITIAL_REQUEST_STATUS as never,
           session: NOTE_SESSION,
+          visibility: "sent-or-owned",
         }),
       ],
     ],
@@ -401,10 +406,14 @@ async function builtStatements(): Promise<
           status: "contacted" as never,
           expectedStored: null,
           session: NOTE_SESSION,
+          visibility: "sent-or-owned",
         }),
       ],
     ],
-    ["actions: unhide", (s) => [unhideStatement(s, DESIGN_ID)]],
+    [
+      "actions: unhide",
+      (s) => [unhideStatement(s, DESIGN_ID, "sent-or-owned")],
+    ],
     [
       "actions: status facts",
       (s) => [
@@ -412,6 +421,7 @@ async function builtStatements(): Promise<
           s,
           DESIGN_ID,
           sessionStatementInputOf(NOTE_SESSION),
+          "sent-or-owned",
         ),
       ],
     ],
@@ -419,13 +429,17 @@ async function builtStatements(): Promise<
     [
       "audit: page",
       (s) => [
-        staffAuditPageStatement(s, {
-          actorAccountId: "a".repeat(21),
-          action: "kitchen-seen",
-          occurredFrom: new Date(0),
-          occurredBefore: new Date(1e12),
-          page: 2,
-        }),
+        staffAuditPageStatement(
+          s,
+          {
+            actorAccountId: "a".repeat(21),
+            action: "kitchen-seen",
+            occurredFrom: new Date(0),
+            occurredBefore: new Date(1e12),
+            page: 2,
+          },
+          "sent-or-owned",
+        ),
       ],
     ],
     [
@@ -435,6 +449,7 @@ async function builtStatements(): Promise<
           designId: DESIGN_ID,
           displayedRevision: "2",
           audit: AUDIT,
+          visibility: "sent-or-owned",
         }),
       ],
     ],

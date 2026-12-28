@@ -58,12 +58,15 @@ async function aWorld() {
   }
 
   async function listed(id: string) {
-    const page = await reader.listPage({
-      segment: "all",
-      status: null,
-      search: null,
-      page: 1,
-    });
+    const page = await reader.listPage(
+      {
+        segment: "all",
+        status: null,
+        search: null,
+        page: 1,
+      },
+      "sent-or-owned",
+    );
     const row = page.kitchens.find((kitchen) => kitchen.id === id);
     if (row === undefined) throw new Error("the kitchen was not listed");
     return row;
@@ -80,6 +83,7 @@ async function aWorld() {
         designId,
         displayedRevision,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       }),
   };
 }

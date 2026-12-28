@@ -3,7 +3,7 @@ import "server-only";
 import type { NextResponse } from "next/server";
 
 import type { Capability } from "@lemnaria/configurator-domain";
-import type { OrganizationId } from "@lemnaria/persistence";
+import type { OrganizationId, OrganizationKind } from "@lemnaria/persistence";
 
 import {
   reportAccountEvent,
@@ -28,6 +28,8 @@ export type StaffAdmission =
       readonly session: SignedInSession;
       /** The organization the admission resolved, for the caller to pass down rather than resolve again. */
       readonly organization: OrganizationId;
+      /** The kind of the same resolution: what decides the kitchens and the pages this organization's staff have. */
+      readonly organizationKind: OrganizationKind;
     }
   | { readonly kind: "refused"; readonly response: NextResponse };
 
@@ -57,7 +59,11 @@ export async function admitStaff(
   if (requested.kind === "refused") {
     return { kind: "refused", response: requested.response };
   }
-  return admitStaffUnder({ organization: requested.organization, request });
+  return admitStaffUnder({
+    organization: requested.organization,
+    organizationKind: requested.organizationKind,
+    request,
+  });
 }
 
 /**
@@ -66,12 +72,17 @@ export async function admitStaff(
  */
 export async function admitStaffUnder({
   organization,
+  organizationKind,
   request,
 }: {
   readonly organization: OrganizationId;
+  readonly organizationKind: OrganizationKind;
   readonly request: StaffAdmissionRequest;
 }): Promise<StaffAdmission> {
-  const { admission, lastSeenAt } = await admitSeenStaff(organization, request);
+  const { admission, lastSeenAt } = await admitSeenStaff(
+    { organization, organizationKind },
+    request,
+  );
   if (admission.kind === "admitted") {
     await touchCurrentSession(organization, request.cookies, lastSeenAt);
   }
@@ -89,11 +100,18 @@ export async function admitStaffWithoutKeepAlive(
   if (requested.kind === "refused") {
     return { kind: "refused", response: requested.response };
   }
-  return (await admitSeenStaff(requested.organization, request)).admission;
+  const { organization, organizationKind } = requested;
+  return (await admitSeenStaff({ organization, organizationKind }, request))
+    .admission;
+}
+
+interface ResolvedOrganization {
+  readonly organization: OrganizationId;
+  readonly organizationKind: OrganizationKind;
 }
 
 async function admitSeenStaff(
-  organization: OrganizationId,
+  { organization, organizationKind }: ResolvedOrganization,
   { cookies, event, capability }: StaffAdmissionRequest,
 ): Promise<{
   readonly admission: StaffAdmission;
@@ -106,7 +124,7 @@ async function admitSeenStaff(
   const check = requireCapability(session, capability);
   if (check.kind === "allowed" && session.kind === "signed-in") {
     return {
-      admission: { kind: "admitted", session, organization },
+      admission: { kind: "admitted", session, organization, organizationKind },
       lastSeenAt,
     };
   }

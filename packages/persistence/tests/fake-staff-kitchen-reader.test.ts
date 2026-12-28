@@ -197,6 +197,7 @@ function newFakeWorld(
         designId,
         displayedRevision,
         audit: auditRecordOf(await staffMember, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
       if (result.kind !== "ok") {
         throw new Error(`the mark was refused: ${result.kind}`);
@@ -333,7 +334,7 @@ describe("FakeStaffKitchenReader: one database of two organizations", () => {
     });
 
     readerB.removeAccount("A".repeat(21));
-    const reading = await readerA.readOne("K".repeat(21));
+    const reading = await readerA.readOne("K".repeat(21), "sent-or-owned");
 
     expect(reading.kind === "found" && reading.kitchen.client?.id).toBe(
       "A".repeat(21),
@@ -384,10 +385,10 @@ describe("FakeStaffKitchenReader: the whole list of an isolated world", () => {
     fake: FakeStaffKitchenReader,
     query: StaffKitchenQuery,
   ) {
-    const first = await fake.listPage({ ...query, page: 1 });
+    const first = await fake.listPage({ ...query, page: 1 }, "sent-or-owned");
     const ids = first.kitchens.map((kitchen) => kitchen.id);
     for (let page = 2; ids.length < first.total; page += 1) {
-      const next = await fake.listPage({ ...query, page });
+      const next = await fake.listPage({ ...query, page }, "sent-or-owned");
       ids.push(...next.kitchens.map((kitchen) => kitchen.id));
     }
     return { ids, total: first.total };
@@ -438,12 +439,15 @@ describe("FakeStaffKitchenReader: the whole list of an isolated world", () => {
       })),
     );
 
-    const page = await fake.listPage({
-      segment: "sent",
-      status: null,
-      search: null,
-      page: 3,
-    });
+    const page = await fake.listPage(
+      {
+        segment: "sent",
+        status: null,
+        search: null,
+        page: 3,
+      },
+      "sent-or-owned",
+    );
 
     expect(page.kitchens).toHaveLength(45 - 2 * PAGE_SIZE);
     expect(page.total).toBe(45);

@@ -582,14 +582,18 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const canaryId = await plantCanary(actorId);
 
         const page = await executorOverTransaction().queryOne((scope) =>
-          staffAuditPageStatement(scope, {
-            actorAccountId: null,
-            action: null,
-            occurredFrom: null,
-            occurredBefore: null,
-            page: 1,
-            ...overrides,
-          }),
+          staffAuditPageStatement(
+            scope,
+            {
+              actorAccountId: null,
+              action: null,
+              occurredFrom: null,
+              occurredBefore: null,
+              page: 1,
+              ...overrides,
+            },
+            "sent-or-owned",
+          ),
         );
 
         expect(page.map((row) => row["total"])).toEqual([0]);
@@ -675,7 +679,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const store = auditStoreOverTransaction();
       const pages = [];
       for (let page = 1; page <= pageCount; page += 1) {
-        pages.push(await store.page({ ...request, page }));
+        pages.push(await store.page({ ...request, page }, "sent-or-owned"));
       }
       return pages;
     }
@@ -791,13 +795,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       await run("savepoint failing");
       await run(setting);
       try {
-        await auditStoreOverTransaction().page({
-          actorAccountId: null,
-          action: null,
-          occurredFrom: null,
-          occurredBefore: null,
-          page: 1,
-        });
+        await auditStoreOverTransaction().page(
+          {
+            actorAccountId: null,
+            action: null,
+            occurredFrom: null,
+            occurredBefore: null,
+            page: 1,
+          },
+          "sent-or-owned",
+        );
         throw new Error("the page was expected to fail");
       } finally {
         await run("rollback to savepoint failing");

@@ -3,7 +3,11 @@ import {
   STAFF_KITCHEN_PAGE_SIZE,
   migrateDesign,
 } from "@lemnaria/configurator-domain";
-import type { Design, StaffKitchenQuery } from "@lemnaria/configurator-domain";
+import type {
+  Design,
+  StaffKitchenQuery,
+  StaffKitchenVisibility,
+} from "@lemnaria/configurator-domain";
 
 import { isDesignRevision } from "./design-revision.js";
 import type { DesignRevision } from "./design-revision.js";
@@ -85,10 +89,13 @@ export class NeonStaffKitchenReader implements StaffKitchenReader {
   }
 
   /** One statement carries the page and the count, so `total` and the kitchens come from one snapshot. */
-  async listPage(query: StaffKitchenQuery): Promise<StaffKitchenPage> {
+  async listPage(
+    query: StaffKitchenQuery,
+    visibility: StaffKitchenVisibility,
+  ): Promise<StaffKitchenPage> {
     requireValidStaffKitchenQuery(query);
     const [rows] = await this.readStatements(LIST_OPERATION, (scope) => [
-      staffKitchenListStatement(scope, query),
+      staffKitchenListStatement(scope, query, visibility),
     ]);
     return pageFrom(rowsOf(rows, LIST_OPERATION), query.page);
   }
@@ -105,12 +112,15 @@ export class NeonStaffKitchenReader implements StaffKitchenReader {
    * their own snapshots under READ COMMITTED, as the two reads did before the executor); the notes of an id that finds
    * no kitchen are dropped unread. A malformed id sends no statement.
    */
-  async readOne(designId: string): Promise<StaffKitchenReading> {
+  async readOne(
+    designId: string,
+    visibility: StaffKitchenVisibility,
+  ): Promise<StaffKitchenReading> {
     if (!isWellFormedDesignId(designId)) return { kind: "none" };
     const [kitchenRows, noteRows] = await this.readStatements(
       READ_OPERATION,
       (scope) => [
-        staffKitchenStatement(scope, designId),
+        staffKitchenStatement(scope, designId, visibility),
         staffKitchenNotesStatement(scope, designId),
       ],
     );

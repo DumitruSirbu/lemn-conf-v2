@@ -383,6 +383,7 @@ describe("what the store is handed", () => {
       "designId",
       "session",
       "text",
+      "visibility",
     ]);
     expect(request?.text).toBe("r\u00E9sum\u00E9");
     expect(request?.designId).toBe(id);
@@ -410,6 +411,7 @@ describe("what the store is handed", () => {
       "seenStatus",
       "session",
       "status",
+      "visibility",
     ]);
     expect(request?.status).toBe("offer-sent");
     expect(request?.seenStatus).toBe("new");
@@ -428,7 +430,11 @@ describe("what the store is handed", () => {
     });
 
     const [request] = unhide.mock.calls[0] ?? [];
-    expect(Object.keys(request ?? {}).sort()).toEqual(["designId", "session"]);
+    expect(Object.keys(request ?? {}).sort()).toEqual([
+      "designId",
+      "session",
+      "visibility",
+    ]);
     expect(request?.designId).toBe(id);
   });
 });

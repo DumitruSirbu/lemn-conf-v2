@@ -265,14 +265,17 @@ describe("the effective seen revision is one text in the four statements that ju
       openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
     );
     answerQueryWith([{ total: 0, changed_count: 0, id: null }]);
-    await reader.listPage({
-      segment: "sent",
-      status: null,
-      search: null,
-      page: 1,
-    });
+    await reader.listPage(
+      {
+        segment: "sent",
+        status: null,
+        search: null,
+        page: 1,
+      },
+      "sent-or-owned",
+    );
     answerTransactionWith([[], [], []]);
-    await reader.readOne(DESIGN_ID);
+    await reader.readOne(DESIGN_ID, "sent-or-owned");
     answerQueryWith([
       {
         is_session_live: true,
@@ -290,6 +293,7 @@ describe("the effective seen revision is one text in the four statements that ju
         session: SESSION,
         entry: { action: "kitchen-seen", detail: {} },
       } as never,
+      visibility: "sent-or-owned",
     });
     answerQueryWith([]);
     await newStore().listDigestEligible(new Date("2026-11-10T08:00:00.000Z"));

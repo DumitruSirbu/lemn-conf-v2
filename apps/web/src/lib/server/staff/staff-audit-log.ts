@@ -2,7 +2,11 @@ import "server-only";
 
 import type { NextRequest, NextResponse } from "next/server";
 
-import type { StaffAuditEntry } from "@lemnaria/configurator-domain";
+import {
+  staffKitchenVisibilityOf,
+  type StaffAuditEntry,
+  type StaffKitchenVisibility,
+} from "@lemnaria/configurator-domain";
 import type {
   OrganizationId,
   StaffAuditPage,
@@ -74,14 +78,22 @@ export async function readAuditLogForStaff(
     }),
   );
   if (refusal !== undefined) return refusal;
-  return servePage(readRequest, reading.request);
+  return servePage(
+    readRequest,
+    reading.request,
+    staffKitchenVisibilityOf(admission.organizationKind),
+  );
 }
 
 async function servePage(
   { organization, request }: StaffAuditReadRequest,
   pageRequest: StaffAuditPageRequest,
+  visibility: StaffKitchenVisibility,
 ): Promise<NextResponse> {
-  const page = await getStaffAuditStore(organization).page(pageRequest);
+  const page = await getStaffAuditStore(organization).page(
+    pageRequest,
+    visibility,
+  );
   const response = staffAuditPageResponse(page);
   await commitAuditRow(organization, request.cookies, {
     entry: auditViewedEntryOf(pageRequest, page),

@@ -8,6 +8,11 @@ export {
   type AdminPage,
 } from "./staff-pages.js";
 export {
+  includesUnsentKitchens,
+  staffKitchenVisibilityOf,
+  type StaffKitchenVisibility,
+} from "./staff-kitchen-visibility.js";
+export {
   INVITABLE_ROLES,
   isInvitableRole,
   STAFF_INVITATION_LIFETIME_MS,

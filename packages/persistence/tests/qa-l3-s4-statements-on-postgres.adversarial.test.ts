@@ -426,7 +426,7 @@ async function walkedPagesOf(
   const kitchens: StaffListedKitchen[] = [];
   const totals: number[] = [];
   for (let page = 1; page <= maxPages; page += 1) {
-    const reading = await reader.listPage({ ...query, page });
+    const reading = await reader.listPage({ ...query, page }, "sent-or-owned");
     totals.push(reading.total);
     kitchens.push(...reading.kitchens);
     if (reading.kitchens.length < PAGE) break;
@@ -438,7 +438,7 @@ async function foundKitchen(
   reader: StaffKitchenReader,
   designId: string,
 ): Promise<StaffKitchenDetail> {
-  const reading = await reader.readOne(designId);
+  const reading = await reader.readOne(designId, "sent-or-owned");
   if (reading.kind !== "found") throw new Error("the kitchen was not found");
   return reading.kitchen;
 }
@@ -447,7 +447,9 @@ async function totalsOf(
   reader: StaffKitchenReader,
 ): Promise<Record<Segment, number>> {
   const [sent, drafts, all] = await Promise.all(
-    SEGMENTS.map((segment) => reader.listPage(queryOf({ segment }))),
+    SEGMENTS.map((segment) =>
+      reader.listPage(queryOf({ segment }), "sent-or-owned"),
+    ),
   );
   return {
     sent: sent?.total ?? NaN,
@@ -728,7 +730,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const reader = readerOverTransaction();
 
       for (const cell of cells) {
-        const reading = await reader.readOne(cell.id);
+        const reading = await reader.readOne(cell.id, "sent-or-owned");
         expect(reading.kind, cell.id).toBe(isReadable(cell) ? "found" : "none");
         if (reading.kind === "none")
           expect(reading, cell.id).toStrictEqual(NONE);
@@ -778,8 +780,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       const firstList = await walkedPagesOf(reader, query);
       const secondList = await walkedPagesOf(reader, query);
-      const firstKitchen = await reader.readOne(sample);
-      const secondKitchen = await reader.readOne(sample);
+      const firstKitchen = await reader.readOne(sample, "sent-or-owned");
+      const secondKitchen = await reader.readOne(sample, "sent-or-owned");
 
       expect(secondList).toStrictEqual(firstList);
       expect(secondKitchen).toStrictEqual(firstKitchen);
@@ -809,12 +811,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       for (const id of refused) {
         forgetStatements();
-        const reading = await reader.readOne(id ?? "");
+        const reading = await reader.readOne(id ?? "", "sent-or-owned");
         texts.push([...sentStatements]);
         expect(reading, String(id)).toStrictEqual(NONE);
       }
       forgetStatements();
-      const malformed = await reader.readOne("a b");
+      const malformed = await reader.readOne("a b", "sent-or-owned");
 
       expect(refused.every((id) => id !== undefined)).toBe(true);
       expect(texts.map((sent) => sent.length)).toEqual([2, 2, 2, 2]);
@@ -840,15 +842,23 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       await run("set local transaction_read_only = on");
       try {
         for (const segment of SEGMENTS) {
-          await reader.listPage(queryOf({ segment, search: "qa-l3-s4" }));
+          await reader.listPage(
+            queryOf({ segment, search: "qa-l3-s4" }),
+            "sent-or-owned",
+          );
           await reader.listPage(
             queryOf({ segment, page: LAST_COUNTABLE_PAGE }),
+            "sent-or-owned",
           );
         }
         for (const status of FILTERABLE_STATUSES) {
-          await reader.listPage(queryOf({ status, search: "%_\\'" }));
+          await reader.listPage(
+            queryOf({ status, search: "%_\\'" }),
+            "sent-or-owned",
+          );
         }
-        for (const cell of cells) await reader.readOne(cell.id);
+        for (const cell of cells)
+          await reader.readOne(cell.id, "sent-or-owned");
         const control = await rejectionOf(
           run(
             "insert into design_notes (id, design_id, author_account_id, body, organization_id) values ($1, $1, $1, 'x', $2::bigint)",
@@ -920,7 +930,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         const pages = [];
         for (let page = 1; page <= pageCount + 1; page += 1) {
-          pages.push(await reader.listPage({ ...query, page }));
+          pages.push(
+            await reader.listPage({ ...query, page }, "sent-or-owned"),
+          );
         }
 
         expect(pages.map((reading) => reading.total)).toEqual(
@@ -946,8 +958,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const descending = [...leadIds].sort().reverse();
 
       for (const segment of ["sent", "all"] as const) {
-        const first = await reader.listPage(queryOf({ segment, page: 1 }));
-        const second = await reader.listPage(queryOf({ segment, page: 2 }));
+        const first = await reader.listPage(
+          queryOf({ segment, page: 1 }),
+          "sent-or-owned",
+        );
+        const second = await reader.listPage(
+          queryOf({ segment, page: 2 }),
+          "sent-or-owned",
+        );
 
         expect(idsOf(first.kitchens), segment).toEqual(
           descending.slice(0, PAGE),
@@ -971,6 +989,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       const reading = await reader.listPage(
         queryOf({ segment: "all", search: group?.token ?? "" }),
+        "sent-or-owned",
       );
 
       expect(reading).toMatchObject({
@@ -983,14 +1002,19 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("answers the last countable page as an empty page with the segment's total, and refuses the page after it", async () => {
       const reader = readerOverTransaction();
-      const first = await reader.listPage(queryOf({ segment: "all" }));
+      const first = await reader.listPage(
+        queryOf({ segment: "all" }),
+        "sent-or-owned",
+      );
 
       const last = await reader.listPage(
         queryOf({ segment: "all", page: LAST_COUNTABLE_PAGE }),
+        "sent-or-owned",
       );
       const beyond = await rejectionOf(
         reader.listPage(
           queryOf({ segment: "all", page: LAST_COUNTABLE_PAGE + 1 }),
+          "sent-or-owned",
         ),
       );
 
@@ -1033,6 +1057,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         const reading = await reader.listPage(
           queryOf({ search: account.name ?? "" }),
+          "sent-or-owned",
         );
 
         expect(idsOf(reading.kitchens)).toEqual([
@@ -1139,7 +1164,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const reader = readerOverTransaction();
       const lists = await Promise.all(
         SEGMENTS.map((segment) =>
-          reader.listPage(queryOf({ segment, search })),
+          reader.listPage(queryOf({ segment, search }), "sent-or-owned"),
         ),
       );
       return lists.flatMap((reading) => idsOf(reading.kitchens));
@@ -1239,7 +1264,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             }),
           ]);
 
-          const reading = await reader.listPage(queryOf({ search }));
+          const reading = await reader.listPage(
+            queryOf({ search }),
+            "sent-or-owned",
+          );
 
           expect(idsOf(reading.kitchens)).toContain(holderKitchen);
           if (lookalikeSearch !== search) {
@@ -1277,7 +1305,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           }),
         ]);
 
-        const reading = await reader.listPage(queryOf({ search }));
+        const reading = await reader.listPage(
+          queryOf({ search }),
+          "sent-or-owned",
+        );
 
         expect(idsOf(reading.kitchens)[0]).toBe(kitchen);
       },
@@ -1373,8 +1404,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         const real = await readerOverTransaction().listPage(
           queryOf({ search }),
+          "sent-or-owned",
         );
-        const faked = await fake.listPage(queryOf({ search }));
+        const faked = await fake.listPage(queryOf({ search }), "sent-or-owned");
 
         expect(idsOf(real.kitchens).includes(kitchen)).toBe(isFoundByDatabase);
         observed.push(
@@ -1425,7 +1457,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       });
       if (!reading.ok) throw new Error("the query was refused");
 
-      const page = await readerOverTransaction().listPage(reading.query);
+      const page = await readerOverTransaction().listPage(
+        reading.query,
+        "sent-or-owned",
+      );
 
       expect(reading.query.search).toBe(
         `${S_COMMA_BELOW_UPPER}tefan Decomposed`,
@@ -1444,12 +1479,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       await run("savepoint missing");
       await run("set local search_path to pg_catalog");
       try {
-        const onList = await rejectionOf(reader.listPage(queryOf()));
+        const onList = await rejectionOf(
+          reader.listPage(queryOf(), "sent-or-owned"),
+        );
         await run("rollback to savepoint missing");
         await run("savepoint missing");
         await run("set local search_path to pg_catalog");
         const onOne = await rejectionOf(
-          reader.readOne(`QA4E${"Z".repeat(17)}`),
+          reader.readOne(`QA4E${"Z".repeat(17)}`, "sent-or-owned"),
         );
 
         for (const failure of [onList, onOne]) {
