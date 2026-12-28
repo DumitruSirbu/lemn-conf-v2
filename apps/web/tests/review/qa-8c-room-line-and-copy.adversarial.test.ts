@@ -44,6 +44,7 @@ function reviewIn(
   kitchen: PricedKitchen,
 ): AvailableReview {
   const view = describeReview({
+    display: "shown",
     content: contentFor(catalogue.locale, catalogue.messages),
     design: kitchen.design,
     pricing: kitchen.pricing,
@@ -358,6 +359,23 @@ describe.each(RAW_CATALOGUES)(
 
 const REVIEW_LEAVES = [
   "review.bodyCount",
+  "review.document.cabinetsHeading",
+  "review.document.download",
+  "review.document.failed",
+  "review.document.imagesNone",
+  "review.document.imagesSome",
+  "review.document.open",
+  "review.document.preparing",
+  "review.document.title",
+  "review.documentRefusalReasons.BODIES_PAST_WALL",
+  "review.documentRefusalReasons.NO_CABINET",
+  "review.hardwareCountHeading",
+  "review.hardwareCounts.drawers",
+  "review.hardwareCounts.hinges",
+  "review.hardwareCounts.lifts",
+  "review.hardwareCounts.pushRunners",
+  "review.hardwareCounts.pushToOpen",
+  "review.pricingFailedWithoutPrice",
   "review.refusalReasons.BODIES_PAST_WALL",
   "review.refusalReasons.NO_CABINET",
   "review.refusalReasons.PRICING_FAILED",
@@ -367,6 +385,7 @@ const REVIEW_LEAVES = [
   "review.roomLine.cornerRight",
   "review.roomLine.linear",
   "review.roundedUpNote",
+  "review.tierUnavailable",
   "review.title",
 ];
 
@@ -389,7 +408,7 @@ function argumentNamesOf(leaf: string): readonly string[] {
 
 describe("the review's leaves", () => {
   it.each(RAW_CATALOGUES)(
-    "are, in $locale, exactly the eleven the screen's model reads",
+    "are, in $locale, exactly the twenty-nine the screens' models read",
     ({ messages }) => {
       const keys = catalogueLeaves(messages)
         .map(([key]) => key)

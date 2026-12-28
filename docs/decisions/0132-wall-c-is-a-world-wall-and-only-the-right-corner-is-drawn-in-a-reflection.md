@@ -588,3 +588,18 @@ re-measure. Evidence tier: the measurement is reviewer-reported, the judgement i
 | --- | --- |
 | D14 (decision 7) | Decided: keep the rig (Amendment B) |
 | A8.5, A8.6 | The "owed by U5's close" line is discharged |
+
+## Dated note — 2026-12-28, M21 W7, on A2 (the scribe; the earlier text is not edited; relayed, nothing re-run)
+
+Recorded in [ADR 0207](0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md)
+decision 5. Two things, neither an edit of A2.
+
+- **For a still picture, A2's *"An L and a straight room never cut anything away"* is narrowed.** `cutawayWallsForShot` (adapter
+  `cutaway.ts`) hides, for an L, the **other** wall whenever the camera stands in or behind that wall's body zone, wherever along
+  it, following A8.1's withdrawal of the run bound; the wall the shot is of is never cut; a straight room cuts nothing [src, read
+  2026-12-28; the code is on the branch, not on `main`]. The live rule is unchanged and `cutawayWallsFor` still returns nothing for
+  an L. **Known limit [coordinator]:** for wall A of about 1,350 to 1,700 mm a tall unit at B's free end can hide 13 to 25 % of wall
+  A in wall A's picture.
+- **A correction: A2's sentence about an L's presets is false for the live wall-A view in L rooms of 900 to 1000 mm by 6000 mm**
+  [coordinator, from W7's browser captures; pre-existing, not caused by W7]. In such a room B's cabinets can hide wall A from the
+  camera, and the live view cuts nothing. Backlog 447. Not fixed.

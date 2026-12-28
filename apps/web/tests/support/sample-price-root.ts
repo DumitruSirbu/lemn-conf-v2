@@ -22,6 +22,8 @@ export const SAMPLE_PRICE_ROOT: ActivePriceBook = Object.freeze({
 /** The tree under the page's provider, the way a server page supplies it: for a test that renders with its own root. */
 export function underSamplePriceBook(children: ReactNode): ReactElement {
   return createElement(PriceBookProvider, {
+    reviewMode: "quote",
+    catalogue: undefined,
     root: SAMPLE_PRICE_ROOT,
     children,
   });

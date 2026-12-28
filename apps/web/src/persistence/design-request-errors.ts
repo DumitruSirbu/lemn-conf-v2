@@ -63,6 +63,9 @@ export class WriteConflictError extends WriteNotRetryableError {
  *  `429` from anything else, a firewall's, is not this limit. */
 export const MINT_LIMIT_REACHED_STATUS = 429;
 export const MINT_LIMIT_REACHED_CODE = "MINT_LIMIT_REACHED";
+/** The code a consumer organization's mint answers with, under the same status, when the account's free allowance of
+ *  new kitchens for the UTC day is spent. It is the same limit to the browser. */
+export const DAILY_ALLOWANCE_REACHED_CODE = "DAILY_ALLOWANCE_REACHED";
 
 /**
  * The mint was refused because the limit on new designs is reached for today. Its own type, and a subtype of the
@@ -74,6 +77,62 @@ export class MintLimitReachedError extends WriteNotRetryableError {
   constructor(operation: string) {
     super(operation, MINT_LIMIT_REACHED_STATUS);
     this.name = "MintLimitReachedError";
+  }
+}
+
+/**
+ * The mint was refused because this account's free allowance of new kitchens for the UTC day is spent. A subtype of the
+ * limit above, so every `instanceof MintLimitReachedError` still answers "limited" and nothing repeats it; its own type
+ * because the sentence differs: the allowance returns after midnight (UTC), the shared limit on another day's terms.
+ */
+export class DailyAllowanceReachedError extends MintLimitReachedError {
+  constructor(operation: string) {
+    super(operation);
+    this.name = "DailyAllowanceReachedError";
+  }
+}
+
+/** The status and code of a mint that carries no live session. Both are read: a `401` from anything else is not
+ * this. */
+export const SIGN_IN_REQUIRED_STATUS = 401;
+export const SIGN_IN_REQUIRED_CODE = "SIGN_IN_REQUIRED";
+
+/** The mint was refused because the request carries no live session. Terminal: a retry sends the same cookie. */
+export class SignInRequiredError extends WriteNotRetryableError {
+  constructor(operation: string) {
+    super(operation, SIGN_IN_REQUIRED_STATUS);
+    this.name = "SignInRequiredError";
+  }
+}
+
+/** The status and code of a mint whose session may not make a design: an unconfirmed address, or staff. */
+export const VERIFIED_CLIENT_ACCOUNT_REQUIRED_STATUS = 403;
+export const VERIFIED_CLIENT_ACCOUNT_REQUIRED_CODE =
+  "VERIFIED_CLIENT_ACCOUNT_REQUIRED";
+
+/**
+ * The mint was refused because the live session is not a confirmed client's. Terminal, and deliberately not a
+ * `WriteNotAuthorizedError`: that one says this browser lacks the design's write token, which a mint never presents.
+ */
+export class ClientAccountRequiredError extends WriteNotRetryableError {
+  constructor(operation: string) {
+    super(operation, VERIFIED_CLIENT_ACCOUNT_REQUIRED_STATUS);
+    this.name = "ClientAccountRequiredError";
+  }
+}
+
+/** The status and code a save answers with when it adds a cabinet type the account may not use. */
+export const PREMIUM_CABINET_LOCKED_STATUS = 422;
+export const PREMIUM_CABINET_LOCKED_CODE = "PREMIUM_CABINET_LOCKED";
+
+/**
+ * A save was refused because the design adds a cabinet type this account may not use. Terminal, as every refusal of
+ * the kind: the same document is refused again, so nothing is retried and nothing further is sent for the identity.
+ */
+export class PremiumCabinetLockedError extends WriteNotRetryableError {
+  constructor(operation: string) {
+    super(operation, PREMIUM_CABINET_LOCKED_STATUS);
+    this.name = "PremiumCabinetLockedError";
   }
 }
 

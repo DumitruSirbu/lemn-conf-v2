@@ -1,5 +1,5 @@
 import { SINGLETON_TABLES } from "./m18-contract-catalogue.js";
-import { INSERT_STATEMENTS } from "./tenant-insert-probes.js";
+import { INSERT_STATEMENTS, PROBE_ID } from "./tenant-insert-probes.js";
 import { TENANT_TABLES } from "./tenant-tables.js";
 
 /** One insert that names every column its table needs, except the organization. */
@@ -40,17 +40,24 @@ const SINGLETON_INSERTS: Readonly<Record<string, string>> = {
 const ORGANIZATION_SETTINGS_INSERT =
   "insert into organization_settings (locales, default_locale, display_name) values (array['ro'], 'ro', 'A probe')";
 
-/** The inserts written out here and not cut from a probe: the five singletons and the settings table. */
+/**
+ * `account_premium_passes` (M21 W3): the account id and the expiry its checks need, and no organization. The role holds
+ * only SELECT on it, so `tenant-insert-probes.ts` has no statement for it either.
+ */
+const ACCOUNT_PREMIUM_PASSES_INSERT = `insert into account_premium_passes (account_id, expires_at) values ('${PROBE_ID}', '2030-01-01 00:00:00+00')`;
+
+/** The inserts written out here and not cut from a probe: the five singletons, the settings table and the pass table. */
 const HAND_WRITTEN_INSERTS: Readonly<Record<string, string>> = {
   ...SINGLETON_INSERTS,
   organization_settings: ORGANIZATION_SETTINGS_INSERT,
+  account_premium_passes: ACCOUNT_PREMIUM_PASSES_INSERT,
 };
 
 /**
  * For each tenant table, in `TENANT_TABLES` order, an insert that does not name `organization_id` and is shaped to pass
- * every other not-null and check, so that the organization is the only thing that can be missing. The 22 tables the
+ * every other not-null and check, so that the organization is the only thing that can be missing. The 23 tables the
  * application role can insert into are the role's probe statements with the organization's column and value cut out;
- * the five singletons and `organization_settings` are written out above.
+ * the five singletons, `organization_settings` and `account_premium_passes` are written out above.
  */
 export function insertsWithoutOrganization(): InsertWithoutOrganization[] {
   return TENANT_TABLES.map((table) => ({

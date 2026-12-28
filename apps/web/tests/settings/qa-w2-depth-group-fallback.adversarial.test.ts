@@ -87,6 +87,7 @@ function depthOptionsOf(design: Design) {
   };
   const offer = offerWholeKitchenTiers(priced);
   const view = describeGlobalSettings({
+    display: "shown",
     deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
     content: ro,
     pricing: priceDesign(priced),

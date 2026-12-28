@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 // M18 W6a plan section 5.5 (c): no function reachable from a cron resolves by host. `backup-never-resolves-by-host.test.ts`
 // holds the price-dashboard backup to a list inside `lib/server`; this walks EVERY import under `src` from each of the
-// five cron routes, and names the modules that tell an organization from a request. A module that reads `headers()` is
+// six cron routes, and names the modules that tell an organization from a request. A module that reads `headers()` is
 // named too: it is the one primitive every such module ends in, so a module written after this list was.
 
 const SOURCE_ROOT = resolve(__dirname, "../../../src");
@@ -12,6 +12,7 @@ const CRON_ROUTES = [
   "app/api/cron/backup-designs/route.ts",
   "app/api/cron/backup-presets/route.ts",
   "app/api/cron/backup-price-dashboard/route.ts",
+  "app/api/cron/prune-daily-allowance/route.ts",
   "app/api/cron/prune-rate-limits/route.ts",
   "app/api/cron/staff-change-digest/route.ts",
 ];

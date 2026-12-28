@@ -145,6 +145,8 @@ export async function mountPage({
 
 function pageElement({ locale, context, version }: PageChoice) {
   return createElement(PriceBookProvider, {
+    reviewMode: "quote",
+    catalogue: undefined,
     root: SAMPLE_PRICE_ROOT,
     children: createElement(NextIntlClientProvider, {
       locale,

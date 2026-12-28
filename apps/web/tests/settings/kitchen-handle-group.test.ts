@@ -89,6 +89,7 @@ function viewOf(
     selections: design.settings,
   };
   return describeGlobalSettings({
+    display: "shown",
     content,
     pricing: priceDesign(request),
     offer: offerWholeKitchenTiers(request),

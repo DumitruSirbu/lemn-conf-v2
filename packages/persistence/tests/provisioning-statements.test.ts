@@ -23,6 +23,10 @@ import {
 import { readMigrationFiles } from "../src/migration-files.js";
 import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
+import {
+  TABLES_A_NEW_ORGANIZATION_HOLDS_NO_ROW_IN,
+  needsASeededRow,
+} from "./support/tables-without-a-seeded-row.js";
 
 /**
  * The provisioning batch's statements read as text and held against the migrations' own text, with no database
@@ -129,13 +133,17 @@ function tenantTablesOf(text: MigrationText): string[] {
 
 /**
  * The tables a batch must write: every tenant table a migration seeds, and every one a migration after M18 adds, so a
- * table added later that nobody seeds is named here.
+ * table added later that nobody seeds is named here. The two tables that a new organization holds no row in are the
+ * named exceptions (`TABLES_A_NEW_ORGANIZATION_HOLDS_NO_ROW_IN`), and no other table is.
  */
 function tablesTheBatchMustSeed(text: MigrationText): string[] {
   const tenant = tenantTablesOf(text);
   const seeded = text.tablesWithASeedInsert();
   const added = text.tablesCreatedFrom(FIRST_MIGRATION_AFTER_M18);
-  return tenant.filter((table) => seeded.has(table) || added.has(table));
+  return tenant.filter(
+    (table) =>
+      (seeded.has(table) || added.has(table)) && needsASeededRow(table),
+  );
 }
 
 function unseededTables(
@@ -447,6 +455,39 @@ describe("no per-organization table is left unseeded", () => {
     expect(required).toContain("csp_report_cursor");
     expect(required).toContain("organization_settings");
     expect(unseededTables(required, written)).toEqual([]);
+  });
+
+  it("excepts only tables that are tenant tables a migration after M18 added, that no migration seeds and the batch never writes", async () => {
+    const written = insertsOf(await theBatch()).map(({ table }) => table);
+    const excepted = Object.keys(TABLES_A_NEW_ORGANIZATION_HOLDS_NO_ROW_IN);
+
+    expect(excepted.sort()).toEqual(
+      ["account_premium_passes", "daily_allowance_usage"].sort(),
+    );
+    for (const table of excepted) {
+      expect(tenantTablesOf(migrations), table).toContain(table);
+      expect(
+        migrations.tablesCreatedFrom(FIRST_MIGRATION_AFTER_M18),
+        table,
+      ).toContain(table);
+      expect(migrations.tablesWithASeedInsert().has(table), table).toBe(false);
+      expect(written, table).not.toContain(table);
+    }
+  });
+
+  it("is red for a table that is not named an exception, even one beside the two that are", async () => {
+    const written = insertsOf(await theBatch()).map(({ table }) => table);
+    const required = tablesTheBatchMustSeed(
+      shippedWith(`
+        create table a_third_table_of_one_row_per_account (
+          organization_id bigint not null,
+          account_id text not null
+        );`),
+    );
+
+    expect(unseededTables(required, written)).toEqual([
+      "a_third_table_of_one_row_per_account",
+    ]);
   });
 
   it("writes only tenant tables and the organization and domain rows", async () => {

@@ -13,7 +13,11 @@ import { useMemo } from "react";
 
 import { useConfiguratorStore } from "@/store/configurator-store";
 
-import { usePriceBookRoot } from "./price-book-provider";
+import { offerFromCatalogue } from "./catalogue-tier-offer";
+import {
+  usePriceBookRoot,
+  useWholeKitchenCatalogue,
+} from "./price-book-provider";
 import {
   deepCabinetPercentOf,
   offerTiersAgainstBook,
@@ -48,18 +52,24 @@ export function usePublishedDeepCabinetPercent(): number | undefined {
 }
 
 /**
- * Every whole-kitchen tier the book offers that is not switched off, each measured against its group's default
- * (*inclus*, *de la +9 000*), and the `availableTierIds` the whole-kitchen commands take. `NO_TIER_OFFER` with no book.
- * Memoised on the same slices as `usePricedDesign`: six evaluations of one pure query, stored nowhere.
+ * Every whole-kitchen tier on offer, and the `availableTierIds` the whole-kitchen commands take. Under a consumer
+ * organization that is its catalogue, with no delta, and the book is not consulted even where one exists. Otherwise it
+ * is the book's tiers that availability has not switched off, each measured against its group's default (*inclus*,
+ * *de la +9 000*), and `NO_TIER_OFFER` with no book. Memoised on the same slices as `usePricedDesign`: six
+ * evaluations of one pure query, stored nowhere.
  */
 export function useWholeKitchenTierOffer(): TierOfferAnswer {
   const root = usePriceBookRoot();
+  const catalogue = useWholeKitchenCatalogue();
   const design = useConfiguratorStore((state) => state.design);
   const catalog = useConfiguratorStore((state) => state.catalog);
 
   return useMemo(
-    () => offerTiersAgainstBook(root, design, catalog),
-    [root, design, catalog],
+    () =>
+      catalogue === undefined
+        ? offerTiersAgainstBook(root, design, catalog)
+        : offerFromCatalogue(catalogue),
+    [root, catalogue, design, catalog],
   );
 }
 

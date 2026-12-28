@@ -26,6 +26,7 @@ import {
   plantStatementsFor,
   sha256Of,
 } from "./support/m18-rehearsal-plants.js";
+import { entitlementPlantStatements } from "./support/entitlement-table-plants.js";
 import { PNG_BYTES } from "./support/png-probe-bytes.js";
 import type {
   PlantedOrganization,
@@ -422,11 +423,14 @@ interface TableRefusal {
 async function orphanRefusals(client: Client): Promise<TableRefusal[]> {
   const missing = await missingOrganizationId(client);
   const stranger: PlantedOrganization = { id: missing, ordinal: 9 };
-  const statements = plantStatementsFor(stranger, {
-    lemnaria: LEMNARIA,
-    a: stranger,
-    b: stranger,
-  });
+  const statements = [
+    ...plantStatementsFor(stranger, {
+      lemnaria: LEMNARIA,
+      a: stranger,
+      b: stranger,
+    }),
+    ...entitlementPlantStatements(missing),
+  ];
   const outcomes: TableRefusal[] = [];
   for (const table of TENANT_TABLES) {
     const own = statements.find(

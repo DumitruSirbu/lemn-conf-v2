@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
 import { CONTENT_SECURITY_POLICY_MODE } from "../../src/lib/security-headers";
@@ -13,6 +13,22 @@ const ro = JSON.parse(
 const ru = JSON.parse(
   readFileSync(new URL("../../src/messages/ru.json", import.meta.url), "utf8"),
 ) as typeof ro;
+
+/** The footnote of a customer who is shown no price. These runs are Lemnaria's, whose customers are shown one. */
+const PRICE_FREE_FOOTNOTE = "noFakePreviewWithoutPrice";
+
+async function expectScreenOfShownPrices(
+  exit: Locator,
+  words: Readonly<Record<string, string>>,
+): Promise<void> {
+  const { [PRICE_FREE_FOOTNOTE]: priceFreeFootnote, ...shown } = words;
+  for (const [key, expected] of Object.entries(shown)) {
+    expect(expected.trim(), key).not.toBe("");
+    await expect(exit).toContainText(expected);
+  }
+  expect(priceFreeFootnote?.trim(), PRICE_FREE_FOOTNOTE).toBeTruthy();
+  await expect(exit).not.toContainText(priceFreeFootnote ?? "");
+}
 
 async function forceWebGLUnavailable(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -66,10 +82,7 @@ test("the real request and client providers render the Romanian WebGL exit", asy
 
   const exit = page.getByTestId("webgl-unavailable");
   await expect(exit).toBeVisible();
-  for (const [key, expected] of Object.entries(ro.webglUnavailable)) {
-    expect(expected.trim(), key).not.toBe("");
-    await expect(exit).toContainText(expected);
-  }
+  await expectScreenOfShownPrices(exit, ro.webglUnavailable);
 
   const rendered = await exit.textContent();
   expect(rendered?.trim()).not.toBe("");
@@ -96,10 +109,7 @@ test("an explicit Russian route keeps its internal navigation locale despite a c
   await openSeededDesign(page, seededDesign, { locale: "ru" });
   const exit = page.getByTestId("webgl-unavailable");
   await expect(exit).toBeVisible();
-  for (const [key, expected] of Object.entries(ru.webglUnavailable)) {
-    expect(expected.trim(), key).not.toBe("");
-    await expect(exit).toContainText(expected);
-  }
+  await expectScreenOfShownPrices(exit, ru.webglUnavailable);
   for (const [key, source] of Object.entries(ro.webglUnavailable)) {
     if (source !== ru.webglUnavailable[key])
       await expect(exit).not.toContainText(source);

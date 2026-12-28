@@ -131,6 +131,7 @@ interface ViewInput {
 
 function viewOf(input: ViewInput): GlobalSettingsView {
   return describeGlobalSettings({
+    display: "shown",
     deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
     content,
     pricing: pricingOf(input.design),

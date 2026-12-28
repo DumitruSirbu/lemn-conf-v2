@@ -40,7 +40,7 @@ interface Inputs {
 }
 
 function review(inputs: Inputs) {
-  return describeReview({ content: ro, ...inputs });
+  return describeReview({ display: "shown", content: ro, ...inputs });
 }
 
 function withoutItsLastBody(kitchen: PricedKitchen): PricedKitchen {

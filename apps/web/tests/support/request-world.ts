@@ -1,22 +1,33 @@
 import {
   FakeCspReportStore,
   FakeCspReportTables,
+  FakeDailyAllowanceStore,
+  FakeDailyAllowanceTables,
+  FakePremiumPassStore,
+  FakePremiumPassTables,
   FakeRateLimitStore,
   FakeRateLimitTables,
 } from "@lemnaria/persistence";
 import type {
   CspReportStore,
+  DailyAllowanceStore,
   OrganizationDirectory,
   OrganizationId,
+  PremiumPassStore,
   RateLimitStore,
 } from "@lemnaria/persistence";
 
-import { directoryWithFallback } from "../lib/server/organization/directory-for-tests";
+import {
+  CONSUMER,
+  CONSUMER_HOST,
+  directoryWithConsumer,
+  directoryWithFallback,
+} from "../lib/server/organization/directory-for-tests";
 import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 import { stubHostSourceAsHost, worldState } from "./request-world-state";
 
 /**
- * What the setup's mocks answer a unit test's request from (`vitest.setup.ts` mocks the two store instances, the
+ * What the setup's mocks answer a unit test's request from (`vitest.setup.ts` mocks the four store instances, the
  * organization directory instance and `resolveRequestOrganization` to read this). A route or a service that calls
  * `resolveRequestOrganization()` therefore works in a unit test with no mock of its own, resolving through
  * {@link currentOrganizationDirectory}: Lemnaria (organization 2) is the fallback.
@@ -57,6 +68,75 @@ export function cspReportStoreOf(organization: OrganizationId): CspReportStore {
   return created;
 }
 
+/** What a consumer organization's world holds: the stores the routes are handed, and the tables a test reads or plants
+ *  in. */
+export interface ConsumerStores {
+  readonly dailyAllowanceStore: FakeDailyAllowanceStore;
+  readonly dailyAllowanceTables: FakeDailyAllowanceTables;
+  readonly premiumPassStore: FakePremiumPassStore;
+  readonly premiumPassTables: FakePremiumPassTables;
+}
+
+/**
+ * Makes `organization` a consumer of this test's world: its two stores are fakes over fresh tables. Every other
+ * organization is not, and its getters throw, so a test of a manufacturer proves that neither store was asked.
+ */
+export function registerConsumerStores(
+  organization: OrganizationId,
+): ConsumerStores {
+  const state = worldState();
+  const premiumPassTables = new FakePremiumPassTables();
+  const dailyAllowanceTables = new FakeDailyAllowanceTables();
+  const dailyAllowanceStore = new FakeDailyAllowanceStore(
+    organization,
+    dailyAllowanceTables,
+  );
+  const premiumPassStore = new FakePremiumPassStore(
+    organization,
+    premiumPassTables,
+  );
+  state.dailyAllowanceStores.set(organization, dailyAllowanceStore);
+  state.premiumPassStores.set(organization, premiumPassStore);
+  return {
+    dailyAllowanceStore,
+    dailyAllowanceTables,
+    premiumPassStore,
+    premiumPassTables,
+  };
+}
+
+/** The test's requests arrive on the consumer organization's host, and that organization holds its two stores. */
+export function serveRequestsAsConsumerOrganization(): ConsumerStores {
+  useOrganizationDirectory(directoryWithConsumer());
+  serveRequestsFrom(CONSUMER_HOST);
+  return registerConsumerStores(CONSUMER.id);
+}
+
+export function dailyAllowanceStoreOf(
+  organization: OrganizationId,
+): DailyAllowanceStore {
+  return registeredOrThrow(worldState().dailyAllowanceStores, organization);
+}
+
+export function premiumPassStoreOf(
+  organization: OrganizationId,
+): PremiumPassStore {
+  return registeredOrThrow(worldState().premiumPassStores, organization);
+}
+
+function registeredOrThrow<Store>(
+  storesByOrganization: ReadonlyMap<OrganizationId, Store>,
+  organization: OrganizationId,
+): Store {
+  const registered = storesByOrganization.get(organization);
+  if (registered === undefined) {
+    throw new Error(
+      `Organization ${String(organization)} is not a consumer: no allowance or pass store may be asked.`,
+    );
+  }
+  return registered;
+}
+
 /** The fake `csp_reports` and `csp_report_cursor` of this test: seed another organization's cursor with `seedCursor`. */
 export function cspReportTablesOfTest(): FakeCspReportTables {
   const state = worldState();
@@ -94,4 +174,6 @@ globalThis.lemnariaRequestWorldApi = {
   currentOrganizationDirectory,
   rateLimitStoreOf,
   cspReportStoreOf,
+  dailyAllowanceStoreOf,
+  premiumPassStoreOf,
 };

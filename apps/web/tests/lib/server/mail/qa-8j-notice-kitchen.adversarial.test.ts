@@ -87,6 +87,7 @@ function storedKitchensOf(arm: VariedArm): readonly StoredKitchen[] {
 /** The lines a review of this design and this price shows, in the notice's layout: the summary, then the appendix. */
 function reviewLinesOf(design: Design, priced: PricedDesign): string[] {
   const review = describeReview({
+    display: "shown",
     content: ro,
     design,
     pricing: { ok: true, priced },

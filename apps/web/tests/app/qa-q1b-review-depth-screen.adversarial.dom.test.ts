@@ -72,6 +72,8 @@ function renderedUnder(
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(
     createElement(PriceBookProvider, {
+      reviewMode: "quote",
+      catalogue: undefined,
       root,
       children: createElement(NextIntlClientProvider, {
         locale,

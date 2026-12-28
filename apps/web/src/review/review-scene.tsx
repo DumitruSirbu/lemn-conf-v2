@@ -31,9 +31,15 @@ const ViewOnlyKitchenCanvas = dynamic(
  */
 export function ReviewScene({
   support,
+  isCapturable,
+  onSettled,
   children,
 }: {
   readonly support: WebGLSupportState;
+  /** Offers the picture to a document that wants stills of it. Off unless the screen asks. */
+  readonly isCapturable?: boolean;
+  /** Told once the picture's camera has landed. */
+  readonly onSettled?: () => void;
   /** Drawn over the picture, in its corner: the screen's own link into the editor. */
   readonly children?: ReactNode;
 }) {
@@ -61,6 +67,8 @@ export function ReviewScene({
         <KitchenPicture
           support={support}
           view={view}
+          {...(isCapturable ? { isCapturable } : {})}
+          {...(onSettled ? { onSettled } : {})}
           fallback={
             <div className={styles.sceneLoading}>
               {content.configure.loading}
@@ -100,14 +108,23 @@ export function ReviewScene({
 export function KitchenPicture({
   support,
   view,
+  isCapturable,
+  onSettled,
   fallback,
 }: {
   readonly support: WebGLSupportState;
   readonly view: SceneView;
+  /** Offers the canvas to a document that wants stills of it. Absent means no: the confirmation passes none. */
+  readonly isCapturable?: boolean;
+  readonly onSettled?: () => void;
   readonly fallback: ReactNode;
 }) {
   return support === "supported" ? (
-    <ViewOnlyKitchenCanvas view={view} />
+    <ViewOnlyKitchenCanvas
+      view={view}
+      {...(isCapturable ? { isCapturable } : {})}
+      {...(onSettled ? { onSettled } : {})}
+    />
   ) : (
     fallback
   );

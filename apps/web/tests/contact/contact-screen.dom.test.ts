@@ -152,6 +152,7 @@ describe("the heading and the card", () => {
   it("shows the review's own room line and figure for the design the store holds", () => {
     const { pricing, groups } = priceAndProject(KITCHEN_L_DESIGN);
     const review = describeReview({
+      display: "shown",
       content: ro,
       design: KITCHEN_L_DESIGN,
       pricing,

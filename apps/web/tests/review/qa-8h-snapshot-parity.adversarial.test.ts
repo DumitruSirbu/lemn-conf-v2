@@ -91,6 +91,7 @@ function judge(design: Design, terms: Terms): Judged {
     design,
     terms,
     review: describeReview({
+      display: "shown",
       content: ro,
       design,
       pricing: priceDesign({

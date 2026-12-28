@@ -13,6 +13,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import { useLocale, useTranslations } from "next-intl";
 
+import { accountPathOf } from "@/account/account-paths";
 import { useContent } from "@/i18n/use-content";
 
 import {
@@ -29,6 +30,7 @@ import {
   withStoredLength,
   type RoomDraft,
 } from "./room-draft";
+import { isCreationRefusalStatus } from "./creation-refusal-status";
 import { ComposedRoomPicture } from "./room-picture";
 import { parsedRoomLengthsOf } from "./room-url-state";
 import styles from "./room.module.css";
@@ -142,10 +144,11 @@ function roomDraftFor(room: DesignRoom): RoomDraft {
 /**
  * The footer's primary control in three positions. Working, and a finished hand-off (`handoff: "saved"`, see
  * `HandoffStatus`): a `<div>` announcing the run, the shape ADR 0104 decision 6 gives a control that performs
- * nothing. Write failed: a `<button>` that re-runs the composition's own attempt. The day's limit reached: nothing,
- * since an attempt would be refused until tomorrow and the way out is *Înapoi*. Composition failed: nothing, since
- * a busy control reading *Se compune…* under *Compunerea nu s-a putut finaliza* would promise an arrival that is
- * not coming; the way out is *Înapoi*.
+ * nothing. Write failed: a `<button>` that re-runs the composition's own attempt. A creation refused for good (the
+ * day's limit, the spent allowance, no session, a session that may not make a design, a premium cabinet the account
+ * may not use): nothing, since an attempt would be refused again and the way out is *Înapoi*. Composition failed:
+ * nothing, since a busy control reading *Se compune…* under *Compunerea nu s-a putut finaliza* would promise an
+ * arrival that is not coming; the way out is *Înapoi*.
  */
 function ComposeCta({
   run,
@@ -157,7 +160,7 @@ function ComposeCta({
   const translate = useTranslations();
 
   if (run.phase === "failed") return null;
-  if (hasLimitedHandoff(run)) return null;
+  if (hasRefusedHandoff(run)) return null;
   if (run.phase === "composed" && run.handoff === "failed") {
     return (
       <button
@@ -259,8 +262,9 @@ function ComposeNotice({
 }) {
   const translate = useTranslations();
   const content = useContent();
+  const locale = useLocale();
   const hasFailed =
-    run.phase === "failed" || hasFailedHandoff(run) || hasLimitedHandoff(run);
+    run.phase === "failed" || hasFailedHandoff(run) || hasRefusedHandoff(run);
 
   return (
     <div
@@ -281,6 +285,15 @@ function ComposeNotice({
           ? content.presetChooser.composingNotice
           : translate(noticeMessageKeyFor(run))}
       </span>
+      {isSignInRequired(run) ? (
+        <a
+          className={styles.composeNoticeLink}
+          href={accountPathOf(locale, "login")}
+          data-testid="room-compose-sign-in"
+        >
+          {translate("room.compose.signInLink")}
+        </a>
+      ) : null}
     </div>
   );
 }
@@ -289,11 +302,16 @@ function hasFailedHandoff(run: ActiveGenerationRun): boolean {
   return run.phase === "composed" && run.handoff === "failed";
 }
 
-function hasLimitedHandoff(run: ActiveGenerationRun): boolean {
-  return run.phase === "composed" && run.handoff === "limited";
+/** A creation the server refused for good, whichever the reason: nothing is offered again. */
+function hasRefusedHandoff(run: ActiveGenerationRun): boolean {
+  return run.phase === "composed" && isCreationRefusalStatus(run.handoff);
 }
 
-/** The four sentences the band can carry, as a literal union (next-intl resolves a key's arguments from its
+function isSignInRequired(run: ActiveGenerationRun): boolean {
+  return run.phase === "composed" && run.handoff === "sign-in-required";
+}
+
+/** The sentences the band can carry, as a literal union (next-intl resolves a key's arguments from its
  *  type). Every state but a failure shares one leaf on purpose: `composing` and a composed kitchen whose write
  *  is in flight or landed all read `noPresetNotice`, so the live region stays silent until a failure changes
  *  the text. */
@@ -303,11 +321,30 @@ function noticeMessageKeyFor(
   | "room.compose.failed"
   | "room.compose.saveFailed"
   | "room.compose.limitReached"
+  | "room.compose.allowanceReached"
+  | "room.compose.signInRequired"
+  | "room.compose.clientAccountRequired"
+  | "room.compose.premiumLocked"
   | "room.compose.noPresetNotice" {
   if (run.phase === "failed") return "room.compose.failed";
-  if (hasFailedHandoff(run)) return "room.compose.saveFailed";
-  if (hasLimitedHandoff(run)) return "room.compose.limitReached";
-  return "room.compose.noPresetNotice";
+  if (run.phase !== "composed") return "room.compose.noPresetNotice";
+  switch (run.handoff) {
+    case "failed":
+      return "room.compose.saveFailed";
+    case "limited":
+      return "room.compose.limitReached";
+    case "allowance-spent":
+      return "room.compose.allowanceReached";
+    case "sign-in-required":
+      return "room.compose.signInRequired";
+    case "client-account-required":
+      return "room.compose.clientAccountRequired";
+    case "premium-locked":
+      return "room.compose.premiumLocked";
+    case "saving":
+    case "saved":
+      return "room.compose.noPresetNotice";
+  }
 }
 
 function StepList({ rows }: { readonly rows: readonly GenerationRow[] }) {

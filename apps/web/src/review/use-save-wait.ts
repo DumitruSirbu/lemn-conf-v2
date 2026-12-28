@@ -56,6 +56,8 @@ function sentenceForUnsavedEdit(
       return content.panel.saveFailedNotice;
     case "stopped":
       return content.panel.saveStoppedNotice;
+    case "premium-locked":
+      return content.panel.premiumLockedNotice;
     case "conflict":
       return content.reviewScreen.conflict;
     case "unauthorized":

@@ -49,6 +49,7 @@ function markedHandles(sheet: {
     selections: KITCHEN_L_DESIGN.settings,
   };
   const view = describeGlobalSettings({
+    display: "shown",
     content,
     pricing: priceDesign(request),
     offer: offerWholeKitchenTiers(request),

@@ -445,6 +445,22 @@
   opacity: 0.65;
 }
 
+/* A premium cabinet the visitor cannot add is shown, last, with a padlock and its reason.
+ * It differs from `:disabled` only where it must: a dashed edge and the surface tint say "not available", but the text
+ * keeps full strength, because here the reason is the point and it must read at 390 px. */
+.row[data-locked="true"] {
+  background: var(--surface);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.rowLockIcon {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-muted);
+}
+
 /* Frame 2B: the front-elevation drawing, which is what distinguishes a full-height column from a
  * base cabinet before the name is read.
  *

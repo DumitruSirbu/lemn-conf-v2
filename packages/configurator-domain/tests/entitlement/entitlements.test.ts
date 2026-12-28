@@ -2,22 +2,27 @@ import { describe, expect, it } from "vitest";
 
 import {
   CABINET_TIERS,
-  FREE_CONSUMER_ENTITLEMENTS,
   INSERTABLE_BODY_DEFINITIONS,
   UNRESTRICTED_ENTITLEMENTS,
   UnknownCabinetTypeError,
   canUse,
   canUseTier,
+  freeConsumerEntitlements,
   type CabinetTier,
   type Entitlements,
 } from "../../src/index.js";
 
+const FREE_CONSUMER = freeConsumerEntitlements(1);
+
 const EXPORTED_ENTITLEMENTS: readonly (readonly [string, Entitlements])[] = [
   ["unrestricted", UNRESTRICTED_ENTITLEMENTS],
-  ["free consumer", FREE_CONSUMER_ENTITLEMENTS],
+  ["free consumer", FREE_CONSUMER],
 ];
 
-const NOTHING_UNLOCKED: Entitlements = { unlockedTiers: [] };
+const NOTHING_UNLOCKED: Entitlements = {
+  unlockedTiers: [],
+  newKitchensPerDay: 0,
+};
 
 function cabinetType(buildId: string) {
   return { kind: "cabinet-type", buildId } as const;
@@ -31,9 +36,7 @@ describe("canUse with the live catalogue", () => {
   it.each(insertableBuildIds)(
     "lets the free consumer use the insertable row %s",
     (buildId) => {
-      expect(canUse(FREE_CONSUMER_ENTITLEMENTS, cabinetType(buildId))).toBe(
-        true,
-      );
+      expect(canUse(FREE_CONSUMER, cabinetType(buildId))).toBe(true);
     },
   );
 
@@ -47,7 +50,7 @@ describe("canUse with the live catalogue", () => {
   );
 
   it.each([
-    ["free consumer", FREE_CONSUMER_ENTITLEMENTS],
+    ["free consumer", FREE_CONSUMER],
     ["unrestricted", UNRESTRICTED_ENTITLEMENTS],
   ])(
     "throws for a cabinet type the catalogue does not tier (%s)",
@@ -66,7 +69,7 @@ describe("canUseTier", () => {
   const premium: CabinetTier = "premium";
 
   it("refuses a premium tier to the free consumer", () => {
-    expect(canUseTier(FREE_CONSUMER_ENTITLEMENTS, premium)).toBe(false);
+    expect(canUseTier(FREE_CONSUMER, premium)).toBe(false);
   });
 
   it("allows a premium tier to the unrestricted organization", () => {
@@ -74,7 +77,10 @@ describe("canUseTier", () => {
   });
 
   it("allows a premium tier to entitlements that unlock it", () => {
-    const subscriber: Entitlements = { unlockedTiers: [premium] };
+    const subscriber: Entitlements = {
+      unlockedTiers: [premium],
+      newKitchensPerDay: 0,
+    };
 
     expect(canUseTier(subscriber, premium)).toBe(true);
   });
@@ -104,8 +110,8 @@ describe("the exported entitlements are read-only", () => {
   );
 
   it("keeps premium locked for the free consumer when a caller tries to unlock it", () => {
-    const freeTiers = FREE_CONSUMER_ENTITLEMENTS.unlockedTiers as CabinetTier[];
-    const writableView = FREE_CONSUMER_ENTITLEMENTS as {
+    const freeTiers = FREE_CONSUMER.unlockedTiers as CabinetTier[];
+    const writableView = FREE_CONSUMER as {
       unlockedTiers: readonly CabinetTier[];
     };
 
@@ -115,7 +121,7 @@ describe("the exported entitlements are read-only", () => {
     expect(() => {
       writableView.unlockedTiers = UNRESTRICTED_ENTITLEMENTS.unlockedTiers;
     }).toThrow(TypeError);
-    expect(canUseTier(FREE_CONSUMER_ENTITLEMENTS, "premium")).toBe(false);
+    expect(canUseTier(FREE_CONSUMER, "premium")).toBe(false);
   });
 
   it("keeps every tier unlocked for the unrestricted organization when a caller tries to lock one", () => {

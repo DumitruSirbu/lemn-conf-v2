@@ -449,6 +449,7 @@ describe("the confirmation's lines", () => {
   it("says one change in its leaf's own words, the price sentence included", () => {
     expect(
       describeConfirmationLines({
+        display: "shown",
         changes: [change("finish", "Alb")],
         alsoUpdated: false,
         copy,
@@ -458,6 +459,7 @@ describe("the confirmation's lines", () => {
 
   it("is one line per item, so two colours are two lines", () => {
     const lines = describeConfirmationLines({
+      display: "shown",
       changes: [change("finish", "Alb"), change("finish", "Antracit")],
       alsoUpdated: false,
       copy,
@@ -471,6 +473,7 @@ describe("the confirmation's lines", () => {
 
   it("says the price sentence once, on the last change, however many changes there are", () => {
     const lines = describeConfirmationLines({
+      display: "shown",
       changes: [
         change("material", "PAL"),
         change("hardware", "Hettich"),
@@ -487,6 +490,7 @@ describe("the confirmation's lines", () => {
 
   it("runs in the mockup's order: material, hardware, colour, handle, accessories, then the merged sentence, and says no reset", () => {
     const lines = describeConfirmationLines({
+      display: "shown",
       changes: [
         change("handle", "Push"),
         change("finish", "Alb"),
@@ -522,6 +526,7 @@ describe("the confirmation's lines", () => {
     });
 
     const lines = describeConfirmationLines({
+      display: "shown",
       changes: [change("material", "PAL"), change("hardware", "Hettich")],
       alsoUpdated: false,
       copy: resolveReplacementSheetCopy(sentenceless),

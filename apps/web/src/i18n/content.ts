@@ -16,6 +16,7 @@ import type {
   DesignWall,
   EmptySpaceSide,
   Finish,
+  HardwareMechanismCounts,
   KitchenSummary,
   KitchenViewed3dVersion,
   NoteTextRefusalCode,
@@ -441,6 +442,10 @@ export function resolveRejection(
       return translate("rejection.NOT_INSERTABLE", {
         label: resolveBodyLabel(translate, detail.params.label),
       });
+    case "CABINET_TYPE_LOCKED":
+      return translate("rejection.CABINET_TYPE_LOCKED", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
     case "TARGET_NOT_REPLACEABLE":
       return translate("rejection.TARGET_NOT_REPLACEABLE", {
         label: resolveBodyLabel(translate, detail.params.label),
@@ -669,6 +674,43 @@ export type ReviewRoomLine =
       readonly wallCMm: number;
       readonly bodyCount: number;
     };
+
+/**
+ * A kitchen's hardware as one counted line per mechanism it has, in the order hinges, drawers, push runners,
+ * push-to-open latches and lifts. A mechanism the kitchen does not carry has no line: a zero is never printed.
+ */
+export function resolveHardwareCountLines(
+  translate: ContentTranslator,
+  counts: HardwareMechanismCounts,
+): readonly string[] {
+  const mechanisms = [
+    [
+      counts.hinges,
+      (count: number) => translate("review.hardwareCounts.hinges", { count }),
+    ],
+    [
+      counts.drawers,
+      (count: number) => translate("review.hardwareCounts.drawers", { count }),
+    ],
+    [
+      counts.pushRunners,
+      (count: number) =>
+        translate("review.hardwareCounts.pushRunners", { count }),
+    ],
+    [
+      counts.pushToOpen,
+      (count: number) =>
+        translate("review.hardwareCounts.pushToOpen", { count }),
+    ],
+    [
+      counts.lifts,
+      (count: number) => translate("review.hardwareCounts.lifts", { count }),
+    ],
+  ] as const;
+  return mechanisms
+    .filter(([count]) => count > 0)
+    .map(([count, wording]) => wording(count));
+}
 
 /**
  * One leaf per shape, each naming only the lengths that shape has. The body count is rendered first and passed in as
@@ -2643,6 +2685,8 @@ export function resolveContent(translate: ContentTranslator) {
       resolveBookText(translate, authored, key),
     reviewRoomLine: (line: ReviewRoomLine) =>
       resolveReviewRoomLine(translate, line),
+    hardwareCountLines: (counts: HardwareMechanismCounts) =>
+      resolveHardwareCountLines(translate, counts),
     contactFieldError: (code: ContactFieldCode) =>
       resolveContactFieldError(translate, code),
     contactOutcome: (notice: ContactOutcomeNotice) =>
@@ -2725,6 +2769,13 @@ export function resolveContent(translate: ContentTranslator) {
       selecting: translate("presetChooser.selecting"),
       selectFailed: translate("presetChooser.selectFailed"),
       selectLimitReached: translate("presetChooser.selectLimitReached"),
+      selectAllowanceReached: translate("presetChooser.selectAllowanceReached"),
+      selectSignInRequired: translate("presetChooser.selectSignInRequired"),
+      selectClientAccountRequired: translate(
+        "presetChooser.selectClientAccountRequired",
+      ),
+      lockedCard: translate("presetChooser.lockedCard"),
+      selectLocked: translate("presetChooser.selectLocked"),
       composingNotice: translate("presetChooser.composingNotice"),
     },
     panel: {
@@ -2853,6 +2904,9 @@ export function resolveContent(translate: ContentTranslator) {
       structuralReasons: {
         corner: translate("panel.structuralReasons.corner"),
       },
+      lockedBodyNote: translate("panel.lockedBodyNote"),
+      premiumLockedNotice: translate("panel.premiumLockedNotice"),
+      offerLocked: translate("panel.offerLocked"),
     },
     price: resolvePriceCopy(translate),
     priceBreakdown: {
@@ -2898,6 +2952,31 @@ export function resolveContent(translate: ContentTranslator) {
         NO_CABINET: translate("review.refusalReasons.NO_CABINET"),
         BODIES_PAST_WALL: translate("review.refusalReasons.BODIES_PAST_WALL"),
       },
+      /** The sentence for a kitchen that cannot be priced, for a customer who is shown no price. */
+      pricingFailedWithoutPrice: translate("review.pricingFailedWithoutPrice"),
+      /** Why a consumer organization's kitchen cannot be downloaded as a document; none speaks of a price or an offer. */
+      documentRefusalReasons: {
+        NO_CABINET: translate("review.documentRefusalReasons.NO_CABINET"),
+        BODIES_PAST_WALL: translate(
+          "review.documentRefusalReasons.BODIES_PAST_WALL",
+        ),
+      },
+      /** What a stored tier the consumer catalogue does not declare is called, in place of any tier's name. */
+      tierUnavailable: translate("review.tierUnavailable"),
+      /** Over the lines `hardwareCountLines` answers, on the consumer review and in its document. */
+      hardwareCountHeading: translate("review.hardwareCountHeading"),
+      /** The consumer's downloadable document: its title and the two sentences about its pictures. None speaks of a
+       *  price or an offer. */
+      document: {
+        title: translate("review.document.title"),
+        cabinetsHeading: translate("review.document.cabinetsHeading"),
+        imagesNone: translate("review.document.imagesNone"),
+        imagesSome: translate("review.document.imagesSome"),
+        download: translate("review.document.download"),
+        preparing: translate("review.document.preparing"),
+        open: translate("review.document.open"),
+        failed: translate("review.document.failed"),
+      },
     },
     reviewScreen: {
       callToAction: translate("reviewScreen.callToAction"),
@@ -2925,6 +3004,9 @@ export function resolveContent(translate: ContentTranslator) {
       tierDelta: (addedAmount: string) =>
         translate("globalSettings.tierDelta", { addedAmount }),
       materialWarning: translate("globalSettings.materialWarning"),
+      materialWarningWithoutPrice: translate(
+        "globalSettings.materialWarningWithoutPrice",
+      ),
       applyRefused: (settingName: string, reason: string) =>
         translate("globalSettings.applyRefused", { settingName, reason }),
       pillMaterial: (tierName: string) =>
@@ -2946,13 +3028,21 @@ export function resolveContent(translate: ContentTranslator) {
       kitchenHandleHint: translate("globalSettings.kitchenHandleHint"),
       colourHeading: translate("globalSettings.colourHeading"),
       colourNote: translate("globalSettings.colourNote"),
+      colourNoteWithoutPrice: translate(
+        "globalSettings.colourNoteWithoutPrice",
+      ),
       colourWarning: translate("globalSettings.colourWarning"),
       depthHeading: translate("globalSettings.depthHeading"),
       depthOption: (cabinetDepthMm: number) =>
         translate("globalSettings.depthOption", { cabinetDepthMm }),
       depthWarning: translate("globalSettings.depthWarning"),
+      depthWarningWithoutPrice: translate(
+        "globalSettings.depthWarningWithoutPrice",
+      ),
       /** A whole-kitchen group's one line when no book can be read. Carries no figure. */
       pricesUnavailable: translate("globalSettings.pricesUnavailable"),
+      /** The same line for a consumer organization, whose customer is shown no price: it names options, not prices. */
+      optionsUnavailable: translate("globalSettings.optionsUnavailable"),
       /** A zero `percent` reads as "the depth does not change the price", not as a surcharge of 0 %. */
       depthNotePriced: (cabinetDepthMm: number, percent: number) =>
         translate("globalSettings.depthNotePriced", {
@@ -2979,6 +3069,9 @@ export function resolveContent(translate: ContentTranslator) {
       bodyDesktop: translate("webglUnavailable.bodyDesktop"),
       contactLink: translate("webglUnavailable.contactLink"),
       noFakePreview: translate("webglUnavailable.noFakePreview"),
+      noFakePreviewWithoutPrice: translate(
+        "webglUnavailable.noFakePreviewWithoutPrice",
+      ),
     },
     designLoadError: {
       title: translate("designLoadError.title"),
@@ -3016,6 +3109,7 @@ export function resolveContent(translate: ContentTranslator) {
       topBarTitle: translate("contact.topBarTitle"),
       heading: translate("contact.heading"),
       subheading: translate("contact.subheading"),
+      subheadingWithoutPrice: translate("contact.subheadingWithoutPrice"),
       headingNoDesign: translate("contact.headingNoDesign"),
       subheadingNoDesign: translate("contact.subheadingNoDesign"),
       nameLabel: translate("contact.nameLabel"),

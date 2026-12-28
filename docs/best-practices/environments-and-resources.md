@@ -136,6 +136,24 @@ the test-URL allowlist, so no suite can write to it. The databases, `app_m18` an
 them is the owner's decision. On `lemn-conf-v2-staging`, `app_designs` was given `0036`'s two `SELECT` grants that day, with
 the owner's yes; it holds no other grant there.
 
+### Databases dropped 2026-12-25
+
+On the owner's word (*"Drop the 9"*), these were dropped from the Neon branch `staging`, after a check that no session used
+them and that they held test data only: `lemn_conf_drill_src`, `lemn_conf_drill_tgt`, `lemn_conf_drill_cli`, the branch's
+empty copy of `lemn-conf-v2`, `lemn_conf_m18_drill`, `lemn_conf_m18_drill2`, `lemn_conf_m18_dev`, `lemn_conf_m18_test` and
+`lemn_conf_m18_w8a`. Older text that names them is history. The role `app_m18` is kept, because M21's and M23's tests use
+it. The strings in `.env.m18.local` and the two M18 repository secrets now reach nothing. The production branch still
+holds its own copies of the three `lemn_conf_drill_*` databases.
+
+### M21's test database (created 2026-12-25)
+
+`lemn_conf_m21_test`, on the Neon branch `staging`, owner `staging-boss`, created with the owner's approval for M21's live
+tests. `app_m18` has `CONNECT` and nothing else yet. The strings are in the M21 worktree's gitignored `.env.m21.local`
+(`M21_TEST_DATABASE_URL`, `M21_TEST_APPLICATION_DATABASE_URL`). Retiring it is the owner's decision.
+
+While M21 was unmerged its branch's test guard allowed this database alone. That guard was undone in M21's last commit, so
+the test-URL allowlist does not hold this name: a live run against it needs the name added again.
+
 ## Test-database isolation
 
 `resolveTestDatabaseUrl` refuses to run the live suite if its target resolves to the same database

@@ -50,6 +50,7 @@ import type {
   PriceNotice,
   ReplacementChange,
 } from "./use-price-notice";
+import { usePriceDisplay } from "./price-book-provider";
 import { useWholeKitchenTierOffer } from "./use-priced-design";
 import {
   isTierOffered,
@@ -120,7 +121,8 @@ export function useReplacementSheet(
   const canWrite = useConfiguratorStore((state) => state.canWrite);
   const saveStatus = useConfiguratorStore((state) => state.saveStatus);
   const session = useReplacementSession(priceNotice);
-  const vocabulary: SheetVocabulary = { content, copy, offer };
+  const display = usePriceDisplay();
+  const vocabulary: SheetVocabulary = { content, copy, offer, display };
   const editability = describeEditability(
     { canWrite, saveStatus },
     content.panel,
@@ -150,7 +152,11 @@ export function useReplacementSheet(
     confirmationLines:
       priceNotice.confirmation === undefined
         ? []
-        : describeConfirmationLines({ ...priceNotice.confirmation, copy }),
+        : describeConfirmationLines({
+            ...priceNotice.confirmation,
+            copy,
+            display,
+          }),
     dismissConfirmation: priceNotice.dismissConfirmation,
   };
 }
@@ -669,7 +675,9 @@ function ChooserStep({
         )}
       </div>
       <div className={styles.footer}>
-        <p className={styles.footerPrice}>{chooser.priceLine}</p>
+        {chooser.priceLine === undefined ? null : (
+          <p className={styles.footerPrice}>{chooser.priceLine}</p>
+        )}
         <div className={styles.actions}>
           <button
             type="button"

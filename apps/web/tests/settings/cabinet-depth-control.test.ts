@@ -81,6 +81,7 @@ function settingsView(
   overrides: Partial<DescribeGlobalSettingsInput> = {},
 ): GlobalSettingsView {
   return describeGlobalSettings({
+    display: "shown",
     deepCabinetPercent: SAMPLE_DEEP_CABINET_PERCENT,
     content: ro,
     pricing: pricingOf(KITCHEN_L_DESIGN),

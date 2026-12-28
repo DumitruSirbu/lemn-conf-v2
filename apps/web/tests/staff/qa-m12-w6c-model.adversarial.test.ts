@@ -356,6 +356,7 @@ function reviewDetailsOf(design: Design, words: ReturnType<typeof contentFor>) {
   if (catalog === undefined) throw new Error("no catalogue at the depth");
   const pricing = priceAgainstBook(SAMPLE_PRICE_ROOT, design, catalog);
   const view = describeReview({
+    display: "shown",
     content: words,
     design,
     pricing,

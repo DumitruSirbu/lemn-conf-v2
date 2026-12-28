@@ -25,6 +25,7 @@ import { thrownBy } from "../support/thrown-by";
 
 function availableReviewOf(kitchen: PricedKitchen): AvailableReview {
   const view = describeReview({
+    display: "shown",
     content: ro,
     design: kitchen.design,
     pricing: kitchen.pricing,

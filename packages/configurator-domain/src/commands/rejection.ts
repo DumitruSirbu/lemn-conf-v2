@@ -158,6 +158,10 @@ export type RejectionDetail =
   | { readonly code: "NOT_DELETABLE"; readonly params: LabelParams }
   | { readonly code: "NOT_IN_LIBRARY"; readonly params: BuildIdParams }
   | { readonly code: "NOT_INSERTABLE"; readonly params: LabelParams }
+  /** The editor was told this premium cabinet type is not the visitor's to add (ADR 0197 decisions 3 and 6), and a
+   *  command would have added one. No command produces it: the store refuses on the list the page handed it, and the
+   *  server judges a save again. `label` names the type. */
+  | { readonly code: "CABINET_TYPE_LOCKED"; readonly params: LabelParams }
   | { readonly code: "TARGET_NOT_REPLACEABLE"; readonly params: LabelParams }
   | { readonly code: "BAND_MISMATCH"; readonly params: BandParams }
   | { readonly code: "WIDTH_TOO_LARGE"; readonly params: FitParams }

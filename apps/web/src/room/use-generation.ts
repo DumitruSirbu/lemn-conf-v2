@@ -31,8 +31,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { recordEditorOpenedFromStepOne } from "@/app/configurator/configure/back-guard";
 import { useRouter } from "@/i18n/navigation";
-import { MintLimitReachedError } from "@/persistence/design-request-errors";
-
+import { lockedTypeHeldBy, NOTHING_LOCKED } from "@/entitlement/cabinet-locks";
 import {
   createDesignCreationAttempt,
   type DesignCreationAttempt,
@@ -42,6 +41,12 @@ import {
   resolveGenerationRows,
   type GenerationRow,
 } from "./generation-model";
+import {
+  creationFailureStatusOf,
+  isAccountRefusalStatus,
+  type AccountRefusalStatus,
+  type CreationRefusalStatus,
+} from "./creation-refusal-status";
 
 /**
  * How far the hand-off into the editor has got. There is no "not started" member: the hand-off begins in the
@@ -49,10 +54,17 @@ import {
  * "done"; the two are drawn identically (the busy control). What 1F draws for a design written while the customer
  * was away is undecided, and unreachable until `next.config.ts` sets `cacheComponents`.
  *
- * `limited` is a mint the server refused because the day's limit is reached: nothing is offered again, since a retry
- * would be refused until tomorrow, and the composed kitchen and the room stay where they are.
+ * The other members past `failed` are creations the server refused for a reason no retry changes, so nothing is offered
+ * again and the composed kitchen and the room stay where they are: `limited` the day's limit on new designs,
+ * `allowance-spent` the account's free allowance of new kitchens, `sign-in-required` no live session,
+ * `client-account-required` a session that may not make a design, and `premium-locked` the write of the kitchen's
+ * document, refused for a cabinet type the account may not use.
  */
-export type HandoffStatus = "saving" | "saved" | "failed" | "limited";
+export type HandoffStatus =
+  | "saving"
+  | "saved"
+  | "failed"
+  | CreationRefusalStatus;
 
 /**
  * Where one composition has got to. The run carries its room so the summary above the list describes the kitchen
@@ -190,10 +202,7 @@ export function useGeneration(
           reportHandoff(token, "saved");
         },
         (error: unknown) => {
-          reportHandoff(
-            token,
-            error instanceof MintLimitReachedError ? "limited" : "failed",
-          );
+          reportHandoff(token, creationFailureStatusOf(error));
         },
       );
     },
@@ -260,10 +269,17 @@ export function useGeneration(
 }
 
 /**
- * How far the copy of a chosen preset has got. `limited` is a mint the server refused because the day's limit is
- * reached, as in `HandoffStatus`: nothing is offered again.
+ * How far the copy of a chosen preset has got. The members of `AccountRefusalStatus` are the account's or the day's
+ * refusal of the mint: final for the visit, whichever preset is chosen. `premium-locked` is the last copy's document
+ * refused for a cabinet the account may not use: it is that preset's alone (`refusedPresetIds`), so any other preset is
+ * still copied.
  */
-export type PresetCopyStatus = "idle" | "saving" | "failed" | "limited";
+export type PresetCopyStatus =
+  | "idle"
+  | "saving"
+  | "failed"
+  | "premium-locked"
+  | AccountRefusalStatus;
 
 /** The preset a customer chose to copy, and the design its card and slide showed: the one evaluation (ADR 0109
  *  decision 4), which is written and not evaluated again. */
@@ -274,8 +290,12 @@ export interface PresetSelection {
 
 export interface PresetCopy {
   readonly status: PresetCopyStatus;
+  /** The presets whose copy the server refused as premium, in the order refused. Never sent again this visit. Absent
+   *  is none, for a caller that builds a copy by hand and has nothing refused to say. */
+  readonly refusedPresetIds?: readonly string[];
   /** Writes `selection` as a new private design and opens the editor on it. Inert while a write is in flight and
-   *  after the day's limit; after a failure it asks the same attempt again, never a second row. */
+   *  after an account refusal and for a preset refused as premium; after a failure it asks the same attempt again,
+   *  never a second row. */
   readonly select: (selection: PresetSelection) => void;
   /** Forgets that the last write failed, so a pop-up opened again or moved to another slide does not repeat it. The
    *  attempt is kept: asking again is still the same row. Inert in every other state. */
@@ -285,6 +305,9 @@ export interface PresetCopy {
 }
 
 const COPY_IDLE: PresetCopyStatus = "idle";
+
+/** The copy's refused presets before any is. */
+export const NO_PRESETS_REFUSED: readonly string[] = [];
 
 /**
  * Copy-on-use (ADR 0131 decision 4, ADR 0112 Amendment A): a chosen preset becomes a new private design for this
@@ -303,8 +326,12 @@ const COPY_IDLE: PresetCopyStatus = "idle";
  */
 export function usePresetCopy(
   newKitchenSettings?: NewKitchenSettings,
+  cabinetLocks: readonly string[] = NOTHING_LOCKED,
 ): PresetCopy {
   const [status, setStatus] = useState<PresetCopyStatus>(COPY_IDLE);
+  const [refusedPresetIds, setRefusedPresetIds] =
+    useState<readonly string[]>(NO_PRESETS_REFUSED);
+  const refusedPresets = useRef<readonly string[]>(NO_PRESETS_REFUSED);
   // Read from the handler, which must not close over a stale status: the first tap and a fast second tap are two calls
   // of one callback.
   const currentStatus = useRef<PresetCopyStatus>(COPY_IDLE);
@@ -318,6 +345,11 @@ export function usePresetCopy(
   const show = useCallback((next: PresetCopyStatus) => {
     currentStatus.current = next;
     setStatus(next);
+  }, []);
+
+  const refuse = useCallback((presetId: string) => {
+    refusedPresets.current = [...refusedPresets.current, presetId];
+    setRefusedPresetIds(refusedPresets.current);
   }, []);
 
   useEffect(() => {
@@ -356,7 +388,13 @@ export function usePresetCopy(
   const select = useCallback(
     (selection: PresetSelection) => {
       if (currentStatus.current === "saving") return;
-      if (currentStatus.current === "limited") return;
+      if (isAccountRefusalStatus(currentStatus.current)) return;
+      if (refusedPresets.current.includes(selection.presetId)) return;
+      // Before any attempt is made, so nothing is minted: a preset that holds a type the visitor may not add is not
+      // theirs to copy, whatever button called this.
+      if (lockedTypeHeldBy(selection.design, cabinetLocks) !== undefined) {
+        return;
+      }
       const copyVisit = visit.current;
       show("saving");
       void attemptFor(selection)
@@ -369,11 +407,13 @@ export function usePresetCopy(
           () => undefined,
           (error: unknown) => {
             if (visit.current !== copyVisit) return;
-            show(error instanceof MintLimitReachedError ? "limited" : "failed");
+            const outcome = creationFailureStatusOf(error);
+            if (outcome === "premium-locked") refuse(selection.presetId);
+            show(outcome);
           },
         );
     },
-    [attemptFor, isStillCurrent, show],
+    [attemptFor, cabinetLocks, isStillCurrent, refuse, show],
   );
 
   const dismissFailure = useCallback(() => {
@@ -384,10 +424,12 @@ export function usePresetCopy(
     // A fresh visit, so a write left behind finds a screen that is no longer its own.
     visit.current += 1;
     attempts.current.clear();
+    refusedPresets.current = NO_PRESETS_REFUSED;
+    setRefusedPresetIds(NO_PRESETS_REFUSED);
     if (currentStatus.current !== COPY_IDLE) show(COPY_IDLE);
   }, [show]);
 
-  return { status, select, dismissFailure, reset };
+  return { status, refusedPresetIds, select, dismissFailure, reset };
 }
 
 /**

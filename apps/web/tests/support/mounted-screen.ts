@@ -5,7 +5,11 @@ import { act, createElement, type ReactElement } from "react";
 import { GlobalSettings } from "@/settings/global-settings";
 import type { PriceBookRoot } from "@/price/price-book-root";
 
-import { mountInCatalogue, type MountedScreen } from "./render-with-intl";
+import {
+  mountAsConsumerOrganization,
+  mountInCatalogue,
+  type MountedScreen,
+} from "./render-with-intl";
 
 const DEFAULT_VISIBLE_SETTING_COUNT = 3;
 
@@ -32,6 +36,23 @@ export function mountSettings(
     ),
     priceBook,
   );
+}
+
+/** The settings pill and sheet as a consumer organization's page mounts them. */
+export function mountSettingsAsConsumer(
+  priceBook: PriceBookRoot,
+): MountedScreen {
+  mounted = mountAsConsumerOrganization(
+    createElement(
+      "main",
+      null,
+      createElement(GlobalSettings, {
+        visibleCount: DEFAULT_VISIBLE_SETTING_COUNT,
+      }),
+    ),
+    priceBook,
+  );
+  return mounted;
 }
 
 export function unmountScreen(): void {

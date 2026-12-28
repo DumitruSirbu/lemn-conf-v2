@@ -5,10 +5,9 @@ import type { ComponentProps } from "react";
 
 import { Link } from "@/i18n/navigation";
 import { useContent } from "@/i18n/use-content";
-import type { BreakdownRow } from "@/price/price-breakdown-model";
 
 import { editorHref } from "./design-hrefs";
-import type { ReviewView } from "./review-model";
+import type { ReviewView, ReviewRowFields } from "./review-model";
 import { selectingTheFirstBody } from "./review-groups";
 
 type OpenEditorLinkProps = Omit<
@@ -48,7 +47,7 @@ export function OpenEditorLink({
  * The first group's rows, in display order, as each group's *Editează* takes the first. A review that cannot be shown,
  * or a kitchen with no body, has none, and the link then lands on the editor as it is.
  */
-function rowsOfTheFirstGroup(review: ReviewView): readonly BreakdownRow[] {
-  if (review.kind !== "available") return [];
+function rowsOfTheFirstGroup(review: ReviewView): readonly ReviewRowFields[] {
+  if (review.kind === "unavailable") return [];
   return review.groups[0]?.rows ?? [];
 }

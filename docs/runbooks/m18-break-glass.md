@@ -95,18 +95,48 @@ The statements are not typed by hand. A read-only `select` lists every `public` 
 `relforcerowsecurity`, together with whether it has an `organization_id` column, compares that set with the 27 tables of
 `0054`'s literal list in **both directions**, and emits the statements only when the two sets are equal.
 
-**One table is allowed to be absent: `organization_settings`** (`0057`, M23). It has its own short list, `expected_later`,
-beside `0054`'s. The same text therefore serves a database that holds `0057` and one still at `0054` to `0056`: where the
-table does not exist, nothing is expected of it; where it exists, it must have row security, or the generator prints a
-`STOP:` line. It is disabled with the others, and it is left out of the third statement, which gives the default `2` back to the tenant columns: it never had one.
+**Three tables are allowed to be absent:** `organization_settings` (`0057`, M23), `daily_allowance_usage` (`0061`, M21)
+and `account_premium_passes` (`0062`, M21). They have their own short list, `expected_later`, beside `0054`'s. The
+generator reads the catalogue and not the ledger, so the same text serves a database at any ledger level:
+
+- where a table does not exist, nothing is expected of it and nothing is emitted for it, and no `STOP:` line appears;
+- where it exists, it must have row security, or the generator prints a `STOP:` line;
+- it is disabled with the others, and it is left out of the third statement, which gives the default `2` back to the
+  tenant columns: none of the three ever had one.
+
+**At each ledger level** (counted from the text, not measured on a database). The before-`0055` form is for ledger 54
+alone and emits two lines for each table it disables. The after-`0055` form is for every ledger from 55 on and emits
+three for each of the 27 tables of `0054`'s list and two for each later table, which is 81 plus two for each later table
+that exists. Each row gives the lines of the form its ledger uses:
+
+| Ledger | Later tables that exist | Tables disabled | Lines emitted |
+| --- | --- | --- | --- |
+| 54, before-`0055` form | none | 27 | 54 |
+| 55 or 56, after-`0055` form | none | 27 | 81 |
+| 57 to 60 (M23 without M21), after-`0055` form | `organization_settings` | 28 | 83 |
+| 61 (a failed apply of `0062`), after-`0055` form | and `daily_allowance_usage` | 29 | 85 |
+| 62 (M21 applied), after-`0055` form | all three | 30 | 87 |
+
+At ledger 60 neither M21 table exists, so the generator emits for 28 tables and mentions neither. At ledger 62 it
+emits for 30. A statement is never emitted for a table that does not exist, so the disable cannot fail on a missing one.
+Nothing is emitted at all while any `STOP:` line exists, so a table left without row security by an earlier re-enable
+blocks the whole disable until it is put right.
 
 **Stop** if the generator emits any line beginning `STOP:`. A table with row security that `0054` does not list, or a
 listed table without it, means this runbook is out of date or the catalogue was changed by hand. Run nothing it emitted,
-and tell the owner. One line has a known cause: `STOP: organization_settings exists, is in the later list and has no row
-security` means an earlier re-enable stopped after its first transaction. Until the second transaction (*The settings
-table*, below) has run, row security is off on that table, so a session that row security would bind, the application role
-among them, reads **every** organization's settings rows, notification addresses included. The application role holds
-`select` only on that table, so it changes nothing. Run the second transaction, check it, and only then the generator again.
+and tell the owner. One line has a known cause: `STOP: <table> exists, is in the later list and has no row security`,
+where `<table>` is `organization_settings`, `daily_allowance_usage` or `account_premium_passes`. It means an earlier
+re-enable stopped after its first transaction. Until that table's own transaction (*The later tables*, below) has run,
+row security is off on it, so a session that row security would bind, the application role among them, sees **every**
+organization's rows of it. What the role can do beyond reading depends on the table:
+
+- `organization_settings`: it holds `select` only, so it changes nothing, but notification addresses can be read.
+- `account_premium_passes`: it holds `select` only, so it changes nothing.
+- `daily_allowance_usage`: it holds `select`, `delete`, `insert` and `update` of `used`. Every statement the application
+  sends names its organization, so only a bug or a leaked credential could reach another organization's rows. Treat it
+  as urgent all the same.
+
+Run that table's transaction, check it, and only then the generator again.
 
 #### After `0055`: the current form, for a database whose ledger holds `0055`
 
@@ -153,7 +183,9 @@ with expected(table_name) as (
 ),
 expected_later(table_name) as (
   values
-    ('organization_settings')
+    ('organization_settings'),
+    ('daily_allowance_usage'),
+    ('account_premium_passes')
 ),
 actual as (
   select
@@ -239,7 +271,9 @@ with expected(table_name) as (
 ),
 expected_later(table_name) as (
   values
-    ('organization_settings')
+    ('organization_settings'),
+    ('daily_allowance_usage'),
+    ('account_premium_passes')
 ),
 actual as (
   select
@@ -337,10 +371,13 @@ join pg_class c on c.oid = a.attrelid
 join pg_namespace n on n.oid = c.relnamespace
 left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
 where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped
-  and c.relname not in ('organization_domains', 'organization_settings', 'organization_signups') and pg_get_expr(d.adbin, d.adrelid) is distinct from '2'
+  and c.relname not in ('organization_domains', 'organization_settings', 'organization_signups', 'daily_allowance_usage', 'account_premium_passes')
+  and pg_get_expr(d.adbin, d.adrelid) is distinct from '2'
 ```
 
-`organization_settings` (`0057`) is excluded because it never had a default, so it cannot hold `2`.
+`organization_settings` (`0057`), `daily_allowance_usage` (`0061`) and `account_premium_passes` (`0062`) are excluded
+because none of them ever had a default, so none can hold `2`. A table that does not exist at this ledger level is not
+in the answer either way.
 
 ### Re-enable: execute the file texts, and the ledger stays untouched
 
@@ -354,15 +391,48 @@ raises at table N would otherwise leave tables 1 to N-1 forced and the rest not.
 whole file back. Run it as the owner, with the session wrapper's `set local` line first, and paste each file's text
 (named below), unedited, where its comment stands.
 
-#### The settings table, when the ledger holds `0057`: a second transaction, after the form that matches the ledger
+#### The later tables, when the ledger holds their files: one more transaction for each, after the form that matches the ledger
 
-`organization_settings` is forced by `0057`, not by `0054`, so neither `0054`'s text nor `0055`'s touches it. The
-generator disabled it with the others, so it stays without row security until this step. When the ledger holds `0057`,
-run it **after** the transaction of the matching form below has committed: it is a second transaction, because the two
-forms below are frozen as one `begin;` to `commit;` over `0054`'s text (and `0055`'s). While the second has not run, the
-settings table is in the state the disable left it in, which is the state the whole procedure is already in.
+`0054`'s text and `0055`'s touch only M18's 27 tables. Each later table is forced by its own file: `organization_settings`
+by `0057`, `daily_allowance_usage` by `0061` and `account_premium_passes` by `0062`. The generator disabled every one
+that exists, so each stays without row security until its own transaction has run.
 
-`0057`'s file is `packages/persistence/src/migrations/0057_create_organization_settings.sql`. Paste its text, unedited:
+Run these **after** the transaction of the matching form below has committed. Run one transaction for each file the
+ledger holds, in this order, and for no other file (read `migrate:status` first):
+
+| Ledger | Files to run |
+| --- | --- |
+| 55 or 56 | none |
+| 57 to 60 (M23 without M21) | `0057` |
+| 61 | `0057`, then `0061` |
+| 62 (M21 applied) | `0057`, then `0061`, then `0062` |
+
+**Never run a file the ledger does not hold.** The file would then create its table, and that first apply is the
+migration runner's (attended), never this. A table that does not exist has nothing to re-enable, and the generator
+emitted nothing for it. Never insert into `schema_migrations`.
+
+Each file is its own transaction, so a failure is contained. A file that raises is rolled back alone, and **row security
+is then still off on its table only**: the tables of the other files, and M18's 27, are not touched by it. Run the
+remaining files anyway, so that as few tables as possible stay open. Then tell the owner, who decides about the cause
+(usually a policy of another name on that table), and run the failed file again as soon as the cause is gone. Until it
+has run, the generator prints the `STOP:` line of the known cause above.
+
+Run each as the owner, in one session with the default `search_path`, as above. Of each file's statements only the last
+four write what this step is for: `enable`, `force`, and the policy dropped and created again, which restore row
+security. The statement before them reads the catalogue and raises, rolling the whole transaction back, when a policy of
+another name is on the table. The table statement is a no-op here, because the table exists, and so is `0061`'s index.
+Two consequences of running the whole file: **the policy gets a new oid** (nothing in this repository refers to the
+oid), and, for `0057` only, **a settings row that was deleted in the meantime is seeded again**, Lemnaria's with its
+three `uses_deployment_*` flags true and the platform's with none. A row the owner edited is left as edited. `0057`'s two
+seeds run each under its own organization's context and do nothing on `on conflict`. `0061` and `0062` hold no seed and
+write no row.
+
+Each post-check is read-only and must return **exactly one row**, with `relrowsecurity` true, `relforcerowsecurity` true
+and `policy_count` 1. Anything else: **stop** and tell the owner.
+
+##### `0057`: `organization_settings`
+
+The file is `packages/persistence/src/migrations/0057_create_organization_settings.sql`. Paste its text, unedited:
 
 ```sql
 begin;
@@ -370,21 +440,6 @@ set local application_name = 'break-glass:<ticket>';
 -- 0057's file text, unedited
 commit;
 ```
-
-Run as the owner, in one session with the default `search_path`, as above. Of the file's statements only the last four
-write what this step is for: `enable`, `force`, and the policy dropped and created again, which restore row security.
-The statement before them reads the catalogue and raises, rolling the whole transaction back, when a policy of another
-name is on the table (**row security is then still off on it**: tell the owner, who decides about that policy, and run
-this transaction again as soon as it is gone); the table statement and the two seeds are no-ops here (the table exists,
-and each seed runs under its own organization's context and does nothing on `on conflict`). Two consequences of running
-the whole file: **the policy gets a new oid** (it is dropped and created again; nothing in this repository refers to the
-oid), and **a settings row that was deleted in the meantime is seeded again**, Lemnaria's with its three
-`uses_deployment_*` flags true and the platform's with none. A row the owner edited is left as edited. **Never run this
-when the ledger does not hold `0057`**: the file would then create and seed the table, and that first apply is the
-migration runner's (attended), never this. Never insert into `schema_migrations`.
-
-Read-only post-check; it must return **exactly one row**, with `relrowsecurity` true, `relforcerowsecurity` true and
-`policy_count` 1. Anything else: **stop** and tell the owner.
 
 ```sql
 select c.relname, c.relrowsecurity, c.relforcerowsecurity, count(p.polname) as policy_count
@@ -395,10 +450,45 @@ where n.nspname = 'public' and c.relname = 'organization_settings'
 group by c.relname, c.relrowsecurity, c.relforcerowsecurity
 ```
 
-On a database that holds `0057`, the W8-2 catalogue query of the **Post-checks** below also returns a 28th row, for
-`organization_settings`, with `is_listed` false. By that query's own rule an unlisted table with row security is not as
-expected, so the row reads `is_as_expected` false: here it is expected, and the check above is what judges it. Any other
-unlisted row still means **stop**.
+##### `0061`: `daily_allowance_usage`
+
+The file is `packages/persistence/src/migrations/0061_create_daily_allowance_usage.sql`. Paste its text, unedited:
+
+```sql
+begin;
+set local application_name = 'break-glass:<ticket>';
+-- 0061's file text, unedited
+commit;
+```
+
+```sql
+select c.relname, c.relrowsecurity, c.relforcerowsecurity, count(p.polname) as policy_count
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+left join pg_policy p on p.polrelid = c.oid
+where n.nspname = 'public' and c.relname = 'daily_allowance_usage'
+group by c.relname, c.relrowsecurity, c.relforcerowsecurity
+```
+
+##### `0062`: `account_premium_passes`
+
+The file is `packages/persistence/src/migrations/0062_create_account_premium_passes.sql`. Paste its text, unedited:
+
+```sql
+begin;
+set local application_name = 'break-glass:<ticket>';
+-- 0062's file text, unedited
+commit;
+```
+
+```sql
+select c.relname, c.relrowsecurity, c.relforcerowsecurity, count(p.polname) as policy_count
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+left join pg_policy p on p.polrelid = c.oid
+where n.nspname = 'public' and c.relname = 'account_premium_passes'
+group by c.relname, c.relrowsecurity, c.relforcerowsecurity
+```
 
 #### Ledger holds `0055` (the current form): `0054`'s text, then `0055`'s, in one transaction
 
@@ -436,10 +526,13 @@ The guard behaves as above. Never insert into `schema_migrations`, and never run
 #### Post-checks
 
 Run the W8-2 post-check: the catalogue query in the **After** section of `docs/runbooks/m18-deploy-order.md`. Expect 27
-rows, all `is_as_expected` true. **Stop** and tell the owner if any table is left unforced. On a database that holds
-`0057` there is also the 28th row for `organization_settings` described above. Its `is_as_expected` is false whether the
-table is protected or open, so that column says nothing about it: **the re-enable is not finished until the settings
-post-check has returned `true`, `true` and 1.**
+rows, all `is_as_expected` true. **Stop** and tell the owner if any table is left unforced. The query returns one more
+row for each later table the database holds, each with `is_listed` false: a 28th for `organization_settings` (ledger 57
+or later), a 29th for `daily_allowance_usage` (61 or later) and a 30th for `account_premium_passes` (62). At ledger 60
+that is 28 rows, and at ledger 62 it is 30. By that query's own rule an unlisted table with row security is not as
+expected, so each of these rows reads `is_as_expected` false whether its table is protected or open: that column says
+nothing about them. **The re-enable is not finished until the post-check of every later table the ledger holds has
+returned `true`, `true` and 1.** Any other unlisted row still means **stop**.
 
 When the ledger holds `0055`, also run this read-only post-check. It must return **no rows**: every tenant
 `organization_id` default is null again, so no column has a default. A row means the paste of `0055`'s

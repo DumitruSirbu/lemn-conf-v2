@@ -32,6 +32,7 @@ import {
   type AppearanceReplacement,
 } from "@/store/whole-kitchen-apply";
 
+import type { PriceDisplay } from "./price-display";
 import type { ActivePriceBook } from "./price-book-root";
 import {
   isTierOffered,
@@ -148,6 +149,10 @@ export function resolveReplacementSheetCopy(translate: ContentTranslator) {
       translate("replacementSheet.bodyOne", { items }),
     bodyMany: (items: string) =>
       translate("replacementSheet.bodyMany", { items }),
+    bodyOneUnpriced: (items: string) =>
+      translate("replacementSheet.bodyOneUnpriced", { items }),
+    bodyManyUnpriced: (items: string) =>
+      translate("replacementSheet.bodyManyUnpriced", { items }),
     unavailable: translate("replacementSheet.unavailable"),
     unavailableAria: (name: string) =>
       translate("replacementSheet.unavailableAria", { name }),
@@ -186,6 +191,10 @@ export interface SheetVocabulary {
   readonly content: Content;
   readonly copy: ReplacementSheetCopy;
   readonly offer: TierOfferAnswer;
+  /** Whether the customer is shown a price (`withActivePriceBook` decides it from the organization's kind). `"hidden"`
+   *  words the sheet without a price in it: no "to see the updated price", and no line saying when the price appears.
+   *  Required: a caller that could leave it out would fail open. */
+  readonly display: PriceDisplay;
 }
 
 export interface ReplacementRowView {
@@ -267,8 +276,7 @@ export function describeReplacementSheet({
   const itemsText = rows.map((row) => row.itemPhrase).join(copy.itemJoin);
   return {
     title: copy.title,
-    body:
-      rows.length === 1 ? copy.bodyOne(itemsText) : copy.bodyMany(itemsText),
+    body: bodyOf(rows.length, itemsText, vocabulary),
     materialNote: isMaterialOwed
       ? copy.materialAndColoursUnavailable
       : undefined,
@@ -279,6 +287,22 @@ export function describeReplacementSheet({
     chooseLabel: copy.choose,
     changeLabel: copy.change,
   };
+}
+
+function bodyOf(
+  rowCount: number,
+  itemsText: string,
+  { copy, display }: SheetVocabulary,
+): string {
+  const isPriceHidden = display === "hidden";
+  if (rowCount === 1) {
+    return isPriceHidden
+      ? copy.bodyOneUnpriced(itemsText)
+      : copy.bodyOne(itemsText);
+  }
+  return isPriceHidden
+    ? copy.bodyManyUnpriced(itemsText)
+    : copy.bodyMany(itemsText);
 }
 
 function isColourKey(key: string): boolean {
@@ -508,7 +532,8 @@ export interface ChooserView {
   readonly hint: string;
   readonly options: readonly ChooserOptionView[];
   readonly struckNote: string;
-  readonly priceLine: string;
+  /** When the price appears. Absent where the customer is shown no price. */
+  readonly priceLine?: string;
 }
 
 /** One option in a colour or handle chooser: its name, and for a colour its swatch. A struck one is the kitchen's own
@@ -532,7 +557,8 @@ export interface AppearanceChooserView {
   readonly hint: string;
   readonly options: readonly AppearanceOptionView[];
   readonly struckNote: string;
-  readonly priceLine: string;
+  /** When the price appears. Absent where the customer is shown no price. */
+  readonly priceLine?: string;
 }
 
 /** Whichever chooser a row opens. */
@@ -574,7 +600,7 @@ export function describeChooser({
   readonly vocabulary: SheetVocabulary;
 }): ChooserView | undefined {
   const { item } = row;
-  const { offer, content, copy } = vocabulary;
+  const { offer, content, copy, display } = vocabulary;
   if (!isTierOffered(offer)) return undefined;
   if (item.kind !== "material" && item.kind !== "hardware") return undefined;
   const group = offer[item.kind];
@@ -590,8 +616,16 @@ export function describeChooser({
       ...struckOptions(item.tierId, group, content),
     ],
     struckNote: copy.strikethroughNote,
-    priceLine: copy.priceAfterApplying,
+    ...priceLineOf(copy, display),
   };
+}
+
+/** The line that says when the price appears, or nothing where no price is shown. */
+function priceLineOf(
+  copy: ReplacementSheetCopy,
+  display: PriceDisplay | undefined,
+): { readonly priceLine?: string } {
+  return display === "hidden" ? {} : { priceLine: copy.priceAfterApplying };
 }
 
 function remainingOptions(
@@ -640,7 +674,7 @@ function struckOptionOf(
 /** The colour or handle chooser for a row: its remaining options in the domain's order, then the kitchen's own item struck. */
 function describeAppearanceChooser(
   row: ReplacementRequired,
-  { content, copy }: SheetVocabulary,
+  { content, copy, display }: SheetVocabulary,
 ): AppearanceChooserView | undefined {
   const { item } = row;
   if (item.kind !== "finish" && item.kind !== "handle") return undefined;
@@ -656,7 +690,7 @@ function describeAppearanceChooser(
     hint: copy.chooseFromRemaining,
     options,
     struckNote: copy.strikethroughNote,
-    priceLine: copy.priceAfterApplying,
+    ...priceLineOf(copy, display),
   };
 }
 
@@ -753,6 +787,7 @@ export function describeConfirmationLines({
   accessoryNames = [],
   alsoUpdated,
   copy,
+  display,
 }: {
   readonly changes: readonly {
     readonly kind: ReplacementKind;
@@ -761,18 +796,22 @@ export function describeConfirmationLines({
   readonly accessoryNames?: readonly string[];
   readonly alsoUpdated: boolean;
   readonly copy: ReplacementSheetCopy;
+  /** `"hidden"`: no line says the price was updated, so every line takes its form without that sentence and the
+   *  merged "prices also moved" sentence is left out. Required: a caller that could leave it out would fail open. */
+  readonly display: PriceDisplay;
 }): readonly string[] {
+  const isPriceHidden = display === "hidden";
   const ordered = CHANGE_ORDER.flatMap((kind) =>
     changes.filter((change) => change.kind === kind),
   );
   const lines = ordered.map(({ kind, name }, position) =>
-    position === ordered.length - 1
+    position === ordered.length - 1 && !isPriceHidden
       ? copy.changed(kind, name)
       : copy.changedWithoutPriceSentence(kind, name),
   );
   return [
     ...lines,
     ...accessoryNames.map(copy.accessoryRemoved),
-    ...(alsoUpdated ? [copy.alsoUpdated] : []),
+    ...(alsoUpdated && !isPriceHidden ? [copy.alsoUpdated] : []),
   ];
 }

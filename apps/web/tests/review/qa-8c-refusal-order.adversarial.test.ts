@@ -198,6 +198,7 @@ const UNPRICEABLE: readonly Unpriceable[] = [
 
 function viewOf(kitchen: PricedKitchen, content: Content = ro): ReviewView {
   return describeReview({
+    display: "shown",
     content,
     design: kitchen.design,
     pricing: kitchen.pricing,

@@ -47,6 +47,8 @@ const CLEAN_TENANT_TABLES = [
   "csp_reports",
   "csp_report_cursor",
   "organization_settings",
+  "daily_allowance_usage",
+  "account_premium_passes",
 ];
 
 const CLEAN_PLATFORM_TABLES = [
@@ -93,18 +95,18 @@ function without(
 }
 
 describe("tenantTableDisagreements", () => {
-  it("reports nothing for the 28 tenant tables and the five platform tables, `organization_domains` and `organization_signups` carrying the column", () => {
+  it("reports nothing for the 30 tenant tables and the five platform tables, `organization_domains` and `organization_signups` carrying the column", () => {
     const rows = cleanCatalogue();
 
-    expect(rows).toHaveLength(33);
+    expect(rows).toHaveLength(35);
     expect(tenantTableDisagreements(rows)).toEqual([]);
   });
 
-  it("reports a planted 29th table that has an organization_id column", () => {
-    const rows = [...cleanCatalogue(), tenantRow("planted_29th")];
+  it("reports a planted 31st table that has an organization_id column", () => {
+    const rows = [...cleanCatalogue(), tenantRow("planted_31st")];
 
     expect(tenantTableDisagreements(rows)).toEqual([
-      "planted_29th has an organization_id column and is not a listed tenant table",
+      "planted_31st has an organization_id column and is not a listed tenant table",
     ]);
   });
 

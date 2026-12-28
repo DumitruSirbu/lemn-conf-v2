@@ -167,6 +167,7 @@ function reviewIn(locale: CatalogueLocale, design: Design): AvailableReview {
   const messages = CATALOGUES.find(([name]) => name === locale)?.[1];
   if (messages === undefined) throw new Error(`no ${locale} catalogue`);
   const view = describeReview({
+    display: "shown",
     content: contentFor(locale, messages),
     ...priceAndProject(design),
   });

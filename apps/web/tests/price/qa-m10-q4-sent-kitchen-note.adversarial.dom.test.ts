@@ -142,6 +142,8 @@ function editorElement(
   priceBook: typeof SAMPLE_PRICE_ROOT,
 ): ReactElement {
   return createElement(PriceBookProvider, {
+    reviewMode: "quote",
+    catalogue: undefined,
     root: priceBook,
     children: createElement(NextIntlClientProvider, {
       children: withShopPhone(createElement(ConfigureScreen, { variant })),

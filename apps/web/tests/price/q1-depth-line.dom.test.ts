@@ -68,6 +68,8 @@ function openBreakdown(cabinetDepthMm: number, deepCabinetPercent: number) {
   act(() => {
     root?.render(
       createElement(PriceBookProvider, {
+        reviewMode: "quote",
+        catalogue: undefined,
         root: priceBook,
         children: createElement(PriceBreakdown),
       }),

@@ -31,7 +31,8 @@ import {
   FETCHING_PRICE_NOTICE_CLIENT,
   type NoticeRead,
 } from "./price-notice-client";
-import { usePriceBookRoot } from "./price-book-provider";
+import { usePriceBookRoot, usePriceDisplay } from "./price-book-provider";
+import type { PriceDisplay } from "./price-display";
 import type { ActivePriceBook, PriceBookRoot } from "./price-book-root";
 import {
   hasReplacementSaveLanded,
@@ -113,6 +114,7 @@ export interface PriceNotice {
 export function usePriceNotice({ isOwner }: { isOwner: boolean }): PriceNotice {
   const root = usePriceBookRoot();
   const content = useContent();
+  const display = usePriceDisplay();
   const designId = useConfiguratorStore((state) => state.designId);
   const canWrite = useConfiguratorStore((state) => state.canWrite);
   const design = useConfiguratorStore((state) => state.design);
@@ -201,7 +203,9 @@ export function usePriceNotice({ isOwner }: { isOwner: boolean }): PriceNotice {
   return {
     answer,
     isSent: answer?.isSent ?? false,
-    banner: isShown ? bannerOf({ answer, displayed, nameOf }) : undefined,
+    banner: isShown
+      ? bannerOf({ answer, displayed, nameOf, display })
+      : undefined,
     acknowledge,
     owedReplacements,
     removedAccessoryNames,
@@ -424,17 +428,20 @@ export function bannerOf({
   answer,
   displayed,
   nameOf,
+  display,
 }: {
   readonly answer: PriceNoticeWire | undefined;
   readonly displayed: PriceStampWire | undefined;
   readonly nameOf: (accessory: RemovedAccessoryWire) => string | undefined;
+  /** `"hidden"`: the prices sentence is never said, so a notice whose only news is the prices says nothing. */
+  readonly display: PriceDisplay;
 }): PriceNoticeBanner | undefined {
   if (answer?.kind !== "active-version" || displayed === undefined) {
     return undefined;
   }
   if (!isSameStamp(answer.current, displayed)) return undefined;
   if (answer.replacementsRequired.length > 0) return undefined;
-  const { pricesChanged } = answer;
+  const pricesChanged = answer.pricesChanged && display === "shown";
   const accessoryNames = removedAccessoryNamesOf({ answer, displayed, nameOf });
   // An accessory with no name to say is left out, never shown by its id; with nothing else to say there is no notice.
   if (!pricesChanged && accessoryNames.length === 0) return undefined;

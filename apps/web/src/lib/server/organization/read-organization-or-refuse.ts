@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { OrganizationId } from "@lemnaria/persistence";
+import type { OrganizationId, OrganizationKind } from "@lemnaria/persistence";
 import { unstable_rethrow } from "next/navigation";
 import type { NextResponse } from "next/server";
 
@@ -9,11 +9,13 @@ import {
   resolveRequestOrganization,
 } from "@/lib/server/organization/request-organization";
 
-/** The organization of the request a route serves, or the answer for a request whose organization cannot be told. */
+/** The organization of the request a route serves, with the kind the directory holds for it, or the answer for a
+ *  request whose organization cannot be told. */
 export type OrganizationOrRefusal =
   | {
       readonly kind: "organization";
       readonly organization: OrganizationId;
+      readonly organizationKind: OrganizationKind;
       /** The slug of the same resolution, for the one route that names a file by it, so that nothing resolves twice. */
       readonly slug: string;
     }
@@ -38,8 +40,13 @@ export async function readOrganizationOrRefuse({
   unavailable,
 }: OrganizationRefusal): Promise<OrganizationOrRefusal> {
   try {
-    const { id, slug } = await resolveRequestOrganization();
-    return { kind: "organization", organization: id, slug };
+    const { id, kind, slug } = await resolveRequestOrganization();
+    return {
+      kind: "organization",
+      organization: id,
+      organizationKind: kind,
+      slug,
+    };
   } catch (failure) {
     unstable_rethrow(failure);
     if (!(failure instanceof OrganizationSuspendedError)) report(failure);

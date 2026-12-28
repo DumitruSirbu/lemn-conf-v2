@@ -45,7 +45,11 @@ const [SEEN_LEAD, CHANGED_AGAIN_LEAD] = romanian(
   { seen: "", changed: "" },
 ).split(" · ");
 
-const SEEN_ROUTE_COMPILE_TIMEOUT_MS = 20_000;
+/**
+ * The notice is written once the page has read the mark's answer. On CI the default 5 s has run out after the server had
+ * recorded the mark, on a page that also draws the 3D kitchen; `next dev` also compiles the route on its first request.
+ */
+const SEEN_NOTICE_TIMEOUT_MS = 20_000;
 
 let scenario: ChangedWorld;
 
@@ -173,10 +177,9 @@ test("opening the changed kitchen marks it seen once and the badge is gone; save
 
   await openLinkOf(page, scenario.changed.name).click();
 
-  // The dev server compiles the seen route on its first request, which can take longer than the default wait.
   await expect(page.getByTestId("staff-kitchen-seen-notice")).toHaveText(
     romanian("staffChanges.markedSeen"),
-    { timeout: SEEN_ROUTE_COMPILE_TIMEOUT_MS },
+    { timeout: SEEN_NOTICE_TIMEOUT_MS },
   );
   expect(marks).toHaveLength(1);
   expect(marks[0]?.url).toContain(scenario.changed.id);
@@ -267,6 +270,7 @@ test("the version switch opens on the current copy, shows the other on press, ma
   await expect(page.getByTestId("staff-kitchen-view")).toBeVisible();
   await expect(page.getByTestId("staff-kitchen-seen-notice")).toHaveText(
     romanian("staffChanges.markedSeen"),
+    { timeout: SEEN_NOTICE_TIMEOUT_MS },
   );
   expect(await pageScrollsSideways(page), "a horizontal page scroll").toBe(
     false,

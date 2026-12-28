@@ -15,6 +15,7 @@ import {
   relativeSpecifiersOf,
 } from "./support/cleanup-entry-points.js";
 import { consumedSignUpStatement } from "./support/consumed-sign-up-row.js";
+import { entitlementPlantStatements } from "./support/entitlement-table-plants.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { EXPECTED_COMPOSITE_FOREIGN_KEYS } from "./support/m18-contract-catalogue.js";
 import { plantOneOrganization } from "./support/m18-rehearsal-plants.js";
@@ -389,7 +390,7 @@ describe("the survivor's rows, offline", () => {
     (statement) => /^\s*insert into (\w+)/.exec(statement)?.[1],
   );
 
-  it("inserts into each of the 28 tenant tables, the host map and the sign-up table, and into nothing else", () => {
+  it("inserts into each of the 30 tenant tables, the host map and the sign-up table, and into nothing else", () => {
     expect(insertedTables).not.toContain(undefined);
     expect(
       listDisagreements(
@@ -618,9 +619,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   /**
-   * `plantOneOrganization` fills 22 of the 30 listed tables. The other eight are reached here, so none is left unplanted:
+   * `plantOneOrganization` fills 22 of the 32 listed tables. The other ten are reached here, so none is left unplanted:
    * the five singletons and `organization_settings` are copies of organization 2's seeded row with the organization
-   * changed, the platform host map gets a host of its own, and the sign-up table a consumed row naming the organization.
+   * changed, the two entitlement tables get a row each, the platform host map gets a host of its own, and the sign-up
+   * table a consumed row naming the organization.
    * No listed table is unreachable.
    */
   async function plantTablesThePlantsLeaveOut(
@@ -628,6 +630,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   ): Promise<void> {
     for (const table of TABLES_CLONED_FROM_ORGANIZATION_TWO) {
       await client.query(clonedFromOrganizationTwo(table, organization.id));
+    }
+    for (const statement of entitlementPlantStatements(organization.id)) {
+      await client.query(statement);
     }
     await client.query(
       `insert into organization_domains (host, organization_id, kind)
@@ -701,7 +706,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SURVIVOR_SUITE_NAME, () => {
     }
   }, STEP_TIMEOUT_MS);
 
-  it("holds a row of its own in each of the 28 tenant tables, the host map and the sign-up table, and is not a test organization", async () => {
+  it("holds a row of its own in each of the 30 tenant tables, the host map and the sign-up table, and is not a test organization", async () => {
     const counts = await ownerRowCounts(client, ORGANIZATION_CLEANUP_TABLES, [
       survivor.id,
     ]);

@@ -48,6 +48,7 @@ import type { DesignRevision } from "@lemnaria/persistence";
 import { useContext, useSyncExternalStore } from "react";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 
+import { NOTHING_LOCKED } from "@/entitlement/cabinet-locks";
 import { sessionConfigurationRepository } from "@/persistence/fetch-configuration-repository";
 import { reportOverwriteReadFailure } from "@/persistence/report-overwrite-read-failure";
 import {
@@ -58,6 +59,7 @@ import {
 } from "@/persistence/save-coalescer";
 
 import { applyCommandResult, type Selection } from "./apply-command-result";
+import { refusedWhenLockedTypeAdded } from "./cabinet-lock-guard";
 import { isDigitRun, isGreaterRevision } from "./revision-order";
 import { ServerSnapshotStoreContext } from "./server-snapshot-context";
 import {
@@ -235,6 +237,12 @@ export interface ConfiguratorState {
   /** The retry behind that notice: back to `"checking"`, which the probe effect watches. A no-op unless the
    *  last check failed, so a stray press cannot discard an answer the probe already gave. */
   readonly retryWriteAccessCheck: () => void;
+  /** The cabinet types this visitor may not add, as the editor page's server decided (`cabinetLocksOf`). Empty for a
+   *  manufacturer's visitor and on launch day. Not part of the design, and `hydrate` leaves it alone: the review and
+   *  contact pages hydrate this store too, and a list they never set must not erase the editor's. */
+  readonly lockedCabinetTypes: readonly string[];
+  /** Records the server's list. A list equal to the held one changes nothing, so a render may call it every time. */
+  readonly applyCabinetLocks: (lockedTypes: readonly string[]) => void;
   /** Replaces the design wholesale (the `/d/[id]` load). It round-tripped the database, so it counts as
    *  persisted. Clears the selection, whose ids may mean nothing in the new design. */
   readonly hydrate: (loaded: LoadedDesignState) => void;
@@ -252,6 +260,15 @@ export interface ConfiguratorState {
    * re-reading its revision. The other answer, reloading, is a page reload and not a store action.
    */
   readonly overwriteConflict: () => void;
+}
+
+function hasSameTypes(
+  held: readonly string[],
+  offered: readonly string[],
+): boolean {
+  return (
+    held.length === offered.length && held.every((id, at) => id === offered[at])
+  );
 }
 
 /** Whether an edit is still waiting to be saved: the design on screen is not the one the server last confirmed. */
@@ -311,6 +328,12 @@ export interface ConfiguratorStoreOptions {
    * Other store instances have no background writer and leave this unset.
    */
   readonly adoptWaitingWrite?: (id: DesignId) => WaitingWrite | undefined;
+  /**
+   * Told when a load has replaced the screen with the stored copy and no write is held for it: a refusal of an earlier
+   * document for a cabinet the account may not use no longer describes what is shown.
+   * Other store instances have no background writer and leave this unset.
+   */
+  readonly releasePremiumLock?: (id: DesignId) => void;
   /** The overwrite half of WEB-003's conflict choice, wired to the coalescer at the singleton seam.
    *  Other store instances have no background writer and leave this unset. */
   readonly onOverwriteRequested?: (design: Design) => void;
@@ -463,15 +486,31 @@ export function createConfiguratorStore(
     };
   };
 
+  /** A press the store's own guard refused after the preflight accepted it. */
+  const refusedPress = (
+    setting: WholeKitchenSetting,
+    reason: RejectionReason | null,
+  ): WholeKitchenApplyOutcome => {
+    if (reason === null) throw new Error("A refused press left no rejection.");
+    return { committed: false, setting, reason };
+  };
+
   return create<ConfiguratorState>((set, get) => {
     /** Apply and schedule in one `set()`; shared by the targeted commands and the whole-kitchen pair, which
      *  have no target. */
-    const applyResult = (result: CommandResult) => {
+    const applyResult = (commandResult: CommandResult): boolean => {
       const state = get();
       // The catalogue comes from the result's own design: a depth change is the only command that moves it,
       // so it is never applied against the previous depth's map. A refusal needs no branch: it cannot change
       // the depth, so the lookup resolves to the held map.
-      const catalog = catalogFor(result.design);
+      const catalog = catalogFor(commandResult.design);
+      // Every command passes here, so the visitor's locked cabinet types are held to in one place.
+      const result = refusedWhenLockedTypeAdded({
+        result: commandResult,
+        before: state.design,
+        lockedTypes: state.lockedCabinetTypes,
+        catalog,
+      });
       const application = applyCommandResult({
         result,
         catalog,
@@ -481,7 +520,7 @@ export function createConfiguratorStore(
       });
       if (!application.applied) {
         set(application.state);
-        return;
+        return false;
       }
       // The catalogue follows the held depth; the probe does not (ADR 0076 decision 2).
       set({
@@ -492,6 +531,7 @@ export function createConfiguratorStore(
           !hasSameContent(state.design, application.state.design),
       });
       onDesignChanged(application.state.design);
+      return true;
     };
 
     /** Call, apply, schedule in one `set()`. With no selected target the domain is never reached: the store
@@ -752,7 +792,10 @@ export function createConfiguratorStore(
           };
         }
         // `"unchanged"` runs no command and schedules no save: an untouched sheet leaves `updatedAt` as found.
-        if (preflight.outcome === "ready") applyResult(preflight.result);
+        if (preflight.outcome === "ready" && !applyResult(preflight.result)) {
+          // The guard held the press to the locked types, so nothing was committed: say what the sheet must keep.
+          return refusedPress(preflight.setting, get().lastRejection);
+        }
         return { committed: true };
       },
       probeAt: options.probeAt,
@@ -777,10 +820,17 @@ export function createConfiguratorStore(
       canWrite: options.canWrite ?? true,
       hasPersistedSuccessfully: designId !== null,
       hasBeenEdited: false,
+      lockedCabinetTypes: NOTHING_LOCKED,
+      applyCabinetLocks: (lockedTypes) => {
+        if (hasSameTypes(get().lockedCabinetTypes, lockedTypes)) return;
+        set({ lockedCabinetTypes: [...lockedTypes] });
+      },
       hydrate: (loaded) => {
         if (get().designId !== loaded.designId)
           options.onDesignIdentityChanged?.();
         const waiting = waitingWriteFor(loaded, options);
+        if (waiting === undefined && loaded.canWrite !== false)
+          options.releasePremiumLock?.(loaded.designId);
         set({
           ...derivedViewOf(waiting?.design ?? loaded.design),
           designId: loaded.designId,
@@ -917,6 +967,9 @@ const sessionStore = createConfiguratorStore({
   onDesignIdentityChanged: advanceSaveGeneration,
   onOverwriteRequested: overwriteConflictingDesign,
   adoptWaitingWrite: (id) => sessionSaveCoalescer().adoptWaitingWrite(id),
+  releasePremiumLock: (id) => {
+    sessionSaveCoalescer().releasePremiumLock(id);
+  },
 });
 
 function selectWholeState(state: ConfiguratorState): ConfiguratorState {

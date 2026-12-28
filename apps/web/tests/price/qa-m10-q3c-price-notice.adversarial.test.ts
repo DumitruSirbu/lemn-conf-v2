@@ -169,6 +169,8 @@ let view: View;
 function draw(): void {
   reactRoot?.render(
     createElement(PriceBookProvider, {
+      reviewMode: "quote",
+      catalogue: undefined,
       root: view.priceRoot,
       children: createElement(NextIntlClientProvider, {
         locale: view.locale,

@@ -19,6 +19,10 @@ This page is kept as the procedure that ran; do not run it again.
 [the grants runbook](applying-a-table-migration-and-its-application-role-grant.md), section *`0056` to `0060`, merged ahead
 of M23*, not here.
 
+**Sent here by `migrate:attended-pending-check` for `0061` or `0062`? (2026-12-26)** Their order is in the same runbook,
+section *For `0061_create_daily_allowance_usage.sql` and `0062_create_account_premium_passes.sql` (M21 wave W3)*, not
+here. It is apply, then grant, then merge.
+
 ## How to read this runbook
 
 - Every refusal is a sentence that begins **Stop**. Where one applies and its condition is not met, do not run the next
@@ -128,7 +132,7 @@ was lost or moved**, except where the application itself deletes. New rows are e
 not one, and a soft delete such as `deleted_by_client_at` or `revoked_at` is not a row delete); else it is **exact** if
 it has a creation timestamp written once, else **weaker**. The table below is the classification, with the file and line
 of each delete. This table is M18's 27 and is frozen. A tenant table a later milestone adds (`organization_settings`,
-`0057`) is not classified here and no test fails for it; a new delete on one of the 27 is still read against this table.
+`0057`; `daily_allowance_usage`, `0061`; `account_premium_passes`, `0062`) is not classified here and no test fails for it; a new delete on one of the 27 is still read against this table.
 
 <!-- begin m3-classes -->
 
@@ -369,9 +373,11 @@ transaction. Quote its output and its duration. Do not run it twice in parts.
 
    Expect 27 rows, each with `is_listed`, `relrowsecurity`, `relforcerowsecurity` and `is_as_expected` all true and
    `policy_count` 1. Any other row is a table that has row security or a policy and is not in `0054`'s list.
-   On a database that also holds `0057` (M23), the query returns one more row, for `organization_settings`, with
-   `is_listed` false: that table is forced by `0057` and is judged by that file's own post-check
-   (`docs/runbooks/m18-break-glass.md`, the settings section), not by this list.
+   On a database that also holds a later file, the query returns one more row for each later table it holds, each with
+   `is_listed` false: `organization_settings` (`0057`, M23), `daily_allowance_usage` (`0061`, M21) and
+   `account_premium_passes` (`0062`, M21). At ledger 60 that is one more row, and at ledger 62 it is three more. Each
+   such table is forced by its own file and is judged by that file's own post-check
+   (`docs/runbooks/m18-break-glass.md`, the later-tables section), not by this list.
 
    Output, measured on `lemn_conf_m18_w8a` on 2026-12-15 by the W8b coordinator session, as the role `staging-boss`
    (`rolbypassrls` true) [coordinator-run, relayed]: 27 rows, every one with `is_listed` true, `relrowsecurity` true,

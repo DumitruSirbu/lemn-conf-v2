@@ -136,6 +136,8 @@ function reviewMarkup(
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(
     createElement(PriceBookProvider, {
+      reviewMode: "quote",
+      catalogue: undefined,
       root: SAMPLE_PRICE_ROOT,
       children: createElement(NextIntlClientProvider, {
         locale,
@@ -230,6 +232,8 @@ function openBreakdown(
   act(() => {
     root?.render(
       createElement(PriceBookProvider, {
+        reviewMode: "quote",
+        catalogue: undefined,
         root: SAMPLE_PRICE_ROOT,
         children: createElement(NextIntlClientProvider, {
           locale,

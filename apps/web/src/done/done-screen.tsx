@@ -7,6 +7,7 @@ import { LocaleMenu } from "@/app/configurator/configure/locale-menu";
 import { useKeepFocusAbove } from "@/components/use-keep-focus-above";
 import type { Content } from "@/i18n/content";
 import { useContent } from "@/i18n/use-content";
+import { usePriceDisplay } from "@/price/price-book-provider";
 import { ReviewLink } from "@/result/review-link";
 import { KitchenPicture } from "@/review/review-scene";
 import type { SceneView } from "@/scene/scene-view";
@@ -225,12 +226,14 @@ function SentBody({ designId }: { readonly designId: DesignId }) {
   );
 }
 
-/** The three steps are a slot until the owner confirms them line by line, and say so; none of them names a figure. */
+/** The steps are a slot until the owner confirms them line by line, and say so; none of them names a figure. The one
+ *  that promises the final price is left out for a customer who is shown none, and the others are numbered again. */
 function NextSteps() {
   const content = useContent().submissionResult;
+  const isPriceShown = usePriceDisplay() === "shown";
   const steps = [
     content.nextStepVerify,
-    content.nextStepFinalPrice,
+    ...(isPriceShown ? [content.nextStepFinalPrice] : []),
     content.nextStepMeasure,
   ];
   return (
