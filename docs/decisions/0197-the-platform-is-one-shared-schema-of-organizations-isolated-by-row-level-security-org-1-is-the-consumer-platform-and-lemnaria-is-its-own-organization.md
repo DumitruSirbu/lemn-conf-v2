@@ -714,3 +714,9 @@ each output the owner pasted, and at the owner's request made the merge [run, 20
 - Lemnaria (organization 2) keeps its own name on its site, in its mail and on its documents.
 - It decides no domain, sender address, logo or Russian text, and changes no row of any database. The name's trademark is
   not checked. The rest of OD-4 in the [roadmap](../PLATFORM_ROADMAP.md) stays open.
+
+## Dated note — 2026-12-28, on the notes of 2026-12-23 for M23 (the earlier text is not edited)
+
+M23's notes above say "built on M23's branch, not merged; database checks pending". The code is on `main` since 2026-12-27
+(pull request 40, `f6c8bd60`), after its migrations (pull request 39), and its database tests pass in GitHub's run of the
+merged commit. Production does not set `TRUSTED_HOST_SOURCE` [run: variable names listed, 2026-12-27]; preview was not checked.

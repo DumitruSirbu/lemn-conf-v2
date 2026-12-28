@@ -185,3 +185,9 @@ which organization a host names, `brand` is the platform's name, "Furniture Buil
 the files' "Lemnaria". It applies to every host, Lemnaria's own included, because during the outage no host can be told
 from another. Everything else is still the files' text, so decision 1 stands but for that one word. This answers one
 question and does not accept this record, which stays Proposed.
+
+## Dated note — 2026-12-28 (the text above is not edited)
+
+The code this record describes is on `main` since 2026-12-27 (pull request 40, `f6c8bd60`), and its database tests pass in
+GitHub's run of the merged commit. The status line's "unpushed, unmerged; database checks pending" is therefore out of date.
+**The record stays Proposed:** merging is not the owner's ruling on it.

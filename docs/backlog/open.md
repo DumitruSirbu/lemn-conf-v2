@@ -2448,6 +2448,11 @@ server enforces for every browser; browsers cap a lifetime near 400 days [recall
 100 rounds [QA-run, one sample], against the triage's 12 of 100 before it; **0 of 100 is not a fix.** Until decided the two-tab spec stays unskipped, and 8T's gate
 cannot be ticked unless the owner accepts the residual. [ADR 0155](../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md), *Q35*.
 
+**Dated note, 2026-12-28 [run: GitHub's log of run 52176751903, `main` at `f6c8bd60`].** Seen on a CI runner for the first time
+in this entry: "release timing, round 3" of `qa-7e3b-s6-lock.adversarial.e2e.spec.ts` (mobile shard 6 of 14) passed its
+cookie assertion and then read one of its designs as `404`, not writable. The same code had passed every
+mobile shard on pull request 40 on 2026-12-27, about an hour earlier. That it is this race is **inferred** from the signature; no trace was read. It turns `main` red.
+
 ## 92. SEC-U1.1 — the largest storable design row grows to 523,972 bytes — FOUND 2026-09-29, DEFERRED TO M8's LAUNCH GATE
 
 **Found by M7B wave U1's security review** (S1.1, Low; `docs/milestones/done/M7B-u-shaped-rooms.md`, *U1
