@@ -178,7 +178,7 @@ function serveFromTheNewOrganization(
           isFallbackForUnmappedHosts: false,
         },
       ],
-      domains: [{ host, organizationId }],
+      domains: [{ host, organizationId, isCanonical: true }],
     }),
   );
   serveRequestsFrom(host);
