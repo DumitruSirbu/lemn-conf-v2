@@ -416,7 +416,7 @@ Third-party actions are pinned by full commit SHA, with the tag recorded in a tr
 `permissions: contents: read`; in-flight runs are cancelled only for pull requests, so post-merge
 `main` runs always complete.
 
-**Unit tests run one leg per package, and `test` is their summary (owner ruling, 2026-10-07).** The
+**Unit tests run in per-package legs, and `test` is their summary (owner ruling, 2026-10-07).** The
 matrix job `test package (<leg>)` runs `pnpm --filter @lemnaria/<package> run test` for the domain,
 three-adapter and web packages, `fail-fast: false`, 45 minutes per leg. `test` needs
 that job and fails unless every leg succeeded, so the required check's name is unchanged and the leg

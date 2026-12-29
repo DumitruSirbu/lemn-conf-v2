@@ -134,7 +134,7 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-  # A leg per workspace package, web in four (owner ruling, 2026-10-07, replacing the 2026-09-30 ruling that
+  # One leg per workspace package (owner ruling, 2026-10-07, replacing the 2026-09-30 ruling that
   # raised the single job's ceiling rather than splitting it). The single job ran the four suites
   # one after another for 43 minutes in run 37544936477 — 24.5 of them the domain package — and the
   # e2e shards wait behind it. The repository is public, so the repeated install per leg costs
@@ -146,7 +146,7 @@ jobs:
   # Each leg runs its package's own `test` script, which builds the workspace packages it consumes
   # first, so a leg depends on nothing another leg left behind.
   #
-  # The web package is four legs, one per Vitest `--shard`, so a red file costs a re-run of its own
+  # The web package is four legs since 2026-12-29, one per Vitest `--shard`, so a red file costs a re-run of its own
   # shard and not of the whole suite (run 52497728935: 20 minutes as one leg). Vitest splits by file,
   # over a stable hash of the path. No concurrency group: the web unit tests open no database.
   #
