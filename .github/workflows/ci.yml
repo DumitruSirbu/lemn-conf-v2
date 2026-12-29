@@ -134,7 +134,7 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-  # One leg per workspace package (owner ruling, 2026-10-07, replacing the 2026-09-30 ruling that
+  # A leg per workspace package, web in four (owner ruling, 2026-10-07, replacing the 2026-09-30 ruling that
   # raised the single job's ceiling rather than splitting it). The single job ran the four suites
   # one after another for 43 minutes in run 37544936477 — 24.5 of them the domain package — and the
   # e2e shards wait behind it. The repository is public, so the repeated install per leg costs
@@ -146,10 +146,14 @@ jobs:
   # Each leg runs its package's own `test` script, which builds the workspace packages it consumes
   # first, so a leg depends on nothing another leg left behind.
   #
+  # The web package is four legs, one per Vitest `--shard`, so a red file costs a re-run of its own
+  # shard and not of the whole suite (run 52497728935: 20 minutes as one leg). Vitest splits by file,
+  # over a stable hash of the path. No concurrency group: the web unit tests open no database.
+  #
   # Persistence is not a leg of this matrix: it runs as `persistence-exclusive-lock` and
   # `persistence-shard` below.
   test-package:
-    name: test package (${{ matrix.package }})
+    name: test package (${{ matrix.leg }})
     if: github.event.action != 'labeled'
     runs-on: ubuntu-latest
     # The ceiling the single job carried (owner, 2026-10-01), now per leg. The longest leg is the
@@ -157,10 +161,18 @@ jobs:
     timeout-minutes: 45
     needs: install
     strategy:
-      # One package's failure should not hide whether the other three are green.
+      # One leg's failure should not hide whether the others are green.
       fail-fast: false
       matrix:
-        package: [configurator-domain, three-adapter, web]
+        # `leg` names the job; `shard` is the extra argument of the leg's `test` script, empty for a
+        # package that is one leg. The web legs' `i/4` must cover 1 to 4 exactly once.
+        include:
+          - { leg: configurator-domain, package: configurator-domain }
+          - { leg: three-adapter, package: three-adapter }
+          - { leg: "web, shard 1/4", package: web, shard: "--shard=1/4" }
+          - { leg: "web, shard 2/4", package: web, shard: "--shard=2/4" }
+          - { leg: "web, shard 3/4", package: web, shard: "--shard=3/4" }
+          - { leg: "web, shard 4/4", package: web, shard: "--shard=4/4" }
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -173,8 +185,8 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
-      - name: Test (${{ matrix.package }})
-        run: pnpm --filter "@lemnaria/${{ matrix.package }}" run test
+      - name: Test (${{ matrix.leg }})
+        run: pnpm --filter "@lemnaria/${{ matrix.package }}" run test ${{ matrix.shard }}
 
   # The persistence suite, split by the test-schema lock each file declares (owner, 2026-11-12).
   # As one serial leg it outgrew its 45 minutes: cancelled at the ceiling on every run from

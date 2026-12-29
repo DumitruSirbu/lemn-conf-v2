@@ -417,8 +417,8 @@ Third-party actions are pinned by full commit SHA, with the tag recorded in a tr
 `main` runs always complete.
 
 **Unit tests run one leg per package, and `test` is their summary (owner ruling, 2026-10-07).** The
-matrix job `test package (<package>)` runs `pnpm --filter @lemnaria/<package> run test` for each of
-the four workspace packages on its own runner, `fail-fast: false`, 45 minutes per leg. `test` needs
+matrix job `test package (<leg>)` runs `pnpm --filter @lemnaria/<package> run test` for the domain,
+three-adapter and web packages, `fail-fast: false`, 45 minutes per leg. `test` needs
 that job and fails unless every leg succeeded, so the required check's name is unchanged and the leg
 names are free to change. This replaces the ruling of 2026-09-30, which raised the single job's
 ceiling rather than splitting it: that job took 43 minutes in run 37544936477 (domain 24.5,
@@ -426,6 +426,8 @@ persistence 9.5, web 6.2, three-adapter 2.2), with the e2e shards waiting behind
 repository is now public, so the repeated install per leg spends nothing rationed. `pnpm test` and
 `pnpm ci:local` are unchanged and still run the four suites serially. If the domain leg nears its
 45 minutes, the next step is Vitest's `--shard` on that leg, put to the owner first.
+**Since 2026-12-29 web is four legs** (`test package (web, shard i/4)`, `--shard=i/4`), so a failed
+file costs a re-run of its shard alone: as one leg it took 20 minutes in run 52497728935.
 
 **Persistence is not a leg of that matrix: it is split by lock mode (owner ruling, 2026-11-12).** As
 one serial leg it reached the 45-minute ceiling on every run from 2026-11-07 (99 of 207 files done
