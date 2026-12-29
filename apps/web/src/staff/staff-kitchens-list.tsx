@@ -2,10 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 
-import {
-  STAFF_KITCHEN_SEGMENTS,
-  type StaffKitchenSegment,
-} from "@lemnaria/configurator-domain";
+import type { StaffKitchenSegment } from "@lemnaria/configurator-domain";
 
 import { useReloadOnPageRestore } from "@/account/use-claim";
 import type { AppLocale } from "@/i18n/routing";
@@ -46,11 +43,11 @@ const DESKTOP_MEDIA_QUERY = "(min-width: 900px)";
 export function StaffKitchensScreen({
   locale,
   context,
-  segments = STAFF_KITCHEN_SEGMENTS,
+  segments,
 }: {
   readonly locale: AppLocale;
   readonly context: StaffShellContext;
-  readonly segments?: readonly StaffKitchenSegment[];
+  readonly segments: readonly StaffKitchenSegment[];
 }) {
   const kitchens = useStaffKitchens();
   useReloadOnPageRestore();

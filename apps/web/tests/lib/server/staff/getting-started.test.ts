@@ -166,3 +166,49 @@ describe("a fact that cannot be read means no panel, and never a refusal", () =>
     expect(await readGettingStartedFacts(ADMINISTRATOR)).toBeUndefined();
   });
 });
+
+describe("the log of the facts read", () => {
+  const THROWN_TEXT = "owner@workshop.example could not be read";
+
+  function linesOfThePanel(): unknown[][] {
+    return [console.error, console.warn]
+      .flatMap((write) => vi.mocked(write).mock.calls)
+      .filter(([label]) => label === "[getting-started]");
+  }
+
+  beforeEach(() => {
+    vi.mocked(console.error).mockClear();
+    vi.mocked(console.warn).mockClear();
+  });
+
+  it("is one line naming the event alone when a read throws", async () => {
+    prices.readActivePriceSequence.mockRejectedValue(new Error(THROWN_TEXT));
+
+    await readGettingStartedFacts(ADMINISTRATOR);
+
+    expect(linesOfThePanel()).toEqual([
+      ["[getting-started]", { event: "facts-read-failed" }],
+    ]);
+  });
+
+  it("is not written for a fact that is merely unreadable, or for a viewer who is not eligible", async () => {
+    prices.readActivePriceSequence.mockResolvedValue(undefined);
+    await readGettingStartedFacts(ADMINISTRATOR);
+    removeSettingsRow(WORKSHOP.id);
+    await readGettingStartedFacts(ADMINISTRATOR);
+    await readGettingStartedFacts({ kind: "consumer", capabilities: [] });
+
+    expect(linesOfThePanel()).toEqual([]);
+  });
+
+  it("cannot refuse the page when the write itself throws", async () => {
+    prices.readActivePriceSequence.mockRejectedValue(new Error(THROWN_TEXT));
+    vi.mocked(console.error).mockImplementation(() => {
+      throw new Error("the transport is down");
+    });
+
+    await expect(
+      readGettingStartedFacts(ADMINISTRATOR),
+    ).resolves.toBeUndefined();
+  });
+});

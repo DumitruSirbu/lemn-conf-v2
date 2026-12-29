@@ -132,6 +132,11 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       title: "names the organization it was written for",
     },
 
+    "lib/server/staff/getting-started.ts": {
+      kind: "allowlisted",
+      reason:
+        "One constant event when a read of the panel's facts throws: it holds no tenant data, and the throw can come before the organization is resolved.",
+    },
     "lib/server/account/password-hash.ts": {
       kind: "allowlisted",
       reason:

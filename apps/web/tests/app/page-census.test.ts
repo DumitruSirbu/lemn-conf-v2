@@ -3,13 +3,18 @@ import { join, sep } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { parseRoomUrlState } from "@/room/room-url-state";
+
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
+import { sourceFilesOfSrc } from "../support/console-call-sites";
 import {
   PAGE_CENSUS,
   isVisited,
   type CensusRow,
+  type DrawnView,
   type NamedState,
+  type VisitedPage,
 } from "./page-census-table";
 
 const SOURCE_ROOT = join(import.meta.dirname, "..", "..", "src");
@@ -68,18 +73,57 @@ function stateDefects(
   return isWritten ? defects : [...defects, `no key ${state.messageKey}`];
 }
 
-/** A visited row with no named state, and every citation that no longer holds. */
+/** What the row draws on arrival, and on a repeat visit or after input where it says so. */
+function viewsOf(row: VisitedPage): DrawnView[] {
+  return [row, row.laterVisits, row.afterSteps].filter(
+    (view) => view !== undefined,
+  );
+}
+
+/** A view of a visited row with no named state, and every citation that no longer holds. */
 function citationDefects(
   rows: readonly CensusRow[],
   sourceOf: (file: string) => string,
 ): string[] {
-  return rows.filter(isVisited).flatMap((row) => {
-    if (row.states.length === 0) return [`${row.page} names no state`];
-    return row.states.flatMap((state) => stateDefects(state, sourceOf));
-  });
+  return rows.filter(isVisited).flatMap((row) =>
+    viewsOf(row).flatMap((view) => {
+      if (view.states.length === 0) return [`${row.page} names no state`];
+      return view.states.flatMap((state) => stateDefects(state, sourceOf));
+    }),
+  );
+}
+
+/** The test ids a row names with no citation: those that must not be drawn, and the one pressed. */
+function uncitedTestIdsOf(row: VisitedPage): string[] {
+  const { afterSteps } = row;
+  return [
+    ...viewsOf(row).flatMap((view) => view.absent ?? []),
+    ...(afterSteps === undefined ? [] : [afterSteps.press]),
+  ];
+}
+
+/** An id no source file writes is always absent, so naming it would check nothing. */
+function testIdDefects(
+  rows: readonly CensusRow[],
+  sources: readonly string[],
+): string[] {
+  return rows.filter(isVisited).flatMap((row) =>
+    uncitedTestIdsOf(row)
+      .filter((id) =>
+        sources.every((source) => !source.includes(`data-testid="${id}"`)),
+      )
+      .map((id) => `${row.page} names a test id no source holds: ${id}`),
+  );
+}
+
+function rowOf(page: string): VisitedPage {
+  const row = PAGE_CENSUS.filter(isVisited).find((each) => each.page === page);
+  if (row === undefined) throw new Error(`no visited row for ${page}`);
+  return row;
 }
 
 const FILES = pageFilesOnDisk();
+const SOURCES = sourceFilesOfSrc().map(({ source }) => source);
 
 describe("the page census lists every page of the app", () => {
   it("holds one row per page.tsx, and no row without its file", () => {
@@ -157,5 +201,67 @@ describe("every visited page names its state", () => {
       "planted.tsx no longer holds {copy.title}",
       "no key planted.title",
     ]);
+  });
+
+  it("names only test ids the source writes, where it expects one absent or pressed", () => {
+    expect(testIdDefects(PAGE_CENSUS, SOURCES)).toEqual([]);
+  });
+
+  it("fails on a planted absent test id no source writes, in every view", () => {
+    const planted: CensusRow = {
+      page: "planted/page.tsx",
+      audience: "visitor",
+      precondition: "planted",
+      status: 200,
+      states: [],
+      absent: ["planted-on-arrival"],
+      laterVisits: { states: [], absent: ["planted-later"] },
+      afterSteps: {
+        query: "planted",
+        press: "planted-press",
+        note: "planted",
+        states: [],
+        absent: ["planted-after"],
+      },
+    };
+
+    expect(testIdDefects([planted], SOURCES)).toEqual(
+      [
+        "planted-on-arrival",
+        "planted-later",
+        "planted-after",
+        "planted-press",
+      ].map((id) => `planted/page.tsx names a test id no source holds: ${id}`),
+    );
+  });
+});
+
+describe("what a row's state has to prove", () => {
+  it.each([
+    "[locale]/d/[id]/review/page.tsx",
+    "[locale]/d/[id]/contact/page.tsx",
+  ])("%s names the figure, which only a priced page draws", (page) => {
+    expect(rowOf(page).states).toContainEqual(
+      expect.objectContaining({ by: "data-section", section: "figure" }),
+    );
+  });
+
+  it("opens Step 1 with a room the screen accepts, so that the press leaves the form", () => {
+    const query = rowOf("[locale]/configurator/room/page.tsx").afterSteps
+      ?.query;
+
+    const state = parseRoomUrlState(
+      Object.fromEntries(new URLSearchParams(query)),
+    );
+
+    expect(state.substate).toBe("1D");
+  });
+
+  it("excludes a console error for the 404 rows and no other", () => {
+    const visited = PAGE_CENSUS.filter(isVisited);
+
+    expect(visited.filter((row) => row.consoleExclusion !== undefined)).toEqual(
+      visited.filter((row) => row.status === 404),
+    );
   });
 });

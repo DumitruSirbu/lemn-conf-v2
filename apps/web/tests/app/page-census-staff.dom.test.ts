@@ -380,3 +380,30 @@ describe("every staff page of the census, for the new administrator", () => {
     },
   );
 });
+
+describe("a staff page the census says is drawn differently after the first visit", () => {
+  const rows = STAFF_ROWS.filter((row) => row.laterVisits !== undefined);
+
+  it.each(rows.map((row) => [pathOf(row), row] as const))(
+    "staff/%s draws its later state on the second visit",
+    async (path, row) => {
+      const later: VisitedPage = { ...row, ...row.laterVisits };
+      await visit(path);
+      await settle(row);
+      screen?.unmount();
+
+      await visit(path);
+      await settle(later);
+
+      expect({
+        drawn: testIdsOf(later).filter(isDrawn),
+        alsoDrawn: (later.absent ?? []).filter(isDrawn),
+        errorLines,
+      }).toEqual({
+        drawn: testIdsOf(later),
+        alsoDrawn: [],
+        errorLines: [],
+      });
+    },
+  );
+});

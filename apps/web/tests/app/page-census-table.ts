@@ -1,6 +1,7 @@
 // Every `page.tsx` of the app and what a freshly provisioned organization shows there (see the M20 W3 plan, section 5).
-// Plain data with no import, so a Playwright spec can read it too. Every state in a row's `states` must be drawn. The
-// audit log is the first row: the live pass reads it before any page writes to it.
+// Plain data with no import, so a Playwright spec can read it too. Every state in a row's `states` must be drawn on
+// arrival; `laterVisits` and `afterSteps` say what is drawn instead on a repeat visit and after a press. The audit log is
+// the first row: the live pass reads it before any page writes to it.
 
 /** Where a state was read from: the file under `apps/web/src`, the line at the time of writing, and text that file must
  *  still hold. */
@@ -14,6 +15,12 @@ export type NamedState =
   | {
       readonly by: "test-id";
       readonly testId: string;
+      readonly source: SourceCitation;
+    }
+  /** An element marked `data-section`, where the source gives it no test id. */
+  | {
+      readonly by: "data-section";
+      readonly section: string;
       readonly source: SourceCitation;
     }
   /** The words of a catalogue key, rich tags aside, in the page's own language. */
@@ -33,15 +40,32 @@ export type PageAudience =
   | "client"
   | "not-found-by-design";
 
-export interface VisitedPage {
+export interface DrawnView {
+  readonly states: readonly NamedState[];
+  /** Test ids that must not be drawn beside the states. */
+  readonly absent?: readonly string[];
+}
+
+/** A room to open the page with and a control to press, and what is drawn after the press. */
+export interface ViewAfterSteps extends DrawnView {
+  /** The page's query, which fills the room's fields: over empty fields a press only marks them. */
+  readonly query: string;
+  /** A test id. */
+  readonly press: string;
+  readonly note: string;
+}
+
+export interface VisitedPage extends DrawnView {
   /** The page file, relative to `apps/web/src/app`. */
   readonly page: string;
   readonly audience: PageAudience;
   readonly precondition: string;
   readonly status: 200 | 404;
-  readonly states: readonly NamedState[];
-  /** Test ids that must not be drawn beside the states. */
-  readonly absent?: readonly string[];
+  /** Set where `states` holds for the first visit of the run alone: what every later visit draws. */
+  readonly laterVisits?: DrawnView;
+  readonly afterSteps?: ViewAfterSteps;
+  /** The console error this visit causes by design, which the zero-console-error rule leaves out. */
+  readonly consoleExclusion?: string;
   /** The visit needs something the flow may not give; without it the row is reported untested, with this reason. */
   readonly onlyIf?: string;
 }
@@ -59,6 +83,14 @@ function testId(id: string, file: string, line: number): NamedState {
     by: "test-id",
     testId: id,
     source: { file, line, text: `data-testid="${id}"` },
+  };
+}
+
+function section(name: string, file: string, line: number): NamedState {
+  return {
+    by: "data-section",
+    section: name,
+    source: { file, line, text: `data-section="${name}"` },
   };
 }
 
@@ -90,12 +122,20 @@ function staffPage(
 const NEW_ADMINISTRATOR = "signed in as the new administrator, own host";
 
 const STAFF_NEW_ADMINISTRATOR: readonly VisitedPage[] = [
-  staffPage(
-    "audit",
-    `${NEW_ADMINISTRATOR}; visited first`,
-    testId("staff-audit-empty", "staff/staff-audit-states.tsx", 45),
-    ["staff-audit-row", "staff-audit-no-results"],
-  ),
+  // Each read of the log writes `audit-viewed`, so it is empty for the organization's first read only: one of the
+  // live pass's locale and viewport visits, not each of them.
+  {
+    ...staffPage(
+      "audit",
+      `${NEW_ADMINISTRATOR}; visited first`,
+      testId("staff-audit-empty", "staff/staff-audit-states.tsx", 45),
+      ["staff-audit-row", "staff-audit-no-results"],
+    ),
+    laterVisits: {
+      states: [testId("staff-audit-row", "staff/staff-audit-rows.tsx", 249)],
+      absent: ["staff-audit-empty", "staff-audit-no-results"],
+    },
+  },
   // S3b adds the getting-started panel to this row's states.
   staffPage(
     "kitchens",
@@ -218,7 +258,7 @@ const STAFF_AFTER_SENT_KITCHEN: readonly VisitedPage[] = [
 function visitorPage(
   path: string,
   precondition: string,
-  state: NamedState,
+  states: readonly NamedState[],
   absent?: readonly string[],
 ): VisitedPage {
   return {
@@ -226,48 +266,67 @@ function visitorPage(
     audience: "visitor",
     precondition,
     status: 200,
-    states: [state],
+    states,
     ...(absent === undefined ? {} : { absent }),
   };
 }
 
+/** Step 1 offers no preset, which shows only after Continue: the kitchen is composed with no list in between. */
+const ROOM_AFTER_CONTINUE: ViewAfterSteps = {
+  query: "shape=L&wallA=3.6&wallB=2.4&height=2.5&direction=left",
+  press: "room-continue",
+  note: "the composing screen is drawn only until the new design opens at /d/[id]",
+  states: [
+    message(
+      "room.compose.noPresetNotice",
+      "room/generation-steps.tsx",
+      330,
+      'return "room.compose.noPresetNotice"',
+    ),
+  ],
+  absent: ["room-presets"],
+};
+
 const VISITOR: readonly CensusRow[] = [
-  visitorPage(
-    "configurator/room",
-    "Step 1; no preset is offered, which shows only after Continue: no preset list then follows",
-    testId("room-continue", "room/room-screen.tsx", 464),
-    ["room-presets"],
-  ),
+  {
+    ...visitorPage("configurator/room", "Step 1, as it opens", [
+      testId("room-continue", "room/room-screen.tsx", 464),
+    ]),
+    afterSteps: ROOM_AFTER_CONTINUE,
+  },
   visitorPage(
     "configurator/contact",
     "the organization can take a request (mail identity configured)",
-    testId("contact-cta", "contact/contact-form.tsx", 538),
+    [testId("contact-cta", "contact/contact-form.tsx", 538)],
   ),
-  visitorPage(
-    "d/[id]",
-    "the visitor's own kitchen, priced from version 1",
+  visitorPage("d/[id]", "the visitor's own kitchen, priced from version 1", [
     testId(
       "bottom-bar-back",
       "app/configurator/configure/configure-screen.tsx",
       394,
     ),
-  ),
+  ]),
+  // A review with no price draws the same bottom region, so the figure is what says the page is priced.
   visitorPage(
     "d/[id]/review",
     "the visitor's own kitchen, priced from version 1",
-    testId("review-bottom", "app/d/[id]/review/review-screen.tsx", 265),
+    [
+      testId("review-bottom", "app/d/[id]/review/review-screen.tsx", 265),
+      section("figure", "app/d/[id]/review/review-screen.tsx", 299),
+    ],
     ["review-unavailable-back"],
   ),
   visitorPage(
     "d/[id]/contact",
-    "the visitor's own kitchen; the organization can take a request",
-    testId("contact-cta", "contact/contact-form.tsx", 538),
+    "the visitor's own kitchen, priced from version 1; the organization can take a request",
+    [
+      testId("contact-cta", "contact/contact-form.tsx", 538),
+      section("figure", "contact/contact-design-card.tsx", 23),
+    ],
   ),
-  visitorPage(
-    "d/[id]/done",
-    "the visitor's own kitchen, sent",
+  visitorPage("d/[id]/done", "the visitor's own kitchen, sent", [
     testId("done-heading", "done/done-screen.tsx", 160),
-  ),
+  ]),
   {
     page: "[locale]/s/[token]/page.tsx",
     audience: "visitor",
@@ -282,16 +341,14 @@ const VISITOR: readonly CensusRow[] = [
     ],
     onlyIf: "the visitor's flow mints a token",
   },
-  visitorPage(
-    "privacy-notice",
-    "the placeholder notice",
+  visitorPage("privacy-notice", "the placeholder notice", [
     message(
       "privacyNotice.title",
       "account/privacy-notice-stub.tsx",
       22,
       "{copy.title}",
     ),
-  ),
+  ]),
 ];
 
 function accountPage(
@@ -419,6 +476,9 @@ const ACCOUNT_NOT_FOUND = message(
   "title={copy.title}",
 );
 
+const FAILED_LOAD_EXCLUSION =
+  "the browser logs the failed 404 load as a console error";
+
 function notFoundPage(
   path: string,
   precondition: string,
@@ -430,6 +490,7 @@ function notFoundPage(
     precondition,
     status: 404,
     states: [state],
+    consoleExclusion: FAILED_LOAD_EXCLUSION,
   };
 }
 
