@@ -1,7 +1,7 @@
 # M23: what it waits for, in one list
 
 Written 2026-12-23. This is the page for the owner. Everything that can be built without a database, a role or a
-deployment is built. **Updated 2026-12-26:** W5 is built too. **The branch is pushed and in draft pull request 40 (your "Push and open", 2026-12-26); it is not merged or deployed. Its database part is merged (pull request 39), and `0056` to `0060` are applied on staging, M23's test database, preview and production (the last two relayed, 2026-12-26). You have ruled on Q1, Q5, Q10, Q15, Q16 and Q17 and approved the
+deployment is built. **Updated 2026-12-26:** W5 is built too. **Updated 2026-12-28: M23's code is merged (pull request 40, `f6c8bd60`, 2026-12-27) and deployed to production, with sign-up switched off (both by the M18 session under your 12-hour delegation; the deployment is relayed). Its database part was merged before it (pull request 39), and `0056` to `0060` are applied on staging, M23's test database, preview and production (the last two relayed, 2026-12-26). You have ruled on Q1, Q5, Q10, Q15, Q16 and Q17 and approved the
 Romanian sign-up texts (all 2026-12-23, relayed by the M18 session).** Every
 other recommendation below is "recommended, built on, owner has not ruled". Where this page repeats a detail, the file named
 beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md).
@@ -20,7 +20,8 @@ beside it is the record. Gate numbers and commits: [`../STATUS.md`](../STATUS.md
    preview and production, and its variable `PROVISIONING_DATABASE_URL` on a deployment, after every host is mapped there.
 6. **Probes P0 to P8 pass on the test database (P6 to P8 with the guard `0060` applied, 2026-12-24).**
 7. **Done on the test database (2026-12-24):** `0059`, the sign-up table, and its grants; on preview and production 2026-12-26 (relayed).
-8. **The migrations and grants are applied (point 2). Still yours before the merge:** list Lemnaria's published overrides of `brand` and of the 18 mail keys
+8. **Done 2026-12-27, before the merge** (read on production by the M18 session, relayed): the only published translation set
+   is empty, organization 2 has its settings row and is named `Lemnaria`, and the grants are held. *What was asked:* list Lemnaria's published overrides of `brand` and of the 18 mail keys
    and of W2's three changed keys (read-only, empty means go on), and check that organization 2's `display_name` is
    exactly `Lemnaria`.
    From the moment `0057` is applied, the emergency script on M18's branch stops at its own check. Use this branch's
@@ -109,7 +110,7 @@ database (probe P7) and is on no other database.
   Romanian words under `ru` would say the wrong hours (relayed).
 - **The terms and their version.** The checkbox text is a placeholder (§2 of the plan).
 
-## D. Before M23 merges
+## D. The merge (done 2026-12-27), and what keeps M23 open
 
 0. **What keeps M23 open after W6** (2026-12-26): your items of part A, the open questions of part B that gate a launch. The test audit's "cannot fail" findings are all fixed
    ([persistence](../test-audits/2026-12-26-m23-close-persistence.md), [web](../test-audits/2026-12-26-m23-close-web.md)); the
