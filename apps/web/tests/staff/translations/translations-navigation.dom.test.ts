@@ -58,7 +58,10 @@ describe.each(LOCALES)("the navigation (%s)", (locale) => {
     screen = await mountInStaffFrame({
       locale,
       page: "kitchens",
-      context: contextOf("administrator", staffNavigationOf(ADMINISTRATOR)),
+      context: contextOf(
+        "administrator",
+        staffNavigationOf(ADMINISTRATOR, { kind: "manufacturer" }),
+      ),
       children: null,
     });
 
@@ -74,7 +77,10 @@ describe.each(LOCALES)("the navigation (%s)", (locale) => {
     screen = await mountInStaffFrame({
       locale,
       page: "kitchens",
-      context: contextOf("operator", staffNavigationOf(OPERATOR)),
+      context: contextOf(
+        "operator",
+        staffNavigationOf(OPERATOR, { kind: "manufacturer" }),
+      ),
       children: null,
     });
 
@@ -87,7 +93,10 @@ describe.each(LOCALES)("the navigation (%s)", (locale) => {
     screen = await mountInStaffFrame({
       locale,
       page: "translations",
-      context: contextOf("administrator", staffNavigationOf(ADMINISTRATOR)),
+      context: contextOf(
+        "administrator",
+        staffNavigationOf(ADMINISTRATOR, { kind: "manufacturer" }),
+      ),
       children: null,
     });
 
@@ -105,7 +114,10 @@ describe("the refusal at the address", () => {
     screen = mountInCatalogue(
       createElement(TranslationsForbiddenScreen, {
         locale: "ro",
-        context: contextOf("operator", staffNavigationOf(OPERATOR)),
+        context: contextOf(
+          "operator",
+          staffNavigationOf(OPERATOR, { kind: "manufacturer" }),
+        ),
       }),
       "ro",
     );

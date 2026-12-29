@@ -60,7 +60,7 @@ function aKitchenRow(overrides: Record<string, unknown> = {}) {
 async function requestOf(row: Record<string, unknown>) {
   resetQueryDriver();
   answerTransactionWith([[], [aKitchenRow(row)], []]);
-  const reading = await newReader().readOne(DESIGN_ID);
+  const reading = await newReader().readOne(DESIGN_ID, "sent-or-owned");
   if (reading.kind !== "found") throw new Error("not found");
   return reading.kitchen.request;
 }
@@ -114,7 +114,7 @@ describe("the neon reader decides that a kitchen has a request by request_ms alo
       answerTransactionWith([[], [row], []]);
 
       const failure = await newReader()
-        .readOne(DESIGN_ID)
+        .readOne(DESIGN_ID, "sent-or-owned")
         .then(
           () => undefined,
           (error: unknown) => error,

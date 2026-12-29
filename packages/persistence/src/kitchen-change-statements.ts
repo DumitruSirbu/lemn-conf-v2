@@ -1,3 +1,6 @@
+import { includesUnsentKitchens } from "@lemnaria/configurator-domain";
+import type { StaffKitchenVisibility } from "@lemnaria/configurator-domain";
+
 import type { StatementScope } from "./scoped-executor.js";
 import { liveSessionPredicate } from "./session-statements.js";
 import { sqlFragment, statementFrom } from "./sql-fragment.js";
@@ -24,6 +27,7 @@ export interface MarkSeenStatementInput {
   readonly displayedRevision: string;
   /** The `kitchen-seen` entry, which names the design and holds no detail. */
   readonly audit: PreparedStaffAuditRecord;
+  readonly visibility: StaffKitchenVisibility;
 }
 
 /**
@@ -51,6 +55,7 @@ export function markSeenStatement<Statement>(
 ): Statement {
   const { audit } = input;
   const { organizationId } = scope;
+  const includesUnsent = includesUnsentKitchens(input.visibility);
   const lifetimes = JSON.stringify(audit.idleLifetimeSeconds);
   return statementFrom(
     scope.sql,
@@ -69,6 +74,7 @@ export function markSeenStatement<Statement>(
       where d.id = ${input.designId}
         and d.organization_id = ${organizationId}::bigint
         and d.deleted_by_client_at is null and (d.sent_at is not null or d.account_id is not null)
+        and (d.sent_at is not null or ${includesUnsent}::boolean)
     ),
     latest as (
       select cs.design_revision

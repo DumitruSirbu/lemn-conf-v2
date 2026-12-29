@@ -102,6 +102,17 @@ export function restoredResponse(wire: RestoredWire): NextResponse {
   return jsonResponse(wire, 200);
 }
 
+/**
+ * `404`: the organization's kind has no price dashboard. It is the empty `404` of an address that does not exist, given
+ * before the session is read; `HEAD` and the routes' request guards still answer before it (see ADR 0173).
+ */
+export function noPriceDashboardResponse(): NextResponse {
+  return new NextResponse(null, {
+    status: 404,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
 /** `404`: the id names no version, or no id this store holds. Nothing of the id is echoed. */
 export function versionNotFoundResponse(): NextResponse {
   return jsonResponse({ status: "version-not-found" }, 404);

@@ -202,6 +202,7 @@ describe("FakeKitchenChangeStore, two organizations of one database", () => {
       designId: kitchen.designId,
       displayedRevision: kitchen.revision,
       audit: auditRecordOf(staff, KITCHEN_SEEN),
+      visibility: "sent-or-owned",
     });
 
     expect(a.changes.heldSeenRevision(kitchen.designId)).toBe(kitchen.revision);
@@ -289,6 +290,7 @@ describe("FakeKitchenChangeStore, beyond what the Neon store must also do", () =
           designId: kitchen.designId,
           displayedRevision,
           audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         })
       ).kind;
     for (let save = 0; save < 8; save += 1)

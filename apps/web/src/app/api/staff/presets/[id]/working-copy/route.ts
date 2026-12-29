@@ -28,11 +28,17 @@ export async function POST(
     STAFF_PRESET_WORKING_COPY_EVENT,
   );
   if (requested.kind === "refused") return requested.response;
-  const { organization } = requested;
+  const { organization, organizationKind } = requested;
   const { id } = await params;
   return answerUnavailableOnFailure(
     { organization, event: STAFF_PRESET_WORKING_COPY_EVENT },
-    () => startWorkingCopyAsStaff({ organization, request, presetId: id }),
+    () =>
+      startWorkingCopyAsStaff({
+        organization,
+        organizationKind,
+        request,
+        presetId: id,
+      }),
   );
 }
 

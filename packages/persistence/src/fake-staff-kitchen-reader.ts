@@ -2,9 +2,14 @@ import {
   INITIAL_REQUEST_STATUS,
   MAX_PLACEMENTS,
   STAFF_KITCHEN_PAGE_SIZE,
+  includesUnsentKitchens,
   staffKitchenOffsetOf,
 } from "@lemnaria/configurator-domain";
-import type { Design, StaffKitchenQuery } from "@lemnaria/configurator-domain";
+import type {
+  Design,
+  StaffKitchenQuery,
+  StaffKitchenVisibility,
+} from "@lemnaria/configurator-domain";
 
 import type { DesignRevision } from "./design-revision.js";
 import {
@@ -209,10 +214,13 @@ export class FakeStaffKitchenReader implements StaffKitchenReader {
     this.tables.notes.push(this.stamped(note));
   }
 
-  listPage(query: StaffKitchenQuery): Promise<StaffKitchenPage> {
+  listPage(
+    query: StaffKitchenQuery,
+    visibility: StaffKitchenVisibility,
+  ): Promise<StaffKitchenPage> {
     try {
       requireValidStaffKitchenQuery(query);
-      return Promise.resolve(this.pageOf(query));
+      return Promise.resolve(this.pageOf(query, visibility));
     } catch (refusal) {
       return Promise.reject(refusal as Error);
     }
@@ -222,21 +230,31 @@ export class FakeStaffKitchenReader implements StaffKitchenReader {
     return Promise.resolve(this.changedCountOfAllKitchens());
   }
 
-  readOne(designId: string): Promise<StaffKitchenReading> {
+  readOne(
+    designId: string,
+    visibility: StaffKitchenVisibility,
+  ): Promise<StaffKitchenReading> {
     const kitchen = this.ownKitchenOf(designId);
     if (
       !isWellFormedDesignId(designId) ||
       kitchen === undefined ||
-      !isReadable(kitchen)
+      !isReadable(kitchen) ||
+      !isShownTo(kitchen, visibility)
     ) {
       return Promise.resolve({ kind: "none" });
     }
     return Promise.resolve({ kind: "found", kitchen: this.detailOf(kitchen) });
   }
 
-  private pageOf(query: StaffKitchenQuery): StaffKitchenPage {
+  private pageOf(
+    query: StaffKitchenQuery,
+    visibility: StaffKitchenVisibility,
+  ): StaffKitchenPage {
     const matching = this.ownKitchens()
-      .filter((kitchen) => this.isMatching(kitchen, query))
+      .filter(
+        (kitchen) =>
+          isShownTo(kitchen, visibility) && this.isMatching(kitchen, query),
+      )
       .sort(this.byChangedFirstThenOrderOf(query.segment));
     const offset = staffKitchenOffsetOf(query.page);
     return {
@@ -484,6 +502,14 @@ export class FakeStaffKitchenReader implements StaffKitchenReader {
 /** Every segment's rows, and the reading's: a kitchen its client deleted, and a visitor's unsent draft, are neither. */
 function isReadable(kitchen: PlantedStaffKitchen): boolean {
   return !kitchen.isDeletedByClient && isInSegment(kitchen, "all");
+}
+
+/** Under `sent-only` a kitchen that was never sent is shown to no one, whichever segment asks. */
+function isShownTo(
+  kitchen: PlantedStaffKitchen,
+  visibility: StaffKitchenVisibility,
+): boolean {
+  return kitchen.sentAt !== null || includesUnsentKitchens(visibility);
 }
 
 function isInSegment(

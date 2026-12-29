@@ -502,12 +502,14 @@ function describeSweep(
         session: staff.session,
         designId,
         text: atLimit,
+        visibility: "sent-or-owned",
       });
       const failure = await failureOf(
         world.store.addNote({
           session: staff.session,
           designId,
           text: `${atLimit}z`,
+          visibility: "sent-or-owned",
         }),
       );
 
@@ -536,7 +538,12 @@ function describeSweep(
         const designId = await sentKitchen(world);
 
         const failure = await failureOf(
-          world.store.addNote({ session: staff.session, designId, text }),
+          world.store.addNote({
+            session: staff.session,
+            designId,
+            text,
+            visibility: "sent-or-owned",
+          }),
         );
 
         expect(failure.failure).toBe("invalid-request");
@@ -551,7 +558,12 @@ function describeSweep(
       const designId = await sentKitchen(world);
       const text = "caf\u00E9\nbar \u{1F600}";
 
-      await world.store.addNote({ session: staff.session, designId, text });
+      await world.store.addNote({
+        session: staff.session,
+        designId,
+        text,
+        visibility: "sent-or-owned",
+      });
 
       expect((await world.notesOf(designId)).map((note) => note.text)).toEqual([
         text,
@@ -575,6 +587,7 @@ function describeSweep(
                   session: staff.session,
                   designId,
                   text: typed,
+                  visibility: "sent-or-owned",
                 }),
               ).rejects.toMatchObject({ failure: "invalid-request" });
               return;
@@ -583,6 +596,7 @@ function describeSweep(
               session: staff.session,
               designId,
               text: judgement.text,
+              visibility: "sent-or-owned",
             });
             expect(result).toMatchObject({
               kind: "added",
@@ -627,6 +641,7 @@ function describeSweep(
                   designId,
                   status,
                   seenStatus: shown,
+                  visibility: "sent-or-owned",
                 });
                 if (status === shown) {
                   expect(result.kind).toBe("unchanged");
@@ -678,7 +693,11 @@ function describeSweep(
 
         const results = await Promise.all(
           Array.from({ length: callers }, () =>
-            world.store.unhide({ session: staff.session, designId }),
+            world.store.unhide({
+              session: staff.session,
+              designId,
+              visibility: "sent-or-owned",
+            }),
           ),
         );
 
@@ -742,6 +761,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
       const result = await world.store.unhide({
         session: staff.session,
         designId,
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "unhidden" });
@@ -767,8 +787,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         });
 
         const results = await Promise.all([
-          world.store.unhide({ session: first.session, designId }),
-          world.store.unhide({ session: second.session, designId }),
+          world.store.unhide({
+            session: first.session,
+            designId,
+            visibility: "sent-or-owned",
+          }),
+          world.store.unhide({
+            session: second.session,
+            designId,
+            visibility: "sent-or-owned",
+          }),
         ]);
 
         expect(results.map(({ kind }) => kind).sort()).toEqual([
@@ -859,12 +887,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
                 designId,
                 status: targetA,
                 seenStatus: replaced,
+                visibility: "sent-or-owned",
               }),
               world.store.setStatus({
                 session: other.session,
                 designId,
                 status: targetB,
                 seenStatus: replaced,
+                visibility: "sent-or-owned",
               }),
             ]);
           } finally {
@@ -910,6 +940,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         designId,
         status: "contacted",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -921,6 +952,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           designId,
           status: "closed",
           seenStatus: "contacted",
+          visibility: "sent-or-owned",
         });
       } finally {
         vi.useRealTimers();
@@ -1016,6 +1048,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
               session: staff.session,
               designId,
               text: "must not be written",
+              visibility: "sent-or-owned",
             }),
           ),
           failureOf(
@@ -1024,9 +1057,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
               designId,
               status: "closed",
               seenStatus: "new",
+              visibility: "sent-or-owned",
             }),
           ),
-          failureOf(world.store.unhide({ session: staff.session, designId })),
+          failureOf(
+            world.store.unhide({
+              session: staff.session,
+              designId,
+              visibility: "sent-or-owned",
+            }),
+          ),
         ]);
 
         expect(failures.map(({ failure }) => failure)).toEqual([
@@ -1067,6 +1107,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
                 designId,
                 text: "orphan",
                 session: preparedFor(dead, designId),
+                visibility: "sent-or-owned",
               }),
             ]),
           )) as { cause?: { code?: unknown } }
@@ -1080,6 +1121,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
                 status: "closed",
                 expectedStored: "contacted",
                 session: preparedFor(dead, designId),
+                visibility: "sent-or-owned",
               }),
             ]),
           )) as { cause?: { code?: unknown } }
@@ -1113,12 +1155,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         world.store.unhide({
           session: { ...operator.session, idleLifetimeSeconds: lifetimes },
           designId,
+          visibility: "sent-or-owned",
         }),
       );
       const liveOne = await world.store.addNote({
         session: { ...administrator.session, idleLifetimeSeconds: lifetimes },
         designId,
         text: "live under its own role's figure",
+        visibility: "sent-or-owned",
       });
 
       expect(deadOne.failure).toBe("not-recorded");
@@ -1157,12 +1201,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           session: staff.session,
           designId,
           text: "newest",
+          visibility: "sent-or-owned",
         });
         const reader = new NeonStaffKitchenReader(
           openScopedExecutor(organizations.a, liveTestDatabaseUrl),
         );
         const orderOf = async () => {
-          const reading = await reader.readOne(designId);
+          const reading = await reader.readOne(designId, "sent-or-owned");
           if (reading.kind !== "found") throw new Error("kitchen not read");
           return reading.kitchen.notes.map(({ id }) => id);
         };
@@ -1194,11 +1239,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         session: staff.session,
         designId,
         text: "seen on a hidden kitchen",
+        visibility: "sent-or-owned",
       });
 
       const reading = await new NeonStaffKitchenReader(
         openScopedExecutor(organizations.a, liveTestDatabaseUrl),
-      ).readOne(designId);
+      ).readOne(designId, "sent-or-owned");
       expect(reading).toMatchObject({
         kind: "found",
         kitchen: {

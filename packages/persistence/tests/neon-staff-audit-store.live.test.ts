@@ -159,6 +159,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         client,
         name,
         isDeletedByClient = false,
+        isSent = false,
       }): Promise<Kitchen> {
         const designId = await plantDesignIn(
           liveTestDatabaseUrl,
@@ -167,6 +168,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             accountId: client?.accountId ?? null,
             name,
             isDeletedByClient,
+            isSent,
           },
         );
         return { designId, name, client };
@@ -413,13 +415,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const latest = await plantedAt("infinity");
         const earliest = await plantedAt("-infinity");
 
-        const page = await store().page({
-          actorAccountId: member.accountId,
-          action: null,
-          occurredFrom: null,
-          occurredBefore: null,
-          page: 1,
-        });
+        const page = await store().page(
+          {
+            actorAccountId: member.accountId,
+            action: null,
+            occurredFrom: null,
+            occurredBefore: null,
+            page: 1,
+          },
+          "sent-or-owned",
+        );
 
         expect(page.total).toBe(2);
         expect(
@@ -441,13 +446,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             ${organizationA()}::bigint)
         `;
 
-        const page = await store().page({
-          actorAccountId: member.accountId,
-          action: null,
-          occurredFrom: null,
-          occurredBefore: null,
-          page: 1,
-        });
+        const page = await store().page(
+          {
+            actorAccountId: member.accountId,
+            action: null,
+            occurredFrom: null,
+            occurredBefore: null,
+            page: 1,
+          },
+          "sent-or-owned",
+        );
 
         expect(
           page.events.map((event) => [event.id, event.occurredAt.getTime()]),
@@ -469,13 +477,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           subjectAccountId: client.accountId,
         });
 
-        const page = await store().page({
-          actorAccountId: actor.accountId,
-          action: null,
-          occurredFrom: null,
-          occurredBefore: null,
-          page: 1,
-        });
+        const page = await store().page(
+          {
+            actorAccountId: actor.accountId,
+            action: null,
+            occurredFrom: null,
+            occurredBefore: null,
+            page: 1,
+          },
+          "sent-or-owned",
+        );
 
         const text = JSON.stringify(page);
         expect(text).toContain(client.email);

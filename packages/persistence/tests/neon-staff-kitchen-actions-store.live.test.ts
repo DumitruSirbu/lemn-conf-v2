@@ -255,12 +255,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         session: staff.session,
         designId,
         text: "n",
+        visibility: "sent-or-owned",
       });
       await world.store.setStatus({
         session: staff.session,
         designId,
         status: "contacted",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       const rows = await sql()`
@@ -292,6 +294,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         designId,
         status: "closed",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       const rows = await sql()`
@@ -325,6 +328,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           designId,
           status: "closed",
           seenStatus: "closed",
+          visibility: "sent-or-owned",
         });
 
         expect(result).toMatchObject({
@@ -351,6 +355,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const result = await world.store.unhide({
         session: staff.session,
         designId,
+        visibility: "sent-or-owned",
       });
 
       const links = await sql()`
@@ -377,6 +382,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             designId,
             text: "orphan",
             session: preparedSessionOf(staff, designId),
+            visibility: "sent-or-owned",
           }),
           staffAuditInsertStatement(scope, preparedSessionOf(gone, designId)),
         ]),
@@ -398,13 +404,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const run = executor();
 
       const first = await run.queryAll((scope) => [
-        unhideStatement(scope, hidden),
+        unhideStatement(scope, hidden, "sent-or-owned"),
       ]);
       const second = await sqlstateOf(
-        run.queryAll((scope) => [unhideStatement(scope, hidden)]),
+        run.queryAll((scope) => [
+          unhideStatement(scope, hidden, "sent-or-owned"),
+        ]),
       );
       const unknown = await sqlstateOf(
-        run.queryAll((scope) => [unhideStatement(scope, nanoid())]),
+        run.queryAll((scope) => [
+          unhideStatement(scope, nanoid(), "sent-or-owned"),
+        ]),
       );
       const draft = await world.aKitchen({ client, isSent: false });
       const unsent = await sqlstateOf(
@@ -414,6 +424,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             status: "contacted",
             expectedStored: null,
             session: preparedSessionOf(staff, draft),
+            visibility: "sent-or-owned",
           }),
         ]),
       );
@@ -430,6 +441,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             status: "contacted",
             expectedStored: "new",
             session: preparedSessionOf(staff, sent),
+            visibility: "sent-or-owned",
           }),
         ]),
       );
@@ -440,6 +452,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             status: "contacted",
             expectedStored: null,
             session: preparedSessionOf(staff, sent),
+            visibility: "sent-or-owned",
           }),
         ]),
       );
@@ -475,6 +488,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             status: "closed",
             expectedStored: null,
             session: preparedSessionOf(staff, designId),
+            visibility: "sent-or-owned",
           }),
         ]),
       );

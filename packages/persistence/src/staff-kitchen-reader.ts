@@ -13,6 +13,7 @@ import type {
   PriceBookCurrency,
   RequestStatus,
   StaffKitchenQuery,
+  StaffKitchenVisibility,
 } from "@lemnaria/configurator-domain";
 
 import type { DesignRevision } from "./design-revision.js";
@@ -215,7 +216,10 @@ export interface StaffKitchenDetail {
   readonly notesTruncated: boolean;
 }
 
-/** `none` answers an unknown id, a malformed id, a kitchen its client deleted, and a visitor's unsent draft alike. */
+/**
+ * `none` answers an unknown id, a malformed id, a kitchen its client deleted, and a visitor's unsent draft alike; under
+ * `sent-only` it answers any unsent kitchen too.
+ */
 export type StaffKitchenReading =
   | { readonly kind: "found"; readonly kitchen: StaffKitchenDetail }
   | { readonly kind: "none" };
@@ -231,8 +235,13 @@ export interface StaffKitchenReader {
    * The search is over the CLIENT's e-mail (its stored normal form) and profile name, never the kitchen's own name or
    * a request reference, so the screen's label must say the client's name. It is case-insensitive, and folds the
    * Romanian cedilla letters to their comma-below forms (`foldRomanianSearchText`) and nothing else.
+   *
+   * Under `sent-only` an unsent kitchen is in no segment, total or page, as if it did not exist.
    */
-  listPage(query: StaffKitchenQuery): Promise<StaffKitchenPage>;
+  listPage(
+    query: StaffKitchenQuery,
+    visibility: StaffKitchenVisibility,
+  ): Promise<StaffKitchenPage>;
   /**
    * Throws `StaffKitchenReaderError`. How many sent, visible kitchens changed after staff saw them: the number
    * `listPage` returns as `changedCount` for any query, without reading a page. It ranks every submission on each call,
@@ -240,7 +249,10 @@ export interface StaffKitchenReader {
    */
   countChanged(): Promise<number>;
   /** Throws `StaffKitchenReaderError`. */
-  readOne(designId: string): Promise<StaffKitchenReading>;
+  readOne(
+    designId: string,
+    visibility: StaffKitchenVisibility,
+  ): Promise<StaffKitchenReading>;
 }
 
 /** What `designs.id` may hold (legacy ids are not all the generator's 21 characters), as `isKitchenCursor` accepts. */

@@ -1,4 +1,8 @@
-import type { RequestStatus } from "@lemnaria/configurator-domain";
+import { includesUnsentKitchens } from "@lemnaria/configurator-domain";
+import type {
+  RequestStatus,
+  StaffKitchenVisibility,
+} from "@lemnaria/configurator-domain";
 
 import type { StatementScope } from "./scoped-executor.js";
 import { liveSessionPredicate } from "./session-statements.js";
@@ -19,6 +23,9 @@ import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
  * same id resolves to nothing. The two inserts stamp it, and the status upsert's `do update` is guarded by it: the
  * conflict target is `design_id`, which is unique across organizations, so a row of another organization is left alone
  * and the save finds the status moved.
+ *
+ * Every kitchen lookup also carries `(d.sent_at is not null or ${includesUnsent}::boolean)` (bare in the unhide update),
+ * so under `sent-only` an unsent kitchen is `kitchen-not-found` to every write (see ADR 0173).
  */
 
 /**
@@ -64,10 +71,12 @@ export function addNoteStatement<Statement>(
     readonly designId: string;
     readonly text: string;
     readonly session: StaffActingSession;
+    readonly visibility: StaffKitchenVisibility;
   },
 ): Statement {
   const { noteId, designId, text } = input;
   const { organizationId } = scope;
+  const includesUnsent = includesUnsentKitchens(input.visibility);
   const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
     input.session,
   );
@@ -88,6 +97,7 @@ export function addNoteStatement<Statement>(
         and d.organization_id = ${organizationId}::bigint
         and d.deleted_by_client_at is null
         and (d.sent_at is not null or d.account_id is not null)
+        and (d.sent_at is not null or ${includesUnsent}::boolean)
     ),
     inserted as (
       insert into design_notes (id, design_id, author_account_id, body, organization_id)
@@ -128,10 +138,12 @@ export function saveStatusStatement<Statement>(
     readonly status: RequestStatus;
     readonly expectedStored: RequestStatus | null;
     readonly session: StaffActingSession;
+    readonly visibility: StaffKitchenVisibility;
   },
 ): Statement {
   const { designId, status, expectedStored } = input;
   const { organizationId } = scope;
+  const includesUnsent = includesUnsentKitchens(input.visibility);
   const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
     input.session,
   );
@@ -152,6 +164,7 @@ export function saveStatusStatement<Statement>(
         and d.organization_id = ${organizationId}::bigint
         and d.deleted_by_client_at is null
         and (d.sent_at is not null or d.account_id is not null)
+        and (d.sent_at is not null or ${includesUnsent}::boolean)
     ),
     upserted as (
       insert into design_request_states (design_id, status, changed_by_account_id, organization_id)
@@ -199,8 +212,10 @@ export function saveStatusStatement<Statement>(
 export function unhideStatement<Statement>(
   scope: StatementScope<Statement>,
   designId: string,
+  visibility: StaffKitchenVisibility,
 ): Statement {
   const { organizationId } = scope;
+  const includesUnsent = includesUnsentKitchens(visibility);
   return scope.sql`
     with kitchen as (
       select d.id
@@ -209,6 +224,7 @@ export function unhideStatement<Statement>(
         and d.organization_id = ${organizationId}::bigint
         and d.deleted_by_client_at is null
         and (d.sent_at is not null or d.account_id is not null)
+        and (d.sent_at is not null or ${includesUnsent}::boolean)
     ),
     unhidden as (
       update designs
@@ -218,6 +234,7 @@ export function unhideStatement<Statement>(
         and hidden_by_client_at is not null
         and deleted_by_client_at is null
         and (sent_at is not null or account_id is not null)
+        and (sent_at is not null or ${includesUnsent}::boolean)
       returning id
     ),
     refusal as (
@@ -244,8 +261,10 @@ export function statusFactsStatement<Statement>(
   scope: StatementScope<Statement>,
   designId: string,
   { sessionTokenHash, lifetimes }: SessionStatementInput,
+  visibility: StaffKitchenVisibility,
 ): Statement {
   const { organizationId } = scope;
+  const includesUnsent = includesUnsentKitchens(visibility);
   return statementFrom(
     scope.sql,
     sqlFragment`
@@ -275,6 +294,7 @@ export function statusFactsStatement<Statement>(
         and d.organization_id = ${organizationId}::bigint
         and d.deleted_by_client_at is null
         and (d.sent_at is not null or d.account_id is not null)
+        and (d.sent_at is not null or ${includesUnsent}::boolean)
     ) k on true
   `,
   );

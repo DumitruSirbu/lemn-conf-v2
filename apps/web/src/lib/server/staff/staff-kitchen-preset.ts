@@ -19,6 +19,7 @@ import {
   type Design,
   type KitchenViewed3dVersion,
   type PresetRefusal,
+  type StaffKitchenVisibility,
 } from "@lemnaria/configurator-domain";
 import {
   isWithinPresetDesignBound,
@@ -132,7 +133,7 @@ export async function makePresetFromKitchenAsStaff(
   if (limited !== undefined) return limited;
   const body = await readBody(request);
   if (body.kind === "refused") return refused(organization, body.response);
-  return makeFromKitchen(fromKitchen, body.value);
+  return makeFromKitchen(fromKitchen, body.value, admission.kitchenVisibility);
 }
 
 type BodyReading =
@@ -172,9 +173,13 @@ function refusedBody(response: NextResponse): BodyReading {
 async function makeFromKitchen(
   fromKitchen: StaffPresetFromKitchenRequest,
   body: KitchenPresetBody,
+  visibility: StaffKitchenVisibility,
 ): Promise<NextResponse> {
   const { designId, organization } = fromKitchen;
-  const reading = await getStaffKitchenReader(organization).readOne(designId);
+  const reading = await getStaffKitchenReader(organization).readOne(
+    designId,
+    visibility,
+  );
   if (reading.kind === "none")
     return refused(organization, designNotFoundResponse(designId));
   const { kitchen } = reading;

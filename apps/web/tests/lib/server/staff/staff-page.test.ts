@@ -360,61 +360,77 @@ describe("staffNavigationOf", () => {
   } as const;
 
   it("lists an operator the kitchens page only, whatever is built", () => {
-    expect(staffNavigationOf(OPERATOR, ["kitchens", "audit"])).toEqual([
-      "kitchens",
-    ]);
+    expect(
+      staffNavigationOf(OPERATOR, {
+        kind: "manufacturer",
+        builtPages: ["kitchens", "audit"],
+      }),
+    ).toEqual(["kitchens"]);
   });
 
   it("lists an administrator every built page they hold, in the navigation's order", () => {
-    expect(staffNavigationOf(ADMINISTRATOR, ["audit", "kitchens"])).toEqual([
-      "kitchens",
-      "audit",
-    ]);
+    expect(
+      staffNavigationOf(ADMINISTRATOR, {
+        kind: "manufacturer",
+        builtPages: ["audit", "kitchens"],
+      }),
+    ).toEqual(["kitchens", "audit"]);
   });
 
   it("lists the catalog pages in the family's own order, after the staff pages, whatever order they were built in", () => {
     expect(
-      staffNavigationOf(ADMINISTRATOR, [
-        "publish",
-        "hardware",
-        "cabinets",
-        "audit",
-        "kitchens",
-      ]),
+      staffNavigationOf(ADMINISTRATOR, {
+        kind: "manufacturer",
+        builtPages: ["publish", "hardware", "cabinets", "audit", "kitchens"],
+      }),
     ).toEqual(["kitchens", "audit", "cabinets", "hardware", "publish"]);
   });
 
   it("lists an operator no catalog page, each of which asks for price.edit", () => {
     expect(
-      staffNavigationOf(OPERATOR, [
-        "kitchens",
-        "cabinets",
-        "hardware",
-        "materials",
-        "accessories",
-        "accessories",
-        "defaults",
-        "publish",
-      ]),
+      staffNavigationOf(OPERATOR, {
+        kind: "manufacturer",
+        builtPages: [
+          "kitchens",
+          "cabinets",
+          "hardware",
+          "materials",
+          "accessories",
+          "accessories",
+          "defaults",
+          "publish",
+        ],
+      }),
     ).toEqual(["kitchens"]);
   });
 
   it("lists the presets page to an administrator and never to an operator, which holds no preset.manage", () => {
     const built = ["kitchens", "audit", "presets"] as const;
 
-    expect(staffNavigationOf(ADMINISTRATOR, built)).toEqual([
-      "kitchens",
-      "audit",
-      "presets",
-    ]);
-    expect(staffNavigationOf(OPERATOR, built)).toEqual(["kitchens"]);
+    expect(
+      staffNavigationOf(ADMINISTRATOR, {
+        kind: "manufacturer",
+        builtPages: built,
+      }),
+    ).toEqual(["kitchens", "audit", "presets"]);
+    expect(
+      staffNavigationOf(OPERATOR, { kind: "manufacturer", builtPages: built }),
+    ).toEqual(["kitchens"]);
   });
 
   it("leaves out a page that is not built, though the administrator holds its capability", () => {
-    expect(staffNavigationOf(ADMINISTRATOR, ["kitchens"])).toEqual([
-      "kitchens",
-    ]);
-    expect(staffNavigationOf(ADMINISTRATOR, [])).toEqual([]);
+    expect(
+      staffNavigationOf(ADMINISTRATOR, {
+        kind: "manufacturer",
+        builtPages: ["kitchens"],
+      }),
+    ).toEqual(["kitchens"]);
+    expect(
+      staffNavigationOf(ADMINISTRATOR, {
+        kind: "manufacturer",
+        builtPages: [],
+      }),
+    ).toEqual([]);
   });
 
   it.each([
@@ -425,7 +441,12 @@ describe("staffNavigationOf", () => {
     ],
     ["a verified client", { role: "client", isEmailVerified: true }],
   ] as const)("lists %s nothing", (_label, holder) => {
-    expect(staffNavigationOf(holder, ["kitchens", "audit"])).toEqual([]);
+    expect(
+      staffNavigationOf(holder, {
+        kind: "manufacturer",
+        builtPages: ["kitchens", "audit"],
+      }),
+    ).toEqual([]);
   });
 });
 

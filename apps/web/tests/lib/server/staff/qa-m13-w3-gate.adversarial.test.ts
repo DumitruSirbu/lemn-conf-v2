@@ -378,7 +378,12 @@ describe("the navigation of the real server, for any set of built pages", () => 
   ] as const)(
     "never offers %s the presets page, whatever is built",
     (_label, holder) => {
-      expect(staffNavigationOf(holder, WHOLE_MENU)).not.toContain("presets");
+      expect(
+        staffNavigationOf(holder, {
+          kind: "manufacturer",
+          builtPages: WHOLE_MENU,
+        }),
+      ).not.toContain("presets");
     },
   );
 
@@ -387,7 +392,10 @@ describe("the navigation of the real server, for any set of built pages", () => 
       fc.property(
         fc.shuffledSubarray([...WHOLE_MENU], { minLength: 0 }),
         (built) => {
-          const offered = staffNavigationOf(ADMINISTRATOR, built);
+          const offered = staffNavigationOf(ADMINISTRATOR, {
+            kind: "manufacturer",
+            builtPages: built,
+          });
 
           expect(offered).toEqual(
             WHOLE_MENU.filter((page) => built.includes(page)),
@@ -399,9 +407,14 @@ describe("the navigation of the real server, for any set of built pages", () => 
   });
 
   it("is the administrator's whole menu by default, and the operator's kitchens only", () => {
-    expect(staffNavigationOf(ADMINISTRATOR)).toEqual(WHOLE_MENU);
+    expect(staffNavigationOf(ADMINISTRATOR, { kind: "manufacturer" })).toEqual(
+      WHOLE_MENU,
+    );
     expect(
-      staffNavigationOf({ role: "operator", isEmailVerified: true }),
+      staffNavigationOf(
+        { role: "operator", isEmailVerified: true },
+        { kind: "manufacturer" },
+      ),
     ).toEqual(["kitchens"]);
   });
 });

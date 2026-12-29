@@ -116,6 +116,7 @@ function describeMarkSeen(
         designId: kitchen.designId,
         displayedRevision: saved,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "ok", changedAfterSeen: false });
@@ -135,6 +136,7 @@ function describeMarkSeen(
         designId: kitchen.designId,
         displayedRevision: saved,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "ok", changedAfterSeen: false });
@@ -158,6 +160,7 @@ function describeMarkSeen(
         designId: kitchen.designId,
         displayedRevision: kitchen.revision,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "ok", changedAfterSeen: false });
@@ -176,6 +179,7 @@ function describeMarkSeen(
         designId: kitchen.designId,
         displayedRevision: kitchen.revision,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "ok", changedAfterSeen: true });
@@ -194,6 +198,7 @@ function describeMarkSeen(
         designId: kitchen.designId,
         displayedRevision: kitchen.revision,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "ok", changedAfterSeen: false });
@@ -208,6 +213,7 @@ function describeMarkSeen(
           designId: kitchen.designId,
           displayedRevision,
           audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         });
         return result.kind === "ok" ? result.changedAfterSeen : result.kind;
       };
@@ -236,6 +242,7 @@ function describeMarkSeen(
         designId: kitchen.designId,
         displayedRevision: ahead,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(result).toBe(DISPLAYED_REVISION_AHEAD);
@@ -258,6 +265,7 @@ function describeMarkSeen(
           designId,
           displayedRevision: deleted.revision,
           audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         });
         expect(result).toEqual({ kind: "not-found" });
       }
@@ -265,6 +273,100 @@ function describeMarkSeen(
       expect(await world.seenRevisionOf(deleted.designId)).toBeUndefined();
       expect(await world.seenRevisionOf(unsent.designId)).toBeUndefined();
       expect(await world.auditEventsOf(staff.accountId)).toEqual([]);
+    });
+
+    it("answers not-found, with no mark and no audit row, for a kitchen an account holds and never sent, under sent-only", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const unsent = await world.aKitchen({});
+      const saved = await world.saveKitchen(unsent.designId);
+
+      const result = await world.store.markSeen({
+        designId: unsent.designId,
+        displayedRevision: saved,
+        audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-only",
+      });
+
+      expect(result).toEqual({ kind: "not-found" });
+      expect(await world.seenRevisionOf(unsent.designId)).toBeUndefined();
+      expect(await world.auditEventsOf(staff.accountId)).toEqual([]);
+    });
+
+    it("marks a sent kitchen, a visitor's included, under sent-only, with its audit row", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const owned = await world.aKitchen({ sentAt: WHEN_SENT });
+      const visitors = await world.aKitchen({
+        sentAt: WHEN_SENT,
+        hasAccount: false,
+      });
+
+      const answers = [];
+      for (const kitchen of [owned, visitors]) {
+        answers.push(
+          await world.store.markSeen({
+            designId: kitchen.designId,
+            displayedRevision: kitchen.revision,
+            audit: auditRecordOf(staff, KITCHEN_SEEN),
+            visibility: "sent-only",
+          }),
+        );
+      }
+
+      expect(answers).toEqual([
+        { kind: "ok", changedAfterSeen: false },
+        { kind: "ok", changedAfterSeen: false },
+      ]);
+      expect(await world.seenRevisionOf(owned.designId)).toBe(owned.revision);
+      expect(await world.seenRevisionOf(visitors.designId)).toBe(
+        visitors.revision,
+      );
+      expect(await world.auditEventsOf(staff.accountId)).toHaveLength(2);
+    });
+
+    it("answers an unsent kitchen exactly as an unknown id, a displayed revision ahead of the kitchen's included, so the answer does not say the kitchen exists", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const unsent = await world.aKitchen({});
+      const ahead = await world.aRevisionAheadOf(unsent.designId);
+      const unknown = await world.aKitchen({ sentAt: WHEN_SENT });
+      const unknownId = `${unknown.designId.slice(0, -1)}${
+        unknown.designId.endsWith("Z") ? "Y" : "Z"
+      }`;
+      const markAt = (designId: string) =>
+        world.store.markSeen({
+          designId,
+          displayedRevision: ahead,
+          audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility: "sent-only",
+        });
+
+      const onUnsent = await markAt(unsent.designId);
+      const onUnknown = await markAt(unknownId);
+
+      expect(onUnsent).toEqual({ kind: "not-found" });
+      expect(onUnsent).toEqual(onUnknown);
+      expect(await world.seenRevisionOf(unsent.designId)).toBeUndefined();
+      expect(await world.auditEventsOf(staff.accountId)).toEqual([]);
+    });
+
+    it("marks an unsent owned kitchen under sent-or-owned and not under sent-only, the same displayed revision either way", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const unsent = await world.aKitchen({});
+      const markUnder = (visibility: "sent-only" | "sent-or-owned") =>
+        world.store.markSeen({
+          designId: unsent.designId,
+          displayedRevision: unsent.revision,
+          audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility,
+        });
+
+      const sentOnly = await markUnder("sent-only");
+      const owned = await markUnder("sent-or-owned");
+
+      expect([sentOnly.kind, owned.kind]).toEqual(["not-found", "ok"]);
     });
 
     it("refuses a displayed revision that is not a digit string of a revision's shape, before any write", async () => {
@@ -287,6 +389,7 @@ function describeMarkSeen(
             designId: kitchen.designId,
             displayedRevision,
             audit: auditRecordOf(staff, KITCHEN_SEEN),
+            visibility: "sent-or-owned",
           }),
           "invalid-request",
         );
@@ -308,6 +411,7 @@ function describeMarkSeen(
             action: "price-catalogue-viewed",
             detail: { section: "history" },
           }),
+          visibility: "sent-or-owned",
         }),
         "invalid-request",
       );
@@ -325,6 +429,7 @@ function describeMarkSeen(
           designId: kitchen.designId,
           displayedRevision: kitchen.revision,
           audit: auditRecordOf(gone, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         }),
         "not-recorded",
       );
@@ -343,6 +448,7 @@ function describeMarkSeen(
           designId: kitchen.designId,
           displayedRevision,
           audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         });
 
       await mark(saved);
@@ -366,6 +472,7 @@ function describeMarkSeen(
           designId: kitchen.designId,
           displayedRevision,
           audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         });
 
       await mark(first, saved);
@@ -397,6 +504,7 @@ function describeMarkSeen(
           designId: kitchen.designId,
           displayedRevision,
           audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         });
 
       const answers = [
@@ -429,6 +537,7 @@ function describeMarkSeen(
             designId: kitchen.designId,
             displayedRevision,
             audit: auditRecordOf(staff, KITCHEN_SEEN),
+            visibility: "sent-or-owned",
           });
 
         const answers = await Promise.all(
@@ -453,6 +562,7 @@ function describeMarkSeen(
           designId: kitchen.designId,
           displayedRevision,
           audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         });
       await mark(digested);
       const dayKey = aDayNobodyClaimed();
@@ -478,6 +588,7 @@ function describeMarkSeen(
         designId: kitchen.designId,
         displayedRevision: WIDEST_REVISION,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(result).toBe(DISPLAYED_REVISION_AHEAD);
@@ -494,6 +605,7 @@ function describeMarkSeen(
           designId: kitchen.designId,
           displayedRevision,
           audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         });
 
       await mark(kitchen.revision);
@@ -795,6 +907,7 @@ function describeDigestEligibility(
         designId: kitchen.designId,
         displayedRevision: saved,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
       expect(await eligibleAmong(world, [kitchen])).toEqual([]);
 
@@ -878,6 +991,7 @@ function describeDigestEligibility(
           designId: kitchen.designId,
           displayedRevision: kitchen.revision,
           audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         });
 
       await dashboardFailureOf(mark(client), "not-recorded");
@@ -928,6 +1042,7 @@ function describeDigestEligibility(
         designId: kitchen.designId,
         displayedRevision: kitchen.revision,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(answer).toEqual({ kind: "ok", changedAfterSeen: false });
@@ -972,6 +1087,7 @@ function describeDigestEligibility(
         designId: nameless.designId,
         displayedRevision: nameless.revision,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
       await world.saveKitchen(nameless.designId);
       await world.saveKitchen(named.designId);
@@ -999,6 +1115,7 @@ function describeDigestEligibility(
         designId: kitchen.designId,
         displayedRevision: kitchen.revision,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(await eligibleAmong(world, [kitchen])).toEqual([]);
@@ -1185,6 +1302,7 @@ function describeRecordDigested(
         designId: kitchen.designId,
         displayedRevision: current,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
       await world.saveKitchen(kitchen.designId);
 
@@ -1207,6 +1325,7 @@ function describeRecordDigested(
         designId: kitchen.designId,
         displayedRevision: staleRevision,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(await eligibleAmong(world, [kitchen])).toEqual([]);
@@ -1229,6 +1348,7 @@ function describeRecordDigested(
         designId: kitchen.designId,
         displayedRevision: digestedRevision,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(await eligibleAmong(world, [kitchen])).toHaveLength(1);
@@ -1247,6 +1367,7 @@ function describeRecordDigested(
         designId: held.designId,
         displayedRevision: seen,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
       const dayKey = aDayNobodyClaimed();
       await world.store.claimDigestDay(dayKey);
@@ -1273,6 +1394,7 @@ function describeRecordDigested(
         designId: kitchen.designId,
         displayedRevision: seen,
         audit: auditRecordOf(staff, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
       const dayKey = aDayNobodyClaimed();
       await world.store.claimDigestDay(dayKey);
@@ -1448,6 +1570,7 @@ export function describeKitchenChangeStoreTwoOrganizationContract(
         designId: kitchenOfB.designId,
         displayedRevision: kitchenOfB.revision,
         audit: auditRecordOf(staffA, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "not-found" });
@@ -1467,6 +1590,7 @@ export function describeKitchenChangeStoreTwoOrganizationContract(
           designId: kitchenOfA.designId,
           displayedRevision: kitchenOfA.revision,
           audit: auditRecordOf(staffB, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         }),
         "not-recorded",
       );
@@ -1488,6 +1612,7 @@ export function describeKitchenChangeStoreTwoOrganizationContract(
         designId: kitchenOfB.designId,
         displayedRevision: savedOfB,
         audit: auditRecordOf(staffB, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(listedForA.map((row) => row.designId)).toEqual([
@@ -1550,6 +1675,7 @@ export function describeKitchenChangeStoreTwoOrganizationContract(
           designId: kitchen.designId,
           displayedRevision: kitchen.revision,
           audit: auditRecordOf(staffA, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         });
       await markAs(marked);
       await b.plantSeenMark(blocked.designId, "1");
@@ -1580,6 +1706,7 @@ export function describeKitchenChangeStoreTwoOrganizationContract(
           designId: kitchen.designId,
           displayedRevision,
           audit: auditRecordOf(staff, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         });
 
       const answers = [

@@ -369,6 +369,7 @@ describe("the fake kitchen change store, over interleavings of two organizations
             ),
             displayedRevision: String(Math.max(1, revision - operation.behind)),
             audit: auditRecordOf(world.staff, KITCHEN_SEEN),
+            visibility: "sent-or-owned",
           });
         }
         case "claim":

@@ -103,6 +103,242 @@ export function describeStaffKitchenActionsStoreContract(
   describeAddNote(suiteName, newWorld);
   describeSetStatus(suiteName, newWorld);
   describeUnhide(suiteName, newWorld);
+  describeSentOnlyVisibility(suiteName, newWorld);
+}
+
+function describeSentOnlyVisibility(
+  suiteName: string,
+  newWorld: () => Promise<ActionsWorld>,
+): void {
+  describe(`${suiteName}: sent-only visibility`, () => {
+    it("answers the one kitchen refusal to a note, a status and an unhide on an owned kitchen never sent, and writes nothing", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const designId = await world.aKitchen({
+        client: await world.aClient(),
+        isSent: false,
+        isHidden: true,
+      });
+      const target = {
+        session: staff.session,
+        designId,
+        visibility: "sent-only",
+      } as const;
+
+      const note = await world.store.addNote({ ...target, text: A_NOTE });
+      const status = await world.store.setStatus({
+        ...target,
+        status: "contacted",
+        seenStatus: "new",
+      });
+      const unhide = await world.store.unhide(target);
+
+      expect([note.kind, status.kind, unhide.kind]).toEqual([
+        "kitchen-not-found",
+        "kitchen-not-found",
+        "kitchen-not-found",
+      ]);
+      expect(await world.notesOf(designId)).toEqual([]);
+      expect(await world.statusRowOf(designId)).toBeNull();
+      expect(await world.isHidden(designId)).toBe(true);
+      expect(await world.auditEventsOf(staff.accountId)).toEqual([]);
+    });
+
+    it("still writes a note on a sent kitchen", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const designId = await world.aKitchen({
+        client: await world.aClient(),
+        isSent: true,
+      });
+
+      const result = await world.store.addNote({
+        session: staff.session,
+        designId,
+        text: A_NOTE,
+        visibility: "sent-only",
+      });
+
+      expect(result.kind).toBe("added");
+    });
+
+    it("saves a status and unhides a hidden kitchen that was sent, and audits both", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const designId = await world.aKitchen({
+        client: await world.aClient(),
+        isSent: true,
+        isHidden: true,
+      });
+
+      const saved = await world.store.setStatus({
+        session: staff.session,
+        designId,
+        status: "contacted",
+        seenStatus: "new",
+        visibility: "sent-only",
+      });
+      const unhidden = await world.store.unhide({
+        session: staff.session,
+        designId,
+        visibility: "sent-only",
+      });
+
+      expect([saved.kind, unhidden.kind]).toEqual(["saved", "unhidden"]);
+      expect((await world.statusRowOf(designId))?.status).toBe("contacted");
+      expect(await world.isHidden(designId)).toBe(false);
+      expect(
+        (await world.auditEventsOf(staff.accountId)).map(
+          (event) => event.action,
+        ),
+      ).toEqual(["status-changed", "kitchen-unhidden"]);
+    });
+
+    it("answers a visitor's unsent kitchen, one no account owns, the one kitchen refusal to a note, a status and an unhide", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const designId = await world.aKitchen({ client: null, isSent: false });
+      const target = {
+        session: staff.session,
+        designId,
+        visibility: "sent-only",
+      } as const;
+
+      const answers = [
+        (await world.store.addNote({ ...target, text: A_NOTE })).kind,
+        (
+          await world.store.setStatus({
+            ...target,
+            status: "contacted",
+            seenStatus: "new",
+          })
+        ).kind,
+        (await world.store.unhide(target)).kind,
+      ];
+
+      expect(answers).toEqual([
+        "kitchen-not-found",
+        "kitchen-not-found",
+        "kitchen-not-found",
+      ]);
+      expect(await world.notesOf(designId)).toEqual([]);
+      expect(await world.statusRowOf(designId)).toBeNull();
+      expect(await world.auditEventsOf(staff.accountId)).toEqual([]);
+    });
+
+    it("answers an unsent kitchen exactly as an unknown id, for each of the three writes, and leaves no audit row for either", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const unsent = await world.aKitchen({
+        client: await world.aClient(),
+        isSent: false,
+      });
+      const unknown = nanoid();
+      const answersFor = async (designId: string) => [
+        await world.store.addNote({
+          session: staff.session,
+          designId,
+          text: A_NOTE,
+          visibility: "sent-only",
+        }),
+        await world.store.setStatus({
+          session: staff.session,
+          designId,
+          status: "closed",
+          seenStatus: "new",
+          visibility: "sent-only",
+        }),
+        await world.store.unhide({
+          session: staff.session,
+          designId,
+          visibility: "sent-only",
+        }),
+      ];
+
+      expect(await answersFor(unsent)).toEqual(await answersFor(unknown));
+      expect(await world.auditEventsOf(staff.accountId)).toEqual([]);
+    });
+
+    it("answers a status on an unsent kitchen not-sent under sent-or-owned and not-found under sent-only, and writes no status row for either", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const designId = await world.aKitchen({
+        client: await world.aClient(),
+        isSent: false,
+      });
+      const save = (visibility: "sent-only" | "sent-or-owned") =>
+        world.store.setStatus({
+          session: staff.session,
+          designId,
+          status: "closed",
+          seenStatus: "new",
+          visibility,
+        });
+
+      const owned = await save("sent-or-owned");
+      const sentOnly = await save("sent-only");
+
+      expect([owned.kind, sentOnly.kind]).toEqual([
+        "not-sent",
+        "kitchen-not-found",
+      ]);
+      expect(await world.statusRowOf(designId)).toBeNull();
+    });
+
+    it("still refuses a status made against a stale seen status on a sent kitchen, as changed-meanwhile", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const designId = await world.aKitchen({
+        client: await world.aClient(),
+        isSent: true,
+      });
+      await world.store.setStatus({
+        session: staff.session,
+        designId,
+        status: "contacted",
+        seenStatus: "new",
+        visibility: "sent-only",
+      });
+
+      const stale = await world.store.setStatus({
+        session: staff.session,
+        designId,
+        status: "closed",
+        seenStatus: "new",
+        visibility: "sent-only",
+      });
+
+      expect(stale).toEqual({ kind: "changed-meanwhile" });
+    });
+
+    it("lets a hidden unsent kitchen stay hidden through an unhide under sent-only, and unhides it under sent-or-owned", async () => {
+      const world = await newWorld();
+      const staff = await world.aStaffMember();
+      const designId = await world.aKitchen({
+        client: await world.aClient(),
+        isSent: false,
+        isHidden: true,
+      });
+
+      const sentOnly = await world.store.unhide({
+        session: staff.session,
+        designId,
+        visibility: "sent-only",
+      });
+      const stillHidden = await world.isHidden(designId);
+      const owned = await world.store.unhide({
+        session: staff.session,
+        designId,
+        visibility: "sent-or-owned",
+      });
+
+      expect([sentOnly.kind, stillHidden, owned.kind]).toEqual([
+        "kitchen-not-found",
+        true,
+        "unhidden",
+      ]);
+    });
+  });
 }
 
 function describeAddNote(
@@ -123,6 +359,7 @@ function describeAddNote(
         session: staff.session,
         designId,
         text: A_NOTE,
+        visibility: "sent-or-owned",
       });
 
       expect(result).toMatchObject({
@@ -154,6 +391,7 @@ function describeAddNote(
         session: staff.session,
         designId,
         text: A_NOTE,
+        visibility: "sent-or-owned",
       });
 
       expect(result).toMatchObject({
@@ -181,6 +419,7 @@ function describeAddNote(
         session: staff.session,
         designId,
         text: A_NOTE,
+        visibility: "sent-or-owned",
       });
 
       expect(result.kind).toBe("added");
@@ -198,11 +437,13 @@ function describeAddNote(
         session: staff.session,
         designId,
         text: "a",
+        visibility: "sent-or-owned",
       });
       await world.store.addNote({
         session: staff.session,
         designId,
         text: "b",
+        visibility: "sent-or-owned",
       });
 
       expect(
@@ -224,6 +465,7 @@ function describeAddNote(
           session: staff.session,
           designId: idOf(),
           text: A_NOTE,
+          visibility: "sent-or-owned",
         });
 
         expect(result).toEqual({ kind: "kitchen-not-found" });
@@ -253,6 +495,7 @@ function describeAddNote(
         session: staff.session,
         designId,
         text: A_NOTE,
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "kitchen-not-found" });
@@ -273,6 +516,7 @@ function describeAddNote(
           session: gone.session,
           designId: visible,
           text: A_NOTE,
+          visibility: "sent-or-owned",
         }),
       );
       const onUnknown = await failureOf(
@@ -280,6 +524,7 @@ function describeAddNote(
           session: gone.session,
           designId: nanoid(),
           text: A_NOTE,
+          visibility: "sent-or-owned",
         }),
       );
 
@@ -307,7 +552,12 @@ function describeAddNote(
       });
 
       const failure = await failureOf(
-        world.store.addNote({ session: staff.session, designId, text }),
+        world.store.addNote({
+          session: staff.session,
+          designId,
+          text,
+          visibility: "sent-or-owned",
+        }),
       );
 
       expect(failure.failure satisfies StaffKitchenActionFailure).toBe(
@@ -339,6 +589,7 @@ function describeSetStatus(
         designId,
         status: "contacted",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       expect(result).toMatchObject({
@@ -366,6 +617,7 @@ function describeSetStatus(
         designId,
         status: "contacted",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       await world.store.setStatus({
@@ -373,6 +625,7 @@ function describeSetStatus(
         designId,
         status: "closed",
         seenStatus: "contacted",
+        visibility: "sent-or-owned",
       });
 
       expect(await world.auditEventsOf(staff.accountId)).toEqual([
@@ -400,6 +653,7 @@ function describeSetStatus(
         designId,
         status: "closed",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       const result = await world.store.setStatus({
@@ -407,6 +661,7 @@ function describeSetStatus(
         designId,
         status: "offer-sent",
         seenStatus: "closed",
+        visibility: "sent-or-owned",
       });
 
       expect(result.kind).toBe("saved");
@@ -422,6 +677,7 @@ function describeSetStatus(
         designId,
         status: "contacted",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       expect(result.kind).toBe("saved");
@@ -440,6 +696,7 @@ function describeSetStatus(
         designId,
         status: "contacted",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "not-sent" });
@@ -468,6 +725,7 @@ function describeSetStatus(
         designId,
         status: "contacted",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "kitchen-not-found" });
@@ -483,6 +741,7 @@ function describeSetStatus(
         designId,
         status: "contacted",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
       const before = await world.statusRowOf(designId);
 
@@ -491,6 +750,7 @@ function describeSetStatus(
         designId,
         status: "contacted",
         seenStatus: "contacted",
+        visibility: "sent-or-owned",
       });
 
       expect(result).toMatchObject({
@@ -511,6 +771,7 @@ function describeSetStatus(
         designId,
         status: "new",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "unchanged", current: null });
@@ -536,6 +797,7 @@ function describeSetStatus(
           designId,
           status: requested,
           seenStatus: "new",
+          visibility: "sent-or-owned",
         });
 
         expect(result).toEqual({ kind: "status-not-recognised" });
@@ -563,6 +825,7 @@ function describeSetStatus(
             designId,
             status: status as "new",
             seenStatus: "new",
+            visibility: "sent-or-owned",
           }),
         );
 
@@ -596,6 +859,7 @@ function describeSetStatus(
             designId,
             status: "contacted",
             seenStatus: "new",
+            visibility: "sent-or-owned",
           }),
         );
 
@@ -617,6 +881,7 @@ function describeSetStatus(
           designId,
           status,
           seenStatus: "new",
+          visibility: "sent-or-owned",
         });
         return { other, designId };
       }
@@ -637,6 +902,7 @@ function describeSetStatus(
             designId,
             status: requested,
             seenStatus: "new",
+            visibility: "sent-or-owned",
           });
 
           expect(result).toEqual({ kind: "changed-meanwhile" });
@@ -660,6 +926,7 @@ function describeSetStatus(
           designId,
           status: "offer-sent",
           seenStatus: "contacted",
+          visibility: "sent-or-owned",
         });
 
         expect(result).toEqual({ kind: "changed-meanwhile" });
@@ -675,6 +942,7 @@ function describeSetStatus(
           designId,
           status: "closed",
           seenStatus: "contacted",
+          visibility: "sent-or-owned",
         });
 
         expect(result).toEqual({ kind: "changed-meanwhile" });
@@ -692,6 +960,7 @@ function describeSetStatus(
           designId,
           status: "closed",
           seenStatus: "contacted",
+          visibility: "sent-or-owned",
         });
 
         expect(result.kind).toBe("saved");
@@ -718,6 +987,7 @@ function describeSetStatus(
           designId,
           status: "closed",
           seenStatus: "contacted",
+          visibility: "sent-or-owned",
         });
 
         expect(result).toEqual({ kind: "status-not-recognised" });
@@ -736,12 +1006,14 @@ function describeSetStatus(
           designId: draft,
           status: "closed",
           seenStatus: "contacted",
+          visibility: "sent-or-owned",
         });
         const unknown = await world.store.setStatus({
           session: staff.session,
           designId: nanoid(),
           status: "closed",
           seenStatus: "contacted",
+          visibility: "sent-or-owned",
         });
 
         expect(notSent).toEqual({ kind: "not-sent" });
@@ -767,6 +1039,7 @@ function describeSetStatus(
               designId,
               status: "closed",
               seenStatus: seen as "new",
+              visibility: "sent-or-owned",
             }),
           );
 
@@ -789,12 +1062,14 @@ function describeSetStatus(
           designId,
           status: "contacted",
           seenStatus: "new",
+          visibility: "sent-or-owned",
         }),
         world.store.setStatus({
           session: staff.session,
           designId,
           status: "closed",
           seenStatus: "new",
+          visibility: "sent-or-owned",
         }),
       ]);
 
@@ -834,6 +1109,7 @@ function describeUnhide(
       const result = await world.store.unhide({
         session: staff.session,
         designId,
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "unhidden" });
@@ -852,11 +1128,16 @@ function describeUnhide(
         isSent: true,
         isHidden: true,
       });
-      await world.store.unhide({ session: staff.session, designId });
+      await world.store.unhide({
+        session: staff.session,
+        designId,
+        visibility: "sent-or-owned",
+      });
 
       const second = await world.store.unhide({
         session: staff.session,
         designId,
+        visibility: "sent-or-owned",
       });
 
       expect(second).toEqual({ kind: "not-hidden" });
@@ -874,6 +1155,7 @@ function describeUnhide(
       const result = await world.store.unhide({
         session: staff.session,
         designId,
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "not-hidden" });
@@ -909,6 +1191,7 @@ function describeUnhide(
         const result = await world.store.unhide({
           session: staff.session,
           designId,
+          visibility: "sent-or-owned",
         });
 
         expect(result).toEqual({ kind: "kitchen-not-found" });
@@ -934,7 +1217,11 @@ function describeUnhide(
         });
 
         const failure = await failureOf(
-          world.store.unhide({ session: gone.session, designId }),
+          world.store.unhide({
+            session: gone.session,
+            designId,
+            visibility: "sent-or-owned",
+          }),
         );
 
         expect(failure.failure).toBe("not-recorded");
@@ -950,6 +1237,7 @@ function describeUnhide(
       const result = await world.store.unhide({
         session: staff.session,
         designId: "x",
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "kitchen-not-found" });
@@ -1001,14 +1289,20 @@ export function describeStaffKitchenActionsStoreTwoOrganizationContract(
           session: staffA.session,
           designId: hiddenOfB,
           text: A_NOTE,
+          visibility: "sent-or-owned",
         }),
         await a.store.setStatus({
           session: staffA.session,
           designId: hiddenOfB,
           status: "contacted",
           seenStatus: "new",
+          visibility: "sent-or-owned",
         }),
-        await a.store.unhide({ session: staffA.session, designId: hiddenOfB }),
+        await a.store.unhide({
+          session: staffA.session,
+          designId: hiddenOfB,
+          visibility: "sent-or-owned",
+        }),
       ];
 
       expect(results).toEqual(
@@ -1035,6 +1329,7 @@ export function describeStaffKitchenActionsStoreTwoOrganizationContract(
             session: staffB.session,
             designId: kitchenOfA,
             text: A_NOTE,
+            visibility: "sent-or-owned",
           }),
         ),
         await failureOf(
@@ -1043,10 +1338,15 @@ export function describeStaffKitchenActionsStoreTwoOrganizationContract(
             designId: kitchenOfA,
             status: "contacted",
             seenStatus: "new",
+            visibility: "sent-or-owned",
           }),
         ),
         await failureOf(
-          a.store.unhide({ session: staffB.session, designId: kitchenOfA }),
+          a.store.unhide({
+            session: staffB.session,
+            designId: kitchenOfA,
+            visibility: "sent-or-owned",
+          }),
         ),
       ];
 
@@ -1070,6 +1370,7 @@ export function describeStaffKitchenActionsStoreTwoOrganizationContract(
         session: staffB.session,
         designId: kitchenOfB,
         text: "note of B",
+        visibility: "sent-or-owned",
       });
       await b.aStoredStatus({
         designId: kitchenOfB,
@@ -1087,16 +1388,19 @@ export function describeStaffKitchenActionsStoreTwoOrganizationContract(
         session: staffA.session,
         designId: kitchenOfA,
         text: A_NOTE,
+        visibility: "sent-or-owned",
       });
       const saved = await a.store.setStatus({
         session: staffA.session,
         designId: kitchenOfA,
         status: "contacted",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
       const unhidden = await a.store.unhide({
         session: staffA.session,
         designId: kitchenOfA,
+        visibility: "sent-or-owned",
       });
 
       expect([noted.kind, saved.kind, unhidden.kind]).toEqual([
@@ -1133,6 +1437,7 @@ export function describeStaffKitchenActionsStoreTwoOrganizationContract(
         designId: kitchenOfA,
         status: "contacted",
         seenStatus: "new",
+        visibility: "sent-or-owned",
       });
 
       expect(result).toEqual({ kind: "changed-meanwhile" });

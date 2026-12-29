@@ -359,9 +359,9 @@ describe("the order of every call, in one timeline", () => {
       return answer;
     });
     const asked = auditWorld.port.page.bind(auditWorld.port);
-    auditWorld.port.page = (request) => {
+    auditWorld.port.page = (request, visibility) => {
       timeline.push("audit.page");
-      return asked(request);
+      return asked(request, visibility);
     };
     return timeline;
   }
@@ -722,6 +722,7 @@ describe("ties, seams and rows the build does not read", () => {
       name: "Bucatarie",
       ownerAccountId: subjectId,
       isDeletedByClient: false,
+      isSent: true,
     });
     plantEvent(auditWorld, {
       actorAccountId: actorId,
@@ -791,6 +792,7 @@ describe("ties, seams and rows the build does not read", () => {
       name: null,
       ownerAccountId: owner,
       isDeletedByClient: false,
+      isSent: true,
     });
     plantEvent(auditWorld, {
       actorAccountId: actorId,
@@ -1001,6 +1003,7 @@ describe("a store that answers with more than the port declares leaks none of it
       name: "K",
       ownerAccountId: ownerId,
       isDeletedByClient: false,
+      isSent: true,
     });
     const planted = plantEvent(auditWorld, {
       actorAccountId: actorId,
@@ -1050,6 +1053,7 @@ describe("a store that answers with more than the port declares leaks none of it
       name: '{"__proto__":{"admin":true}}',
       ownerAccountId: null,
       isDeletedByClient: false,
+      isSent: true,
     });
     plantEvent(auditWorld, { actorAccountId: actorId, designId });
 

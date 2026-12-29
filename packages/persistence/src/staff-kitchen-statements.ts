@@ -3,9 +3,13 @@ import {
   MAX_IDENTIFIER_LENGTH,
   MAX_PLACEMENTS,
   STAFF_KITCHEN_PAGE_SIZE,
+  includesUnsentKitchens,
   staffKitchenOffsetOf,
 } from "@lemnaria/configurator-domain";
-import type { StaffKitchenQuery } from "@lemnaria/configurator-domain";
+import type {
+  StaffKitchenQuery,
+  StaffKitchenVisibility,
+} from "@lemnaria/configurator-domain";
 
 import type { StatementScope } from "./scoped-executor.js";
 import {
@@ -39,6 +43,10 @@ import {
  * `on` of every join to another table, never of a `where` on a left-joined table: a kitchen with no account, status or
  * seen mark stays in the list, the count and the reading. It is a conjunct beside the constants below, never inside
  * them, so each constant is still the one text every copy of it is compared with.
+ *
+ * The list's `matching` and the kitchen's `where` also carry `(d.sent_at is not null or ${includesUnsent}::boolean)`,
+ * beside `STAFF_VISIBLE_PREDICATE` and never inside it, so under `sent-only` an unsent kitchen is in no total, page or
+ * reading (see ADR 0173).
  */
 
 /**
@@ -71,8 +79,10 @@ export const EFFECTIVE_SEEN_REVISION = `greatest(case when seen.seen_revision <=
 export function staffKitchenListStatement<Statement>(
   scope: StatementScope<Statement>,
   { segment, status, search, page, onlyChanged }: StaffKitchenQuery,
+  visibility: StaffKitchenVisibility,
 ): Statement {
   const { organizationId } = scope;
+  const includesUnsent = includesUnsentKitchens(visibility);
   const pattern = search === null ? null : likePatternContaining(search);
   const foldedPattern =
     search === null
@@ -114,6 +124,7 @@ export function staffKitchenListStatement<Statement>(
           when 'drafts' then d.sent_at is null and d.account_id is not null
           when 'all' then d.sent_at is not null or d.account_id is not null
         end)
+        and (d.sent_at is not null or ${includesUnsent}::boolean)
         and (${status}::text is null or coalesce(s.status, ${INITIAL_REQUEST_STATUS}::text) = ${status}::text)
         and (${pattern}::text is null
           or a.email_normal_form ilike ${pattern}::text escape '\\'
@@ -192,8 +203,10 @@ export function staffChangedCountStatement<Statement>(
 export function staffKitchenStatement<Statement>(
   scope: StatementScope<Statement>,
   designId: string,
+  visibility: StaffKitchenVisibility,
 ): Statement {
   const { organizationId } = scope;
+  const includesUnsent = includesUnsentKitchens(visibility);
   return scope.sql`
     select d.id, d.name, d.schema_version, d.document,
       d.revision::text as revision,
@@ -267,6 +280,7 @@ export function staffKitchenStatement<Statement>(
       and d.organization_id = ${organizationId}::bigint
       and d.deleted_by_client_at is null
       and (d.sent_at is not null or d.account_id is not null)
+      and (d.sent_at is not null or ${includesUnsent}::boolean)
   `;
 }
 

@@ -5,6 +5,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import {
   countPendingPrices,
   createdItemsOf,
+  showsPrices,
   type CatalogueAvailability,
   type PriceCatalogueSection,
 } from "@lemnaria/configurator-domain";
@@ -44,6 +45,7 @@ import {
   draftUnreadableResponse,
   draftWireOf,
   itemInUseResponse,
+  noPriceDashboardResponse,
   publishedResponse,
   versionListResponse,
   versionNotFoundResponse,
@@ -114,8 +116,8 @@ import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/l
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
 import {
-  admitStaff,
   admitStaffUnder,
+  type StaffAdmission,
 } from "@/lib/server/staff/staff-admission";
 import { commitAuditRow } from "@/lib/server/staff/staff-audit-commit";
 import type { DashboardStateWire } from "@/price-dashboard/price-dashboard-wire-contract";
@@ -301,31 +303,43 @@ export async function readVersionForStaff({
   });
 }
 
-type ReaderAdmission =
-  | { readonly kind: "admitted"; readonly organization: OrganizationId }
-  | { readonly kind: "refused"; readonly response: NextResponse };
-
-/** The network's read limit (which fails open; an exempt session skips it), then the session and `price.edit`. */
-async function admitReader(request: NextRequest): Promise<ReaderAdmission> {
-  const requested = await readRouteOrganization(PRICE_READ_EVENT);
-  if (requested.kind === "refused") return requested;
-  const { organization } = requested;
-  const limited = await refusalOfNetworkReadBlockUnlessExempt(
-    organization,
-    request,
+/** A read adds the network's read limit (it fails open; an exempt session skips it) between the `404` and the session. */
+function admitReader(request: NextRequest): Promise<StaffAdmission> {
+  return admitPriceStaff(
+    { event: PRICE_READ_EVENT, cookies: request.cookies },
+    (organization) =>
+      refusalOfNetworkReadBlockUnlessExempt(organization, request),
   );
+}
+
+/**
+ * The one door of the price routes: an organization that shows no prices answers `404` before anything is counted or
+ * the session is read, then `beforeSession` may refuse, then the session and `price.edit` (see ADR 0173).
+ */
+async function admitPriceStaff(
+  { event, cookies }: PriceStaffRequest,
+  beforeSession: (
+    organization: OrganizationId,
+  ) => Promise<NextResponse | undefined> = noLimit,
+): Promise<StaffAdmission> {
+  const requested = await readRouteOrganization(event);
+  if (requested.kind === "refused") return requested;
+  const { organization, organizationKind } = requested;
+  if (!showsPrices(organizationKind)) {
+    return { kind: "refused", response: noPriceDashboardResponse() };
+  }
+  const limited = await beforeSession(organization);
   if (limited !== undefined) return { kind: "refused", response: limited };
-  const admission = await admitStaffUnder({
+  return admitStaffUnder({
     organization,
-    request: {
-      cookies: request.cookies,
-      event: PRICE_READ_EVENT,
-      capability: "price.edit",
-    },
+    organizationKind,
+    request: { cookies, event, capability: "price.edit" },
   });
-  return admission.kind === "refused"
-    ? admission
-    : { kind: "admitted", organization: admission.organization };
+}
+
+interface PriceStaffRequest {
+  readonly event: AccountEvent;
+  readonly cookies: SessionCookieReader;
 }
 
 /** The answer is served only once its `price-catalogue-viewed` row has committed. */
@@ -601,20 +615,16 @@ async function refusalOfUsageCharge(
 }
 
 /**
- * Every staff request's pipeline, in the order the header gives: the session and `price.edit`, the body's members, what
- * may stop the work, and then the work itself. A store that finds no live session behind the request is `401`; any other
- * failure is thrown on to the route's wrapper.
+ * Every staff request's pipeline, in the order the header gives: the admission (`admitPriceStaff`), the body's members,
+ * what may stop the work, and then the work itself. A store that finds no live session behind the request is `401`; any
+ * other failure is thrown on to the route's wrapper.
  */
 async function runAdmittedStaffRequest<Input>(
   write: StaffWrite<Input>,
   { cookies, headers, bodyText }: DashboardWriteRequest,
   { event, beforeWork }: StaffPipeline,
 ): Promise<NextResponse> {
-  const admission = await admitStaff({
-    cookies,
-    event,
-    capability: "price.edit",
-  });
+  const admission = await admitPriceStaff({ event, cookies });
   if (admission.kind === "refused") return admission.response;
   const reading = write.judge(bodyText);
   if (!reading.ok) {

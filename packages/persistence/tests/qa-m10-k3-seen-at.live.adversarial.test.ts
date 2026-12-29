@@ -163,6 +163,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           designId,
           displayedRevision,
           audit: auditRecordOf(staffMember, KITCHEN_SEEN),
+          visibility: "sent-or-owned",
         });
         if (result.kind !== "ok") throw new Error(`refused: ${result.kind}`);
         return result;
@@ -180,12 +181,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         `;
       },
       async listed(designId: string, segment: StaffKitchenQuery["segment"]) {
-        const page = await reader.listPage({
-          segment,
-          status: null,
-          search: tag,
-          page: 1,
-        });
+        const page = await reader.listPage(
+          {
+            segment,
+            status: null,
+            search: tag,
+            page: 1,
+          },
+          "sent-or-owned",
+        );
         const row = page.kitchens.find((kitchen) => kitchen.id === designId);
         if (row === undefined) throw new Error("the kitchen was not listed");
         return row;

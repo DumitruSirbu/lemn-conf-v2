@@ -60,13 +60,16 @@ async function pageOfRowAbout(
     subjectAccountId: null,
     detail: presetAuditDetailOf(action, AUDITED_PRESET_ID),
   });
-  return audit.page({
-    actorAccountId: null,
-    action: null,
-    occurredFrom: null,
-    occurredBefore: null,
-    page: 1,
-  });
+  return audit.page(
+    {
+      actorAccountId: null,
+      action: null,
+      occurredFrom: null,
+      occurredBefore: null,
+      page: 1,
+    },
+    "sent-or-owned",
+  );
 }
 
 /** What the browser's reader makes of the row the route served for it. */

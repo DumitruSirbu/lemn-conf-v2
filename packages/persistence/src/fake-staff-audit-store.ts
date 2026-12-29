@@ -1,3 +1,6 @@
+import { includesUnsentKitchens } from "@lemnaria/configurator-domain";
+import type { StaffKitchenVisibility } from "@lemnaria/configurator-domain";
+
 import type { OrganizationId } from "./organization-directory.js";
 import type { SessionStore } from "./session-store.js";
 import {
@@ -48,6 +51,8 @@ export interface StaffAuditDirectoryAccount {
 /** What the page reads from `designs`; `undefined` is a design with no row. */
 export interface StaffAuditDirectoryDesign {
   readonly name: string | null;
+  /** Whether the kitchen was ever sent (`designs.sent_at is not null`). */
+  readonly isSent: boolean;
   readonly ownerAccountId: string | null;
   readonly isDeletedByClient: boolean;
 }
@@ -173,10 +178,13 @@ export class FakeStaffAuditStore implements StaffAuditStore {
     };
   }
 
-  page(request: StaffAuditPageRequest): Promise<StaffAuditPage> {
+  page(
+    request: StaffAuditPageRequest,
+    visibility: StaffKitchenVisibility,
+  ): Promise<StaffAuditPage> {
     try {
       requireValidPageRequest(request);
-      return Promise.resolve(this.pageOf(request));
+      return Promise.resolve(this.pageOf(request, visibility));
     } catch (refusal) {
       return Promise.reject(refusal as Error);
     }
@@ -226,9 +234,15 @@ export class FakeStaffAuditStore implements StaffAuditStore {
       .map(({ event }) => event);
   }
 
-  private pageOf(request: StaffAuditPageRequest): StaffAuditPage {
+  private pageOf(
+    request: StaffAuditPageRequest,
+    visibility: StaffKitchenVisibility,
+  ): StaffAuditPage {
     const matching = this.eventsOfThisOrganization()
-      .filter((event) => isMatching(event, request))
+      .filter(
+        (event) =>
+          isMatching(event, request) && this.isShownTo(event, visibility),
+      )
       .sort(newestFirst);
     const offset = offsetOfStaffAuditPage(request.page);
     return {
@@ -239,6 +253,17 @@ export class FakeStaffAuditStore implements StaffAuditStore {
         .slice(offset, offset + STAFF_AUDIT_PAGE_SIZE)
         .map((event) => this.rowOf(event)),
     };
+  }
+
+  /** Under `sent-only`, a row naming a kitchen that exists and was never sent is shown to no one. */
+  private isShownTo(
+    event: HeldStaffAuditEvent,
+    visibility: StaffKitchenVisibility,
+  ): boolean {
+    if (includesUnsentKitchens(visibility) || event.designId === null) {
+      return true;
+    }
+    return this.directory.designOf(event.designId)?.isSent !== false;
   }
 
   private rowOf(event: HeldStaffAuditEvent): StaffAuditPageRow {

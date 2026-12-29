@@ -10,6 +10,7 @@ import {
   type StaffAuditEntry,
   type StaffKitchenQuery,
   type StaffKitchenQueryIssue,
+  type StaffKitchenVisibility,
 } from "@lemnaria/configurator-domain";
 import type {
   OrganizationId,
@@ -99,7 +100,7 @@ export async function listKitchensForStaff(
     request.headers,
   );
   if (limited !== undefined) return limited;
-  return servePage(staffRequest, reading.query);
+  return servePage(staffRequest, reading.query, admission.kitchenVisibility);
 }
 
 /**
@@ -123,7 +124,10 @@ export async function openKitchenForStaff(
     request.headers,
   );
   if (limited !== undefined) return limited;
-  const reading = await getStaffKitchenReader(organization).readOne(designId);
+  const reading = await getStaffKitchenReader(organization).readOne(
+    designId,
+    admission.kitchenVisibility,
+  );
   if (reading.kind === "none") return notFound(organization, designId);
   return serveKitchen(staffRequest, reading.kitchen);
 }
@@ -150,7 +154,10 @@ export async function openKitchenIn3dForStaff(
     request.headers,
   );
   if (limited !== undefined) return limited;
-  const reading = await getStaffKitchenReader(organization).readOne(designId);
+  const reading = await getStaffKitchenReader(organization).readOne(
+    designId,
+    admission.kitchenVisibility,
+  );
   if (reading.kind === "none") return notFound(organization, designId);
   const shown = shownDesignOf(reading.kitchen, requested.version);
   if (shown === undefined) return unreadable(organization);
@@ -160,8 +167,12 @@ export async function openKitchenIn3dForStaff(
 async function servePage(
   { organization, request }: StaffReadRequest,
   query: StaffKitchenQuery,
+  visibility: StaffKitchenVisibility,
 ): Promise<NextResponse> {
-  const page = await getStaffKitchenReader(organization).listPage(query);
+  const page = await getStaffKitchenReader(organization).listPage(
+    query,
+    visibility,
+  );
   const response = staffKitchenListResponse(page);
   await commitAuditRow(organization, request.cookies, {
     entry: kitchensListedEntryOf(query, page),

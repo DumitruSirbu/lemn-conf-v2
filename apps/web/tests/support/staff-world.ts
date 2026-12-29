@@ -78,7 +78,27 @@ function buildStaffWorld(organization: OrganizationId): StaffWorld {
   const reader = new FakeStaffKitchenReader(organization, {}, readerTables);
   const audit = new FakeStaffAuditStore(
     organization,
-    { sessions, now },
+    {
+      sessions,
+      now,
+      directory: {
+        accountOf: () => undefined,
+        presetOf: () => undefined,
+        // Only what the page needs to tell a sent kitchen from an unsent one; a client is never resolved.
+        designOf: (designId) => {
+          const row = readerTables.kitchens.get(designId);
+          if (row === undefined || row.organizationId !== organization) {
+            return undefined;
+          }
+          return {
+            name: row.held.name,
+            ownerAccountId: null,
+            isDeletedByClient: row.held.isDeletedByClient,
+            isSent: row.held.sentAt !== null,
+          };
+        },
+      },
+    },
     auditTables,
   );
   const calls: string[] = [];
@@ -91,17 +111,21 @@ function buildStaffWorld(organization: OrganizationId): StaffWorld {
     failReader: false,
     signedOutAccountId: undefined,
     readerPort: {
-      listPage: (query) => {
+      listPage: (query, visibility) => {
         calls.push("reader.listPage");
-        return world.failReader ? failure() : reader.listPage(query);
+        return world.failReader
+          ? failure()
+          : reader.listPage(query, visibility);
       },
       countChanged: () => {
         calls.push("reader.countChanged");
         return world.failReader ? failure() : reader.countChanged();
       },
-      readOne: (designId) => {
+      readOne: (designId, visibility) => {
         calls.push("reader.readOne");
-        return world.failReader ? failure() : reader.readOne(designId);
+        return world.failReader
+          ? failure()
+          : reader.readOne(designId, visibility);
       },
     },
     auditPort: {
@@ -109,7 +133,7 @@ function buildStaffWorld(organization: OrganizationId): StaffWorld {
         calls.push("audit.record");
         return recordWith(world, record);
       },
-      page: (request) => audit.page(request),
+      page: (request, visibility) => audit.page(request, visibility),
     },
   };
   worldsByOrganization.set(organization, world);

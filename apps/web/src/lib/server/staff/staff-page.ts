@@ -1,16 +1,25 @@
 import "server-only";
 
-import type { Capability, Role } from "@lemnaria/configurator-domain";
+import {
+  ADMIN_PAGE_CAPABILITY,
+  ADMIN_PAGES,
+  hasAdminPage,
+  staffPagesFor,
+  type AdminPage,
+  type Capability,
+  type Role,
+} from "@lemnaria/configurator-domain";
+import type { OrganizationKind } from "@lemnaria/persistence";
 
 import type { SignedInSession } from "@/lib/server/account/current-session";
 import {
+  capabilitiesHeldBy,
   isCapabilityHeld,
   type CapabilityHolder,
 } from "@/lib/server/account/require-capability";
 import { readSignedInPage } from "@/lib/server/account/signed-in-page";
 import { BUILT_CATALOG_PAGES } from "@/price-dashboard/catalog-pages";
 import { readPendingPriceCount } from "@/price-dashboard/publish-source";
-import { CATALOG_PAGES } from "@/staff/staff-paths";
 import type {
   StaffAreaPage,
   StaffPage,
@@ -21,30 +30,6 @@ import type {
 // The gate of every staff page (see ADR 0173). It stands on the signed-in page
 // gate, so a visitor, an expired session and an unreadable session store leave exactly as they do from an account page,
 // and adds the page's own capability and the navigation that goes with the person's role. It reads and never writes.
-
-/** What each staff page asks of the session. Only a verified address holds any of these (`isCapabilityHeld`). */
-const CAPABILITY_OF_PAGE: Readonly<Record<StaffAreaPage, Capability>> = {
-  kitchens: "design.read.any",
-  audit: "audit.read",
-  presets: "preset.manage",
-  translations: "translation.edit",
-  cabinets: "price.edit",
-  hardware: "price.edit",
-  materials: "price.edit",
-  accessories: "price.edit",
-  defaults: "price.edit",
-  publish: "price.edit",
-};
-
-/** The pages in the order the navigation lists them: the staff pages, then the price dashboard's. "presets" stands under
- *  the same heading as the price dashboard's catalogue pages, after them, and holds `preset.manage`, not `price.edit`. */
-const NAVIGATION_ORDER: readonly StaffAreaPage[] = [
-  "kitchens",
-  "translations",
-  "audit",
-  ...CATALOG_PAGES,
-  "presets",
-];
 
 /** The staff pages that have a screen. A page joins this list when its directory under
  *  `app/[locale]/staff` exists, never before: the navigation must not link to a page that answers 404. The price
@@ -91,13 +76,14 @@ export async function readStaffPage({
   const gate = await readSignedInPage({
     locale,
     capability: ANY_SIGNED_IN_CAPABILITY,
+    hasPage: (kind) => hasAdminPage(kind, page),
   });
   if (gate.kind !== "signed-in") return gate;
 
-  const staffShell = staffShellOf(gate.session);
+  const staffShell = staffShellOf(gate.session, gate.organizationKind);
   if (staffShell === undefined) return { kind: "forbidden" };
   const shell = await withPendingPriceCount(staffShell);
-  return isCapabilityHeld(gate.session, CAPABILITY_OF_PAGE[page])
+  return isCapabilityHeld(gate.session, ADMIN_PAGE_CAPABILITY[page])
     ? { kind: "signed-in", shell }
     : { kind: "staff-forbidden", shell };
 }
@@ -118,23 +104,30 @@ async function withPendingPriceCount(
 }
 
 /**
- * The navigation's pages: those built, in `NAVIGATION_ORDER`, that the holder's capabilities open. Each page is offered
- * only to the holder of its own capability, so the grouping of the order says where a page stands, not who sees it.
+ * The navigation's pages: those built that the organization's kind has and the holder's capabilities open, in the
+ * domain's order (`staffPagesFor`).
  */
 export function staffNavigationOf(
   holder: CapabilityHolder,
-  builtPages: readonly StaffAreaPage[] = BUILT_NAVIGATION_PAGES,
+  {
+    kind,
+    builtPages = BUILT_NAVIGATION_PAGES,
+  }: {
+    readonly kind: OrganizationKind;
+    readonly builtPages?: readonly StaffAreaPage[];
+  },
 ): readonly StaffAreaPage[] {
-  return NAVIGATION_ORDER.filter(
-    (page) =>
-      builtPages.includes(page) &&
-      isCapabilityHeld(holder, CAPABILITY_OF_PAGE[page]),
-  );
+  const isBuilt = (page: AdminPage): page is StaffAreaPage =>
+    (builtPages as readonly AdminPage[]).includes(page);
+  return staffPagesFor(capabilitiesHeldBy(holder), kind).filter(isBuilt);
 }
 
 /** What the shell draws for a staff member, or nothing for anyone else: staff are the accounts that hold a capability
  *  of some staff page, whether or not that page is built yet. */
-function staffShellOf(session: SignedInSession): StaffShellContext | undefined {
+function staffShellOf(
+  session: SignedInSession,
+  kind: OrganizationKind,
+): StaffShellContext | undefined {
   const role = staffRoleOf(session.role);
   if (role === undefined || !holdsAStaffPageCapability(session)) {
     return undefined;
@@ -142,7 +135,7 @@ function staffShellOf(session: SignedInSession): StaffShellContext | undefined {
   return {
     role,
     email: session.email,
-    navigation: staffNavigationOf(session),
+    navigation: staffNavigationOf(session, { kind }),
   };
 }
 
@@ -151,7 +144,7 @@ function staffRoleOf(role: Role): StaffRole | undefined {
 }
 
 function holdsAStaffPageCapability(holder: CapabilityHolder): boolean {
-  return NAVIGATION_ORDER.some((page) =>
-    isCapabilityHeld(holder, CAPABILITY_OF_PAGE[page]),
+  return ADMIN_PAGES.some((page) =>
+    isCapabilityHeld(holder, ADMIN_PAGE_CAPABILITY[page]),
   );
 }

@@ -181,7 +181,9 @@ function neonRow(
 async function neonPageOf(rows: unknown): Promise<StaffAuditPageRow[]> {
   resetQueryDriver();
   answerQueryWith(rows);
-  return [...(await newNeonStore().page(aPageRequest())).events];
+  return [
+    ...(await newNeonStore().page(aPageRequest(), "sent-or-owned")).events,
+  ];
 }
 
 async function fakePageOf(
@@ -214,7 +216,7 @@ async function fakePageOf(
     subjectAccountId: null,
     detail: detail as Record<string, unknown> | null,
   });
-  return [...(await fake.page(aPageRequest())).events];
+  return [...(await fake.page(aPageRequest(), "sent-or-owned")).events];
 }
 
 const arbitraryShape = fc.constantFrom<PresetShape>("linear", "L", "U");
@@ -733,7 +735,7 @@ describe("the page statement's join to presets", () => {
   ): Promise<SentQuery> {
     resetQueryDriver();
     answerQueryWith([{ total: 0, id: null }]);
-    await newNeonStore().page(request);
+    await newNeonStore().page(request, "sent-or-owned");
     const statement = queryDriver.transactions[0]?.statements[1];
     if (statement === undefined) throw new Error("no statement was sent");
     return statement;
@@ -845,7 +847,7 @@ describe("the page statement's join to presets", () => {
       resetQueryDriver();
 
       const failure = await rejectionOf(
-        newNeonStore().page(aPageRequest({ action })),
+        newNeonStore().page(aPageRequest({ action }), "sent-or-owned"),
       );
 
       expect((failure as StaffAuditStoreError).failure).toBe("invalid-record");

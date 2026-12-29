@@ -138,7 +138,7 @@ async function sentByList(
 ): Promise<SentQuery> {
   resetQueryDriver();
   answerQueryWith(rows);
-  await newReader().listPage(query);
+  await newReader().listPage(query, "sent-or-owned");
   return loneStatement();
 }
 
@@ -149,7 +149,7 @@ async function sentByFoundReadOne(): Promise<{
 }> {
   resetQueryDriver();
   answerReadOneWith([aKitchenRow()]);
-  await newReader().readOne(DESIGN_ID);
+  await newReader().readOne(DESIGN_ID, "sent-or-owned");
   const [kitchen, notes, ...others] = sentAfterContext();
   if (kitchen === undefined || notes === undefined || others.length > 0) {
     throw new Error("readOne did not send exactly two statements");
@@ -417,14 +417,33 @@ describe("the list statement", () => {
         await sentByList(aQuery({ search })),
       );
 
-      const [emailPattern, namePattern] = [values[5], values[9]];
+      const [emailPattern, namePattern] = [values[6], values[10]];
 
-      expect(values[6]).toBe(emailPattern);
+      expect(values[7]).toBe(emailPattern);
       expect(emailPattern).toBe(pattern);
       expect(namePattern).toBe(pattern);
       expect(values).not.toContain(search);
     },
   );
+
+  it("binds false for the unsent-kitchens conjunct under sent-only, in the list and in the kitchen's statement", async () => {
+    resetQueryDriver();
+    answerQueryWith(NOTHING_FOUND);
+    await newReader().listPage(aQuery(), "sent-only");
+    const list = loneStatement();
+    resetQueryDriver();
+    answerReadOneWith([aKitchenRow()]);
+    await newReader().readOne(DESIGN_ID, "sent-only");
+    const [kitchen] = sentAfterContext();
+    if (kitchen === undefined) throw new Error("no statement sent");
+
+    expect(valuesBesidesOrganization(list).slice(0, 3)).toEqual([
+      "sent",
+      "sent",
+      false,
+    ]);
+    expect(valuesBesidesOrganization(kitchen).at(-1)).toBe(false);
+  });
 
   it("passes a search of none as nulls so no pattern is applied", async () => {
     const values = valuesBesidesOrganization(
@@ -434,6 +453,7 @@ describe("the list statement", () => {
     expect(values).toEqual([
       "sent",
       "sent",
+      true,
       null,
       INITIAL_REQUEST_STATUS,
       null,
@@ -456,6 +476,7 @@ describe("the list statement", () => {
     expect(valuesBesidesOrganization(statement)).toEqual([
       "sent",
       "sent",
+      true,
       "closed",
       INITIAL_REQUEST_STATUS,
       "closed",
@@ -488,8 +509,8 @@ describe("the list statement", () => {
     const statement = await sentByList(aQuery({ search }));
     const values = valuesBesidesOrganization(statement);
 
-    expect(values[9]).toBe(`%${COMMA_BELOW_S}erban ${COMMA_BELOW_T}aru%`);
-    expect(values.slice(7, 9)).toEqual([
+    expect(values[10]).toBe(`%${COMMA_BELOW_S}erban ${COMMA_BELOW_T}aru%`);
+    expect(values.slice(8, 10)).toEqual([
       ROMANIAN_CEDILLA_LETTERS,
       ROMANIAN_COMMA_BELOW_LETTERS,
     ]);
@@ -498,7 +519,7 @@ describe("the list statement", () => {
         `[${ROMANIAN_CEDILLA_LETTERS}${ROMANIAN_COMMA_BELOW_LETTERS}]`,
       ),
     );
-    expect(values[5]).toBe(`%${search}%`);
+    expect(values[6]).toBe(`%${search}%`);
   });
 
   it("reads each kitchen's document for the page only, joined back after the count", async () => {
@@ -561,7 +582,7 @@ describe("the changed-count statement", () => {
 describe("the statements for one kitchen", () => {
   it("sends nothing for a malformed id and answers it as none", async () => {
     for (const malformed of ["", "a/b", "x".repeat(65), "a b"]) {
-      const reading = await newReader().readOne(malformed);
+      const reading = await newReader().readOne(malformed, "sent-or-owned");
 
       expect(reading).toStrictEqual({ kind: "none" });
     }
@@ -571,7 +592,7 @@ describe("the statements for one kitchen", () => {
   it("answers none, and returns no note it was sent, for a kitchen it does not find", async () => {
     answerReadOneWith([], [aNoteRow()]);
 
-    const reading = await newReader().readOne(DESIGN_ID);
+    const reading = await newReader().readOne(DESIGN_ID, "sent-or-owned");
 
     expect(reading).toStrictEqual({ kind: "none" });
   });
@@ -579,7 +600,7 @@ describe("the statements for one kitchen", () => {
   it("sends the kitchen's statement and the notes' in one transaction, so the two share one round trip", async () => {
     answerReadOneWith([aKitchenRow()]);
 
-    await newReader().readOne(DESIGN_ID);
+    await newReader().readOne(DESIGN_ID, "sent-or-owned");
 
     expect(queryDriver.statements).toHaveLength(0);
     expect(queryDriver.transactions).toHaveLength(1);
@@ -601,6 +622,7 @@ describe("the statements for one kitchen", () => {
       MAX_IDENTIFIER_LENGTH,
       MAX_PLACEMENTS,
       DESIGN_ID,
+      true,
     ]);
   });
 
@@ -787,9 +809,9 @@ describe("every statement is a read", () => {
     answerQueryWith([{ changed_count: 0 }]);
     answerReadOneWith([aKitchenRow()]);
 
-    await newReader().listPage(aQuery());
+    await newReader().listPage(aQuery(), "sent-or-owned");
     await newReader().countChanged();
-    await newReader().readOne(DESIGN_ID);
+    await newReader().readOne(DESIGN_ID, "sent-or-owned");
 
     expect(queryDriver.statements).toHaveLength(0);
     expect(queryDriver.transactions).toHaveLength(OPERATIONS.length);
@@ -813,9 +835,9 @@ describe("every statement is a read", () => {
     answerQueryWith([{ changed_count: 0 }]);
     answerReadOneWith([aKitchenRow()]);
 
-    await newReader().listPage(aQuery());
+    await newReader().listPage(aQuery(), "sent-or-owned");
     await newReader().countChanged();
-    await newReader().readOne(DESIGN_ID);
+    await newReader().readOne(DESIGN_ID, "sent-or-owned");
 
     expect(queryDriver.transactions.map(({ options }) => options)).toEqual([
       undefined,
@@ -927,7 +949,7 @@ describe("the organization every statement names", () => {
   it("is the executor's, set in the context statement that precedes every call's own statements", async () => {
     resetQueryDriver();
     answerQueryWith(NOTHING_FOUND);
-    await newReader().listPage(aQuery());
+    await newReader().listPage(aQuery(), "sent-or-owned");
 
     const [context] = queryDriver.transactions[0]?.statements ?? [];
 
@@ -959,9 +981,13 @@ describe("a transient failure of a read", () => {
     failQueryWith(new SyntaxError(EMPTY_REPLY));
     answerReadOneWith([aKitchenRow()]);
 
-    const page = await afterRepeat(() => newReader().listPage(aQuery()));
+    const page = await afterRepeat(() =>
+      newReader().listPage(aQuery(), "sent-or-owned"),
+    );
     const count = await afterRepeat(() => newReader().countChanged());
-    const reading = await afterRepeat(() => newReader().readOne(DESIGN_ID));
+    const reading = await afterRepeat(() =>
+      newReader().readOne(DESIGN_ID, "sent-or-owned"),
+    );
 
     expect([page.total, count, reading.kind]).toEqual([0, 4, "found"]);
     expect(queryDriver.transactions).toHaveLength(6);
@@ -993,7 +1019,9 @@ describe("a query the reader refuses before any statement", () => {
     ["a search holding a NUL", aQuery({ search: "a\u0000b" })],
     ["an empty search", aQuery({ search: "" })],
   ])("refuses %s", async (_label, query) => {
-    const failure = await failureOf(() => newReader().listPage(query));
+    const failure = await failureOf(() =>
+      newReader().listPage(query, "sent-or-owned"),
+    );
 
     expect(failure.failure).toBe("invalid-query");
     expect(everySentQuery()).toHaveLength(0);
@@ -1002,7 +1030,10 @@ describe("a query the reader refuses before any statement", () => {
   it("accepts a search of exactly 100 code points, counted in code points and not code units", async () => {
     answerQueryWith(NOTHING_FOUND);
 
-    await newReader().listPage(aQuery({ search: "\u{1F373}".repeat(100) }));
+    await newReader().listPage(
+      aQuery({ search: "\u{1F373}".repeat(100) }),
+      "sent-or-owned",
+    );
 
     expect(everySentQuery()).toHaveLength(2);
   });
@@ -1033,7 +1064,7 @@ describe("a reply that is not what the statements name", () => {
   ])("reads %s as an unexpected answer on the list", async (_label, rows) => {
     const failure = await failureOf(async () => {
       answerQueryWith(rows);
-      return newReader().listPage(aQuery());
+      return newReader().listPage(aQuery(), "sent-or-owned");
     });
 
     expect(failure.failure).toBe("unexpected-answer");
@@ -1061,7 +1092,7 @@ describe("a reply that is not what the statements name", () => {
     async (_label, rows) => {
       const failure = await failureOf(async () => {
         answerReadOneWith(rows);
-        return newReader().readOne(DESIGN_ID);
+        return newReader().readOne(DESIGN_ID, "sent-or-owned");
       });
 
       expect(failure.failure).toBe("unexpected-answer");
@@ -1074,7 +1105,9 @@ describe("a reply that is not what the statements name", () => {
       [{ id: DESIGN_ID, body: "x", created_ms: "1", author_account_id: null }],
     );
 
-    const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
+    const failure = await failureOf(() =>
+      newReader().readOne(DESIGN_ID, "sent-or-owned"),
+    );
 
     expect(failure.failure).toBe("unexpected-answer");
   });
@@ -1100,7 +1133,9 @@ describe("a failure of the database", () => {
         Object.assign(new Error("driver text with a secret"), { code }),
       );
 
-      const failure = await failureOf(() => newReader().listPage(aQuery()));
+      const failure = await failureOf(() =>
+        newReader().listPage(aQuery(), "sent-or-owned"),
+      );
 
       expect(failure.failure).toBe(kind);
       expect(failure.cause).toEqual({ name: "Error", code });
@@ -1114,7 +1149,9 @@ describe("a failure of the database", () => {
         Object.assign(new Error("driver text with a secret"), { code }),
       );
 
-      const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
+      const failure = await failureOf(() =>
+        newReader().readOne(DESIGN_ID, "sent-or-owned"),
+      );
 
       expect(failure.failure).toBe(kind);
       expect(failure.operation).toBe("read a staff kitchen");
@@ -1124,7 +1161,9 @@ describe("a failure of the database", () => {
   it("reads a reply that holds the kitchen's rows and not the notes' as an unexpected answer, never as a kitchen with no notes", async () => {
     answerTransactionWith([[], [aKitchenRow()]]);
 
-    const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
+    const failure = await failureOf(() =>
+      newReader().readOne(DESIGN_ID, "sent-or-owned"),
+    );
 
     expect(failure.failure).toBe("unexpected-answer");
     expect(failure.operation).toBe("read a staff kitchen");
@@ -1138,7 +1177,9 @@ describe("a failure of the database", () => {
       }),
     );
 
-    const failure = await failureOf(() => newReader().listPage(aQuery()));
+    const failure = await failureOf(() =>
+      newReader().listPage(aQuery(), "sent-or-owned"),
+    );
 
     expect(failure.cause).toEqual({ name: "Error", code: "23505" });
   });
@@ -1149,7 +1190,7 @@ describe("a failure of the database", () => {
     );
 
     const failure = await failureOf(() =>
-      newReader().listPage(aQuery({ search: "ana" })),
+      newReader().listPage(aQuery({ search: "ana" }), "sent-or-owned"),
     );
 
     const everything = `${failure.message} ${JSON.stringify(failure.cause)}`;
@@ -1161,7 +1202,9 @@ describe("a failure of the database", () => {
   it("answers a failure with no SQLSTATE as a database failure", async () => {
     failQueryWith(new Error("x"));
 
-    const failure = await failureOf(() => newReader().listPage(aQuery()));
+    const failure = await failureOf(() =>
+      newReader().listPage(aQuery(), "sent-or-owned"),
+    );
 
     expect(failure.failure).toBe("database");
   });
@@ -1278,7 +1321,7 @@ describe("the notes a kitchen reads", () => {
 
   async function readWithNotes(count: number) {
     answerReadOneWith([aKitchenRow()], notesRows(count));
-    const reading = await newReader().readOne(DESIGN_ID);
+    const reading = await newReader().readOne(DESIGN_ID, "sent-or-owned");
     if (reading.kind !== "found") throw new Error("not found");
     return reading.kitchen;
   }
@@ -1319,8 +1362,8 @@ describe("the instants a row can hold", () => {
       answerQueryWith([aListedRow({ sent_ms: text, updated_ms: text })]);
       answerReadOneWith([aKitchenRow({ sent_ms: text, updated_ms: text })]);
 
-      const page = await newReader().listPage(aQuery());
-      const reading = await newReader().readOne(DESIGN_ID);
+      const page = await newReader().listPage(aQuery(), "sent-or-owned");
+      const reading = await newReader().readOne(DESIGN_ID, "sent-or-owned");
 
       expect(page.kitchens[0]?.sentAt?.getTime()).toBe(milliseconds);
       expect(page.kitchens[0]?.updatedAt.getTime()).toBe(milliseconds);
@@ -1333,7 +1376,7 @@ describe("the instants a row can hold", () => {
   it("holds an instant past what a Date holds to the nearest one rather than failing", async () => {
     answerQueryWith([aListedRow({ updated_ms: "9999999999999999" })]);
 
-    const page = await newReader().listPage(aQuery());
+    const page = await newReader().listPage(aQuery(), "sent-or-owned");
 
     expect(page.kitchens[0]?.updatedAt.getTime()).toBe(8.64e15);
   });
@@ -1350,7 +1393,7 @@ describe("the document of a listed kitchen", () => {
       aListedRow({ id: "B".repeat(21), schema_version: 5, document: {} }),
     ]);
 
-    const page = await newReader().listPage(aQuery());
+    const page = await newReader().listPage(aQuery(), "sent-or-owned");
 
     expect(page.kitchens[0]?.design?.createdAt).toBe(
       KITCHEN_L_DESIGN.createdAt,
@@ -1366,7 +1409,7 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
       aListedRow({ id: "B".repeat(21), changed_count: 5, is_changed: false }),
     ]);
 
-    const page = await newReader().listPage(aQuery());
+    const page = await newReader().listPage(aQuery(), "sent-or-owned");
 
     expect(page.changedCount).toBe(5);
     expect(page.kitchens.map((kitchen) => kitchen.isChangedSinceSeen)).toEqual([
@@ -1378,7 +1421,10 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
   it("reads the changed count of an empty page, which is one row with no kitchen", async () => {
     answerQueryWith([{ total: 0, changed_count: 3, id: null }]);
 
-    const page = await newReader().listPage(aQuery({ onlyChanged: true }));
+    const page = await newReader().listPage(
+      aQuery({ onlyChanged: true }),
+      "sent-or-owned",
+    );
 
     expect(page).toMatchObject({ total: 0, changedCount: 3, kitchens: [] });
   });
@@ -1394,7 +1440,9 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
     async (_label, changedCount) => {
       answerQueryWith([aListedRow({ changed_count: changedCount })]);
 
-      const failure = await failureOf(() => newReader().listPage(aQuery()));
+      const failure = await failureOf(() =>
+        newReader().listPage(aQuery(), "sent-or-owned"),
+      );
 
       expect(failure.failure).toBe("unexpected-answer");
     },
@@ -1409,7 +1457,9 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
     async (_label, isChanged) => {
       answerQueryWith([aListedRow({ is_changed: isChanged })]);
 
-      const failure = await failureOf(() => newReader().listPage(aQuery()));
+      const failure = await failureOf(() =>
+        newReader().listPage(aQuery(), "sent-or-owned"),
+      );
 
       expect(failure.failure).toBe("unexpected-answer");
     },
@@ -1421,7 +1471,7 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
       aListedRow({ id: "B".repeat(21), seen_ms: null }),
     ]);
 
-    const page = await newReader().listPage(aQuery());
+    const page = await newReader().listPage(aQuery(), "sent-or-owned");
 
     expect(page.kitchens.map((kitchen) => kitchen.seenAt)).toEqual([
       new Date(1_790_000_123_456),
@@ -1438,7 +1488,9 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
     async (_label, seenMs) => {
       answerQueryWith([aListedRow({ seen_ms: seenMs })]);
 
-      const failure = await failureOf(() => newReader().listPage(aQuery()));
+      const failure = await failureOf(() =>
+        newReader().listPage(aQuery(), "sent-or-owned"),
+      );
 
       expect(failure.failure).toBe("unexpected-answer");
     },
@@ -1452,7 +1504,7 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
       }),
     ]);
 
-    const reading = await newReader().readOne(DESIGN_ID);
+    const reading = await newReader().readOne(DESIGN_ID, "sent-or-owned");
 
     expect(reading.kind === "found" && reading.kitchen).toMatchObject({
       revision: "9223372036854775807",
@@ -1473,7 +1525,9 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
     async (_label, revision) => {
       answerReadOneWith([aKitchenRow({ revision })]);
 
-      const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
+      const failure = await failureOf(() =>
+        newReader().readOne(DESIGN_ID, "sent-or-owned"),
+      );
 
       expect(failure.failure).toBe("unexpected-answer");
     },
@@ -1488,7 +1542,9 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
     async (_label, isChanged) => {
       answerReadOneWith([aKitchenRow({ is_changed_since_seen: isChanged })]);
 
-      const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
+      const failure = await failureOf(() =>
+        newReader().readOne(DESIGN_ID, "sent-or-owned"),
+      );
 
       expect(failure.failure).toBe("unexpected-answer");
     },
@@ -1498,7 +1554,7 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
 describe("the total a request was sent at", () => {
   async function sentTotalOf(overrides: Record<string, unknown>) {
     answerReadOneWith([aKitchenRow(overrides)]);
-    const reading = await newReader().readOne(DESIGN_ID);
+    const reading = await newReader().readOne(DESIGN_ID, "sent-or-owned");
     return reading.kind === "found" ? reading.kitchen.sentTotal : "not found";
   }
 
@@ -1558,7 +1614,7 @@ describe("the total a request was sent at", () => {
 describe("the cabinet lines a request was sent with, as the kitchen's statement answers them", () => {
   async function sentLinesOf(storedLines: unknown) {
     answerReadOneWith([aKitchenRow({ priced_cabinet_lines: storedLines })]);
-    const reading = await newReader().readOne(DESIGN_ID);
+    const reading = await newReader().readOne(DESIGN_ID, "sent-or-owned");
     return reading.kind === "found"
       ? reading.kitchen.sentCabinetLines
       : "not found";
@@ -1655,7 +1711,7 @@ describe("the cabinet lines a request was sent with, as the kitchen's statement 
 describe("the postal address, as the kitchen's statement answers it", () => {
   async function clientOfKitchen(overrides: Record<string, unknown>) {
     answerReadOneWith([aKitchenRow(overrides)]);
-    const reading = await newReader().readOne(DESIGN_ID);
+    const reading = await newReader().readOne(DESIGN_ID, "sent-or-owned");
     return reading.kind === "found" ? reading.kitchen.client : "not found";
   }
 
@@ -1684,7 +1740,9 @@ describe("the postal address, as the kitchen's statement answers it", () => {
   it("is refused as an unexpected answer when it is not text", async () => {
     answerReadOneWith([aKitchenRow({ ...CLIENT, client_address: 12 })]);
 
-    const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
+    const failure = await failureOf(() =>
+      newReader().readOne(DESIGN_ID, "sent-or-owned"),
+    );
 
     expect(failure.failure).toBe("unexpected-answer");
   });
@@ -1694,7 +1752,7 @@ describe("the postal address, as the kitchen's statement answers it", () => {
       aListedRow({ ...CLIENT, client_address: "Str. Secreta 1" }),
     ]);
 
-    const page = await newReader().listPage(aQuery());
+    const page = await newReader().listPage(aQuery(), "sent-or-owned");
 
     expect(page.kitchens[0]?.client).toStrictEqual({
       id: CLIENT.client_id,

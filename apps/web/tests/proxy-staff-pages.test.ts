@@ -37,6 +37,7 @@ describe.each(routing.locales)("the staff pages in locale %s", (locale) => {
   it.each([
     ["the kitchens list", `/${locale}/staff/kitchens`],
     ["the team page", `/${locale}/staff/team`],
+    ["the settings page", `/${locale}/staff/settings`],
     ["the presets page", `/${locale}/staff/presets`],
     ["the translations page", `/${locale}/staff/translations`],
     ["the audit log", `/${locale}/staff/audit`],

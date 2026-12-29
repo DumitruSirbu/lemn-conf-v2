@@ -4,7 +4,10 @@ import {
   judgeNoteText,
   judgeRequestStatus,
 } from "@lemnaria/configurator-domain";
-import type { RequestStatus } from "@lemnaria/configurator-domain";
+import type {
+  RequestStatus,
+  StaffKitchenVisibility,
+} from "@lemnaria/configurator-domain";
 
 import { STORED_ID_SHAPE } from "./staff-audit-store.js";
 import type {
@@ -94,9 +97,11 @@ export type StaffActingSession = Pick<
   "sessionTokenHash" | "idleLifetimeSeconds"
 >;
 
+/** The three requests below each carry a required `visibility`: the kitchens the staff may act on. */
 export interface AddStaffNoteRequest {
   readonly session: StaffActingSession;
   readonly designId: string;
+  readonly visibility: StaffKitchenVisibility;
   /** As the domain's `judgeNoteText` returned it; the store judges it again and refuses any text that would change. */
   readonly text: string;
 }
@@ -104,6 +109,7 @@ export interface AddStaffNoteRequest {
 export interface SetRequestStatusRequest {
   readonly session: StaffActingSession;
   readonly designId: string;
+  readonly visibility: StaffKitchenVisibility;
   readonly status: RequestStatus;
   /**
    * The status the person last saw on the kitchen (`new` while none was saved). A save is made against it: when the
@@ -116,11 +122,12 @@ export interface SetRequestStatusRequest {
 export interface UnhideKitchenRequest {
   readonly session: StaffActingSession;
   readonly designId: string;
+  readonly visibility: StaffKitchenVisibility;
 }
 
 /**
  * `kitchen-not-found` answers an unknown id, a malformed id, a kitchen its client deleted, and a visitor's unsent draft
- * alike: the one kitchen refusal.
+ * alike, and, under `sent-only`, any unsent kitchen: the one kitchen refusal.
  *
  * The answer a route gives: `added` is `201` with the note; `kitchen-not-found` is the byte-identical kitchen refusal
  * every staff route gives.

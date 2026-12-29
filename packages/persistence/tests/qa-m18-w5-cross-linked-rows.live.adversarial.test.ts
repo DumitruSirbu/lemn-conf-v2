@@ -197,12 +197,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const reader = readerOf(a);
 
       expect(await reader.countChanged()).toBe(1);
-      const listed = await reader.listPage({
-        segment: "sent",
-        status: null,
-        search: null,
-        page: 1,
-      });
+      const listed = await reader.listPage(
+        {
+          segment: "sent",
+          status: null,
+          search: null,
+          page: 1,
+        },
+        "sent-or-owned",
+      );
       expect(listed.changedCount).toBe(1);
       expect(
         listed.kitchens.map((kitchen) => [
@@ -210,7 +213,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           kitchen.isChangedSinceSeen,
         ]),
       ).toEqual([[designId, true]]);
-      const reading = await reader.readOne(designId);
+      const reading = await reader.readOne(designId, "sent-or-owned");
       expect(
         reading.kind === "found" && reading.kitchen.isChangedSinceSeen,
       ).toBe(true);
@@ -220,6 +223,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         designId,
         displayedRevision: "3",
         audit: auditRecordOf(staffA, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
       expect(marked).toEqual({ kind: "ok", changedAfterSeen: true });
     });
@@ -230,16 +234,21 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       await aRequestIn(b, designId, 4, SECOND_REQUEST_AT, true);
       const reader = readerOf(b);
 
-      expect(await reader.readOne(designId)).toEqual({ kind: "none" });
+      expect(await reader.readOne(designId, "sent-or-owned")).toEqual({
+        kind: "none",
+      });
       expect(await changeStoreOf(b).listDigestEligible(A_DAY_LATER)).toEqual(
         [],
       );
-      const listed = await reader.listPage({
-        segment: "all",
-        status: null,
-        search: null,
-        page: 1,
-      });
+      const listed = await reader.listPage(
+        {
+          segment: "all",
+          status: null,
+          search: null,
+          page: 1,
+        },
+        "sent-or-owned",
+      );
       expect(listed.kitchens.map((kitchen) => kitchen.id)).not.toContain(
         designId,
       );
@@ -304,12 +313,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       expect(digest.map((row) => row.designId)).toEqual([designId]);
       expect(await reader.countChanged()).toBe(1);
-      const listed = await reader.listPage({
-        segment: "sent",
-        status: null,
-        search: null,
-        page: 1,
-      });
+      const listed = await reader.listPage(
+        {
+          segment: "sent",
+          status: null,
+          search: null,
+          page: 1,
+        },
+        "sent-or-owned",
+      );
       expect(
         listed.kitchens.map((kitchen) => [
           kitchen.isChangedSinceSeen,
@@ -550,6 +562,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             designId,
             displayedRevision: "4",
             audit: auditRecordOf(staff, KITCHEN_SEEN),
+            visibility: "sent-or-owned",
           }),
         ),
       );
@@ -584,6 +597,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         designId,
         displayedRevision: "4",
         audit: auditRecordOf(other, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
       const afterOther = await sql()`
         select seen_by_account_id from design_staff_seen where design_id = ${designId}

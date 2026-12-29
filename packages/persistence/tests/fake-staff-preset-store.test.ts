@@ -370,7 +370,7 @@ describe("FakeStaffPresetStore's audit rows in the fake audit log (M13 W2d)", ()
       status: "hidden",
     });
 
-    const page = await world.audit.page(FIRST_PAGE);
+    const page = await world.audit.page(FIRST_PAGE, "sent-or-owned");
     expect(page.total).toBe(1);
     expect(page.events[0]?.actor.id).toBe(staff.accountId);
     expect(page.events[0]?.preset).toEqual({
@@ -400,7 +400,7 @@ describe("FakeStaffPresetStore's audit rows in the fake audit log (M13 W2d)", ()
       expectedOrder: [presetId],
     });
 
-    const page = await world.audit.page(FIRST_PAGE);
+    const page = await world.audit.page(FIRST_PAGE, "sent-or-owned");
     expect(page.events.map((event) => event.preset)).toEqual([
       { id: presetId, name: null, nameFacts: null },
       { id: presetId, name: null, nameFacts: null },
@@ -425,7 +425,7 @@ describe("FakeStaffPresetStore's audit rows in the fake audit log (M13 W2d)", ()
       }),
     );
 
-    expect((await world.audit.page(FIRST_PAGE)).total).toBe(0);
+    expect((await world.audit.page(FIRST_PAGE, "sent-or-owned")).total).toBe(0);
   });
 });
 

@@ -1,7 +1,9 @@
 import {
   DIGEST_STOPPING_STATUSES,
   DIGEST_WINDOW_MS,
+  includesUnsentKitchens,
 } from "@lemnaria/configurator-domain";
+import type { StaffKitchenVisibility } from "@lemnaria/configurator-domain";
 
 import {
   isCalendarDay,
@@ -209,7 +211,7 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
   async markSeen(
     request: MarkKitchenSeenRequest,
   ): Promise<MarkKitchenSeenResult> {
-    const { designId, displayedRevision } = request;
+    const { designId, displayedRevision, visibility } = request;
     if (!isStorableDesignRevision(displayedRevision)) {
       throw new DashboardStoreError(
         "mark a kitchen as seen",
@@ -224,7 +226,7 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
       onlyStaff: true,
       designId,
     });
-    const kitchen = this.visibleKitchen(designId);
+    const kitchen = this.visibleKitchen(designId, visibility);
     if (kitchen === undefined) return { kind: "not-found" };
     if (isRevisionAhead(displayedRevision, kitchen.revision)) {
       return DISPLAYED_REVISION_AHEAD;
@@ -306,12 +308,16 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
   }
 
   /** The staff kitchens' visibility: not deleted by its client, and sent or held by an account (ADR 0173 P-L3-4). */
-  private visibleKitchen(designId: string): HeldChangeKitchen | undefined {
+  private visibleKitchen(
+    designId: string,
+    visibility: StaffKitchenVisibility,
+  ): HeldChangeKitchen | undefined {
     const kitchen = this.ownKitchenOf(designId);
     const isVisible =
       kitchen !== undefined &&
       !kitchen.isDeletedByClient &&
-      (kitchen.sentAt !== undefined || kitchen.accountId !== undefined);
+      (kitchen.sentAt !== undefined || kitchen.accountId !== undefined) &&
+      (kitchen.sentAt !== undefined || includesUnsentKitchens(visibility));
     return isVisible ? kitchen : undefined;
   }
 

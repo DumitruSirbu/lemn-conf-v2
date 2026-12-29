@@ -68,6 +68,7 @@ export async function markKitchenSeenAsStaff(
       session: actingSessionOf(cookies),
       entry: { action: "kitchen-seen", detail: {} },
     },
+    visibility: admission.kitchenVisibility,
   });
   return answerOfSeen(result, { organization, designId });
 }

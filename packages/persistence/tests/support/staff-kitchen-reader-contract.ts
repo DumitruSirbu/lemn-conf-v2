@@ -190,7 +190,7 @@ async function foundKitchen(
   world: KitchenWorld,
   designId: string,
 ): Promise<StaffKitchenDetail> {
-  const reading = await world.reader.readOne(designId);
+  const reading = await world.reader.readOne(designId, "sent-or-owned");
   if (reading.kind !== "found") throw new Error("the kitchen was not found");
   return reading.kitchen;
 }
@@ -209,6 +209,213 @@ export function describeStaffKitchenReaderContract(
   suiteName: string,
   newWorld: () => Promise<KitchenWorld>,
 ): void {
+  describe(`${suiteName}: sent-only visibility`, () => {
+    it("lists a sent kitchen and no unsent one under any segment, and counts only the sent one", async () => {
+      const world = await newWorld();
+      const client = await world.aClient();
+      const era = world.nextEra();
+      const sent = await world.aKitchen({
+        client,
+        sentAt: at(era, 1),
+        updatedAt: at(era, 1),
+      });
+      await world.aKitchen({ client, updatedAt: at(era, 2) });
+      const scope = { search: world.marker };
+
+      const pages = await Promise.all(
+        (["sent", "drafts", "all"] as const).map((segment) =>
+          world.reader.listPage(queryOf({ ...scope, segment }), "sent-only"),
+        ),
+      );
+
+      expect(pages.map((page) => [page.total, idsOf(page)])).toEqual([
+        [1, [sent]],
+        [0, []],
+        [1, [sent]],
+      ]);
+    });
+
+    it("reads a sent kitchen, and answers none for an unsent one that an account owns", async () => {
+      const world = await newWorld();
+      const client = await world.aClient();
+      const era = world.nextEra();
+      const sent = await world.aKitchen({
+        client,
+        sentAt: at(era, 1),
+        updatedAt: at(era, 1),
+      });
+      const unsent = await world.aKitchen({ client, updatedAt: at(era, 2) });
+
+      expect((await world.reader.readOne(sent, "sent-only")).kind).toBe(
+        "found",
+      );
+      expect(await world.reader.readOne(unsent, "sent-only")).toEqual({
+        kind: "none",
+      });
+      expect((await world.reader.readOne(unsent, "sent-or-owned")).kind).toBe(
+        "found",
+      );
+    });
+
+    it("pages twenty-seven sent kitchens as twenty and seven with the same total, however many unsent ones the same client holds between them, and shows no unsent one on either page", async () => {
+      const world = await newWorld();
+      const client = await world.aClient();
+      const era = world.nextEra();
+      const sent: string[] = [];
+      const unsent: string[] = [];
+      for (let minute = 0; minute < ROWS_ACROSS_TWO_PAGES; minute += 1) {
+        sent.push(
+          await world.aKitchen({
+            client,
+            sentAt: at(era, minute * 2),
+            updatedAt: at(era, minute * 2),
+          }),
+        );
+        if (minute % 3 === 0) {
+          unsent.push(
+            await world.aKitchen({
+              client,
+              updatedAt: at(era, minute * 2 + 1),
+            }),
+          );
+        }
+      }
+      const query = queryOf({ segment: "all", search: world.marker });
+
+      const first = await world.reader.listPage(
+        { ...query, page: 1 },
+        "sent-only",
+      );
+      const second = await world.reader.listPage(
+        { ...query, page: 2 },
+        "sent-only",
+      );
+      const third = await world.reader.listPage(
+        { ...query, page: 3 },
+        "sent-only",
+      );
+
+      expect([first.total, second.total, third.total]).toEqual([27, 27, 27]);
+      expect([
+        first.kitchens.length,
+        second.kitchens.length,
+        third.kitchens.length,
+      ]).toEqual([20, 7, 0]);
+      expect([...idsOf(first), ...idsOf(second)]).toEqual([...sent].reverse());
+      for (const id of unsent) {
+        expect([...idsOf(first), ...idsOf(second)]).not.toContain(id);
+      }
+    });
+
+    it("lists, under the all segment with the changed-only filter, the sent kitchens that changed and none that an unsent kitchen of the same client changed", async () => {
+      const world = await newWorld();
+      const client = await world.aClient();
+      const era = world.nextEra();
+      const unchangedSent = await aSentKitchen(world, client, at(era, 1));
+      const changedSent = await aSentKitchen(world, client, at(era, 2));
+      const changedUnsent = await world.aKitchen({
+        client,
+        updatedAt: at(era, 4),
+      });
+      await world.saveKitchen(changedSent);
+      await world.saveKitchen(changedUnsent);
+
+      const changed = await world.reader.listPage(
+        queryOf({
+          search: world.marker,
+          segment: "all",
+          onlyChanged: true,
+        }),
+        "sent-only",
+      );
+
+      expect([idsOf(changed), changed.total]).toEqual([[changedSent], 1]);
+      expect(idsOf(changed)).not.toContain(unchangedSent);
+    });
+
+    it("counts the changed kitchens alike under both visibilities, since a kitchen that was never sent is never counted", async () => {
+      const world = await newWorld();
+      const client = await world.aClient();
+      const era = world.nextEra();
+      const sent = await aSentKitchen(world, client, at(era, 1));
+      const unsent = await world.aKitchen({ client, updatedAt: at(era, 2) });
+      await world.saveKitchen(sent);
+      await world.saveKitchen(unsent);
+      const scope = queryOf({ search: world.marker, segment: "all" });
+
+      const forSentOnly = await world.reader.listPage(scope, "sent-only");
+      const forOwned = await world.reader.listPage(scope, "sent-or-owned");
+
+      expect(forSentOnly.changedCount).toBe(forOwned.changedCount);
+      expect(forSentOnly.changedCount).toBeGreaterThanOrEqual(1);
+    });
+
+    it("reads a visitor's sent kitchen, one no account owns, and a hidden sent one, and answers none for a hidden unsent one that is not listed", async () => {
+      const world = await newWorld();
+      const era = world.nextEra();
+      const visitorsSent = await world.aKitchen({
+        client: null,
+        sentAt: at(era, 1),
+        updatedAt: at(era, 1),
+      });
+      const client = await world.aClient();
+      const hiddenUnsent = await world.aKitchen({
+        client,
+        isHidden: true,
+        updatedAt: at(era, 2),
+      });
+      const hiddenSent = await world.aKitchen({
+        client,
+        isHidden: true,
+        sentAt: at(era, 3),
+        updatedAt: at(era, 3),
+      });
+
+      const reads = [
+        (await world.reader.readOne(visitorsSent, "sent-only")).kind,
+        (await world.reader.readOne(hiddenUnsent, "sent-only")).kind,
+        (await world.reader.readOne(hiddenSent, "sent-only")).kind,
+      ];
+      const page = await world.reader.listPage(
+        queryOf({ search: world.marker, segment: "all" }),
+        "sent-only",
+      );
+
+      expect(reads).toEqual(["found", "none", "found"]);
+      expect(idsOf(page)).toEqual([hiddenSent]);
+    });
+
+    it("returns none for an unsent kitchen that holds notes, a request and a stored status, as for an unknown id", async () => {
+      const world = await newWorld();
+      const client = await world.aClient();
+      const staff = await world.aStaffMember();
+      const era = world.nextEra();
+      const unsent = await world.aKitchen({ client, updatedAt: at(era, 1) });
+      await world.aNote({
+        designId: unsent,
+        author: staff,
+        text: "a note on a kitchen nobody sent",
+        createdAt: at(era, 2),
+      });
+      await world.aRequest({ designId: unsent, createdAt: at(era, 3) });
+      await world.aStatus({
+        designId: unsent,
+        status: "closed",
+        changedBy: staff,
+        changedAt: at(era, 4),
+      });
+
+      const reading = await world.reader.readOne(unsent, "sent-only");
+      const unknown = await world.reader.readOne(
+        `${world.idPrefix}Z`,
+        "sent-only",
+      );
+
+      expect(reading).toEqual({ kind: "none" });
+      expect(reading).toEqual(unknown);
+    });
+  });
+
   describe(`${suiteName}: segments`, () => {
     it("lists a sent kitchen under sent and all, and a draft under drafts and all", async () => {
       const world = await newWorld();
@@ -223,13 +430,22 @@ export function describeStaffKitchenReaderContract(
       const scope = { search: world.marker };
 
       const inSent = idsOf(
-        await world.reader.listPage(queryOf({ ...scope, segment: "sent" })),
+        await world.reader.listPage(
+          queryOf({ ...scope, segment: "sent" }),
+          "sent-or-owned",
+        ),
       );
       const inDrafts = idsOf(
-        await world.reader.listPage(queryOf({ ...scope, segment: "drafts" })),
+        await world.reader.listPage(
+          queryOf({ ...scope, segment: "drafts" }),
+          "sent-or-owned",
+        ),
       );
       const inAll = idsOf(
-        await world.reader.listPage(queryOf({ ...scope, segment: "all" })),
+        await world.reader.listPage(
+          queryOf({ ...scope, segment: "all" }),
+          "sent-or-owned",
+        ),
       );
 
       expect(inSent).toEqual([sent]);
@@ -246,10 +462,17 @@ export function describeStaffKitchenReaderContract(
         updatedAt: at(era, 1),
       });
 
-      const inSent = await world.reader.listPage(queryOf({ segment: "sent" }));
-      const inAll = await world.reader.listPage(queryOf({ segment: "all" }));
+      const inSent = await world.reader.listPage(
+        queryOf({ segment: "sent" }),
+        "sent-or-owned",
+      );
+      const inAll = await world.reader.listPage(
+        queryOf({ segment: "all" }),
+        "sent-or-owned",
+      );
       const inDrafts = await world.reader.listPage(
         queryOf({ segment: "drafts" }),
+        "sent-or-owned",
       );
 
       expect(listedOf(inSent, lead).client).toBeNull();
@@ -267,7 +490,7 @@ export function describeStaffKitchenReaderContract(
 
       const pages = await Promise.all(
         (["sent", "drafts", "all"] as const).map((segment) =>
-          world.reader.listPage(queryOf({ segment })),
+          world.reader.listPage(queryOf({ segment }), "sent-or-owned"),
         ),
       );
 
@@ -288,9 +511,11 @@ export function describeStaffKitchenReaderContract(
 
       const inSent = await world.reader.listPage(
         queryOf({ ...scope, segment: "sent" }),
+        "sent-or-owned",
       );
       const inAll = await world.reader.listPage(
         queryOf({ ...scope, segment: "all" }),
+        "sent-or-owned",
       );
 
       expect(listedOf(inSent, hiddenSent).isHidden).toBe(true);
@@ -316,6 +541,7 @@ export function describeStaffKitchenReaderContract(
       for (const segment of ["sent", "drafts", "all"] as const) {
         const page = await world.reader.listPage(
           queryOf({ segment, search: world.marker }),
+          "sent-or-owned",
         );
         expect(page.kitchens).toEqual([]);
         expect(page.total).toBe(0);
@@ -341,10 +567,16 @@ export function describeStaffKitchenReaderContract(
       const scope = { search: world.marker };
 
       const inSent = idsOf(
-        await world.reader.listPage(queryOf({ ...scope, segment: "sent" })),
+        await world.reader.listPage(
+          queryOf({ ...scope, segment: "sent" }),
+          "sent-or-owned",
+        ),
       );
       const inAll = idsOf(
-        await world.reader.listPage(queryOf({ ...scope, segment: "all" })),
+        await world.reader.listPage(
+          queryOf({ ...scope, segment: "all" }),
+          "sent-or-owned",
+        ),
       );
 
       expect(inSent).toEqual([sentLastChangedFirst, sentFirstChangedLast]);
@@ -367,6 +599,7 @@ export function describeStaffKitchenReaderContract(
 
       const page = await world.reader.listPage(
         queryOf({ search: world.marker }),
+        "sent-or-owned",
       );
 
       expect(idsOf(page)).toEqual([
@@ -392,6 +625,7 @@ export function describeStaffKitchenReaderContract(
       for (const segment of ["drafts", "all"] as const) {
         const page = await world.reader.listPage(
           queryOf({ segment, search: world.marker }),
+          "sent-or-owned",
         );
         expect(idsOf(page)).toEqual(expected);
       }
@@ -416,8 +650,14 @@ export function describeStaffKitchenReaderContract(
         .map((letter) => `${world.idPrefix}${letter}`);
       const query = queryOf({ segment: "drafts", search: world.marker });
 
-      const first = await world.reader.listPage({ ...query, page: 1 });
-      const second = await world.reader.listPage({ ...query, page: 2 });
+      const first = await world.reader.listPage(
+        { ...query, page: 1 },
+        "sent-or-owned",
+      );
+      const second = await world.reader.listPage(
+        { ...query, page: 2 },
+        "sent-or-owned",
+      );
 
       expect(idsOf(first)).toEqual(descending.slice(0, PAGE_SIZE));
       expect(idsOf(second)).toEqual(descending.slice(PAGE_SIZE));
@@ -435,9 +675,18 @@ export function describeStaffKitchenReaderContract(
       }
       const query = queryOf({ segment: "drafts", search: world.marker });
 
-      const first = await world.reader.listPage({ ...query, page: 1 });
-      const second = await world.reader.listPage({ ...query, page: 2 });
-      const third = await world.reader.listPage({ ...query, page: 3 });
+      const first = await world.reader.listPage(
+        { ...query, page: 1 },
+        "sent-or-owned",
+      );
+      const second = await world.reader.listPage(
+        { ...query, page: 2 },
+        "sent-or-owned",
+      );
+      const third = await world.reader.listPage(
+        { ...query, page: 3 },
+        "sent-or-owned",
+      );
 
       expect([
         first.kitchens.length,
@@ -462,6 +711,7 @@ export function describeStaffKitchenReaderContract(
           search: world.marker,
           page: LAST_COUNTABLE_PAGE,
         }),
+        "sent-or-owned",
       );
 
       expect(far.kitchens).toEqual([]);
@@ -481,7 +731,9 @@ export function describeStaffKitchenReaderContract(
       ];
 
       for (const query of refused) {
-        const failure = await failureOf(world.reader.listPage(query));
+        const failure = await failureOf(
+          world.reader.listPage(query, "sent-or-owned"),
+        );
         expect(failure.failure).toBe("invalid-query");
       }
     });
@@ -500,12 +752,15 @@ export function describeStaffKitchenReaderContract(
 
       const byEmailUpper = await world.reader.listPage(
         queryOf({ search: byName.email.toUpperCase() }),
+        "sent-or-owned",
       );
       const byNameMixed = await world.reader.listPage(
         queryOf({ search: `mARIA pOP ${world.marker}` }),
+        "sent-or-owned",
       );
       const byPartOfEmail = await world.reader.listPage(
         queryOf({ search: world.marker.slice(1, -1) }),
+        "sent-or-owned",
       );
 
       expect(idsOf(byEmailUpper)).toEqual([kitchen]);
@@ -527,6 +782,7 @@ export function describeStaffKitchenReaderContract(
 
       const page = await world.reader.listPage(
         queryOf({ search: `Stefan Ionescu ${world.marker}` }),
+        "sent-or-owned",
       );
 
       expect(page.kitchens).toEqual([]);
@@ -560,6 +816,7 @@ export function describeStaffKitchenReaderContract(
 
         const page = await world.reader.listPage(
           queryOf({ search: `${world.marker}${literal}` }),
+          "sent-or-owned",
         );
 
         expect(idsOf(page)).toEqual([literalKitchen]);
@@ -585,9 +842,11 @@ export function describeStaffKitchenReaderContract(
 
       const page = await world.reader.listPage(
         queryOf({ search: `Cucina ${world.marker}` }),
+        "sent-or-owned",
       );
       const leadPage = await world.reader.listPage(
         queryOf({ search: `Lead ${world.marker}` }),
+        "sent-or-owned",
       );
 
       expect(page.kitchens).toEqual([]);
@@ -643,13 +902,20 @@ export function describeStaffKitchenReaderContract(
       const asNew = idsOf(
         await world.reader.listPage(
           queryOf({ ...scope, status: INITIAL_STATUS }),
+          "sent-or-owned",
         ),
       );
       const asContacted = idsOf(
-        await world.reader.listPage(queryOf({ ...scope, status: "contacted" })),
+        await world.reader.listPage(
+          queryOf({ ...scope, status: "contacted" }),
+          "sent-or-owned",
+        ),
       );
       const asClosed = idsOf(
-        await world.reader.listPage(queryOf({ ...scope, status: "closed" })),
+        await world.reader.listPage(
+          queryOf({ ...scope, status: "closed" }),
+          "sent-or-owned",
+        ),
       );
 
       expect(asNew).toEqual([saidNew, untouched]);
@@ -707,6 +973,7 @@ export function describeStaffKitchenReaderContract(
 
       const page = await world.reader.listPage(
         queryOf({ search: `${typed} ${world.marker}` }),
+        "sent-or-owned",
       );
 
       expect(idsOf(page)).toEqual([kitchen]);
@@ -731,6 +998,7 @@ export function describeStaffKitchenReaderContract(
 
       const page = await world.reader.listPage(
         queryOf({ search: `${typedLetter} ${world.marker}` }),
+        "sent-or-owned",
       );
 
       expect(page.kitchens).toEqual([]);
@@ -750,9 +1018,11 @@ export function describeStaffKitchenReaderContract(
 
       const byNormalForm = await world.reader.listPage(
         queryOf({ search: `normal-${world.marker}` }),
+        "sent-or-owned",
       );
       const byTypedForm = await world.reader.listPage(
         queryOf({ search: client.email.slice(0, client.email.indexOf("@")) }),
+        "sent-or-owned",
       );
 
       expect(idsOf(byNormalForm)).toEqual([kitchen]);
@@ -774,6 +1044,7 @@ export function describeStaffKitchenReaderContract(
 
       const page = await world.reader.listPage(
         queryOf({ segment: "drafts", search: world.marker }),
+        "sent-or-owned",
       );
 
       expect(listedOf(page, readable).design?.createdAt).toBe(
@@ -831,6 +1102,7 @@ export function describeStaffKitchenReaderContract(
 
       const page = await world.reader.listPage(
         queryOf({ segment: "all", search: world.marker }),
+        "sent-or-owned",
       );
 
       expect(listedOf(page, draft).sentAt).toBeNull();
@@ -861,6 +1133,7 @@ export function describeStaffKitchenReaderContract(
 
       const page = await world.reader.listPage(
         queryOf({ search: world.marker }),
+        "sent-or-owned",
       );
 
       expect(listedOf(page, owned).client).toEqual({
@@ -891,6 +1164,7 @@ export function describeStaffKitchenReaderContract(
 
       const page = await world.reader.listPage(
         queryOf({ search: world.marker }),
+        "sent-or-owned",
       );
 
       for (const kitchen of [first, second]) {
@@ -912,7 +1186,10 @@ export function describeStaffKitchenReaderContract(
       });
       await world.removeAccount(client.accountId);
 
-      const page = await world.reader.listPage(queryOf({ segment: "sent" }));
+      const page = await world.reader.listPage(
+        queryOf({ segment: "sent" }),
+        "sent-or-owned",
+      );
 
       expect(listedOf(page, orphan).client).toBeNull();
     });
@@ -943,7 +1220,7 @@ export function describeStaffKitchenReaderContract(
 
       const readings = await Promise.all(
         [deletedSent, deletedDraft, visitorDraft, unknown, ...malformed].map(
-          (id) => world.reader.readOne(id),
+          (id) => world.reader.readOne(id, "sent-or-owned"),
         ),
       );
 
@@ -1561,10 +1838,16 @@ function describeChangedAfterSeen(
       const kitchen = await aSentKitchen(world, client, at(world.nextEra(), 1));
       const scope = queryOf({ search: world.marker });
 
-      const before = listedOf(await world.reader.listPage(scope), kitchen);
+      const before = listedOf(
+        await world.reader.listPage(scope, "sent-or-owned"),
+        kitchen,
+      );
       const detailBefore = await foundKitchen(world, kitchen);
       const saved = await world.saveKitchen(kitchen);
-      const after = listedOf(await world.reader.listPage(scope), kitchen);
+      const after = listedOf(
+        await world.reader.listPage(scope, "sent-or-owned"),
+        kitchen,
+      );
       const detailAfter = await foundKitchen(world, kitchen);
 
       expect([
@@ -1593,9 +1876,15 @@ function describeChangedAfterSeen(
       });
       const scope = queryOf({ search: world.marker });
 
-      const sentAgain = listedOf(await world.reader.listPage(scope), kitchen);
+      const sentAgain = listedOf(
+        await world.reader.listPage(scope, "sent-or-owned"),
+        kitchen,
+      );
       await world.saveKitchen(kitchen);
-      const savedAfter = listedOf(await world.reader.listPage(scope), kitchen);
+      const savedAfter = listedOf(
+        await world.reader.listPage(scope, "sent-or-owned"),
+        kitchen,
+      );
 
       expect(sentAgain.isChangedSinceSeen).toBe(false);
       expect(savedAfter.isChangedSinceSeen).toBe(true);
@@ -1607,7 +1896,7 @@ function describeChangedAfterSeen(
       const kitchen = await aSentKitchen(world, client, at(world.nextEra(), 1));
       const scope = queryOf({ search: world.marker });
       const isChanged = async () =>
-        listedOf(await world.reader.listPage(scope), kitchen)
+        listedOf(await world.reader.listPage(scope, "sent-or-owned"), kitchen)
           .isChangedSinceSeen;
       const second = await world.saveKitchen(kitchen);
 
@@ -1645,12 +1934,18 @@ function describeChangedAfterSeen(
 
       await world.markSeen(kitchen, "1");
 
-      const listed = listedOf(await world.reader.listPage(scope), kitchen);
+      const listed = listedOf(
+        await world.reader.listPage(scope, "sent-or-owned"),
+        kitchen,
+      );
       const detail = await foundKitchen(world, kitchen);
-      const onlyChanged = await world.reader.listPage({
-        ...scope,
-        onlyChanged: true,
-      });
+      const onlyChanged = await world.reader.listPage(
+        {
+          ...scope,
+          onlyChanged: true,
+        },
+        "sent-or-owned",
+      );
       expect([listed.isChangedSinceSeen, detail.isChangedSinceSeen]).toEqual([
         false,
         false,
@@ -1664,8 +1959,10 @@ function describeChangedAfterSeen(
       const kitchen = await aSentKitchen(world, client, at(world.nextEra(), 1));
       const scope = queryOf({ search: world.marker });
       const isChanged = async () => ({
-        listed: listedOf(await world.reader.listPage(scope), kitchen)
-          .isChangedSinceSeen,
+        listed: listedOf(
+          await world.reader.listPage(scope, "sent-or-owned"),
+          kitchen,
+        ).isChangedSinceSeen,
         detail: (await foundKitchen(world, kitchen)).isChangedSinceSeen,
       });
 
@@ -1688,7 +1985,8 @@ function describeChangedAfterSeen(
       const ahead = await aSentKitchen(world, client, at(world.nextEra(), 2));
       const scope = queryOf({ search: world.marker });
       const seenAt = async (designId: string) =>
-        listedOf(await world.reader.listPage(scope), designId).seenAt;
+        listedOf(await world.reader.listPage(scope, "sent-or-owned"), designId)
+          .seenAt;
       const second = await world.saveKitchen(kitchen);
 
       const beforeAnyMark = await seenAt(kitchen);
@@ -1718,7 +2016,10 @@ function describeChangedAfterSeen(
       await world.markSeen(draft, "1");
       await world.saveKitchen(draft);
 
-      const listed = listedOf(await world.reader.listPage(scope), draft);
+      const listed = listedOf(
+        await world.reader.listPage(scope, "sent-or-owned"),
+        draft,
+      );
       const detail = await foundKitchen(world, draft);
 
       expect([listed.isChangedSinceSeen, detail.isChangedSinceSeen]).toEqual([
@@ -1740,11 +2041,16 @@ function describeChangedAfterSeen(
 
       const onlyChangedInSent = await world.reader.listPage(
         queryOf({ ...scope, onlyChanged: true }),
+        "sent-or-owned",
       );
       const onlyChangedInAll = await world.reader.listPage(
         queryOf({ ...scope, segment: "all", onlyChanged: true }),
+        "sent-or-owned",
       );
-      const everything = await world.reader.listPage(queryOf(scope));
+      const everything = await world.reader.listPage(
+        queryOf(scope),
+        "sent-or-owned",
+      );
 
       expect(idsOf(onlyChangedInSent)).toEqual([changedNewer, changedOlder]);
       expect(idsOf(onlyChangedInAll)).toEqual([changedNewer, changedOlder]);
@@ -1778,6 +2084,7 @@ function describeChangedAfterSeen(
       for (const segment of ["sent", "all"] as const) {
         const page = await world.reader.listPage(
           queryOf({ segment, onlyChanged: true }),
+          "sent-or-owned",
         );
         expect(page.changedCount, segment).toBe(page.total);
         expect(page.total, segment).toBeGreaterThanOrEqual(1);
@@ -1792,6 +2099,7 @@ function describeChangedAfterSeen(
 
       const page = await world.reader.listPage(
         queryOf({ search: `${world.marker}-no-such-client` }),
+        "sent-or-owned",
       );
 
       expect(page.total).toBe(0);
@@ -1812,6 +2120,7 @@ function describeChangedAfterSeen(
 
       const page = await world.reader.listPage(
         queryOf({ search: world.marker }),
+        "sent-or-owned",
       );
 
       expect(idsOf(page)).toEqual([
@@ -1834,8 +2143,11 @@ function describeChangedAfterSeen(
       }
       const scope = queryOf({ search: world.marker });
 
-      const first = await world.reader.listPage(scope);
-      const second = await world.reader.listPage({ ...scope, page: 2 });
+      const first = await world.reader.listPage(scope, "sent-or-owned");
+      const second = await world.reader.listPage(
+        { ...scope, page: 2 },
+        "sent-or-owned",
+      );
 
       expect(first.kitchens).toHaveLength(20);
       expect(first.total).toBe(21);
@@ -1861,6 +2173,7 @@ function describeChangedAfterSeen(
       for (const segment of ["sent", "drafts", "all"] as const) {
         const page = await world.reader.listPage(
           queryOf({ segment, search: world.marker, onlyChanged: true }),
+          "sent-or-owned",
         );
         expect(page.kitchens, segment).toEqual([]);
         expect(page.total, segment).toBe(0);
@@ -1876,12 +2189,17 @@ function describeChangedAfterSeen(
       await world.saveKitchen(changed);
 
       const counted = await world.reader.countChanged();
-      const unfiltered = await world.reader.listPage(queryOf());
+      const unfiltered = await world.reader.listPage(
+        queryOf(),
+        "sent-or-owned",
+      );
       const narrowed = await world.reader.listPage(
         queryOf({ search: `${world.marker}-no-such-client` }),
+        "sent-or-owned",
       );
       const changedAlone = await world.reader.listPage(
         queryOf({ onlyChanged: true }),
+        "sent-or-owned",
       );
 
       expect(counted).toBe(unfiltered.changedCount);
@@ -1924,10 +2242,13 @@ function describeChangedAfterSeen(
       const world = await newWorld();
 
       const failure = await failureOf(
-        world.reader.listPage({
-          ...queryOf(),
-          onlyChanged: "true" as never,
-        }),
+        world.reader.listPage(
+          {
+            ...queryOf(),
+            onlyChanged: "true" as never,
+          },
+          "sent-or-owned",
+        ),
       );
 
       expect(failure.failure).toBe("invalid-query");
@@ -1946,7 +2267,7 @@ function describeTheChangedCount(
   describe(`${suiteName}: the changed count`, () => {
     async function countsAgree(world: KitchenWorld): Promise<number> {
       const counted = await world.reader.countChanged();
-      const listed = await world.reader.listPage(queryOf());
+      const listed = await world.reader.listPage(queryOf(), "sent-or-owned");
       expect(counted).toBe(listed.changedCount);
       return counted;
     }
@@ -1965,6 +2286,7 @@ function describeTheChangedCount(
       const counted = await world.reader.countChanged();
       const changedAlone = await world.reader.listPage(
         queryOf({ search: world.marker, onlyChanged: true }),
+        "sent-or-owned",
       );
 
       expect(counted - baseline).toBe(changedKitchens);
@@ -2364,15 +2686,25 @@ export function describeStaffKitchenReaderTwoOrganizationContract(
         updatedAt: at(era, 4),
       });
 
-      const pageOfA = await a.reader.listPage(queryOf({ segment: "all" }));
-      const pageOfB = await b.reader.listPage(queryOf({ segment: "all" }));
+      const pageOfA = await a.reader.listPage(
+        queryOf({ segment: "all" }),
+        "sent-or-owned",
+      );
+      const pageOfB = await b.reader.listPage(
+        queryOf({ segment: "all" }),
+        "sent-or-owned",
+      );
 
       expect(sortedIdsOf(pageOfA)).toEqual([ownedByA, leadOfA].sort());
       expect(sortedIdsOf(pageOfB)).toEqual([ownedByB, leadOfB].sort());
       expect([pageOfA.total, pageOfB.total]).toEqual([2, 2]);
       expect(listedOf(pageOfA, leadOfA).client).toBeNull();
-      expect(await a.reader.readOne(ownedByB)).toStrictEqual({ kind: "none" });
-      expect(await a.reader.readOne(leadOfB)).toStrictEqual({ kind: "none" });
+      expect(await a.reader.readOne(ownedByB, "sent-or-owned")).toStrictEqual({
+        kind: "none",
+      });
+      expect(await a.reader.readOne(leadOfB, "sent-or-owned")).toStrictEqual({
+        kind: "none",
+      });
       expect((await foundKitchen(a, leadOfA)).client).toBeNull();
       expect((await foundKitchen(b, ownedByB)).client?.id).toBe(
         clientB.accountId,
@@ -2391,8 +2723,12 @@ export function describeStaffKitchenReaderTwoOrganizationContract(
 
       const pageOfA = await a.reader.listPage(
         queryOf({ segment: "all", onlyChanged: true }),
+        "sent-or-owned",
       );
-      const pageOfB = await b.reader.listPage(queryOf({ segment: "all" }));
+      const pageOfB = await b.reader.listPage(
+        queryOf({ segment: "all" }),
+        "sent-or-owned",
+      );
 
       expect([
         await a.reader.countChanged(),
@@ -2463,8 +2799,14 @@ export function describeStaffKitchenReaderTwoOrganizationContract(
       await b.plantSeenMark(kitchen, own.revision);
 
       const detail = await foundKitchen(a, kitchen);
-      const page = await a.reader.listPage(queryOf({ segment: "all" }));
-      const closed = await a.reader.listPage(queryOf({ status: "closed" }));
+      const page = await a.reader.listPage(
+        queryOf({ segment: "all" }),
+        "sent-or-owned",
+      );
+      const closed = await a.reader.listPage(
+        queryOf({ status: "closed" }),
+        "sent-or-owned",
+      );
 
       expect(detail.status).toEqual({ value: "new", change: null });
       expect(detail.notes).toEqual([]);
@@ -2492,7 +2834,7 @@ export function describeStaffKitchenReaderTwoOrganizationContract(
       expect((await foundKitchen(a, kitchen)).isChangedSinceSeen).toBe(true);
       expect(await a.reader.countChanged()).toBe(1);
       expect(
-        listedOf(await a.reader.listPage(queryOf()), kitchen),
+        listedOf(await a.reader.listPage(queryOf(), "sent-or-owned"), kitchen),
       ).toMatchObject({ isChangedSinceSeen: true, seenAt: null });
     });
 
@@ -2519,7 +2861,10 @@ export function describeStaffKitchenReaderTwoOrganizationContract(
         createdAt: at(era, 3),
       });
 
-      const page = await a.reader.listPage(queryOf({ segment: "all" }));
+      const page = await a.reader.listPage(
+        queryOf({ segment: "all" }),
+        "sent-or-owned",
+      );
       const detail = await foundKitchen(a, kitchen);
 
       expect(idsOf(page)).toEqual([kitchen]);
@@ -2529,7 +2874,9 @@ export function describeStaffKitchenReaderTwoOrganizationContract(
       expect(detail.status?.change?.by).toEqual(gone);
       expect(detail.notes[0]?.author).toEqual(gone);
       expect(
-        sortedIdsOf(await b.reader.listPage(queryOf({ segment: "all" }))),
+        sortedIdsOf(
+          await b.reader.listPage(queryOf({ segment: "all" }), "sent-or-owned"),
+        ),
       ).toEqual([]);
     });
   });

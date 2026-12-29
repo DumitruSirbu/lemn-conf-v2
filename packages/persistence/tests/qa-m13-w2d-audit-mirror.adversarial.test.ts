@@ -243,7 +243,10 @@ describe("the fake audit log mirrors the fake preset store's own audit rows", ()
           const scene = await aScene(4);
           for (const operation of operations) await perform(scene, operation);
 
-          const page = await scene.world.audit.page(FIRST_PAGE);
+          const page = await scene.world.audit.page(
+            FIRST_PAGE,
+            "sent-or-owned",
+          );
 
           expect(page.total).toBe(scene.world.audit.heldEvents().length);
           for (const event of page.events) {
@@ -306,7 +309,10 @@ describe("the fake audit log mirrors the fake preset store's own audit rows", ()
     ]);
 
     for (const action of PRESET_AUDIT_ACTIONS) {
-      const page = await world.audit.page({ ...FIRST_PAGE, action });
+      const page = await world.audit.page(
+        { ...FIRST_PAGE, action },
+        "sent-or-owned",
+      );
 
       expect(page.total, action).toBe(expectedCounts.get(action));
       expect(

@@ -305,6 +305,7 @@ describe.skipIf(!hasLiveDatabase)(
                 designId,
                 displayedRevision: "1",
                 audit,
+                visibility: "sent-or-owned",
               }),
             { repeat: "never" },
           );
@@ -343,6 +344,7 @@ describe.skipIf(!hasLiveDatabase)(
                     sessionTokenHash: sha256Of(pair.a, "session"),
                     idleLifetimeSeconds: IDLE_LIFETIMES,
                   },
+                  visibility: "sent-or-owned",
                 }),
               { repeat: "never" },
             ),

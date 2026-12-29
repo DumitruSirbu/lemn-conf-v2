@@ -376,6 +376,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         designId: kitchen.designId,
         displayedRevision: kitchen.revision,
         audit: auditRecordOf(member, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
       const saved = await world.saveKitchen(kitchen.designId);
       const before = await world.seenMarkOf(kitchen.designId);
@@ -392,6 +393,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             designId: kitchen.designId,
             displayedRevision: saved,
             audit: auditRecordOf(other, KITCHEN_SEEN),
+            visibility: "sent-or-owned",
           }),
           "database",
         );
@@ -425,6 +427,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             designId: kitchen.designId,
             displayedRevision: kitchen.revision,
             audit: auditRecordOf(member, KITCHEN_SEEN),
+            visibility: "sent-or-owned",
           }),
           "database",
         );
@@ -444,6 +447,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         designId: kitchen.designId,
         displayedRevision: kitchen.revision,
         audit: auditRecordOf(member, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       const rows = await sql()`
@@ -472,6 +476,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             designId: kitchen.designId,
             displayedRevision,
             audit: auditRecordOf(member, KITCHEN_SEEN),
+            visibility: "sent-or-owned",
           }),
         ),
       );
@@ -498,6 +503,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         designId: kitchen.designId,
         displayedRevision: saved,
         audit: auditRecordOf(member, KITCHEN_SEEN),
+        visibility: "sent-or-owned",
       });
 
       expect(await read()).toEqual(before);

@@ -218,7 +218,10 @@ async function keptLinesOf(priced: unknown, pricedText?: string) {
 }
 
 async function foundKitchen(designId: string): Promise<StaffKitchenDetail> {
-  const reading = await readerOverTransaction().readOne(designId);
+  const reading = await readerOverTransaction().readOne(
+    designId,
+    "sent-or-owned",
+  );
   if (reading.kind !== "found") throw new Error("the kitchen was not found");
   return reading.kitchen;
 }
@@ -250,7 +253,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const designId = await plantSentKitchen(null);
       await plantRequest(designId, { clientRequestId: aRequestId(), priced });
       const rows = await EXECUTOR_OVER_TRANSACTION.queryOne((scope) =>
-        staffKitchenStatement(scope, designId),
+        staffKitchenStatement(scope, designId, "sent-or-owned"),
       );
       expect(rows).toHaveLength(1);
       return rows[0]?.["priced_cabinet_lines"];
@@ -551,7 +554,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         page: 1,
       };
 
-      const found = await reader.listPage(query);
+      const found = await reader.listPage(query, "sent-or-owned");
       await reader.countChanged();
 
       expect(found.total).toBe(0);

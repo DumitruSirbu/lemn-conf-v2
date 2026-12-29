@@ -138,9 +138,9 @@ describe("the write requests take the members the plan (as amended) names", () =
     >();
   });
 
-  it("a seen mark: the design, the displayed revision and the audit", () => {
+  it("a seen mark: the design, the displayed revision, the audit and the kitchens it may reach", () => {
     expectTypeOf<keyof MarkKitchenSeenRequest>().toEqualTypeOf<
-      "designId" | "displayedRevision" | "audit"
+      "designId" | "displayedRevision" | "audit" | "visibility"
     >();
   });
 });

@@ -80,7 +80,10 @@ async function mountFor(
   screen = await mountInStaffFrame({
     locale,
     page,
-    context: contextOf(role, staffNavigationOf(holder)),
+    context: contextOf(
+      role,
+      staffNavigationOf(holder, { kind: "manufacturer" }),
+    ),
     children: null,
   });
   return screen.container;

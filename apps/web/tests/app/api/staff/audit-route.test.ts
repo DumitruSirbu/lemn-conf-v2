@@ -733,6 +733,7 @@ describe("what a row holds", () => {
       name: "Bucataria din Botanica",
       ownerAccountId: ownerId,
       isDeletedByClient: false,
+      isSent: true,
     });
     const rows: [string, Record<string, unknown> | null][] = [
       ["kitchen-opened", null],
@@ -967,11 +968,13 @@ describe("what a row holds", () => {
       name: "Deleted one",
       ownerAccountId: null,
       isDeletedByClient: true,
+      isSent: true,
     });
     auditWorld.nameDesign(orphan, {
       name: "Lead",
       ownerAccountId: null,
       isDeletedByClient: false,
+      isSent: true,
     });
     for (const designId of [deleted, orphan, missing]) {
       plantEvent(auditWorld, { actorAccountId: account.id, designId });

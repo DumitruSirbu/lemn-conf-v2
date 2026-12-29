@@ -271,7 +271,9 @@ describe("a day is YYYY-MM-DD and a day the calendar has", () => {
     async (day) => {
       const request = requestOf(`from=${day}&to=${day}`);
 
-      await expect(portOf().page(request)).resolves.toBeDefined();
+      await expect(
+        portOf().page(request, "sent-or-owned"),
+      ).resolves.toBeDefined();
     },
   );
 
@@ -511,7 +513,9 @@ describe("what the reader accepts is what the port accepts, and what the calenda
           }
           expect(reading.ok).toBe(true);
           if (!reading.ok) return;
-          await expect(portOf().page(reading.request)).resolves.toMatchObject({
+          await expect(
+            portOf().page(reading.request, "sent-or-owned"),
+          ).resolves.toMatchObject({
             page: reading.request.page,
           });
           expect(reading.request.page).toBe(page === "" ? 1 : Number(page));

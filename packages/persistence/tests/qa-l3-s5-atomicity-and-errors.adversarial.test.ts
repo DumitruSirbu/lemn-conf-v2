@@ -306,6 +306,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
               session: staff.session,
               designId,
               text: NOTE_SECRET,
+              visibility: "sent-or-owned",
             }),
           )) as StaffKitchenActionError;
 
@@ -353,6 +354,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
               designId,
               status: "closed",
               seenStatus: stored ?? "new",
+              visibility: "sent-or-owned",
             }),
           )) as StaffKitchenActionError;
 
@@ -383,7 +385,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         await withPlanted([unhideConstraint(designId)], async () => {
           const failure = (await rejectionOf(
-            store().unhide({ session: staff.session, designId }),
+            store().unhide({
+              session: staff.session,
+              designId,
+              visibility: "sent-or-owned",
+            }),
           )) as StaffKitchenActionError;
 
           expect(failure.failure).toBe("database");
@@ -426,6 +432,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
                 session: staff.session,
                 designId: scoped,
                 text: NOTE_SECRET,
+                visibility: "sent-or-owned",
               }),
             ),
             rejectionOf(
@@ -434,10 +441,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
                 designId: scoped,
                 status: "closed",
                 seenStatus: "contacted",
+                visibility: "sent-or-owned",
               }),
             ),
             rejectionOf(
-              store().unhide({ session: staff.session, designId: scoped }),
+              store().unhide({
+                session: staff.session,
+                designId: scoped,
+                visibility: "sent-or-owned",
+              }),
             ),
           ]);
 
@@ -462,6 +474,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           const onControl = await store().unhide({
             session: staff.session,
             designId: control,
+            visibility: "sent-or-owned",
           });
           expect(onControl).toEqual({ kind: "unhidden" });
         });
@@ -481,20 +494,31 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           session: staff.session,
           designId,
           text: NOTE_SECRET,
+          visibility: "sent-or-owned",
         });
         await store().setStatus({
           session: staff.session,
           designId,
           status: "contacted",
           seenStatus: "new",
+          visibility: "sent-or-owned",
         });
-        await store().unhide({ session: staff.session, designId });
-        await store().unhide({ session: staff.session, designId });
+        await store().unhide({
+          session: staff.session,
+          designId,
+          visibility: "sent-or-owned",
+        });
+        await store().unhide({
+          session: staff.session,
+          designId,
+          visibility: "sent-or-owned",
+        });
         await rejectionOf(
           store().addNote({
             session: { ...staff.session, sessionTokenHash: "f".repeat(64) },
             designId,
             text: NOTE_SECRET,
+            visibility: "sent-or-owned",
           }),
         );
 

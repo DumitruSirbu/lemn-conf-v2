@@ -49,6 +49,7 @@ interface HeldDesign {
   readonly name: string | null;
   readonly ownerAccountId: string | null;
   readonly isDeletedByClient: boolean;
+  readonly isSent: boolean;
 }
 
 /**
@@ -135,12 +136,18 @@ function newFakeWorld(
       accounts.set(accountId, { email, name: null, role: "client" });
       return Promise.resolve({ accountId, email });
     },
-    aKitchen({ client, name, isDeletedByClient = false }): Promise<Kitchen> {
+    aKitchen({
+      client,
+      name,
+      isDeletedByClient = false,
+      isSent = false,
+    }): Promise<Kitchen> {
       const designId = nanoid();
       designs.set(designId, {
         name,
         ownerAccountId: client?.accountId ?? null,
         isDeletedByClient,
+        isSent,
       });
       return Promise.resolve({ designId, name, client });
     },
@@ -290,13 +297,16 @@ describe("FakeStaffAuditStore: the preset a preset row names", () => {
       action: "preset-hidden",
       detail,
     });
-    return world.fake.page({
-      actorAccountId: member.accountId,
-      action: null,
-      occurredFrom: null,
-      occurredBefore: null,
-      page: 1,
-    });
+    return world.fake.page(
+      {
+        actorAccountId: member.accountId,
+        action: null,
+        occurredFrom: null,
+        occurredBefore: null,
+        page: 1,
+      },
+      "sent-or-owned",
+    );
   }
 
   it("has a null name and no facts once the preset is deleted", async () => {

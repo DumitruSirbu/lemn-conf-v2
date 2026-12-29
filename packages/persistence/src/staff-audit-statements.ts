@@ -1,3 +1,6 @@
+import { includesUnsentKitchens } from "@lemnaria/configurator-domain";
+import type { StaffKitchenVisibility } from "@lemnaria/configurator-domain";
+
 import type { StatementScope } from "./scoped-executor.js";
 import {
   STAFF_AUDIT_PAGE_SIZE,
@@ -23,12 +26,17 @@ import type { StaffAuditPageRequest } from "./staff-audit-store.js";
  * was deleted leaves the row, with a null name. A kitchen its client deleted is not resolved, as the staff area refuses
  * it everywhere. Whether a row is a preset action is the domain's reading, made after the statement
  * (`presetIdNamedBy`).
+ *
+ * Under `sent-only` the `filtered` CTE leaves out a row naming a kitchen that exists and was never sent, so `total` and
+ * the paging agree; a row naming a missing or sent-then-deleted kitchen stays (see ADR 0173).
  */
 export function staffAuditPageStatement<Statement>(
   scope: StatementScope<Statement>,
   request: StaffAuditPageRequest,
+  visibility: StaffKitchenVisibility,
 ): Statement {
   const { organizationId } = scope;
+  const includesUnsent = includesUnsentKitchens(visibility);
   const { actorAccountId, action } = request;
   const from = request.occurredFrom?.toISOString() ?? null;
   const before = request.occurredBefore?.toISOString() ?? null;
@@ -41,6 +49,10 @@ export function staffAuditPageStatement<Statement>(
         and (${action}::text is null or e.action = ${action}::text)
         and (${from}::timestamptz is null or e.occurred_at >= ${from}::timestamptz)
         and (${before}::timestamptz is null or e.occurred_at < ${before}::timestamptz)
+        and (${includesUnsent}::boolean or not exists (
+          select 1 from designs u
+          where u.organization_id = ${organizationId}::bigint and u.id = e.design_id and u.sent_at is null
+        ))
     )
     select t.total, p.id, p.occurred_ms, p.action, p.detail,
       p.actor_account_id, p.actor_email, p.actor_name,

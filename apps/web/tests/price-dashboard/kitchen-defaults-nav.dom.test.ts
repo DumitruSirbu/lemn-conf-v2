@@ -66,9 +66,10 @@ describe("the menu entry", () => {
   it("is built: the closed list of catalog pages is the menu's, and defaults has its page", () => {
     expect(BUILT_CATALOG_PAGES).toContain("defaults");
     expect(
-      staffNavigationOf(ADMINISTRATOR, BUILT_CATALOG_PAGES).filter(
-        (page) => page === "defaults",
-      ),
+      staffNavigationOf(ADMINISTRATOR, {
+        kind: "manufacturer",
+        builtPages: BUILT_CATALOG_PAGES,
+      }).filter((page) => page === "defaults"),
     ).toEqual(["defaults"]);
   });
 
@@ -76,7 +77,10 @@ describe("the menu entry", () => {
     const withoutDefaults = CATALOG_PAGES.filter((page) => page !== "defaults");
 
     const links = await menuLinks(
-      staffNavigationOf(ADMINISTRATOR, ["kitchens", ...withoutDefaults]),
+      staffNavigationOf(ADMINISTRATOR, {
+        kind: "manufacturer",
+        builtPages: ["kitchens", ...withoutDefaults],
+      }),
     );
 
     expect(links.map((link) => link.name)).not.toContain(DEFAULTS_NAME);
@@ -87,7 +91,10 @@ describe("the menu entry", () => {
 
   it("is offered once built, linked to its page, and stands after Dulapuri's pages in the closed list's order", async () => {
     const links = await menuLinks(
-      staffNavigationOf(ADMINISTRATOR, ["cabinets", "defaults"]),
+      staffNavigationOf(ADMINISTRATOR, {
+        kind: "manufacturer",
+        builtPages: ["cabinets", "defaults"],
+      }),
     );
 
     expect(links.map((link) => link.name)).toEqual([
@@ -99,7 +106,10 @@ describe("the menu entry", () => {
 
   it("stands in the closed list's order whatever order the built list is given in", () => {
     expect(
-      staffNavigationOf(ADMINISTRATOR, ["publish", "defaults", "cabinets"]),
+      staffNavigationOf(ADMINISTRATOR, {
+        kind: "manufacturer",
+        builtPages: ["publish", "defaults", "cabinets"],
+      }),
     ).toEqual(["cabinets", "defaults", "publish"]);
   });
 
@@ -107,7 +117,7 @@ describe("the menu entry", () => {
     expect(
       staffNavigationOf(
         { role: "operator", isEmailVerified: true },
-        BUILT_CATALOG_PAGES,
+        { kind: "manufacturer", builtPages: BUILT_CATALOG_PAGES },
       ),
     ).not.toContain("defaults");
   });

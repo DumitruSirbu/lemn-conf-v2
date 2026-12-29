@@ -80,11 +80,11 @@ export function freshAuditPageWorld(): AuditPageWorld {
     decoratePage: undefined,
     presetColumnsOf: undefined,
     port: {
-      page: async (request) => {
+      page: async (request, visibility) => {
         calls.push("audit.page");
         pageRequests.push(request);
         if (world.failPage) throw new Error(DRIVER_FAILURE_MARKER);
-        const page = await store.page(request);
+        const page = await store.page(request, visibility);
         return world.decoratePage === undefined
           ? page
           : world.decoratePage(page);

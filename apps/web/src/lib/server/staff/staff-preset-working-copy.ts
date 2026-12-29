@@ -7,6 +7,7 @@ import {
   StaffPresetStoreError,
   type BindWorkingCopyResult,
   type OrganizationId,
+  type OrganizationKind,
 } from "@lemnaria/persistence";
 
 import { answerUnavailableOnFailure } from "@/lib/server/account/account-request";
@@ -37,6 +38,7 @@ export const STAFF_PRESET_WORKING_COPY_EVENT =
 
 export interface StaffPresetWorkingCopyRequest {
   readonly organization: OrganizationId;
+  readonly organizationKind: OrganizationKind;
   /** Read for its cookies and headers only, never its body. */
   readonly request: NextRequest;
   /** The URL segment as it arrived: its shape is judged here. */
@@ -58,6 +60,7 @@ export async function startWorkingCopyAsStaff(
   const event = STAFF_PRESET_WORKING_COPY_EVENT;
   const admission = await admitStaffUnder({
     organization,
+    organizationKind: input.organizationKind,
     request: {
       cookies: request.cookies,
       event,

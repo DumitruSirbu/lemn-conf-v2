@@ -2,6 +2,7 @@ import { isRequestStatus } from "@lemnaria/configurator-domain";
 import type {
   RequestStatus,
   StaffAuditEntry,
+  StaffKitchenVisibility,
 } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 
@@ -114,7 +115,7 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
   }
 
   async addNote(request: AddStaffNoteRequest): Promise<AddStaffNoteResult> {
-    const { session, designId, text } = request;
+    const { session, designId, text, visibility } = request;
     requireJudgedNoteText(text);
     if (!isActionableDesignId(designId)) return { kind: "kitchen-not-found" };
     const audit = prepareAudit(ADD_NOTE, session, designId, {
@@ -123,7 +124,13 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
     });
     const noteId = nanoid();
     const outcome = await this.commit(ADD_NOTE, audit, (scope) =>
-      addNoteStatement(scope, { noteId, designId, text, session: audit }),
+      addNoteStatement(scope, {
+        noteId,
+        designId,
+        text,
+        session: audit,
+        visibility,
+      }),
     );
     if (outcome.kind === "refused") return { kind: "kitchen-not-found" };
     return { kind: "added", note: noteFrom(outcome.writeRows, noteId, text) };
@@ -140,7 +147,7 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
   async setStatus(
     request: SetRequestStatusRequest,
   ): Promise<SetRequestStatusResult> {
-    const { session, designId, status, seenStatus } = request;
+    const { session, designId, status, seenStatus, visibility } = request;
     requireListedRequestStatus(status);
     requireListedSeenStatus(seenStatus);
     if (!isActionableDesignId(designId)) return { kind: "kitchen-not-found" };
@@ -148,7 +155,7 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
       action: "status-changed",
       detail: { from: "new", to: status },
     });
-    const found = await this.readStatusFacts(designId, checked);
+    const found = await this.readStatusFacts(designId, checked, visibility);
     const decision = decideStatusSave({
       kitchen: found.kitchen,
       requested: status,
@@ -168,20 +175,21 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
         status,
         expectedStored: decision.expectedStored,
         session: audit,
+        visibility,
       }),
     );
     return savedOrRefused(outcome, status);
   }
 
   async unhide(request: UnhideKitchenRequest): Promise<UnhideKitchenResult> {
-    const { session, designId } = request;
+    const { session, designId, visibility } = request;
     if (!isActionableDesignId(designId)) return { kind: "kitchen-not-found" };
     const audit = prepareAudit(UNHIDE, session, designId, {
       action: "kitchen-unhidden",
       detail: null,
     });
     const outcome = await this.commit(UNHIDE, audit, (scope) =>
-      unhideStatement(scope, designId),
+      unhideStatement(scope, designId, visibility),
     );
     if (outcome.kind === "committed") {
       requireUnhiddenRow(outcome.writeRows, designId);
@@ -197,10 +205,11 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
   private async readStatusFacts(
     designId: string,
     session: StaffActingSession,
+    visibility: StaffKitchenVisibility,
   ): Promise<StatusFacts> {
     const input = sessionStatementInputOf(session);
     const rows = await this.queryRows(SET_STATUS, (scope) =>
-      statusFactsStatement(scope, designId, input),
+      statusFactsStatement(scope, designId, input, visibility),
     );
     return statusFactsFrom(rows);
   }

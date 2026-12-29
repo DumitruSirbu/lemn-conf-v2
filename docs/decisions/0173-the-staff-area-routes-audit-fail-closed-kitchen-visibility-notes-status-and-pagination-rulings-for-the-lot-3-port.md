@@ -288,3 +288,14 @@ kitchens is W5's note on this record.
 - `admitStaff` stays organization-agnostic until W4b; a cross-organization session fails closed at the audit commit
   (organization-scoped liveness, not recorded, 503). Only the changed-count read leaks until W4b (QA-W5-2).
   [doc-quoted: W5 logic review, open-items]
+
+## Note, 2026-12-29 — which kitchens staff see depends on the organization's kind
+
+A manufacturer's staff see what this record says: sent kitchens and the account-owned drafts. The consumer organization's
+staff see **only sent kitchens** (owner's decision under delegation, M20 Q5): an unsent one answers like an unknown id on
+every staff read and write, and the audit list leaves out rows that name one. The kind decides, and any kind but
+`manufacturer` gets the narrow rule. The value is a required argument of each persistence call, so a new caller cannot
+omit it. A row naming an unsent kitchen that was hard-deleted is listed again, with its id; nothing deletes a design.
+
+The consumer organization also has no price API: `api/staff/prices/*` answers `404`, except that `HEAD` (`405`) and the
+cross-site, media-type and body-size guards answer first, for every organization.

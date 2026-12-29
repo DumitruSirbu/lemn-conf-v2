@@ -5,7 +5,7 @@ import { hasLocale } from "next-intl";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 
 import type { Capability } from "@lemnaria/configurator-domain";
-import type { OrganizationId } from "@lemnaria/persistence";
+import type { OrganizationId, OrganizationKind } from "@lemnaria/persistence";
 
 import type { LoginArrival } from "@/account/login-arrival";
 import { routing, type AppLocale } from "@/i18n/routing";
@@ -42,12 +42,22 @@ export type SignedInPageRead =
       readonly session: SignedInSession;
       /** The organization the gate read the session under, for the page's own reads to use (ADR 0197 decision 6). */
       readonly organization: OrganizationId;
+      readonly organizationKind: OrganizationKind;
     }
   /** A live session whose account may not open this page. The page draws the 403 screen, never "session expired". */
   | { readonly kind: "forbidden" }
   /** The session store could not be read, so nobody can say whether the session is live. The page draws a notice
    *  and sends no one to sign in. */
   | { readonly kind: "unavailable" };
+
+/** Whether an organization of this kind has the page at all. */
+type PageOfKind = (kind: OrganizationKind) => boolean;
+
+interface SessionRead {
+  readonly session: CurrentSession;
+  readonly organization: OrganizationId;
+  readonly organizationKind: OrganizationKind;
+}
 
 /**
  * Four answers, told by whether the request carried a session cookie and what the session store says of it:
@@ -63,26 +73,29 @@ export type SignedInPageRead =
  *
  * The locale is checked here, not trusted: one that is not the site's is a `404`. So is a host that maps to no
  * organization, before the session is read. The session is read under the organization the host resolves, so a cookie
- * another organization issued reads as no live session. The redirect throws the framework's own signal, so it is
+ * another organization issued reads as no live session. A page the organization's kind does not have (`hasPage`) is a
+ * `404` for every caller, decided before the session is read. The redirect throws the framework's own signal, so it is
  * never called inside a `try`.
  */
 export async function readSignedInPage({
   locale,
   capability,
+  hasPage,
 }: {
   locale: string;
   capability: Capability;
+  hasPage?: PageOfKind | undefined;
 }): Promise<SignedInPageRead> {
   if (!hasLocale(routing.locales, locale)) notFound();
   const cookieStore = await cookies();
-  const read = await sessionOrUndefined(cookieStore);
+  const read = await sessionOrUndefined(cookieStore, hasPage);
   if (read === undefined) return { kind: "unavailable" };
-  const { session, organization } = read;
+  const { session, organization, organizationKind } = read;
   if (session.kind === "anonymous") {
     return redirectToLogin(locale, carriesSessionCookie(cookieStore));
   }
   return requireCapability(session, capability).kind === "allowed"
-    ? { kind: "signed-in", session, organization }
+    ? { kind: "signed-in", session, organization, organizationKind }
     : { kind: "forbidden" };
 }
 
@@ -93,15 +106,15 @@ export async function readSignedInPage({
  */
 async function sessionOrUndefined(
   cookieStore: SessionCookieReader,
-): Promise<
-  { session: CurrentSession; organization: OrganizationId } | undefined
-> {
+  hasPage: PageOfKind | undefined,
+): Promise<SessionRead | undefined> {
   let organizationId: LoggedOrganization = UNRESOLVED_ORGANIZATION;
   try {
-    const { id: organization } = await resolveRequestOrganization();
+    const { id: organization, kind } = await resolveRequestOrganization();
     organizationId = organization;
+    if (hasPage?.(kind) === false) notFound();
     const session = await readCurrentSessionOrThrow(organization, cookieStore);
-    return { session, organization };
+    return { session, organization, organizationKind: kind };
   } catch (failure) {
     unstable_rethrow(failure);
     if (failure instanceof OrganizationSuspendedError) throw failure;
