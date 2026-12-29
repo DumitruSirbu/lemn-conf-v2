@@ -790,3 +790,9 @@ materials and three hardware levels (Standard, Hettich, Blum)?"* The owner:
 - ADR 0148 (the review's refusals and its *"Cere oferta"* call to action) and ADR 0150 (the contact request) **stand for
   manufacturer organizations**. For consumer organizations they are to be narrowed by W7's own record when it is built. They
   are **not** amended here, because nothing replacing them exists yet.
+
+## Dated note — 2026-12-28, on the notes of 2026-12-23 for M23 (the earlier text is not edited)
+
+M23's notes above say "built on M23's branch, not merged; database checks pending". The code is on `main` since 2026-12-27
+(pull request 40, `f6c8bd60`), after its migrations (pull request 39), and its database tests pass in GitHub's run of the
+merged commit. Production does not set `TRUSTED_HOST_SOURCE` [run: variable names listed, 2026-12-27]; preview was not checked.
