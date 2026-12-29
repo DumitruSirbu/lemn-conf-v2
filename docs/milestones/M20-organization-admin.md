@@ -1,11 +1,14 @@
 # M20 — Organization admin (launch step L3)
 
-> **STATUS: PLANNED — written 2026-12-12, re-checked 2026-12-27.** W0 built on local branch `m20-organization-admin`, unwired, not pushed.
-> **W1 is built** (2026-12-29, both slices, on the same branch, not pushed): pages, navigation, the capability
+> **STATUS: IN PROGRESS — written 2026-12-12, re-checked 2026-12-27, updated 2026-12-30.** W0 and W1 are merged into `main`
+> (PR #44, merge `f5b2503c`; PRs #45, #46 also merged). **W3 is partly built** on `claude/m20-w3-w4` (not pushed): S1, S2, S4
+> and review fixes committed; S3a, S3b and S5 not built (owner approvals and a database; see the
+> [W3 plan](M20-W3-first-run-plan.md) status). W4 not started.
+> **W1 was built** (2026-12-29, both slices): pages, navigation, the capability
 > census, the price APIs' `404` and the consumer organization's sent-only kitchens (ADR 0173, note of 2026-12-29).
 > The new SQL has not run against Postgres. The `settings` and `team` page names arrive with their screens (W4, W6);
 > the consumer list's always-empty "drafts" segment is W3's.
-> W3 to W7 not started; their gate is [M23](M23-organization-sign-up.md) (merged, PR 40). **W2 (platform translations) merges
+> W4 to W7 not started; their gate is [M23](M23-organization-sign-up.md) (merged, PR 40). **W2 (platform translations) merges
 > by itself, after M20's close**, when production serves by host (§5.2).
 > Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0, row L3; backlog 381, 346 (name and logo only), 347.
 > Governing records: ADR 0197, 0172, 0173, 0178, 0186, 0188, 0201, 0202 (Proposed). Every wave follows

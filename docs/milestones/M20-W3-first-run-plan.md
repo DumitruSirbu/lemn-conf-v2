@@ -1,6 +1,12 @@
 # M20 W3 — First run: dispatch plan
 
-> **STATUS: PLANNED, 2026-12-30.** Branch `claude/m20-w3-w4`, cut from `origin/main` `7a67280d` (W0 and W1 merged in
+> **STATUS: IN PROGRESS, 2026-12-30.** Built and committed: S1 and S2 `a24b01dc`, S4 page census `6a625f5e`, review fixes
+> `dab50618` (R1.1 to R1.3, R1.6, R1.7; hooks ran on every commit). QA on S1 and S2: web 2033 files, 52823 passed, 3 skipped;
+> domain 587 files, 16848 passed, 1 skipped. After the fixes: affected tests (196 files / 6982 passed; 5 files / 138 passed
+> after the last edit), web typecheck, eslint on changed files, `format:check` pass; full suites, `ci:local`, e2e not run.
+> R1.8: W1's `qa-m20-w1-kind-gate` edited additively. **Not built:** S3a, S3b (wait on the owner's approval of the drawing
+> and ro/ru copy, Q5; Q2 open, option A built, B recommended); S5 (waits on the owner's yes to a database, Q1). W4 not
+> started. Original header follows. Branch `claude/m20-w3-w4`, cut from `origin/main` `7a67280d` (W0 and W1 merged in
 > PR #44). Parent: [M20](M20-organization-admin.md) §5.3, §6 row W3, §7 W3. **Tier: Light + visual, one combined
 > reviewer** (M20 §6). Nothing here was run; no database was read.
 
