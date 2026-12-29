@@ -198,3 +198,9 @@ settings cannot be read, or there is no host source, the offer is the fixed pair
 Lemnaria's `/` still gets Romanian, its menu is unchanged and `/en` is not offered. The English pull request must prove it with
 settings readable, unreadable and with no host source. Drafts are outside the repository, in the shared notes folder (not read by
 the scribe for this note).
+
+## Dated note — 2026-12-28 (the text above is not edited)
+
+The code this record describes is on `main` since 2026-12-27 (pull request 40, `f6c8bd60`), and its database tests pass in
+GitHub's run of the merged commit. The status line's "unpushed, unmerged; database checks pending" is therefore out of date.
+**The record stays Proposed:** merging is not the owner's ruling on it.

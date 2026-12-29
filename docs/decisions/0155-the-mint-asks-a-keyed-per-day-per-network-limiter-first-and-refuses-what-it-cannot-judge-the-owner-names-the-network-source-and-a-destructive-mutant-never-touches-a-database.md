@@ -350,3 +350,7 @@ equals `MINT_LIMIT_REACHED`. A consumer organization's mint can now also answer 
 each compared exactly. Everything else in decision 9 holds: any other 429 is still the failure it was, with its retry;
 the day's-limit failure is not retried and offers no retry; the `limited` hand-off is the same one. The client reads the
 429's body once and compares it with both codes. A near miss of either code is not the limit.
+
+## Dated note — 2026-12-29, on the M21 W4 note of 2026-12-27 (the earlier text is not edited)
+
+That note says the code is not merged. It is on `main` and live since 2026-12-28 (pull request 42, `b5eaa554`; ADR 0204).

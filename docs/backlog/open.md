@@ -84,7 +84,7 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## 442. The whole price book still reaches a consumer page's data — RECORDED 2026-12-27 (M21 W5 close; W5 plan N3, §3.a row 12)
 
-**What.** [doc: W5 plan §3.a row 12, §10 N3] W5 hides prices at render time by a display value decided on the server. `withActivePriceBook` still passes the whole active book to the client as a prop, so it travels in the page payload of every page it wraps. Today organization 1 has no book to ship (W5 plan F1), so nothing leaks. **Must be settled before any consumer organization gets a price book:** either the book is not handed to a consumer page, or the owner accepts that the payload carries it. W7's plan recommends a price-free catalogue instead of seeding a book, so none would be needed; that is a recommendation in a plan, not built. **Dated 2026-12-28:** W7 built that catalogue on the branch `claude/m21-free-limits-aef6a8` (not merged; [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md) decision 1), so no book is needed. This item **stays open**: it still binds if a book is ever seeded for a consumer organization. **Owner:** unassigned.
+**What.** [doc: W5 plan §3.a row 12, §10 N3] W5 hides prices at render time by a display value decided on the server. `withActivePriceBook` still passes the whole active book to the client as a prop, so it travels in the page payload of every page it wraps. Today organization 1 has no book to ship (W5 plan F1), so nothing leaks. **Must be settled before any consumer organization gets a price book:** either the book is not handed to a consumer page, or the owner accepts that the payload carries it. W7's plan recommends a price-free catalogue instead of seeding a book, so none would be needed; that is a recommendation in a plan, not built. **Dated 2026-12-28:** W7 built that catalogue (on `main` since PR #42, `b5eaa554`; [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md) decision 1), so no book is needed. This item **stays open**: it still binds if a book is ever seeded for a consumer organization. **Owner:** unassigned.
 
 
 ## 440. The rule "one organization's failure fails the night" exists in three copies — RECORDED 2026-12-25 (M21 W3 offline part)
@@ -2520,6 +2520,11 @@ cookie's thirty days then run from the last design created unless the lifetime i
 server enforces for every browser; browsers cap a lifetime near 400 days [recalled]). **A second measurement, with the limiter in place:** 0 of
 100 rounds [QA-run, one sample], against the triage's 12 of 100 before it; **0 of 100 is not a fix.** Until decided the two-tab spec stays unskipped, and 8T's gate
 cannot be ticked unless the owner accepts the residual. [ADR 0155](../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md), *Q35*.
+
+**Dated note, 2026-12-28 [run: GitHub's log of run 52176751903, `main` at `f6c8bd60`].** Seen on a CI runner for the first time
+in this entry: "release timing, round 3" of `qa-7e3b-s6-lock.adversarial.e2e.spec.ts` (mobile shard 6 of 14) passed its
+cookie assertion and then read one of its designs as `404`, not writable. The same code had passed every
+mobile shard on pull request 40 on 2026-12-27, about an hour earlier. That it is this race is **inferred** from the signature; no trace was read. It turns `main` red.
 
 ## 92. SEC-U1.1 — the largest storable design row grows to 523,972 bytes — FOUND 2026-09-29, DEFERRED TO M8's LAUNCH GATE
 

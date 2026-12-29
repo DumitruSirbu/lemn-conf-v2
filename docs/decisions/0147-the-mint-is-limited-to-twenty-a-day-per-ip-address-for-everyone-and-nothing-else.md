@@ -291,3 +291,7 @@ amendment. The coordinator ran web `tests/lib/server/entitlement`, `tests/app/ap
 
 The owner also accepted, for now, that several confirmed accounts of one person have several allowances: the allowance
 is per account, bounded by this record's per-network bucket and the registration limits.
+
+## Dated note — 2026-12-29, on the M21 W4 amendment of 2026-12-27 (the earlier text is not edited)
+
+That amendment says the code is not merged. It is on `main` and live since 2026-12-28 (pull request 42, `b5eaa554`; ADR 0204).

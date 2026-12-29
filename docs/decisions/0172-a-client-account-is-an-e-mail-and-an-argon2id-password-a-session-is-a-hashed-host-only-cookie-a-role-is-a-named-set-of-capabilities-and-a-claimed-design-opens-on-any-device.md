@@ -1240,3 +1240,7 @@ Same sources as the note above, plus `apps/web/src/lib/server/entitlement/premiu
 - **When.** Only when the candidate holds a gated or unresolved body; the stored row is then read under the save's own
   credential, so a caller who could not write the design gets today's 403 or 409, never the 422. The pass is read only
   when premium is added. A pass that cannot be read answers 503 and writes nothing.
+
+## Dated note — 2026-12-29, on the M21 W4 note of 2026-12-27 (the earlier text is not edited)
+
+That note says the code is not merged. It is on `main` and live since 2026-12-28 (pull request 42, `b5eaa554`; ADR 0204).
