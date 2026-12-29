@@ -1,5 +1,8 @@
 # M21 W4 — The server checks: dispatch plan
 
+> **Closed 2026-12-28, archived. Do not read this to act.** M21 is merged (PR #42, `b5eaa554`) and live on preview and
+> production. Live knowledge: ADR 0204, ADR 0207, ADR 0197 (dated notes of 2026-12-27) and [`STATUS.md`](../../STATUS.md).
+
 > **STATUS: DONE ON THE BRANCH, 2026-12-27. Not pushed, not merged, not on preview or production.** Planned
 > 2026-12-26 at `44f45605`; built on `claude/m21-free-limits-aef6a8`. Outcome, evidence and deviations: §11. The text
 > below is the plan as written, with the corrections marked *Corrected 2026-12-27* in §2.6, §2.7, §9 and §10.

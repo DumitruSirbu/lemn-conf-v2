@@ -15,9 +15,9 @@
 > `i18n/content.ts` and three `tests/translations/*` files. So this plan cites **symbols**, and line numbers only as
 > read with `git show 3ca37f48:<path>`. W7 S6 adds four `review.document.*` keys (`download`, `preparing`, `open`,
 > `failed`) that are **not yet committed**; every count below excludes them.
-> Parent: [the M21 plan](M21-consumer-organization-free-limits-and-premium-cabinet-types.md) §1, §5 (W6 row), §6.6,
-> §7 (W6 row), §8 W6-1, W6-2. Models: [`M21-W5-editor-plan.md`](M21-W5-editor-plan.md),
-> [`M21-consumer-pdf-plan.md`](M21-consumer-pdf-plan.md).
+> Parent: [the M21 plan](done/M21-consumer-organization-free-limits-and-premium-cabinet-types.md) §1, §5 (W6 row), §6.6,
+> §7 (W6 row), §8 W6-1, W6-2. Models: [`M21-W5-editor-plan.md`](done/M21-W5-editor-plan.md),
+> [`M21-consumer-pdf-plan.md`](done/M21-consumer-pdf-plan.md).
 > **This plan corrects the parent in four places (§2, last table):**
 >
 > - W6 depends on M23 W2's languages per organization.
