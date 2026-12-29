@@ -25,6 +25,16 @@ export const ALLOWED_TEST_DATABASE_NAMES: readonly string[] = [
   // name it is NOT a staging environment: every live-suite run deletes design rows from it, and allowlisting a name is
   // what authorises deletion there.
   "lemn-conf-v2-staging",
+  // One per CI persistence job, on the same Neon branch as the database above, so the jobs do not queue for one
+  // test-schema lock. Created for CI alone; a new shard number needs a new database and its name here.
+  "lemn_conf_ci_exclusive_1",
+  "lemn_conf_ci_exclusive_2",
+  "lemn_conf_ci_exclusive_3",
+  "lemn_conf_ci_shard_1",
+  "lemn_conf_ci_shard_2",
+  "lemn_conf_ci_shard_3",
+  "lemn_conf_ci_shard_4",
+  "lemn_conf_ci_shard_5",
 ];
 
 /** The name a test URL derives to when none is supplied. Allowlisted by construction. */

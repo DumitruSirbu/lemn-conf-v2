@@ -192,78 +192,39 @@ jobs:
   # As one serial leg it outgrew its 45 minutes: cancelled at the ceiling on every run from
   # 2026-11-07, with 99 of 207 files done in run 43196066536.
   #
-  # **Why by lock mode and not plain `--shard`.** Live files share one Neon database and hold an
-  # advisory lock for their whole run; an exclusive holder blocks every other live file, and a
-  # waiter fails after `TEST_SCHEMA_LOCK_WAIT_BOUND_MS` (180 s). Exclusive holds reach 235 s, so a
-  # hash-based shard that ran one beside other live files would fail them on the lock. Here the
-  # exclusive files run alone and first; the rest share the lock and run five ways at once, so no
-  # job ever waits on another.
+  # **Why by lock mode and not plain `--shard`.** Live files hold an advisory lock for their whole
+  # run; an exclusive holder blocks every other live file on the same database, and a waiter fails
+  # after `TEST_SCHEMA_LOCK_WAIT_BOUND_MS` (180 s). Exclusive holds reach 235 s, so the exclusive
+  # files run apart from the rest.
   #
   # **Which file is which is not listed here.** `tests/support/run-lock-partition.ts` reads each
   # file's registration with the census scanner, the reading `live-suite-census.test.ts` checks
-  # against its table. The exclusive files are a serial floor that sharding cannot shorten.
+  # against its table.
   #
-  # **Two CI runs take turns on the database, job by job.** The run-level `concurrency` above is per
-  # ref, so a pull request's run and a `main` push overlapped on the one test database in run
-  # 49036030545: the exclusive job waited out the lock bound behind the other runs' exclusive files
-  # and hit its 45 minutes, and a shared file running in both runs at once pruned and listed the
-  # other run's rows, because a file's rows are kept apart per file, not per run. The groups below are
-  # repository-wide (no ref in the name): one exclusive job at a time, and one shard *i* at a time,
-  # which keeps a shared file out of two runs at once because a file stays on its shard number from
-  # run to run. `queue: max` makes a third run wait rather than cancel the one already waiting, and
-  # time spent pending does not count toward `timeout-minutes`.
+  # **One database per job.** An advisory lock belongs to one database, so all eight jobs run at
+  # once. `scripts/ci/use-test-database.mjs` derives each job's connection string from the one
+  # `TEST_DATABASE_URL` secret, and the job migrates its database before it tests. A new shard
+  # number needs its database created and listed in `ALLOWED_TEST_DATABASE_NAMES`.
   #
-  # **What this does not close:** one run's exclusive job may still run beside another run's shards
-  # (different groups), so an exclusive hold can make a shared file wait toward the 180 s bound; a
-  # pull request that adds files can move another file to a different shard number for that run; and
-  # a developer's local gate shares the database with no group at all.
+  # **Two CI runs take turns per database**, through the repository-wide groups below: run-level
+  # `concurrency` is per ref, so it does not separate a pull request's run from a `main` push.
+  # `queue: max` makes a third run wait rather than cancel the one already waiting, and time spent
+  # pending does not count toward `timeout-minutes`. A pull request that adds files can move another
+  # file to a different shard number, and so to a different database, for that run.
   persistence-exclusive-lock:
     name: test package (persistence, exclusive lock ${{ matrix.shard }}/${{ matrix.total }})
     if: github.event.action != 'labeled'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: install
-    # Every leg shares the one group, so the legs run one after another: splitting gives each its own 45 minutes
-    # and lets no two exclusive holders meet (run 51246939741 hit the ceiling as a single leg).
     concurrency:
-      group: persistence-test-database-exclusive
+      group: persistence-test-database-lemn_conf_ci_exclusive_${{ matrix.shard }}
       queue: max
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
         total: [3]
-    env:
-      # Points at the dedicated Neon test database and nothing else, and it
-      # is what the live persistence suites gate on — they ran on
-      # DATABASE_URL until M7 wave 7T, which this job never sets, so they
-      # reported green here without ever having executed. The in-repo guard
-      # (`resolveTestDatabaseUrl`) refuses to run if the resolved database
-      # name matches the one DATABASE_URL names, or if it is not on the
-      # guard's allowlist at all, so a mis-set secret fails loudly instead of
-      # writing to real data or skipping in silence.
-      #
-      # This job and a developer's gate share that one database, so the live
-      # files serialise across runners through an advisory lock each declares
-      # a mode of. Which files run, which mode each takes and which tests
-      # skip by design are checked against a table in
-      # packages/persistence/tests/live-suite-census.test.ts, and the
-      # reasoning is in docs/best-practices/ci-and-local-gates.md. Neither is
-      # restated here: a count written into a comment drifts with nothing to
-      # catch it, which is the failure this wave removed elsewhere.
-      #
-      # DATABASE_URL is deliberately NOT set: no application runs in CI, so
-      # there is no application database for the guard to compare against,
-      # and inventing a value would only satisfy a vacuous comparison.
-      #
-      # A Postgres service container is not usable here — the driver is
-      # @neondatabase/serverless, which speaks to Neon over HTTP/WebSocket
-      # and does not connect to a stock postgres image without a proxy.
-      #
-      # Only the persistence jobs receive it: no other package's unit suite
-      # reads a connection variable. `persistence-shard` below carries the same
-      # value and relies on this comment.
-      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -276,44 +237,35 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
-      # Fail before vitest with a clear message if the secret is missing,
-      # rather than surfacing it as a driver error mid-suite.
-      - name: Assert the test database secret is present
+      # The only step that sees the shared connection string. A Postgres service container is not
+      # usable instead: the driver is @neondatabase/serverless, which needs Neon.
+      - name: Point this job at its own database
+        env:
+          SHARED_TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: node scripts/ci/use-test-database.mjs lemn_conf_ci_exclusive_${{ matrix.shard }}
+      - name: Migrate this job's database
         run: |
-          if [ -z "$TEST_DATABASE_URL" ]; then
-              echo "TEST_DATABASE_URL is not set. The live persistence suite needs the"
-              echo "dedicated Neon test database. Add it under Settings > Secrets and"
-              echo "variables > Actions as a repository secret named TEST_DATABASE_URL."
-              exit 1
-          fi
-          # Says only that it is set. Parsing it here to print the database name put part of a
-          # mistyped value, or all of it, in the job log before any guard had run (M8 8B).
-          echo "TEST_DATABASE_URL present."
+          pnpm --filter "@lemnaria/persistence" run build:deps
+          MIGRATION_DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter "@lemnaria/persistence" run migrate test
       - name: Test (persistence, exclusive lock)
         run: pnpm --filter "@lemnaria/persistence" run test:exclusive-lock --shard=${{ matrix.shard }}/${{ matrix.total }}
 
-  # Waits for the exclusive job so that no shard's shared lock ever queues behind an exclusive
-  # holder. `!cancelled()` runs the shards even when that job failed, so one red file there does not
-  # hide the state of the other 195. Vitest's `--shard` splits by file count over a stable hash, so a
-  # file stays on the same shard from run to run.
+  # Vitest's `--shard` splits by file count over a stable hash, so a file stays on the same shard,
+  # and so on the same database, from run to run.
   persistence-shard:
     name: test package (persistence, shard ${{ matrix.shard }}/${{ matrix.total }})
-    if: ${{ !cancelled() && github.event.action != 'labeled' }}
+    if: github.event.action != 'labeled'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: persistence-exclusive-lock
-    # Repository-wide, one per shard number: see `persistence-exclusive-lock`.
+    needs: install
     concurrency:
-      group: persistence-test-database-shard-${{ matrix.shard }}
+      group: persistence-test-database-lemn_conf_ci_shard_${{ matrix.shard }}
       queue: max
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5]
         total: [5]
-    env:
-      # See `persistence-exclusive-lock` for why this secret and only this one.
-      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -326,19 +278,16 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
-      # Fail before vitest with a clear message if the secret is missing,
-      # rather than surfacing it as a driver error mid-suite.
-      - name: Assert the test database secret is present
+      # The only step that sees the shared connection string. A Postgres service container is not
+      # usable instead: the driver is @neondatabase/serverless, which needs Neon.
+      - name: Point this job at its own database
+        env:
+          SHARED_TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: node scripts/ci/use-test-database.mjs lemn_conf_ci_shard_${{ matrix.shard }}
+      - name: Migrate this job's database
         run: |
-          if [ -z "$TEST_DATABASE_URL" ]; then
-              echo "TEST_DATABASE_URL is not set. The live persistence suite needs the"
-              echo "dedicated Neon test database. Add it under Settings > Secrets and"
-              echo "variables > Actions as a repository secret named TEST_DATABASE_URL."
-              exit 1
-          fi
-          # Says only that it is set. Parsing it here to print the database name put part of a
-          # mistyped value, or all of it, in the job log before any guard had run (M8 8B).
-          echo "TEST_DATABASE_URL present."
+          pnpm --filter "@lemnaria/persistence" run build:deps
+          MIGRATION_DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter "@lemnaria/persistence" run migrate test
       - name: Test (persistence, shard ${{ matrix.shard }}/${{ matrix.total }})
         run: pnpm --filter "@lemnaria/persistence" run test:non-exclusive-lock --shard=${{ matrix.shard }}/${{ matrix.total }}
 
@@ -607,6 +556,14 @@ jobs:
           # Says only that it is set. Parsing it here to print the database name put part of a
           # mistyped value, or all of it, in the job log before any guard had run (M8 8B).
           echo "TEST_DATABASE_URL present."
+      # The unit jobs migrate their own databases, so nothing else brings this one up to date. The
+      # runner takes an advisory lock, so shards migrating together take turns.
+      - name: Migrate the shared test database
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: |
+          pnpm --filter "@lemnaria/persistence" run build:deps
+          pnpm --filter "@lemnaria/persistence" run migrate test
       # Chromium alone: both projects in playwright.config.ts pin
       # `defaultBrowserType: "chromium"`, so installing the full set would cost
       # download time for browsers no spec can select. `--with-deps` brings the
@@ -700,6 +657,14 @@ jobs:
           # Says only that it is set. Parsing it here to print the database name put part of a
           # mistyped value, or all of it, in the job log before any guard had run (M8 8B).
           echo "TEST_DATABASE_URL present."
+      # The unit jobs migrate their own databases, so nothing else brings this one up to date. The
+      # runner takes an advisory lock, so shards migrating together take turns.
+      - name: Migrate the shared test database
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: |
+          pnpm --filter "@lemnaria/persistence" run build:deps
+          pnpm --filter "@lemnaria/persistence" run migrate test
       # Chromium alone: both projects in playwright.config.ts pin
       # `defaultBrowserType: "chromium"`, so installing the full set would cost
       # download time for browsers no spec can select. `--with-deps` brings the
