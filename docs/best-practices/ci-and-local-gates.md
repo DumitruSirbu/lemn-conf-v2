@@ -429,29 +429,25 @@ repository is now public, so the repeated install per leg spends nothing ratione
 **Since 2026-12-29 web is four legs** (`test package (web, shard i/4)`, `--shard=i/4`), so a failed
 file costs a re-run of its shard alone: as one leg it took 20 minutes in run 52497728935.
 
-**Persistence is not a leg of that matrix: it is split by lock mode (owner ruling, 2026-11-12).** As
-one serial leg it reached the 45-minute ceiling on every run from 2026-11-07 (99 of 207 files done
-in run 43196066536). `test package (persistence, exclusive lock)` runs every file that holds the
-exclusive test-schema lock, alone; then five `test package (persistence, shard i/5)` legs run the
-rest at once with Vitest's `--shard`. `test` needs all three jobs. Plain `--shard` over the whole
-suite was rejected: an exclusive hold (up to 235 s in that run) blocks every other live file, and a
-waiter fails at `TEST_SCHEMA_LOCK_WAIT_BOUND_MS` (180 s), so a hash-based shard would fail on the
-lock rather than on a bug. **Which file goes where is computed, not listed:**
+**Persistence is not a leg of that matrix: it is split by lock mode (owner ruling, 2026-11-12).**
+`test package (persistence, exclusive lock i/3)` runs the files that hold the exclusive test-schema
+lock; `test package (persistence, shard i/5)` runs the rest with Vitest's `--shard`. `test` needs
+all three jobs. Plain `--shard` over the whole suite was rejected: an exclusive hold (up to 235 s)
+blocks every other live file on its database, and a waiter fails at
+`TEST_SCHEMA_LOCK_WAIT_BOUND_MS` (180 s), so a hash-based shard would fail on the lock rather than
+on a bug. **Which file goes where is computed, not listed:**
 `packages/persistence/tests/support/run-lock-partition.ts` reads each file's registration with the
-census scanner, behind the package scripts `test:exclusive-lock` and `test:non-exclusive-lock`. The
-exclusive files are a serial floor that no shard count shortens; their growth is BACKLOG 307.
-**Since 2026-12-23 the exclusive job is three legs** (`--shard=i/3`) that share one concurrency group, so they still run
-one at a time: the 30 files took 38 minutes in run 51192774107 and passed the 45-minute ceiling in run 51246939741, when
-the same files ran slower. The split gives each leg its own ceiling; it does not shorten the total.
-`pnpm test` and `ci:local` still run the whole suite serially. The split removes waits between a
-run's own jobs, not between runs. **Between CI runs, the two jobs carry repository-wide
-`concurrency` groups with `queue: max` (2026-12-13):** one exclusive job at a time across all runs,
-and one shard *i* at a time. Run 49036030545 is why: a pull request's run overlapped two `main`
-pushes, its exclusive job timed out behind theirs, and shared files in shard 3 counted the other
-runs' rows, since a file keeps its rows apart from other files but not from itself in another run.
-What remains open: one run's exclusive job can still run beside another run's shards and hold a
-shared file toward the 180 s bound; a pull request that adds files can move a file to another shard
-number for that run; and a local gate shares the database with no group at all.
+census scanner, behind the package scripts `test:exclusive-lock` and `test:non-exclusive-lock`.
+`pnpm test` and `ci:local` still run the whole suite serially.
+
+**Each of the eight jobs has its own database
+([ADR 0208](../decisions/0208-each-ci-persistence-job-has-its-own-test-database.md)),**
+`lemn_conf_ci_exclusive_1..3` and `lemn_conf_ci_shard_1..5`, so they run at once.
+`scripts/ci/use-test-database.mjs` swaps the database name into the `TEST_DATABASE_URL` secret, and
+the job runs `migrate test` before its tests. Between CI runs a repository-wide `concurrency` group
+per database (`queue: max`) makes a second run wait only for the job with the same number. A new
+shard or leg needs a new database and its name in `ALLOWED_TEST_DATABASE_NAMES`. The e2e jobs and
+local gates stay on `lemn-conf-v2-staging`; the e2e jobs migrate it first.
 
 The persistence leg needs the `TEST_DATABASE_URL` repository secret, pointing at the dedicated Neon test
 database, and is the only leg given it. `DATABASE_URL` is deliberately unset there: no application runs in CI, so there is no

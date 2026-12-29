@@ -131,7 +131,8 @@ Added 2026-12-23 for M18's close, owner-approved: the database `lemn_conf_m18_dr
 `0055`, the target of the close's restore drill (ADR 0013, note of that date). It holds no grants. Retiring it is the
 owner's decision.
 
-After M18's close (2026-12-24): CI and local live suites use `lemn-conf-v2-staging` alone, and `lemn_conf_m18_test` is off
+After M18's close (2026-12-24): CI and local live suites use `lemn-conf-v2-staging` alone
+(until 2026-12-29 for CI, below), and `lemn_conf_m18_test` is off
 the test-URL allowlist, so no suite can write to it. The databases, `app_m18` and both repository secrets are kept; retiring
 them is the owner's decision. On `lemn-conf-v2-staging`, `app_designs` was given `0036`'s two `SELECT` grants that day, with
 the owner's yes; it holds no other grant there.
@@ -153,6 +154,13 @@ tests. `app_m18` has `CONNECT` and nothing else yet. The strings are in the M21 
 
 While M21 was unmerged its branch's test guard allowed this database alone. That guard was undone in M21's last commit, so
 the test-URL allowlist does not hold this name: a live run against it needs the name added again.
+
+### CI's test databases (created 2026-12-29)
+
+`lemn_conf_ci_exclusive_1..3` and `lemn_conf_ci_shard_1..5`, on the Neon branch `staging`, owner `staging-boss`, created
+at the owner's request, one per CI persistence job
+([ADR 0208](../decisions/0208-each-ci-persistence-job-has-its-own-test-database.md)). No new role, secret or variable:
+CI swaps the database name into `TEST_DATABASE_URL`. Retiring them is the owner's decision.
 
 ## Test-database isolation
 

@@ -26,7 +26,7 @@ when a record you rely on is marked superseded below, or when planning (architec
 | [0003](0003-design-reference-supersession.md) | Void/column domain model replaces the run-anchor model | Accepted; decision 4b amended 2026-10-17 (the preset chooser: Preview-only card, carousel pop-up; owner's Q-6, relayed; not built) |
 | [0004](0004-m2-pricing-engine-deletion.md) | Delete `pricing-engine.ts` instead of retaining it | Accepted |
 | [0005](0005-m2-row19-m1-wall-gap-finding.md) | M1's `buildKitchen()` seats 6 bodies proud of the wall plane | Accepted |
-| [0006](0006-tests-never-touch-the-application-database.md) | Live database tests never touch the application database | Partly superseded → 0008; refusal wording annotated 2026-10-07 (0146) |
+| [0006](0006-tests-never-touch-the-application-database.md) | Live database tests never touch the application database | Partly superseded → 0008; refusal wording annotated 2026-10-07 (0146); amended 2026-12-29 (0208) |
 | [0007](0007-standalone-neon-instead-of-vercel-managed.md) | Postgres moves to a standalone Neon project | Partly superseded → 0008 |
 | [0008](0008-least-privilege-database-role.md) | The application connects as a least-privilege role | Partly superseded → 0009 |
 | [0009](0009-deployment-configuration-gaps.md) | Deployment configuration gaps found before first deploy | Partly superseded → 0054 |
@@ -225,6 +225,7 @@ when a record you rely on is marked superseded below, or when planning (architec
 | [0205](0205-platform-translations-are-one-overlay-of-the-consumer-organization-and-each-organization-keeps-its-item-names-and-brand.md) | Platform translations are one overlay of the consumer organization, and each organization keeps its item names and brand | Proposed (M20 W2) |
 | [0206](0206-the-provisioning-guard-admits-an-invited-account-only-for-its-mailed-token.md) | How the provisioning guard admits an invited staff account | Proposed (the owner's to accept; blocks M20 W6) |
 | [0207](0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md) | A consumer organization's review needs no price book, and its PDF is made in the browser from a price-free catalogue | **Mixed** (2026-12-28; M21 W7, merged as `b5eaa554`). The owner answered Q0, Q1 and Q2 on 2026-12-27 (typed in the M21 session, relayed); the rest is the plan's defaults and the architect's design, **not ruled**; the PDF's look and its Romanian are **not approved**. Narrows ADR 0148 and ADR 0150 for consumer organizations; dated notes on ADR 0132 A2 |
+| [0208](0208-each-ci-persistence-job-has-its-own-test-database.md) | Each CI persistence job has its own test database | Accepted (2026-12-29). Amends ADR 0006: eight more names a destructive suite may target |
 
 ## Adding the next one
 
