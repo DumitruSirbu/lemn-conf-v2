@@ -140,6 +140,8 @@ A brand-new organization renders a deliberate state on every staff and customer 
 and step 1 without presets is handled (`preset-offers.ts`); W3 checks them on a freshly provisioned organization, with
 review and contact priced from version 1 and the privacy-notice placeholder (M23 Q8).
 A stateless "getting started" panel (manufacturers only): review prices, set phone and address, share the link.
+*Settled 2026-12-30 in the [W3 plan](M20-W3-first-run-plan.md) D1 to D7:* W3 ships the prices and share steps; the
+phone step arrives with W4; there is no address step, since the sign-up's address is the notification address at birth.
 The price criteria apply to manufacturers only; the consumer organization's customer side is M21's.
 
 ### 5.4 Settings (W4) and logo (W5)
@@ -201,7 +203,7 @@ a wave over about five production files is sliced in its dispatch plan with a mi
 | **W0 Ahead of M23** | (1) domain: `organization.manage` and pure `staffPagesFor`; (2) domain: invitation, last-administrator and language-selection rules (display name and address checks are M23's); (3) an unwired logo re-encoder with its tests (`sharp`); (4) ADR drafts and the owner pictures (settings, team, logo header) | (1)–(3) Full; (4) none | **Nothing.** `main` only |
 | **W1 Navigation** | (1) navigation from `staffPagesFor` with the kind (translations unchanged until W2); (2) catalog pages and APIs `404` for the consumer organization; (3) `settings` and `team` page names, `settings` in the proxy list; (4) capability judgement added to M23's organization census | Full | E1, W0 |
 | **W3 First run** | (1) getting-started panel; (2) staff and customer pass on a freshly provisioned organization, fixing what it finds | Light + visual | W1 |
-| **W4 Settings** | (1) migration and grant; (2) settings store write with CAS and audit, reader, fake, export; (3) page and API; (4) phone resolution (flag, else column) and launch gate over manufacturers; (5) brand and sender name from settings | Full + visual | W1; E8 |
+| **W4 Settings** | (1) migration and grant; (2) settings store write with CAS and audit, reader, fake, export; (3) page and API; (4) phone resolution (flag, else column) and launch gate over manufacturers, and the getting-started panel's phone step, hidden once the effective phone is set ([W3 plan](M20-W3-first-run-plan.md) D1); (5) brand and sender name from settings | Full + visual | W1; E8 |
 | **W5 Logo** | (1) table and store; (2) upload API; (3) public route; (4) header and staff frame | Full + security + visual | W4; E8 |
 | **W6 Team** | (1) migration: invitations, `disabled_at`, guard replacement, grants; (2) invite, revoke, list, mail; (3) accept through the provisioning store; (4) remove and guards; (5) disabled refused on all four paths | Full + security + visual | W1; E6, E8. Independent of W4 and W5 |
 | **W7 Proof and close** | (1) IDOR suite generated from the route census (`api/staff/*`, `api/account/*`, M21's and M20's new routes); (2) host swap; (3) remaining ceilings; (4) two-organization e2e on M23's journey harness; (5) test audit | Full + security | W1, W3–W6 |
