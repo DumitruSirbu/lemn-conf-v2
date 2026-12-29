@@ -26,6 +26,10 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 457. The first page after a deploy can miss the 300 ms host-lookup deadline — RECORDED 2026-12-28 (M21 go-live; coordinator)
+
+**Observed (coordinator's relay).** After the deploy of `b5eaa554`, the first `GET /ro` on the live site logged one `host-resolution-unavailable` warning with `ReadDeadlinePassedError`. Five later requests logged none. **What it means** [src: `apps/web/src/proxy.ts`]: looking up the organization took longer than `COUNTED_READ_DEADLINE_MS` (300 ms), so the proxy let that page read through without counting it against the page limit. The page is not refused. **The silence afterwards proves little:** the line is written once for each server process and error name (`claimFirstLine`), so a process that has logged it stays silent if it happens again. **Likely cause [inference]:** the first database connection of a cold process; module loading is outside the deadline. Not measured, and not shown to come from M21. **Fix direction.** Count the misses before changing the deadline. **Owner:** unassigned.
+
 ## 456. A stored material or hardware id the catalogue lacks reads "Indisponibil" on the review and as the default in the settings sheet — RECORDED 2026-12-28 (M21 W7 logic review)
 
 **What.** [src, by reading] For a consumer design stored with, say, `hardwareTierId: "hardware.gone"`, the review and the PDF print *"Indisponibil"* (`kitchen-specification.ts`), and the settings sheet opens with the default checked (`global-settings-model.ts`, its older rule). Consumers are offered catalogue ids only, so it needs an id removed from the catalogue later. **Fix direction.** Decide when an id is first retired. **Owner:** unassigned.
@@ -80,7 +84,7 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## 442. The whole price book still reaches a consumer page's data — RECORDED 2026-12-27 (M21 W5 close; W5 plan N3, §3.a row 12)
 
-**What.** [doc: W5 plan §3.a row 12, §10 N3] W5 hides prices at render time by a display value decided on the server. `withActivePriceBook` still passes the whole active book to the client as a prop, so it travels in the page payload of every page it wraps. Today organization 1 has no book to ship (W5 plan F1), so nothing leaks. **Must be settled before any consumer organization gets a price book:** either the book is not handed to a consumer page, or the owner accepts that the payload carries it. W7's plan recommends a price-free catalogue instead of seeding a book, so none would be needed; that is a recommendation in a plan, not built. **Dated 2026-12-28:** W7 built that catalogue on the branch `claude/m21-free-limits-aef6a8` (not merged; [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md) decision 1), so no book is needed. This item **stays open**: it still binds if a book is ever seeded for a consumer organization. **Owner:** unassigned.
+**What.** [doc: W5 plan §3.a row 12, §10 N3] W5 hides prices at render time by a display value decided on the server. `withActivePriceBook` still passes the whole active book to the client as a prop, so it travels in the page payload of every page it wraps. Today organization 1 has no book to ship (W5 plan F1), so nothing leaks. **Must be settled before any consumer organization gets a price book:** either the book is not handed to a consumer page, or the owner accepts that the payload carries it. W7's plan recommends a price-free catalogue instead of seeding a book, so none would be needed; that is a recommendation in a plan, not built. **Dated 2026-12-28:** W7 built that catalogue (on `main` since PR #42, `b5eaa554`; [ADR 0207](../decisions/0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md) decision 1), so no book is needed. This item **stays open**: it still binds if a book is ever seeded for a consumer organization. **Owner:** unassigned.
 
 
 ## 440. The rule "one organization's failure fails the night" exists in three copies — RECORDED 2026-12-25 (M21 W3 offline part)
@@ -358,7 +362,7 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
 **What.** Report 02 §6 idea 1, ranked first for fit; priced in credits. **Depends on.** P4 (credits). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
-*Note 2026-12-27:* the consumer organizations' **simple free PDF** (cabinet list, sizes, materials, hardware, a few images, no prices) is planned as M21 W7, [`M21-consumer-pdf-plan.md`](../milestones/M21-consumer-pdf-plan.md) §3.7. It builds the shared parts once (the room, settings and cabinet sections, the font, the writer, the fitted capture views). It is **not** this item: the dimensioned plan, elevations, cut list and the price in credits stay here. W7 is planned and not built.
+*Note 2026-12-27:* the consumer organizations' **simple free PDF** (cabinet list, sizes, materials, hardware, a few images, no prices) is planned as M21 W7, [`M21-consumer-pdf-plan.md`](../milestones/done/M21-consumer-pdf-plan.md) §3.7. It builds the shared parts once (the room, settings and cabinet sections, the font, the writer, the fitted capture views). It is **not** this item: the dimensioned plan, elevations, cut list and the price in credits stay here. W7 is planned and not built.
 
 ## 371. The platform launch gate — RECORDED 2026-12-11 (platform roadmap, P8)
 

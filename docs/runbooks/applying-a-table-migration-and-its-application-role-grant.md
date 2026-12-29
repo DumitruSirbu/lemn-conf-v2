@@ -3502,10 +3502,13 @@ defaults (`select rolconfig from pg_roles where rolname = 'app_provisioning'`, e
 
 ## For `0061_create_daily_allowance_usage.sql` and `0062_create_account_premium_passes.sql` (M21 wave W3, added 2026-12-26)
 
-**Run on the test database only.** On 2026-12-26 the coordinator ran the apply, the grants and the read-backs on
+**Done on preview and production, 2026-12-28** [relayed by the session that ran it; not re-checked here]: both ledgers at
+62, the three grants issued and read back, the privilege test 111 passed, 1 skipped (no `app_provisioning` role) and 1
+failed (the known e-mail-change case) on both. The code is merged as `b5eaa554`. The steps below are kept as the record.
+
+**First run on the test database.** On 2026-12-26 the coordinator ran the apply, the grants and the read-backs on
 `lemn_conf_m21_test`, with the role `app_m18`, and every answer matched (section 7 of
-`docs/milestones/M21-W3-tables-plan.md`). **Not run on preview or production.** They come at the close of M21, after
-waves W4 to W6.
+`docs/milestones/done/M21-W3-tables-plan.md`).
 
 You run these statements yourself, in one session for each environment, **preview first, then production**. Steps 0 to 7
 are run on each. **The merge is not one of those steps.** It is made once, after steps 0 to 7 are quoted on both

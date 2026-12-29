@@ -90,7 +90,7 @@ replaced it — nothing is deleted or rewritten silently.
   **Narrow later exception, owner, 2026-12-27:** a premium cabinet the account may not use is shown **locked**, with its
   reason, **at the end of the list**, and only where `offersFor` already offers the row. A misfit stays absent. See the
   dated notes on **ADR 0032** and **ADR 0107**.
-- **M21 W5 plan, N2's default** (*prose that names a price without a figure is out of W5*, `milestones/M21-W5-editor-plan.md`
+- **M21 W5 plan, N2's default** (*prose that names a price without a figure is out of W5*, `milestones/done/M21-W5-editor-plan.md`
   §3.a row 14, §10 N2) → **replaced** by the owner's ruling of 2026-12-27, relayed by the coordinating session: a consumer
   organization shows no price in version one and its pages mention none (**ADR 0197**, dated amendment 2026-12-27,
   Amendment 1). The sentence *"now prices can be show"* is read as "cannot", a reading and not the owner's words. W5's

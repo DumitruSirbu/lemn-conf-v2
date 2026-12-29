@@ -162,4 +162,4 @@ absent**: the 2026-09-10 ruling stands for misfits. No type is premium at launch
 Coordinator's reading, not the owner's words: usable rows keep today's order, then the locked rows in today's order among
 themselves; the row of the cabinet already in place is never locked and keeps its place among the usable ones; with
 nothing locked the list is unchanged; the count line still counts locked rows. See
-[`M21-W5-editor-plan.md`](../milestones/M21-W5-editor-plan.md) §2, §10 B1.
+[`M21-W5-editor-plan.md`](../milestones/done/M21-W5-editor-plan.md) §2, §10 B1.

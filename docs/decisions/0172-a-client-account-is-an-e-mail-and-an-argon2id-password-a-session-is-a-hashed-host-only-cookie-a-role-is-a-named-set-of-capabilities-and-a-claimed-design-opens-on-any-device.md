@@ -1211,7 +1211,7 @@ policy-name shape check are unchanged. This is the rule of [ADR 0197](0197-the-p
 
 ## Dated note, 2026-12-27, on D8 and Amendment B item 1 — in a consumer organization every mint stores its account (M21 W4; the scribe; the earlier text is not edited)
 
-Recorded from the [W4 plan](../milestones/M21-W4-server-checks-plan.md) (§2.3, §8) and the code at `7fe98cf9` on
+Recorded from the [W4 plan](../milestones/done/M21-W4-server-checks-plan.md) (§2.3, §8) and the code at `7fe98cf9` on
 `claude/m21-free-limits-aef6a8`, not merged [source-verified: `apps/web/src/lib/server/entitlement/consumer-mint.ts`,
 `apps/web/src/app/api/designs/route.ts:140-163`]. D8 says a design minted while signed in stores `account_id`. For an
 organization of kind `consumer` that is now the only way to mint:
@@ -1240,3 +1240,7 @@ Same sources as the note above, plus `apps/web/src/lib/server/entitlement/premiu
 - **When.** Only when the candidate holds a gated or unresolved body; the stored row is then read under the save's own
   credential, so a caller who could not write the design gets today's 403 or 409, never the 422. The pass is read only
   when premium is added. A pass that cannot be read answers 503 and writes nothing.
+
+## Dated note — 2026-12-29, on the M21 W4 note of 2026-12-27 (the earlier text is not edited)
+
+That note says the code is not merged. It is on `main` and live since 2026-12-28 (pull request 42, `b5eaa554`; ADR 0204).

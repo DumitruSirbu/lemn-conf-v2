@@ -1,5 +1,8 @@
 # M21 W3 — The two tables: dispatch plan
 
+> **Closed 2026-12-28, archived. Do not read this to act.** M21 is merged (PR #42, `b5eaa554`) and live on preview and
+> production. Live knowledge: ADR 0204, ADR 0207, ADR 0197 (dated notes of 2026-12-27) and [`STATUS.md`](../../STATUS.md).
+
 > **STATUS: W3 DONE ON THE BRANCH, NOT MERGED — 2026-12-26.** Wave W3 of
 > [`M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](M21-consumer-organization-free-limits-and-premium-cabinet-types.md)
 > (the parent plan). Branch `claude/m21-free-limits-aef6a8`, nothing pushed. This plan was written against `9ab7f1a0`,
@@ -416,7 +419,7 @@ not apply.**
   - from W4 on, the mint of organization 1.
 - So the order is the opposite of ADR 0203's, and no ADR is overturned (ADR 0203 is scoped to M23's files). M21
   deploys whole at its close [doc: WORKFLOW, *Nothing ships mid-milestone*]. Recorded as
-  [ADR 0204](../decisions/0204-m21s-two-migrations-are-applied-and-granted-on-preview-and-production-before-its-code-is-merged.md).
+  [ADR 0204](../../decisions/0204-m21s-two-migrations-are-applied-and-granted-on-preview-and-production-before-its-code-is-merged.md).
 - **No branch may carry the `vercel.json` entry, or any reader of either table, onto `main` before the apply.** This
   includes an early schema-only pull request in the shape of ADR 0203.
 
