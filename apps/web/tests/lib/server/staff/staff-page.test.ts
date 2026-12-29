@@ -240,6 +240,7 @@ describe("readStaffPage shows the staff frame to staff and to no one else", () =
 
     expect(await readStaffPage({ locale: "ro", page: "kitchens" })).toEqual({
       kind: "signed-in",
+      organizationKind: "manufacturer",
       shell: {
         role: "operator",
         email: STAFF_ADDRESS,
@@ -266,6 +267,7 @@ describe("readStaffPage shows the staff frame to staff and to no one else", () =
 
     expect(await readStaffPage({ locale: "ro", page: "audit" })).toEqual({
       kind: "signed-in",
+      organizationKind: "manufacturer",
       shell: {
         role: "administrator",
         email: STAFF_ADDRESS,
@@ -335,6 +337,7 @@ describe("readStaffPage shows the staff frame to staff and to no one else", () =
 
     expect(await readStaffPage({ locale: "ro", page: "kitchens" })).toEqual({
       kind: "signed-in",
+      organizationKind: "manufacturer",
       shell: {
         role: "operator",
         email: STAFF_ADDRESS,

@@ -258,6 +258,7 @@ describe("what each kind of account is shown", () => {
 
     expect(await readCatalogPage({ locale: "ro", page: "cabinets" })).toEqual({
       kind: "signed-in",
+      organizationKind: "manufacturer",
       shell: {
         role: "administrator",
         email: STAFF_ADDRESS,

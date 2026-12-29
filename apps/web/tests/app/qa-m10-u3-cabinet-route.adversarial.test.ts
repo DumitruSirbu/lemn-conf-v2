@@ -130,7 +130,10 @@ describe("an address that does not decode, met by each answer of the gate (the g
 
   it("is the framework's not-found only for a reader the gate admitted", async () => {
     await expect(
-      pageFor({ kind: "signed-in", shell: SHELL }, UNDECODABLE),
+      pageFor(
+        { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
+        UNDECODABLE,
+      ),
     ).rejects.toThrow("NEXT_NOT_FOUND");
     expect(world.detailAsked).toEqual([]);
   });
@@ -187,7 +190,10 @@ describe("an address that tries to be something it is not, for an admitted reade
     "%s: the source is asked once with the id decoded once, and the page is the framework's not-found",
     async (_name, segment, decoded) => {
       await expect(
-        pageFor({ kind: "signed-in", shell: SHELL }, segment),
+        pageFor(
+          { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
+          segment,
+        ),
       ).rejects.toThrow("NEXT_NOT_FOUND");
 
       expect(world.detailAsked).toEqual([decoded]);
@@ -196,7 +202,7 @@ describe("an address that tries to be something it is not, for an admitted reade
 
   it("draws the cabinet only for the exact id, and hands the editor the id as decoded", async () => {
     const page = await pageFor(
-      { kind: "signed-in", shell: SHELL },
+      { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
       "cabinet%2Ebase-cabinet",
     );
 

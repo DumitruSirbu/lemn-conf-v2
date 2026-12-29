@@ -53,7 +53,12 @@ const ANY_SIGNED_IN_CAPABILITY: Capability = "account.manage.own";
 
 export type StaffPageRead =
   /** A live session that holds the page's capability. */
-  | { readonly kind: "signed-in"; readonly shell: StaffShellContext }
+  | {
+      readonly kind: "signed-in";
+      readonly shell: StaffShellContext;
+      /** The kind the gate resolved, so a page does not ask the directory again. */
+      readonly organizationKind: OrganizationKind;
+    }
   /** A staff session that does not hold this page's capability: the 403 is drawn inside the staff shell, so the way
    *  back stays on screen. */
   | { readonly kind: "staff-forbidden"; readonly shell: StaffShellContext }
@@ -84,7 +89,7 @@ export async function readStaffPage({
   if (staffShell === undefined) return { kind: "forbidden" };
   const shell = await withPendingPriceCount(staffShell);
   return isCapabilityHeld(gate.session, ADMIN_PAGE_CAPABILITY[page])
-    ? { kind: "signed-in", shell }
+    ? { kind: "signed-in", shell, organizationKind: gate.organizationKind }
     : { kind: "staff-forbidden", shell };
 }
 

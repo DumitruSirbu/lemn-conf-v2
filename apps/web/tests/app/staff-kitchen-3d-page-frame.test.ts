@@ -112,7 +112,11 @@ describe("the 3D page for each answer of the staff gate", () => {
   });
 
   it("hands the screen the id, the frame and no kitchen, for a staff member who may open it", async () => {
-    const page = await pageFor({ kind: "signed-in", shell: SHELL });
+    const page = await pageFor({
+      kind: "signed-in",
+      shell: SHELL,
+      organizationKind: "manufacturer",
+    });
 
     expect(page.type).toBe(StaffKitchen3dScreen);
     expect(page.props).toEqual({
@@ -153,7 +157,10 @@ describe("an id that cannot name a kitchen", () => {
     "is the framework's not-found for a staff member when it is %s",
     async (_, id) => {
       await expect(
-        pageFor({ kind: "signed-in", shell: SHELL }, id),
+        pageFor(
+          { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
+          id,
+        ),
       ).rejects.toThrow("NEXT_NOT_FOUND");
     },
   );
@@ -178,7 +185,7 @@ describe("the copy the link names", () => {
     "is handed to the screen when the query says %s",
     async (version) => {
       const page = await pageFor(
-        { kind: "signed-in", shell: SHELL },
+        { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
         KITCHEN_ID,
         {
           version,
@@ -199,7 +206,7 @@ describe("the copy the link names", () => {
     "is dropped, so the endpoint's refusal is never asked for, when the query is %s",
     async (_, version) => {
       const page = await pageFor(
-        { kind: "signed-in", shell: SHELL },
+        { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
         KITCHEN_ID,
         {
           version,
@@ -212,14 +219,14 @@ describe("the copy the link names", () => {
 
   it("mounts the screen keyed by the id and the copy, so a change of either is a new screen", async () => {
     const sent = await pageFor(
-      { kind: "signed-in", shell: SHELL },
+      { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
       KITCHEN_ID,
       {
         version: "sent",
       },
     );
     const current = await pageFor(
-      { kind: "signed-in", shell: SHELL },
+      { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
       KITCHEN_ID,
       { version: "current" },
     );

@@ -97,7 +97,11 @@ describe("the cabinets page for each answer of the catalog gate", () => {
   });
 
   it("draws the list for an administrator, handing the editor the frame the server worked out and the source's page", async () => {
-    const page = await pageFor({ kind: "signed-in", shell: SHELL });
+    const page = await pageFor({
+      kind: "signed-in",
+      shell: SHELL,
+      organizationKind: "manufacturer",
+    });
 
     expect(page.type).toBe(CabinetListEditor);
     expect(page.props).toEqual({
@@ -108,7 +112,11 @@ describe("the cabinets page for each answer of the catalog gate", () => {
   });
 
   it("asks the source once, handing it no cookies and no headers: the gate has admitted the reader, and a render writes nothing", async () => {
-    await pageFor({ kind: "signed-in", shell: SHELL });
+    await pageFor({
+      kind: "signed-in",
+      shell: SHELL,
+      organizationKind: "manufacturer",
+    });
 
     expect(world.listAsked).toEqual([[]]);
   });
@@ -116,7 +124,11 @@ describe("the cabinets page for each answer of the catalog gate", () => {
   it("draws the notice inside the frame when the source has no list, and keeps the frame's menu", async () => {
     world.list = { kind: "unavailable" };
 
-    const page = await pageFor({ kind: "signed-in", shell: SHELL });
+    const page = await pageFor({
+      kind: "signed-in",
+      shell: SHELL,
+      organizationKind: "manufacturer",
+    });
 
     expect(page.type).toBe(CabinetListUnavailableScreen);
     expect(page.props).toEqual({ locale: "ro", context: SHELL });

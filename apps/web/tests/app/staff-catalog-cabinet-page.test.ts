@@ -109,7 +109,11 @@ describe("the cabinet's page for each answer of the catalog gate", () => {
   });
 
   it("draws the cabinet for an administrator, handing the editor the frame, the source's page and the rule's id", async () => {
-    const page = await pageFor({ kind: "signed-in", shell: SHELL });
+    const page = await pageFor({
+      kind: "signed-in",
+      shell: SHELL,
+      organizationKind: "manufacturer",
+    });
 
     expect(page.type).toBe(CabinetDetailEditor);
     expect(page.props).toEqual({
@@ -121,20 +125,29 @@ describe("the cabinet's page for each answer of the catalog gate", () => {
   });
 
   it("asks the source once, with the id as the address spelt it, handing it no cookies and no headers", async () => {
-    await pageFor({ kind: "signed-in", shell: SHELL }, "cabinet.base-cabinet");
+    await pageFor(
+      { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
+      "cabinet.base-cabinet",
+    );
 
     expect(world.detailAsked).toEqual([["cabinet.base-cabinet"]]);
   });
 
   it("decodes the id the framework hands over encoded", async () => {
-    await pageFor({ kind: "signed-in", shell: SHELL }, "cabinet%2Estranger");
+    await pageFor(
+      { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
+      "cabinet%2Estranger",
+    );
 
     expect(world.detailAsked).toEqual([["cabinet.stranger"]]);
   });
 
   it("is the framework's not-found for an id that is not valid encoding, after the gate, and asks the source nothing", async () => {
     await expect(
-      pageFor({ kind: "signed-in", shell: SHELL }, "%E0%A4%A"),
+      pageFor(
+        { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
+        "%E0%A4%A",
+      ),
     ).rejects.toThrow("NEXT_NOT_FOUND");
     expect(world.detailAsked).toEqual([]);
   });
@@ -142,15 +155,23 @@ describe("the cabinet's page for each answer of the catalog gate", () => {
   it("is the framework's not-found for a cabinet the book does not hold", async () => {
     world.detail = { kind: "not-found" };
 
-    await expect(pageFor({ kind: "signed-in", shell: SHELL })).rejects.toThrow(
-      "NEXT_NOT_FOUND",
-    );
+    await expect(
+      pageFor({
+        kind: "signed-in",
+        shell: SHELL,
+        organizationKind: "manufacturer",
+      }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   it("draws the notice inside the frame when the source has no page, and keeps the frame's menu", async () => {
     world.detail = { kind: "unavailable" };
 
-    const page = await pageFor({ kind: "signed-in", shell: SHELL });
+    const page = await pageFor({
+      kind: "signed-in",
+      shell: SHELL,
+      organizationKind: "manufacturer",
+    });
 
     expect(page.type).toBe(CabinetListUnavailableScreen);
     expect(page.props).toEqual({ locale: "ro", context: SHELL });

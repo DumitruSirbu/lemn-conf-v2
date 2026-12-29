@@ -162,6 +162,12 @@ export async function readPendingPriceCount(): Promise<number | undefined> {
   return pendingPriceCountOf(read.value.draft);
 }
 
+/** The active price version's sequence number, or nothing when the price state cannot be read. */
+export async function readActivePriceSequence(): Promise<number | undefined> {
+  const read = await readStateOfPage();
+  return read.kind === "ready" ? read.state.active.sequenceNumber : undefined;
+}
+
 async function readStateOfPage(): Promise<StateOfPage> {
   const read = await readStateReading();
   if (read.kind === "unavailable") return read;

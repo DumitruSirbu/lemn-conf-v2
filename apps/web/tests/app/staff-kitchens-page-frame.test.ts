@@ -69,10 +69,18 @@ describe("the page for each answer of the staff gate", () => {
   });
 
   it("draws the list for a staff member who may open it, handing the screen the frame the server worked out", async () => {
-    const page = await pageFor({ kind: "signed-in", shell: SHELL });
+    const page = await pageFor({
+      kind: "signed-in",
+      shell: SHELL,
+      organizationKind: "manufacturer",
+    });
 
     expect(page.type).toBe(StaffKitchensScreen);
-    expect(page.props).toEqual({ locale: "ro", context: SHELL });
+    expect(page.props).toEqual({
+      locale: "ro",
+      context: SHELL,
+      segments: ["sent", "drafts", "all"],
+    });
   });
 
   it("draws the forbidden screen inside the staff frame for a staff member refused the page", async () => {

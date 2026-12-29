@@ -1,3 +1,7 @@
+import {
+  staffKitchenSegmentsOf,
+  staffKitchenVisibilityOf,
+} from "@lemnaria/configurator-domain";
 import { hasLocale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
@@ -43,7 +47,15 @@ export default async function StaffKitchensPage({
   const read = await readStaffPage({ locale, page: "kitchens" });
   switch (read.kind) {
     case "signed-in":
-      return <StaffKitchensScreen locale={locale} context={read.shell} />;
+      return (
+        <StaffKitchensScreen
+          locale={locale}
+          context={read.shell}
+          segments={staffKitchenSegmentsOf(
+            staffKitchenVisibilityOf(read.organizationKind),
+          )}
+        />
+      );
     case "staff-forbidden":
       return (
         <StaffForbiddenScreen

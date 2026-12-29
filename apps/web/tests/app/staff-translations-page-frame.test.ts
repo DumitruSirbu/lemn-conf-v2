@@ -83,6 +83,7 @@ describe("the translations page for each answer of the staff gate", () => {
     const page = await pageFor({
       kind: "signed-in",
       shell: ADMINISTRATOR_SHELL,
+      organizationKind: "manufacturer",
     });
 
     expect(page.type).toBe(TranslationsScreen);

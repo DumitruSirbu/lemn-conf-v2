@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 
+import {
+  STAFF_KITCHEN_SEGMENTS,
+  type StaffKitchenSegment,
+} from "@lemnaria/configurator-domain";
+
 import { useReloadOnPageRestore } from "@/account/use-claim";
 import type { AppLocale } from "@/i18n/routing";
 import { useStaffKitchensCopy } from "@/i18n/use-content";
@@ -41,9 +46,11 @@ const DESKTOP_MEDIA_QUERY = "(min-width: 900px)";
 export function StaffKitchensScreen({
   locale,
   context,
+  segments = STAFF_KITCHEN_SEGMENTS,
 }: {
   readonly locale: AppLocale;
   readonly context: StaffShellContext;
+  readonly segments?: readonly StaffKitchenSegment[];
 }) {
   const kitchens = useStaffKitchens();
   useReloadOnPageRestore();
@@ -54,16 +61,22 @@ export function StaffKitchensScreen({
   }
   return (
     <StaffShell locale={locale} page="kitchens" context={context}>
-      <StaffKitchensContent locale={locale} kitchens={kitchens} />
+      <StaffKitchensContent
+        locale={locale}
+        segments={segments}
+        kitchens={kitchens}
+      />
     </StaffShell>
   );
 }
 
 function StaffKitchensContent({
   locale,
+  segments,
   kitchens,
 }: {
   readonly locale: AppLocale;
+  readonly segments: readonly StaffKitchenSegment[];
   readonly kitchens: StaffKitchens;
 }) {
   const copy = useStaffKitchensCopy();
@@ -92,6 +105,7 @@ function StaffKitchensContent({
       <h1 className={styles.heading}>{copy.title}</h1>
       <StaffKitchenFilters
         {...withFocusKept}
+        segments={segments}
         searchRef={searchRef}
         statusRef={statusRef}
         changedRef={changedRef}

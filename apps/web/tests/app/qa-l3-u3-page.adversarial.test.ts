@@ -62,7 +62,11 @@ const SHELL: StaffShellContext = {
   email: "staff@example.test",
   navigation: ["kitchens"],
 };
-const SIGNED_IN: StaffPageRead = { kind: "signed-in", shell: SHELL };
+const SIGNED_IN: StaffPageRead = {
+  kind: "signed-in",
+  shell: SHELL,
+  organizationKind: "manufacturer",
+};
 const KITCHEN_ID = "k".repeat(21);
 /** The shape of a design id, written out here again so the page is not its own witness. */
 const A_DESIGN_ID = /^[A-Za-z0-9_-]{21}$/;

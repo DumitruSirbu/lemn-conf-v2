@@ -1,3 +1,7 @@
+import {
+  STAFF_KITCHEN_SEGMENTS,
+  type StaffKitchenSegment,
+} from "../staff/staff-kitchen-query.js";
 import type { AdminOrganizationKind } from "./staff-pages.js";
 
 /**
@@ -19,4 +23,13 @@ export function includesUnsentKitchens(
   visibility: StaffKitchenVisibility,
 ): boolean {
   return visibility === "sent-or-owned";
+}
+
+/** The list's segments a screen offers: "drafts" holds only unsent kitchens, so `sent-only` has no use for it. */
+export function staffKitchenSegmentsOf(
+  visibility: StaffKitchenVisibility,
+): readonly StaffKitchenSegment[] {
+  return includesUnsentKitchens(visibility)
+    ? STAFF_KITCHEN_SEGMENTS
+    : STAFF_KITCHEN_SEGMENTS.filter((segment) => segment !== "drafts");
 }

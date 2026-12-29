@@ -132,9 +132,11 @@ type Expected =
   | { readonly kind: "redirect"; readonly to: string }
   | { readonly kind: "unavailable" }
   | { readonly kind: "forbidden" }
+  | { readonly kind: "staff-forbidden"; readonly shell: object }
   | {
-      readonly kind: "staff-forbidden" | "signed-in";
+      readonly kind: "signed-in";
       readonly shell: object;
+      readonly organizationKind: "manufacturer";
     };
 
 const MATRIX: readonly (readonly [Caller, Expected])[] = [
@@ -198,7 +200,11 @@ const MATRIX: readonly (readonly [Caller, Expected])[] = [
       session: signedIn("administrator"),
       hasSessionCookie: true,
     },
-    { kind: "signed-in", shell: ADMINISTRATOR_FRAME },
+    {
+      kind: "signed-in",
+      shell: ADMINISTRATOR_FRAME,
+      organizationKind: "manufacturer",
+    },
   ],
 ];
 
@@ -244,9 +250,7 @@ describe("the gate of the presets page, outcome by outcome (A3-2)", () => {
       if (expected.kind === "redirect") {
         expect(outcome).toEqual({ redirect: expected.to });
       } else if ("shell" in expected) {
-        expect(outcome).toEqual({
-          result: { kind: expected.kind, shell: expected.shell },
-        });
+        expect(outcome).toEqual({ result: expected });
       } else {
         expect(outcome).toEqual({ result: { kind: expected.kind } });
       }

@@ -4,15 +4,20 @@
 // bucket. Who is admitted is the gate's (`read-catalog-page.test.ts`).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DashboardStoreError } from "@lemnaria/persistence";
+import {
+  DashboardStoreError,
+  FakeOrganizationDirectory,
+} from "@lemnaria/persistence";
 
-import { SAMPLE_PRICE_BOOK } from "@lemnaria/configurator-domain";
+import { CAPABILITIES, SAMPLE_PRICE_BOOK } from "@lemnaria/configurator-domain";
 
 import { PRICE_VERSION_PAGE_SIZE } from "@lemnaria/persistence";
 
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
+import { readGettingStartedFacts } from "@/lib/server/staff/getting-started";
 import { pendingPriceCountOf } from "@/price-dashboard/cabinet-list-model";
 import {
+  readActivePriceSequence,
   readPendingPriceCount,
   readPublishPage,
   readVersionDetail,
@@ -26,6 +31,12 @@ import {
   limiterLedger,
   type AccountWorld,
 } from "../../../support/account-world";
+import { replaceSettingsRow } from "../../../support/mail-ready-organizations";
+import {
+  serveRequestsFrom,
+  useOrganizationDirectory,
+} from "../../../support/request-world";
+import { LEMNARIA } from "../../../lib/server/organization/directory-for-tests";
 import { readState } from "../../../support/price-dashboard-requests";
 import {
   freshPriceDashboardWorld,
@@ -79,6 +90,26 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
+
+/** The world's organization as sign-up would have left it: no deployment value, and a canonical host. */
+function provisionTheWorldsOrganization(host: string): void {
+  useOrganizationDirectory(
+    new FakeOrganizationDirectory({
+      organizations: [LEMNARIA],
+      domains: [{ host, organizationId: LEMNARIA.id, isCanonical: true }],
+    }),
+  );
+  replaceSettingsRow(LEMNARIA.id, {
+    locales: ["ro"],
+    defaultLocale: "ro",
+    displayName: "Workshop",
+    notificationAddress: "owner@workshop.example",
+    usesDeploymentNotificationAddress: false,
+    usesDeploymentShopPhone: false,
+    usesDeploymentOrigin: false,
+  });
+  serveRequestsFrom(host);
+}
 
 function holdUnreadableDraft(draftRevision: string): void {
   vi.spyOn(prices.stores.priceBook, "readDraft").mockResolvedValue({
@@ -268,6 +299,26 @@ describe("the count of waiting prices", () => {
   });
 });
 
+describe("the active price version's sequence number", () => {
+  it("is 1 before the organization publishes and 2 after its first publish", async () => {
+    expect(await readActivePriceSequence()).toBe(1);
+
+    await publishAnchor(cookie, OTHER_ANCHOR_MINOR, "Second");
+
+    expect(await readActivePriceSequence()).toBe(2);
+  });
+
+  it("is nothing for a draft or a price book that cannot be read", async () => {
+    holdUnreadableDraft("9");
+    expect(await readActivePriceSequence()).toBeUndefined();
+    vi.restoreAllMocks();
+    vi.spyOn(prices.stores.priceBook, "readActive").mockRejectedValue(
+      new DashboardStoreError("read the active price version", "unavailable"),
+    );
+    expect(await readActivePriceSequence()).toBeUndefined();
+  });
+});
+
 describe("a page render writes nothing and spends nothing", () => {
   it("leaves no audit row, touches no session and counts no limiter bucket, on any of the reads", async () => {
     staffWorld.auditBehaviour = "reject";
@@ -279,6 +330,17 @@ describe("a page render writes nothing and spends nothing", () => {
       "ready",
     );
     expect(await readPendingPriceCount()).toBe(0);
+    expect(await readActivePriceSequence()).toBe(1);
+    provisionTheWorldsOrganization("workshop.example");
+    expect(
+      await readGettingStartedFacts({
+        kind: "manufacturer",
+        capabilities: CAPABILITIES,
+      }),
+    ).toEqual({
+      activePriceSequence: 1,
+      shareLink: "https://workshop.example/ro",
+    });
 
     expect(staffWorld.audit.heldEvents()).toEqual([]);
     expect(

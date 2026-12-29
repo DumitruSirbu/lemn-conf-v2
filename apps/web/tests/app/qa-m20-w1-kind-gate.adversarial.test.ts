@@ -695,6 +695,7 @@ describe("the staff frame of an administrator, by kind", () => {
 
     expect(read).toEqual({
       kind: "signed-in",
+      organizationKind: "consumer",
       shell: expect.objectContaining({
         role: "administrator",
         navigation: OTHERS_IN_ORDER,
@@ -736,7 +737,7 @@ describe("the staff frame of an administrator, by kind", () => {
 
   it.each(KINDS)(
     "offers an operator on a $kind organization the kitchens page only",
-    async ({ host, id }) => {
+    async ({ kind, host, id }) => {
       serveRequestsFrom(host);
       framework.cookie = cookieOf(id, "an operator");
 
@@ -744,6 +745,7 @@ describe("the staff frame of an administrator, by kind", () => {
 
       expect(read).toEqual({
         kind: "signed-in",
+        organizationKind: kind,
         shell: {
           role: "operator",
           email: expect.any(String) as unknown,

@@ -74,6 +74,7 @@ vi.mock("@/lib/server/staff/staff-page", () => ({
     Promise.resolve({
       kind: "signed-in",
       shell: gate.shell as StaffShellContext,
+      organizationKind: "manufacturer",
     }),
 }));
 

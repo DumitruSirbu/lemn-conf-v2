@@ -109,7 +109,11 @@ describe.each(["ro", "ru"])("in locale %s", (locale) => {
 
   it("asks the gate for the same page key, once, as the kitchen's page", async () => {
     await renderedBy(DetailPage, {
-      answer: { kind: "signed-in", shell: SHELL },
+      answer: {
+        kind: "signed-in",
+        shell: SHELL,
+        organizationKind: "manufacturer",
+      },
       locale,
       id: ID,
     });
@@ -117,7 +121,11 @@ describe.each(["ro", "ru"])("in locale %s", (locale) => {
     world.asked = [];
 
     await renderedBy(ThreeDPage, {
-      answer: { kind: "signed-in", shell: SHELL },
+      answer: {
+        kind: "signed-in",
+        shell: SHELL,
+        organizationKind: "manufacturer",
+      },
       locale,
       id: ID,
     });
@@ -128,12 +136,20 @@ describe.each(["ro", "ru"])("in locale %s", (locale) => {
 
   it("hands the signed-in screen the same locale and frame as the kitchen's page, and no kitchen", async () => {
     const detail = await renderedBy(DetailPage, {
-      answer: { kind: "signed-in", shell: SHELL },
+      answer: {
+        kind: "signed-in",
+        shell: SHELL,
+        organizationKind: "manufacturer",
+      },
       locale,
       id: ID,
     });
     const threeD = await renderedBy(ThreeDPage, {
-      answer: { kind: "signed-in", shell: SHELL },
+      answer: {
+        kind: "signed-in",
+        shell: SHELL,
+        organizationKind: "manufacturer",
+      },
       locale,
       id: ID,
     });
@@ -159,7 +175,11 @@ describe("a hostile id after a signed-in gate", () => {
   it.each(HOSTILE_IDS)(
     "is the framework's not-found for %j, as for the kitchen's page",
     async (id) => {
-      const answer: StaffPageRead = { kind: "signed-in", shell: SHELL };
+      const answer: StaffPageRead = {
+        kind: "signed-in",
+        shell: SHELL,
+        organizationKind: "manufacturer",
+      };
 
       await expect(
         renderedBy(DetailPage, { answer, locale: "ro", id }),
