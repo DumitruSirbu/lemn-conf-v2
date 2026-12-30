@@ -294,8 +294,9 @@ then they are recorded as **not run**, never as passed.
 
 Blocking first.
 
-- **Q1 (blocks S1's merge).** A schema-only pull request for `0063` first (ADR 0203's pattern), then the apply and the grant on
-  preview and production, then W4's code? Recommended: yes.
+- **Q1 (blocks S1's merge) — ANSWERED 2026-12-30: yes.** A schema-only pull request for `0063` first (ADR 0203's pattern), then the apply and the grant on
+  preview and production, then W4's code? Recommended: yes. Owner ruling 2026-12-30 ("go with recommendations"): `0063`
+  ships first as its own schema-only pull request (D3).
 - **Q3 (blocks S5's merge).** Run on preview and production, as the owner:
   `begin; select set_config('app.org_id', '2', true); select o.display_name = s.display_name as equal from organizations o
   join organization_settings s on s.organization_id = o.id where o.id = 2; rollback;`. One row reading `t` is needed;
@@ -305,8 +306,10 @@ Blocking first.
   unbuilt panel drafts use *вы*; recommended: re-draft them in *ты* as part of W3's Q5, so one panel has one register.
 - **Q8 (blocks S1's live proof).** Which database for the application-role test and the live store tests? The precedent is
   `lemn_conf_m23_test`, allowlisted for one run, with connections supplied in the shell.
-- **Q2.** Accept ADR 0209: the settings name is authoritative, which reverses ADR 0202 Qa's recommendation? Recommended: yes,
-  as M20 §5.4 says.
+- **Q2 — ANSWERED 2026-12-30: yes.** Accept ADR 0209: the settings name is authoritative, which reverses ADR 0202 Qa's recommendation? Recommended: yes,
+  as M20 §5.4 says. Owner ruling 2026-12-30 ("go with recommendations"): the organization name entered in settings is
+  authoritative (D11), reversing ADR 0202 Qa's recommendation. ADR 0209 is still owed at S1's dispatch; the ruling is
+  given, the record is not yet written.
 - **Q4.** Languages read-only while no host source is set (D6)? Recommended: yes.
 - **Q5.** The notification address may not be cleared, and a change takes effect at once without a confirmation mail?
   Recommended: yes for W4; a confirmation mail could come later.

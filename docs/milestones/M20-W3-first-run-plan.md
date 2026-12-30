@@ -8,6 +8,8 @@
 > and ro/ru copy, Q5); S5 (waits on the owner's yes to a database, Q1). W4 not started.
 > **Amended 2026-12-31** on two owner rulings (relayed by the coordinator): Q2 is answered with option B (new slice S1b),
 > and a third step, "create your first preset", is added (D8, D9, new slice S2b).
+> **2026-12-30:** the owner approved `lemn_conf_m23_test` for S5 (Q1); `0061`, `0062` and the three `app_m18` grants were
+> applied there and read back; the pass is running, result not yet recorded.
 > **Update 2026-12-31 (relayed): S1b, S2b, S3a and S3b are built, QA'd, reviewed and committed.** Q2 and Q5 closed (owner:
 > option B; three-step drawing and ro/ru copy approved). **W3 is NOT closed:** S5 has not run (waits on the owner's yes to
 > a database, Q1); Lemnaria e2e and `ci:local` not run. Final tree: web 2041 files, 52956 passed, 1 failed, 3 skipped;

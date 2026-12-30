@@ -96,7 +96,10 @@ One line each; the pointer carries the detail. This list is not a to-do order.
 - **Launch gates (nothing ships publicly before these):** SEC-001, the application half of the security baseline
   ([ADR 0019](decisions/0019-security-baseline-writes-throttling-retention.md); `backlog/open.md`); the placeholder
   consent text version (backlog 155) and privacy-notice wording; the shop's real number (`pnpm gate:launch-placeholders`
-  stays red by design); replace the ungated save-as-preset policy with `preset.create` (backlog 334); the hosting
+  stays red by design); the save-as-preset policy is no longer ungated: `WIRED_PRESET_AUTHORING_POLICY` is
+  `sessionHoldsPresetCreate` (`apps/web/src/lib/server/preset/preset-authoring-policy.ts:34-39`), which requires a
+  signed-in session holding `preset.create` (source-verified 2026-12-30; not run live on a provisioned host; backlog 334's
+  other obligations stay open); the hosting
   migration off Vercel must re-home the 5 crons (backlog 306). M9 owns the gate and is a stub.
 - **M18:** what it carries open is in section 1.
 - **M17 follow-ups:** backlog 379 (seeded-L reload float noise); the M17 audit's near-duplicates D1 to D4 are deferred.
