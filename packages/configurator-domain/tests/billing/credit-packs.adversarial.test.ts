@@ -1,6 +1,5 @@
-// Adversarial pass over M22 W3a-i packs (§11.2 D6, §11.4 W3a-2). It adds what `credit-packs.test.ts` does not:
-// holes in a list, prototype-key and lookalike ids, null-prototype packs, several faults across several packs,
-// and generated lists where an empty problem list has to mean every pack is sound and no id repeats.
+// Beyond `credit-packs.test.ts`: list holes, prototype-key and lookalike ids, null-prototype packs, several
+// faults at once, and generated lists.
 import { fc, test as propertyTest } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 

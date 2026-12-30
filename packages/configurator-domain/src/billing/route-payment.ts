@@ -11,7 +11,7 @@ import {
 } from "./payment-gateway.js";
 
 // Which adapter takes a payment is configuration: (revenue line, customer country) -> provider, ADR 0200 d5.
-// There is no default provider, and neither function throws for a malformed request or row.
+// There is no default provider, and neither function throws for a malformed request, table or row.
 
 const REQUEST_FIELDS = ["line", "country"] as const;
 const ROW_FIELDS = ["line", "country", "provider"] as const;
@@ -64,10 +64,10 @@ export type RoutingTableProblemCode =
   | "DUPLICATE_ROW"
   | AdapterRefusalCode;
 
-export interface RoutingTableProblem {
-  readonly code: RoutingTableProblemCode;
-  readonly rowIndex: number;
-}
+/** `INVALID_TABLE` is a table that is not a list, so it has no row to name. */
+export type RoutingTableProblem =
+  | { readonly code: "INVALID_TABLE" }
+  | { readonly code: RoutingTableProblemCode; readonly rowIndex: number };
 
 type DeclaredRow = DeclaredFields<keyof RoutingRow>;
 
@@ -79,7 +79,7 @@ export function routePayment(
   const { line, country } = readFieldsOnce(request, REQUEST_FIELDS);
   if (!isRevenueLine(line) || !isCountryCode(country))
     return refuse("INVALID_REQUEST");
-  const rows = declaredRows(table);
+  const rows = declaredRows(table) ?? [];
   const row =
     findRow(rows, { line, country }) ??
     findRow(rows, { line, country: ANY_COUNTRY });
@@ -97,6 +97,7 @@ export function findRoutingTableProblems({
   adapters,
 }: PaymentRouting): readonly RoutingTableProblem[] {
   const rows = declaredRows(table);
+  if (!rows) return [{ code: "INVALID_TABLE" }];
   return rows.flatMap((row, rowIndex) => {
     const earlierRows = rows.slice(0, rowIndex);
     const codes = problemsOfRow(row, { adapters, earlierRows });
@@ -140,14 +141,22 @@ function refusalByCapabilities(
   const isClosedLine = LINES_CLOSED_TO_MERCHANTS_OF_RECORD.includes(line);
   if (isClosedLine && mayBeMerchantOfRecord(capabilities))
     return "MERCHANT_OF_RECORD_FORBIDDEN";
-  const isDeclared = capabilities.revenueLines.includes(line);
-  return isDeclared ? undefined : "LINE_NOT_ALLOWED";
+  return declaresLine(capabilities, line) ? undefined : "LINE_NOT_ALLOWED";
 }
 
 // Fails closed: only an adapter that says `false` outright is known not to be a merchant of record.
 function mayBeMerchantOfRecord(capabilities: ProviderCapabilities): boolean {
   const declared: unknown = capabilities.merchantOfRecord;
   return declared !== false;
+}
+
+// Fails closed: a string has `includes` too, so only a list declares a line.
+function declaresLine(
+  capabilities: ProviderCapabilities,
+  line: RevenueLine,
+): boolean {
+  const declared: unknown = capabilities.revenueLines;
+  return Array.isArray(declared) && declared.includes(line);
 }
 
 // Two rows without a readable line or country are two bad rows, not one route declared twice.
@@ -160,8 +169,8 @@ function isRepeatedRoute(
 }
 
 // A row that cannot be read is an empty one: it matches no request and is reported as invalid.
-function declaredRows(table: readonly unknown[]): readonly DeclaredRow[] {
-  return readEntriesOnce(table).map((row) => readFieldsOnce(row, ROW_FIELDS));
+function declaredRows(table: unknown): readonly DeclaredRow[] | undefined {
+  return readEntriesOnce(table)?.map((row) => readFieldsOnce(row, ROW_FIELDS));
 }
 
 function findRow(

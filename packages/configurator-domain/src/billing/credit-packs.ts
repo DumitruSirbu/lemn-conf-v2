@@ -12,6 +12,7 @@ import { isValidMoney, type Money } from "./payment-gateway.js";
 const PACK_ID_PATTERN = /^[a-z0-9-]{1,40}$/;
 
 const PACK_FIELDS = ["id", "credits", "money"] as const;
+const MONEY_FIELDS = ["amountMinor", "currency"] as const;
 
 export interface CreditPack {
   readonly id: string;
@@ -36,22 +37,21 @@ export type CreditPackProblem =
 
 type DeclaredPack = DeclaredFields<keyof CreditPack>;
 
-/** Every problem of every pack; a repeated id is reported on the later pack. An empty list is `NO_PACKS`. */
+/** Every problem of every pack; a repeated id is reported on the later pack. No list of packs is `NO_PACKS`. */
 export function findCreditPackProblems(
   packs: readonly CreditPack[],
 ): readonly CreditPackProblem[] {
-  if (packs.length === 0) return [{ code: "NO_PACKS" }];
   const declared = declaredPacks(packs);
+  if (declared.length === 0) return [{ code: "NO_PACKS" }];
   return declared.flatMap((pack, packIndex) => {
     const codes = problemsOfPack(pack, declared.slice(0, packIndex));
     return codes.map((code) => ({ code, packId: pack.id, packIndex }));
   });
 }
 
-function declaredPacks(packs: readonly unknown[]): readonly DeclaredPack[] {
-  return readEntriesOnce(packs).map((pack) =>
-    readFieldsOnce(pack, PACK_FIELDS),
-  );
+function declaredPacks(packs: unknown): readonly DeclaredPack[] {
+  const entries = readEntriesOnce(packs) ?? [];
+  return entries.map((pack) => readFieldsOnce(pack, PACK_FIELDS));
 }
 
 function problemsOfPack(
@@ -63,19 +63,11 @@ function problemsOfPack(
   else if (earlierPacks.some((earlier) => earlier.id === id))
     problems.push("DUPLICATE_ID");
   if (!isValidCreditAmount(credits)) problems.push("INVALID_CREDITS");
-  if (!isReadableValidMoney(money)) problems.push("INVALID_MONEY");
+  if (!isValidMoney(readFieldsOnce(money, MONEY_FIELDS)))
+    problems.push("INVALID_MONEY");
   return problems;
 }
 
 function isValidPackId(id: unknown): boolean {
   return typeof id === "string" && PACK_ID_PATTERN.test(id);
-}
-
-// `isValidMoney` reads the amount and currency bare, so a getter or a revoked proxy raises through it.
-function isReadableValidMoney(money: unknown): boolean {
-  try {
-    return isValidMoney(money);
-  } catch {
-    return false;
-  }
 }

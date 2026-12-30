@@ -317,6 +317,97 @@ describe("findRoutingTableProblems", () => {
   });
 });
 
+describe("routing: only own properties are read", () => {
+  const request: RouteRequest = { line: "consumer-credits", country: "MD" };
+  const ownRow = row("consumer-credits", "MD", "local");
+  const problemsOfEmptyRow = [
+    "INVALID_LINE",
+    "INVALID_COUNTRY",
+    "UNKNOWN_PROVIDER",
+  ].map((code) => ({ code, rowIndex: 0 }));
+
+  it("answers INVALID_REQUEST for a request that only inherits its fields", () => {
+    const inherited = Object.create(request) as RouteRequest;
+
+    expect(routePayment(inherited, routing(ownRow))).toEqual({
+      ok: false,
+      code: "INVALID_REQUEST",
+    });
+  });
+
+  it("reads a row that only inherits its fields as an empty one", () => {
+    const table = routing(Object.create(ownRow) as RoutingRow);
+
+    expect(routePayment(request, table)).toEqual({
+      ok: false,
+      code: "NO_ROUTE",
+    });
+    expect(findRoutingTableProblems(table)).toEqual(problemsOfEmptyRow);
+  });
+
+  it("does not fill a hole from the table's prototype", () => {
+    const rows = new Array<RoutingRow>(1);
+    Object.setPrototypeOf(
+      rows,
+      Object.assign(Object.create(Array.prototype) as object, { 0: ownRow }),
+    );
+    const table = { ...routing(), table: rows };
+
+    expect(routePayment(request, table)).toEqual({
+      ok: false,
+      code: "NO_ROUTE",
+    });
+    expect(findRoutingTableProblems(table)).toEqual(problemsOfEmptyRow);
+  });
+});
+
+describe("routing: a table that is not a list", () => {
+  const revoked = Proxy.revocable([], {});
+  revoked.revoke();
+
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["a string", "rows"],
+    ["a number", 1],
+    ["an array-like object", { length: 1, 0: {} }],
+    ["a revoked proxy", revoked.proxy],
+  ])("is a problem and routes nothing when it is %s", (_label, declared) => {
+    const table = { ...routing(), table: declared as unknown as RoutingRow[] };
+
+    expect(findRoutingTableProblems(table)).toEqual([
+      { code: "INVALID_TABLE" },
+    ]);
+    expect(
+      routePayment({ line: "consumer-credits", country: "MD" }, table),
+    ).toEqual({ ok: false, code: "NO_ROUTE" });
+  });
+});
+
+describe("routing: revenueLines that is not a list", () => {
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+    ["the line as a string", "consumer-credits"],
+    ["an object with includes", { includes: () => true }],
+  ])("refuses the line when it is %s", (_label, declared) => {
+    const broken = adapterDouble("broken", {
+      revenueLines: declared as unknown as RevenueLine[],
+    });
+    const table = {
+      table: [row("consumer-credits", "MD", "broken")],
+      adapters: [broken],
+    };
+
+    expect(
+      routePayment({ line: "consumer-credits", country: "MD" }, table),
+    ).toEqual({ ok: false, code: "LINE_NOT_ALLOWED" });
+    expect(findRoutingTableProblems(table)).toEqual([
+      { code: "LINE_NOT_ALLOWED", rowIndex: 0 },
+    ]);
+  });
+});
+
 describe("routing: a table entry that raises when read", () => {
   it("is reported as an unreadable row and routes nothing", () => {
     const rows = [row("consumer-credits", "MD", "local")];

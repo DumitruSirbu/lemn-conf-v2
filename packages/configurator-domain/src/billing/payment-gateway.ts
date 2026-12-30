@@ -169,7 +169,7 @@ export function isRevenueLine(value: unknown): value is RevenueLine {
   return REVENUE_LINES.some((line) => line === value);
 }
 
-/** Never throws: a request body may hold anything. */
+/** Takes anything a parsed body may hold; a getter or proxy trap that raises does raise through it. */
 export function isValidMoney(money: unknown): money is Money {
   if (typeof money !== "object" || money === null) return false;
   const { amountMinor, currency } = money as Record<string, unknown>;

@@ -1,7 +1,5 @@
-// Adversarial pass over M22 W3a-i routing (§11.2 D5, §11.4 W3a-1 and W3a-1b). It adds what
-// `route-payment.test.ts` does not: holes in a table, objects that run code when read (`fc.anything()` never
-// generates an accessor), lookalike values, generated multi-row tables against generated adapters, row order,
-// and adapters that share a name.
+// Beyond `route-payment.test.ts`: table holes, values that run code when read, lookalike values, generated
+// tables against generated adapters, row order, and adapters that share a name.
 import { fc, test as propertyTest } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
@@ -106,7 +104,7 @@ function revokedProxy(): unknown {
   return proxy;
 }
 
-// W3a-1b: "Neither function throws for any input". `book-reading.ts` `readDeclared` is the in-repo precedent.
+// Neither function throws for any input; `fc.anything()` never generates an accessor or a proxy.
 describe("routing: an input that raises when read", () => {
   const hostileRequests: readonly (readonly [string, () => unknown])[] = [
     ["a throwing line", () => withThrowingGetter(REQUEST, "line")],

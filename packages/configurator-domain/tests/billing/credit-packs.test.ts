@@ -128,6 +128,36 @@ describe("findCreditPackProblems", () => {
     ]);
   });
 
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["a string", "packs"],
+    ["an array-like object", { length: 1, 0: PACK }],
+    ["a revoked proxy", revokedProxy()],
+  ])("answers NO_PACKS when the list is %s", (_label, packs) => {
+    expect(findCreditPackProblems(packs as CreditPack[])).toEqual([
+      { code: "NO_PACKS" },
+    ]);
+  });
+
+  it("reads a pack that only inherits its fields as an empty one", () => {
+    const inherited = Object.create(PACK) as CreditPack;
+
+    expect(findCreditPackProblems([inherited])).toEqual(
+      ["INVALID_ID", "INVALID_CREDITS", "INVALID_MONEY"].map((code) =>
+        problemOf(code, undefined),
+      ),
+    );
+  });
+
+  it("refuses money that only inherits its amount and currency", () => {
+    const money: unknown = Object.create(PACK.money);
+
+    expect(findCreditPackProblems([packWith({ money })])).toEqual([
+      problemOf("INVALID_MONEY", PACK.id),
+    ]);
+  });
+
   const nearlyCredits = fc.oneof(
     fc.integer({ min: -2, max: 2 }),
     fc.integer({ min: 999_998, max: 1_000_002 }),
