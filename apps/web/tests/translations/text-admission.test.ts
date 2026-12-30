@@ -98,7 +98,8 @@ describe("A1-1 identity", () => {
   it(
     "admits every leaf of both catalogues unchanged, and hands back the very string it was given",
     () => {
-      expect(LEAVES).toHaveLength(4148);
+      // 4148 until 2026-12-30, when the getting-started panel added 13 keys in each language (M20 W3).
+      expect(LEAVES).toHaveLength(4174);
       for (const leaf of LEAVES) {
         const result = admitLeaf(leaf, leaf.text);
         expect(result, `${leaf.locale} ${leaf.key}`).toEqual({

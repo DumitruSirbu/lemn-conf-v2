@@ -17,6 +17,10 @@ import {
 import { StaffForbiddenScreen } from "@/staff/staff-shell";
 
 import roMessages from "../../../../src/messages/ro.json";
+import {
+  gateSessionOf,
+  type GateSession,
+} from "../../../support/staff-gate-session";
 
 const reading = vi.hoisted(() => ({
   session: { kind: "anonymous" } as CurrentSession,
@@ -133,11 +137,11 @@ type Expected =
   | { readonly kind: "unavailable" }
   | { readonly kind: "forbidden" }
   | { readonly kind: "staff-forbidden"; readonly shell: object }
-  | {
+  | (GateSession & {
       readonly kind: "signed-in";
       readonly shell: object;
       readonly organizationKind: "manufacturer";
-    };
+    });
 
 const MATRIX: readonly (readonly [Caller, Expected])[] = [
   [VISITOR, { kind: "redirect", to: "/ro/account/login" }],
@@ -204,6 +208,7 @@ const MATRIX: readonly (readonly [Caller, Expected])[] = [
       kind: "signed-in",
       shell: ADMINISTRATOR_FRAME,
       organizationKind: "manufacturer",
+      ...gateSessionOf("administrator"),
     },
   ],
 ];

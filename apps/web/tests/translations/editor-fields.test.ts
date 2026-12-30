@@ -47,7 +47,8 @@ const LEAVES = FILES.flatMap(([locale, messages]) =>
 
 describe("A1-8 the editor round-trips", () => {
   it("serialises the fields of every leaf, unchanged, to exactly that leaf", () => {
-    expect(LEAVES).toHaveLength(4148);
+    // 4148 until 2026-12-30, when the getting-started panel added 13 keys in each language (M20 W3).
+    expect(LEAVES).toHaveLength(4174);
     for (const { locale, key, text } of LEAVES) {
       expect(
         serialiseEditorModel(editorModelOf(text, locale)),

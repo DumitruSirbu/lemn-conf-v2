@@ -12,6 +12,7 @@ import {
 } from "@/staff/translations/translations-screen";
 
 import type { StaffPageRead } from "@/lib/server/staff/staff-page";
+import { GATE_SESSION } from "../support/staff-gate-session";
 
 const gate = vi.hoisted(() => ({
   answer: undefined as StaffPageRead | undefined,
@@ -84,6 +85,7 @@ describe("the translations page for each answer of the staff gate", () => {
       kind: "signed-in",
       shell: ADMINISTRATOR_SHELL,
       organizationKind: "manufacturer",
+      ...GATE_SESSION,
     });
 
     expect(page.type).toBe(TranslationsScreen);

@@ -381,6 +381,51 @@ describe("every staff page of the census, for the new administrator", () => {
   );
 });
 
+describe("the getting-started panel of the kitchens page", () => {
+  const openSteps = () =>
+    [...document.querySelectorAll('[data-testid="getting-started-panel"] li')]
+      .map((step) => step.getAttribute("data-testid"))
+      .join(" ");
+
+  function kitchensRow(): VisitedPage {
+    const row = STAFF_ROWS.find((each) => pathOf(each) === "kitchens");
+    if (row === undefined) throw new Error("no kitchens row");
+    return row;
+  }
+
+  it("draws the three steps in order for a new organization", async () => {
+    await visit("kitchens");
+    await settle(kitchensRow());
+
+    expect(openSteps()).toBe(
+      "getting-started-prices getting-started-preset getting-started-share",
+    );
+  });
+
+  it("drops the share step once a visitor has sent a kitchen", async () => {
+    currentFreshOrganization().plantSentKitchen();
+    const listed: VisitedPage = {
+      ...kitchensRow(),
+      states: [
+        {
+          by: "test-id",
+          testId: "staff-kitchens-count",
+          source: {
+            file: "staff/staff-kitchens-list.tsx",
+            line: 0,
+            text: "staff-kitchens-count",
+          },
+        },
+      ],
+    };
+
+    await visit("kitchens");
+    await settle(listed);
+
+    expect(openSteps()).toBe("getting-started-prices getting-started-preset");
+  });
+});
+
 describe("a staff page the census says is drawn differently after the first visit", () => {
   const rows = STAFF_ROWS.filter((row) => row.laterVisits !== undefined);
 

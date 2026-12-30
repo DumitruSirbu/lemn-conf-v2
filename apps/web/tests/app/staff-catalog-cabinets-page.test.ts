@@ -18,6 +18,7 @@ import type { StaffPageRead as CatalogPageRead } from "@/lib/server/staff/staff-
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
 import { pageOf } from "../price-dashboard/dashboard-state-fixture";
+import { GATE_SESSION } from "../support/staff-gate-session";
 
 const world = vi.hoisted(() => ({
   gate: undefined as CatalogPageRead | undefined,
@@ -101,6 +102,7 @@ describe("the cabinets page for each answer of the catalog gate", () => {
       kind: "signed-in",
       shell: SHELL,
       organizationKind: "manufacturer",
+      ...GATE_SESSION,
     });
 
     expect(page.type).toBe(CabinetListEditor);
@@ -116,6 +118,7 @@ describe("the cabinets page for each answer of the catalog gate", () => {
       kind: "signed-in",
       shell: SHELL,
       organizationKind: "manufacturer",
+      ...GATE_SESSION,
     });
 
     expect(world.listAsked).toEqual([[]]);
@@ -128,6 +131,7 @@ describe("the cabinets page for each answer of the catalog gate", () => {
       kind: "signed-in",
       shell: SHELL,
       organizationKind: "manufacturer",
+      ...GATE_SESSION,
     });
 
     expect(page.type).toBe(CabinetListUnavailableScreen);

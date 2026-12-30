@@ -9,7 +9,7 @@ import {
   type Capability,
   type Role,
 } from "@lemnaria/configurator-domain";
-import type { OrganizationKind } from "@lemnaria/persistence";
+import type { OrganizationId, OrganizationKind } from "@lemnaria/persistence";
 
 import type { SignedInSession } from "@/lib/server/account/current-session";
 import {
@@ -56,8 +56,11 @@ export type StaffPageRead =
   | {
       readonly kind: "signed-in";
       readonly shell: StaffShellContext;
-      /** The kind the gate resolved, so a page does not ask the directory again. */
+      /** The organization the gate read the session under, and its kind, so a page does not ask the directory again. */
+      readonly organization: OrganizationId;
       readonly organizationKind: OrganizationKind;
+      /** What the session holds, which an unconfirmed address makes less than what its role names. */
+      readonly capabilities: readonly Capability[];
     }
   /** A staff session that does not hold this page's capability: the 403 is drawn inside the staff shell, so the way
    *  back stays on screen. */
@@ -88,9 +91,16 @@ export async function readStaffPage({
   const staffShell = staffShellOf(gate.session, gate.organizationKind);
   if (staffShell === undefined) return { kind: "forbidden" };
   const shell = await withPendingPriceCount(staffShell);
-  return isCapabilityHeld(gate.session, ADMIN_PAGE_CAPABILITY[page])
-    ? { kind: "signed-in", shell, organizationKind: gate.organizationKind }
-    : { kind: "staff-forbidden", shell };
+  if (!isCapabilityHeld(gate.session, ADMIN_PAGE_CAPABILITY[page])) {
+    return { kind: "staff-forbidden", shell };
+  }
+  return {
+    kind: "signed-in",
+    shell,
+    organization: gate.organization,
+    organizationKind: gate.organizationKind,
+    capabilities: capabilitiesHeldBy(gate.session),
+  };
 }
 
 /**

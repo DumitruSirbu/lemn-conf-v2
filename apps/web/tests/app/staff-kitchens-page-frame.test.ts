@@ -12,16 +12,24 @@ import {
 } from "@/staff/staff-shell";
 
 import type { StaffPageRead } from "@/lib/server/staff/staff-page";
+import { GATE_SESSION } from "../support/staff-gate-session";
 
 const gate = vi.hoisted(() => ({
   answer: undefined as StaffPageRead | undefined,
   asked: [] as { locale: string; page: string }[],
 }));
+const settingsReads = vi.hoisted(() => [] as unknown[]);
 
 vi.mock("next/server", () => ({ connection: () => Promise.resolve() }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
+  },
+}));
+vi.mock("@/lib/server/organization/organization-settings-reader", () => ({
+  readOrganizationSettings: (organization: unknown) => {
+    settingsReads.push(organization);
+    return Promise.resolve({ status: "unreadable" });
   },
 }));
 vi.mock("@/lib/server/staff/staff-page", () => ({
@@ -45,6 +53,7 @@ const SHELL: StaffShellContext = {
 beforeEach(() => {
   gate.answer = undefined;
   gate.asked = [];
+  settingsReads.length = 0;
 });
 
 async function pageFor(answer: StaffPageRead) {
@@ -73,6 +82,7 @@ describe("the page for each answer of the staff gate", () => {
       kind: "signed-in",
       shell: SHELL,
       organizationKind: "manufacturer",
+      ...GATE_SESSION,
     });
 
     expect(page.type).toBe(StaffKitchensScreen);
@@ -82,6 +92,28 @@ describe("the page for each answer of the staff gate", () => {
       segments: ["sent", "drafts", "all"],
     });
   });
+
+  it.each([
+    ["reads for the gate's organization when the session holds", true],
+    ["reads nothing for an administrator whose session lacks", false],
+  ])(
+    "%s what the getting-started steps ask",
+    async (_what, holdsPresetCreate) => {
+      await pageFor({
+        kind: "signed-in",
+        shell: { ...SHELL, role: "administrator" },
+        organization: GATE_SESSION.organization,
+        organizationKind: "manufacturer",
+        capabilities: holdsPresetCreate
+          ? ["price.edit", "preset.create", "preset.manage"]
+          : ["price.edit", "preset.manage"],
+      });
+
+      expect(settingsReads).toEqual(
+        holdsPresetCreate ? [GATE_SESSION.organization] : [],
+      );
+    },
+  );
 
   it("draws the forbidden screen inside the staff frame for a staff member refused the page", async () => {
     const page = await pageFor({ kind: "staff-forbidden", shell: SHELL });

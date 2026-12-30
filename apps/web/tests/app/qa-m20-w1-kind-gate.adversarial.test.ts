@@ -11,6 +11,7 @@ import type {
   OrganizationId,
 } from "@lemnaria/persistence";
 import {
+  CAPABILITIES,
   hasCapability,
   type Capability,
   type Role,
@@ -676,6 +677,11 @@ describe("the order of the kind check, on the consumer organization", () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // The shell: what the navigation offers, read through the gate and not only through `staffNavigationOf`.
 
+/** What a confirmed account of the role holds. */
+function capabilitiesOf(role: Role): readonly Capability[] {
+  return CAPABILITIES.filter((capability) => hasCapability(role, capability));
+}
+
 describe("the staff frame of an administrator, by kind", () => {
   const OTHERS_IN_ORDER = ["kitchens", "translations", "audit", "presets"];
   const PRICE_PAGES = [
@@ -695,7 +701,9 @@ describe("the staff frame of an administrator, by kind", () => {
 
     expect(read).toEqual({
       kind: "signed-in",
+      organization: CONSUMER.id,
       organizationKind: "consumer",
+      capabilities: capabilitiesOf("administrator"),
       shell: expect.objectContaining({
         role: "administrator",
         navigation: OTHERS_IN_ORDER,
@@ -745,7 +753,9 @@ describe("the staff frame of an administrator, by kind", () => {
 
       expect(read).toEqual({
         kind: "signed-in",
+        organization: id,
         organizationKind: kind,
+        capabilities: capabilitiesOf("operator"),
         shell: {
           role: "operator",
           email: expect.any(String) as unknown,

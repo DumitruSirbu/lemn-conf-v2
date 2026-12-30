@@ -1691,6 +1691,23 @@ export function resolveStaffKitchensCopy(translate: ContentTranslator) {
       pageNumber: (page: number) =>
         translate("staffKitchens.pageNumber", { page }),
     },
+    gettingStarted: {
+      title: translate("staffKitchens.gettingStarted.title"),
+      intro: translate("staffKitchens.gettingStarted.intro"),
+      pricesTitle: translate("staffKitchens.gettingStarted.pricesTitle"),
+      pricesBody: translate("staffKitchens.gettingStarted.pricesBody"),
+      pricesLink: translate("staffKitchens.gettingStarted.pricesLink"),
+      presetTitle: translate("staffKitchens.gettingStarted.presetTitle"),
+      presetBody: translate("staffKitchens.gettingStarted.presetBody"),
+      presetLink: translate("staffKitchens.gettingStarted.presetLink"),
+      shareTitle: translate("staffKitchens.gettingStarted.shareTitle"),
+      shareBody: translate("staffKitchens.gettingStarted.shareBody"),
+      shareCopy: translate("staffKitchens.gettingStarted.shareCopy"),
+      shareCopied: translate("staffKitchens.gettingStarted.shareCopied"),
+      shareCopyFailed: translate(
+        "staffKitchens.gettingStarted.shareCopyFailed",
+      ),
+    },
   };
 }
 

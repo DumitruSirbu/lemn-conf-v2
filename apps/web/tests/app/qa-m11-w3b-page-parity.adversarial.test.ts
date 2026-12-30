@@ -10,6 +10,7 @@ import type { StaffShellContext } from "@/staff/staff-shell";
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
 import { withoutPriceBook } from "../support/price-book-wrapper";
+import { GATE_SESSION } from "../support/staff-gate-session";
 
 const world = vi.hoisted(() => ({
   answer: undefined as StaffPageRead | undefined,
@@ -113,6 +114,7 @@ describe.each(["ro", "ru"])("in locale %s", (locale) => {
         kind: "signed-in",
         shell: SHELL,
         organizationKind: "manufacturer",
+        ...GATE_SESSION,
       },
       locale,
       id: ID,
@@ -125,6 +127,7 @@ describe.each(["ro", "ru"])("in locale %s", (locale) => {
         kind: "signed-in",
         shell: SHELL,
         organizationKind: "manufacturer",
+        ...GATE_SESSION,
       },
       locale,
       id: ID,
@@ -140,6 +143,7 @@ describe.each(["ro", "ru"])("in locale %s", (locale) => {
         kind: "signed-in",
         shell: SHELL,
         organizationKind: "manufacturer",
+        ...GATE_SESSION,
       },
       locale,
       id: ID,
@@ -149,6 +153,7 @@ describe.each(["ro", "ru"])("in locale %s", (locale) => {
         kind: "signed-in",
         shell: SHELL,
         organizationKind: "manufacturer",
+        ...GATE_SESSION,
       },
       locale,
       id: ID,
@@ -179,6 +184,7 @@ describe("a hostile id after a signed-in gate", () => {
         kind: "signed-in",
         shell: SHELL,
         organizationKind: "manufacturer",
+        ...GATE_SESSION,
       };
 
       await expect(

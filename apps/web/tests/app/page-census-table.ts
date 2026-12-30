@@ -136,12 +136,17 @@ const STAFF_NEW_ADMINISTRATOR: readonly VisitedPage[] = [
       absent: ["staff-audit-empty", "staff-audit-no-results"],
     },
   },
-  // S3b adds the getting-started panel to this row's states.
-  staffPage(
-    "kitchens",
-    `${NEW_ADMINISTRATOR}; no kitchen sent`,
-    testId("staff-kitchens-empty", "staff/staff-kitchens-states.tsx", 156),
-  ),
+  {
+    ...staffPage(
+      "kitchens",
+      `${NEW_ADMINISTRATOR}; no kitchen sent`,
+      testId("staff-kitchens-empty", "staff/staff-kitchens-states.tsx", 156),
+    ),
+    states: [
+      testId("staff-kitchens-empty", "staff/staff-kitchens-states.tsx", 156),
+      testId("getting-started-panel", "staff/getting-started-panel.tsx", 40),
+    ],
+  },
   staffPage(
     "presets",
     `${NEW_ADMINISTRATOR}; no preset`,

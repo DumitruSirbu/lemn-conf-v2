@@ -18,6 +18,7 @@ import type { StaffPageRead } from "@/lib/server/staff/staff-page";
 import roMessages from "../../src/messages/ro.json";
 import { withoutPriceBook } from "../support/price-book-wrapper";
 import ruMessages from "../../src/messages/ru.json";
+import { GATE_SESSION } from "../support/staff-gate-session";
 
 const world = vi.hoisted(() => ({
   answer: undefined as StaffPageRead | undefined,
@@ -103,6 +104,7 @@ describe("the page for each answer of the staff gate", () => {
       kind: "signed-in",
       shell: SHELL,
       organizationKind: "manufacturer",
+      ...GATE_SESSION,
     });
 
     expect(page.type).toBe(StaffKitchenScreen);
@@ -118,6 +120,7 @@ describe("the page for each answer of the staff gate", () => {
       kind: "signed-in",
       shell: SHELL,
       organizationKind: "manufacturer",
+      ...GATE_SESSION,
     });
 
     expect(page.key).toBe(KITCHEN_ID);
@@ -155,7 +158,12 @@ describe("an id that cannot name a kitchen", () => {
     async (_, id) => {
       await expect(
         pageFor(
-          { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
+          {
+            kind: "signed-in",
+            shell: SHELL,
+            organizationKind: "manufacturer",
+            ...GATE_SESSION,
+          },
           id,
         ),
       ).rejects.toThrow("NEXT_NOT_FOUND");

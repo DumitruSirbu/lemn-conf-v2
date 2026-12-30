@@ -10,6 +10,7 @@ import type { Metadata } from "next";
 
 import { ForbiddenScreen } from "@/account/forbidden-screen";
 import { routing } from "@/i18n/routing";
+import { readGettingStartedFacts } from "@/lib/server/staff/getting-started";
 import { readStaffPage } from "@/lib/server/staff/staff-page";
 import { StaffKitchensScreen } from "@/staff/staff-kitchens-list";
 import { StaffKitchensUnavailableScreen } from "@/staff/staff-kitchens-states";
@@ -54,6 +55,13 @@ export default async function StaffKitchensPage({
           segments={staffKitchenSegmentsOf(
             staffKitchenVisibilityOf(read.organizationKind),
           )}
+          gettingStartedFacts={await readGettingStartedFacts({
+            viewer: {
+              kind: read.organizationKind,
+              capabilities: read.capabilities,
+            },
+            organization: read.organization,
+          })}
         />
       );
     case "staff-forbidden":

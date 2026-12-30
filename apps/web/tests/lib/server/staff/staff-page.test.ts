@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentSession } from "@/lib/server/account/current-session";
 import { SESSION_COOKIE_NAME } from "@/lib/server/account/session-cookie";
 import type { StaffPage } from "@/staff/staff-shell";
+import { gateSessionOf } from "../../../support/staff-gate-session";
 
 /** The seeded fake world every page test reads holds no draft. */
 const SEEDED_WORLD_PENDING_PRICES = 0;
@@ -241,6 +242,7 @@ describe("readStaffPage shows the staff frame to staff and to no one else", () =
     expect(await readStaffPage({ locale: "ro", page: "kitchens" })).toEqual({
       kind: "signed-in",
       organizationKind: "manufacturer",
+      ...gateSessionOf("operator"),
       shell: {
         role: "operator",
         email: STAFF_ADDRESS,
@@ -268,6 +270,7 @@ describe("readStaffPage shows the staff frame to staff and to no one else", () =
     expect(await readStaffPage({ locale: "ro", page: "audit" })).toEqual({
       kind: "signed-in",
       organizationKind: "manufacturer",
+      ...gateSessionOf("administrator"),
       shell: {
         role: "administrator",
         email: STAFF_ADDRESS,
@@ -338,6 +341,7 @@ describe("readStaffPage shows the staff frame to staff and to no one else", () =
     expect(await readStaffPage({ locale: "ro", page: "kitchens" })).toEqual({
       kind: "signed-in",
       organizationKind: "manufacturer",
+      ...gateSessionOf("operator"),
       shell: {
         role: "operator",
         email: STAFF_ADDRESS,

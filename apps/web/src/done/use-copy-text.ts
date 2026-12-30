@@ -8,6 +8,8 @@ const COPIED_FEEDBACK_MS = 2000;
 export interface CopyText {
   /** Whether *Copiat* is showing: from each accepted copy for `COPIED_FEEDBACK_MS`, restarted by the next one. */
   readonly isCopied: boolean;
+  /** Whether the last press could not write: the clipboard was missing or refused. The next press clears it. */
+  readonly hasCopyFailed: boolean;
   /** Writes exactly the text to the clipboard; where the clipboard is missing or refuses, selects the shown text. */
   readonly copy: () => void;
   /** The element that shows the text, selected whole when the clipboard does not take the write. */
@@ -21,25 +23,32 @@ export interface CopyText {
 export function useCopyText(text: string): CopyText {
   const shownTextRef = useRef<HTMLSpanElement>(null);
   const { isCopied, showCopied } = useCopiedFeedback();
+  const [hasCopyFailed, setHasCopyFailed] = useState(false);
 
   function selectShownText(): void {
     const element = shownTextRef.current;
     if (element !== null) document.getSelection()?.selectAllChildren(element);
   }
 
+  function fallBackToSelection(): void {
+    setHasCopyFailed(true);
+    selectShownText();
+  }
+
   function copy(): void {
+    setHasCopyFailed(false);
     const clipboard = clipboardOfThisBrowser();
     if (clipboard === undefined) {
-      selectShownText();
+      fallBackToSelection();
       return;
     }
     // The write is issued inside the press: a browser that wants a gesture for it would refuse a later one.
     new Promise<void>((resolve) => {
       resolve(clipboard.writeText(text));
-    }).then(showCopied, selectShownText);
+    }).then(showCopied, fallBackToSelection);
   }
 
-  return { isCopied, copy, shownTextRef };
+  return { isCopied, hasCopyFailed, copy, shownTextRef };
 }
 
 /** `lib.dom.d.ts` declares the clipboard as always there; outside a secure context it is `undefined`. */

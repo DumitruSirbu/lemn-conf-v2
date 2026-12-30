@@ -14,6 +14,7 @@ import {
 } from "@/staff/staff-shell";
 
 import type { StaffPageRead } from "@/lib/server/staff/staff-page";
+import { GATE_SESSION } from "../support/staff-gate-session";
 
 const gate = vi.hoisted(() => ({
   answer: undefined as StaffPageRead | undefined,
@@ -75,6 +76,7 @@ describe("the presets page for each answer of the staff gate", () => {
       kind: "signed-in",
       shell: SHELL,
       organizationKind: "manufacturer",
+      ...GATE_SESSION,
     });
 
     expect(page.type).toBe(StaffPresetsScreen);

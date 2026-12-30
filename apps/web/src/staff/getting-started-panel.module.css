@@ -1,0 +1,97 @@
+/* The getting-started panel of the staff kitchens page. A phone stacks the steps; from 900 px the open steps share the
+ * width, so one step takes all of it. Every control is at least `--touch-target` tall and wide, and the shop's link
+ * breaks anywhere rather than widen the page. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.title {
+  margin: 0;
+  font: 700 17px/1.3 var(--font-ui);
+  color: var(--ink);
+}
+
+.text {
+  margin: 0;
+  font: 400 14px/1.5 var(--font-ui);
+  color: var(--ink-muted);
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 0 0 0 20px;
+  margin: 6px 0 0;
+  font: 700 14.5px/1.3 var(--font-ui);
+  color: var(--ink);
+}
+
+.step {
+  min-width: 0;
+}
+
+.step > * + * {
+  margin-top: 8px;
+}
+
+.stepTitle {
+  margin: 0;
+  font: inherit;
+}
+
+.link {
+  display: block;
+  font: 400 14px/1.5 var(--font-ui);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: 0 18px;
+  font: 700 14px/1.2 var(--font-ui);
+  color: var(--accent-strong);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.feedback {
+  margin: 0;
+  font: 400 12.5px/1.4 var(--font-ui);
+  color: var(--ink);
+}
+
+.feedback:not(:empty) {
+  margin-top: 8px;
+}
+
+@media (min-width: 900px) {
+  .steps {
+    grid-template-columns: none;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    /* A step's number is drawn outside its column, in the gap. */
+    column-gap: 36px;
+  }
+}

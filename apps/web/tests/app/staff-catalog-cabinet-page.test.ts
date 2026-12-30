@@ -19,6 +19,7 @@ import type { StaffPageRead as CatalogPageRead } from "@/lib/server/staff/staff-
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
 import { pageOf } from "../price-dashboard/dashboard-state-fixture";
+import { GATE_SESSION } from "../support/staff-gate-session";
 
 const world = vi.hoisted(() => ({
   gate: undefined as CatalogPageRead | undefined,
@@ -113,6 +114,7 @@ describe("the cabinet's page for each answer of the catalog gate", () => {
       kind: "signed-in",
       shell: SHELL,
       organizationKind: "manufacturer",
+      ...GATE_SESSION,
     });
 
     expect(page.type).toBe(CabinetDetailEditor);
@@ -126,7 +128,12 @@ describe("the cabinet's page for each answer of the catalog gate", () => {
 
   it("asks the source once, with the id as the address spelt it, handing it no cookies and no headers", async () => {
     await pageFor(
-      { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
+      {
+        kind: "signed-in",
+        shell: SHELL,
+        organizationKind: "manufacturer",
+        ...GATE_SESSION,
+      },
       "cabinet.base-cabinet",
     );
 
@@ -135,7 +142,12 @@ describe("the cabinet's page for each answer of the catalog gate", () => {
 
   it("decodes the id the framework hands over encoded", async () => {
     await pageFor(
-      { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
+      {
+        kind: "signed-in",
+        shell: SHELL,
+        organizationKind: "manufacturer",
+        ...GATE_SESSION,
+      },
       "cabinet%2Estranger",
     );
 
@@ -145,7 +157,12 @@ describe("the cabinet's page for each answer of the catalog gate", () => {
   it("is the framework's not-found for an id that is not valid encoding, after the gate, and asks the source nothing", async () => {
     await expect(
       pageFor(
-        { kind: "signed-in", shell: SHELL, organizationKind: "manufacturer" },
+        {
+          kind: "signed-in",
+          shell: SHELL,
+          organizationKind: "manufacturer",
+          ...GATE_SESSION,
+        },
         "%E0%A4%A",
       ),
     ).rejects.toThrow("NEXT_NOT_FOUND");
@@ -160,6 +177,7 @@ describe("the cabinet's page for each answer of the catalog gate", () => {
         kind: "signed-in",
         shell: SHELL,
         organizationKind: "manufacturer",
+        ...GATE_SESSION,
       }),
     ).rejects.toThrow("NEXT_NOT_FOUND");
   });
@@ -171,6 +189,7 @@ describe("the cabinet's page for each answer of the catalog gate", () => {
       kind: "signed-in",
       shell: SHELL,
       organizationKind: "manufacturer",
+      ...GATE_SESSION,
     });
 
     expect(page.type).toBe(CabinetListUnavailableScreen);
