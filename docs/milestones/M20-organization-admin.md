@@ -143,8 +143,8 @@ A brand-new organization renders a deliberate state on every staff and customer 
 and step 1 without presets is handled (`preset-offers.ts`); W3 checks them on a freshly provisioned organization, with
 review and contact priced from version 1 and the privacy-notice placeholder (M23 Q8).
 A stateless "getting started" panel (manufacturers only): review prices, set phone and address, share the link.
-*Settled 2026-12-30 in the [W3 plan](M20-W3-first-run-plan.md) D1 to D7:* W3 ships the prices and share steps; the
-phone step arrives with W4; there is no address step, since the sign-up's address is the notification address at birth.
+*Settled 2026-12-30 in the [W3 plan](M20-W3-first-run-plan.md) D1 to D7:* W3 ships the prices and share steps (and,
+owner 2026-12-31, "create your first preset", D8 and D9); the phone step arrives with W4; there is no address step, since the sign-up's address is the notification address at birth.
 The price criteria apply to manufacturers only; the consumer organization's customer side is M21's.
 
 ### 5.4 Settings (W4) and logo (W5)
