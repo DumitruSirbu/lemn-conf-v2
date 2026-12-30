@@ -2,8 +2,9 @@
 
 > **STATUS: IN PROGRESS — written 2026-12-12, re-checked 2026-12-27, updated 2026-12-30.** W0 and W1 are merged into `main`
 > (PR #44, merge `f5b2503c`; PRs #45, #46 also merged). **W3 is partly built** on `claude/m20-w3-w4` (not pushed): S1 to S4,
-> S1b, S2b, S3a, S3b built, QA'd, reviewed and committed (update 2026-12-31); **W3 not closed**: S5 (live pass) waits on
-> the owner's yes to a database. See the [W3 plan](M20-W3-first-run-plan.md) status. W4 planned
+> S1b, S2b, S3a, S3b built, QA'd, reviewed and committed (update 2026-12-31); **W3 not closed**: S5 (live pass) ran 2026-12-30 on
+> `lemn_conf_m23_test` and passed on its second run (2 tests, 4.7 min; relayed); the Lemnaria default e2e and `ci:local`
+> have not run. See the [W3 plan](M20-W3-first-run-plan.md) status. W4 planned
 > ([plan](M20-W4-settings-plan.md)), no code; its owner questions are open.
 > **W1 was built** (2026-12-29, both slices): pages, navigation, the capability
 > census, the price APIs' `404` and the consumer organization's sent-only kitchens (ADR 0173, note of 2026-12-29).

@@ -9,7 +9,19 @@
 > **Amended 2026-12-31** on two owner rulings (relayed by the coordinator): Q2 is answered with option B (new slice S1b),
 > and a third step, "create your first preset", is added (D8, D9, new slice S2b).
 > **2026-12-30:** the owner approved `lemn_conf_m23_test` for S5 (Q1); `0061`, `0062` and the three `app_m18` grants were
-> applied there and read back; the pass is running, result not yet recorded.
+> applied there and read back.
+> **S5 live pass, 2026-12-30 (run by the coordinator on `lemn_conf_m23_test`, owner-approved; relayed, not re-run by the
+> scribe):** run 1 FAILED on the 45-minute test timeout, a test-fidelity fault: the spec read the body of the successful
+> preset-save response, which the app never consumes, so Chromium never delivered it (the save itself answered 201;
+> cleanup removed the organization, 0 left). Test-only fix in `apps/web/tests/e2e-first-run/support/first-run-steps.ts`
+> (the page's fetch is wrapped to read a clone for the id, with a bounded wait): 1 of the 5 allowed S5 fixes, no
+> production fix. Run 2 PASSED, 2 tests in 4.7 min (the planted `console.error` control and the whole pass, including a
+> real preset save, publication, account and 404 pages, audit rows). Teardown: 1 organization and 1 sign-up row removed,
+> 0 left; organizations 1 and 2 have the same content as before in 66 of 66 tables; platform rate-limit rows 292 -> 299
+> remain by design. Lemnaria's active price book could not be read on this database, so its visitors were shown no price
+> (a property of that database, see step 5 of the journey notes; not a finding about the price book). The temporary
+> allowlist line was removed and never committed. **W3 is still NOT closed:** the Lemnaria default e2e
+> (`pnpm test:e2e`) and `pnpm ci:local` have not run.
 > **Update 2026-12-31 (relayed): S1b, S2b, S3a and S3b are built, QA'd, reviewed and committed.** Q2 and Q5 closed (owner:
 > option B; three-step drawing and ro/ru copy approved). **W3 is NOT closed:** S5 has not run (waits on the owner's yes to
 > a database, Q1); Lemnaria e2e and `ci:local` not run. Final tree: web 2041 files, 52956 passed, 1 failed, 3 skipped;
@@ -316,7 +328,8 @@ approved drawing, the S4 table and the S5 captures; `best-practices/browser-and-
 
 ## 9. Owner questions
 
-- **Q1 (blocks S5).** Recommended: `lemn_conf_m23_test`, the M23 precedent (STATUS, M23 row: allowlisted for one run on
+- **Q1 (blocks S5). Answered 2026-12-30: yes, `lemn_conf_m23_test`; S5 ran there (run 1 failed on test fidelity, run 2
+  passed; see the state banner).** Original question, recommended: `lemn_conf_m23_test`, the M23 precedent (STATUS, M23 row: allowlisted for one run on
   the owner's word). It needs:
   - `0061` and `0062` applied (it was at 60 on 2026-12-25);
   - `app_provisioning` confirmed;

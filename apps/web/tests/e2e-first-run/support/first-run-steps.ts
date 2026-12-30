@@ -46,10 +46,13 @@ const CUSTOMER = {
 const CREATED = 201;
 const DESIGN_ADDRESS = /\/ro\/d\/[^/?]+$/;
 const PRESET_SAVE_PATH = /^\/api\/designs\/[^/]+\/preset$/;
+const SAVE_WAIT_MS = 30_000;
 const MAIL_WAIT_MS = 30_000;
 const PANEL_STEP = '[data-testid="getting-started-panel"] li';
 
 export type PanelStep = "prices" | "preset" | "share";
+
+type PresetIdWindow = Window & { firstRunPresetId?: string };
 
 /**
  * The sign-up through the real pages, offering both languages: the form arrives with Romanian alone, and the census
@@ -122,19 +125,54 @@ export async function saveAPresetFromThePanel(
   await page.getByTestId("save-as-preset-name").fill(PRESET_NAME);
   const confirm = page.getByTestId("save-as-preset-confirm");
   await expect(confirm).toBeEnabled();
+  await keepThePresetIdInThePage(page);
   const saved = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
       PRESET_SAVE_PATH.test(new URL(response.url()).pathname),
+    { timeout: SAVE_WAIT_MS },
   );
   await confirm.click();
   const answer = await saved;
   expect(answer.status(), "the preset is saved by the real route").toBe(
     CREATED,
   );
-  const { id } = (await answer.json()) as { id: string };
+  const id = await presetIdKeptByThePage(page);
   await expect(page.getByTestId("save-as-preset-dialog")).toBeHidden();
   return id;
+}
+
+/**
+ * The application never reads the body of a successful save, and Chromium then never hands it to Playwright: its
+ * `response.json()` waits for ever. So the page reads a copy of the answer itself; the real route still answers.
+ */
+async function keepThePresetIdInThePage(page: Page): Promise<void> {
+  await page.evaluate((savePath) => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await send(input, init);
+      const address = input instanceof Request ? input.url : input;
+      const { pathname } = new URL(address, location.href);
+      if (init?.method === "POST" && new RegExp(savePath).test(pathname)) {
+        void response
+          .clone()
+          .json()
+          .then(({ id }: { id: string }) => {
+            (window as PresetIdWindow).firstRunPresetId = id;
+          })
+          // A refusal that is no JSON is told by its status; unhandled here, it would read as a fault of the page.
+          .catch(() => undefined);
+      }
+      return response;
+    };
+  }, PRESET_SAVE_PATH.source);
+}
+
+async function presetIdKeptByThePage(page: Page): Promise<string> {
+  const read = () =>
+    page.evaluate(() => (window as PresetIdWindow).firstRunPresetId ?? "");
+  await expect.poll(read, { message: "the saved preset's id" }).not.toBe("");
+  return read();
 }
 
 /** The link exactly as the panel shows it, opened by a browser with no session: Step 1 there offers the preset. */
