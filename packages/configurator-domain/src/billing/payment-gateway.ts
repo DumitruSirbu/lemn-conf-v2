@@ -19,9 +19,20 @@ export interface Money {
   readonly currency: string;
 }
 
+/** What a payment is for; the routing table picks a provider per line. */
+export const REVENUE_LINES = Object.freeze([
+  "consumer-credits",
+  "b2b-subscription",
+  "lead-fee",
+  "featured-placement",
+] as const);
+
+export type RevenueLine = (typeof REVENUE_LINES)[number];
+
 export interface ProviderCapabilities {
   readonly recurring: boolean;
   readonly merchantOfRecord: boolean;
+  readonly revenueLines: readonly RevenueLine[];
 }
 
 export interface CheckoutRequest {
@@ -152,6 +163,10 @@ const CURRENCY_PATTERN = /^[A-Z]{3}$/;
 
 export function isPaymentStatus(value: unknown): value is PaymentStatus {
   return PAYMENT_STATUSES.some((status) => status === value);
+}
+
+export function isRevenueLine(value: unknown): value is RevenueLine {
+  return REVENUE_LINES.some((line) => line === value);
 }
 
 /** Never throws: a request body may hold anything. */

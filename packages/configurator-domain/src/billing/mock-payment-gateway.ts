@@ -12,6 +12,7 @@ import {
 import {
   assertValidMoney,
   assertValidOrderRef,
+  REVENUE_LINES,
   type CardRegistrationRequest,
   type ChargeOutcome,
   type CheckoutRequest,
@@ -76,7 +77,11 @@ function createMockGateway(
 ): PaymentGateway {
   return {
     provider: MOCK_PROVIDER,
-    capabilities: { recurring: true, merchantOfRecord: false },
+    capabilities: {
+      recurring: true,
+      merchantOfRecord: false,
+      revenueLines: REVENUE_LINES,
+    },
     startCheckout: (request: CheckoutRequest) =>
       asPromise(() => startHostedPage(store, { request, origin: "checkout" })),
     registerCardForRecurring: (request: CardRegistrationRequest) =>
