@@ -85,7 +85,7 @@ const ORGANIZATIONS = {
   consumer: {
     ...organization(1, "platform", "consumer"),
     host: "platform.example",
-    offered: ["sent", "all"] as const,
+    offered: [] as const,
   },
   manufacturer: {
     ...organization(7, "workshop", "manufacturer"),
@@ -172,9 +172,49 @@ describe("the segments of the kitchens page", () => {
           words(SEGMENT_KEYS[segment]),
         ),
       );
-      expect(
-        screen.container.textContent.includes(words(SEGMENT_KEYS.drafts)),
-      ).toBe(kind === "manufacturer");
+      const isChoosing = kind === "manufacturer";
+      expect(screen.container.querySelector("fieldset") !== null).toBe(
+        isChoosing,
+      );
+      for (const key of ["filterSegment", SEGMENT_KEYS.drafts] as const) {
+        expect(screen.container.textContent.includes(words(key))).toBe(
+          isChoosing,
+        );
+      }
+    },
+  );
+
+  it.each(CASES.filter(({ kind }) => kind === "consumer"))(
+    "lets the consumer's $role filter by status in $locale, over the sent kitchens",
+    async ({ kind, role, locale }) => {
+      await signIn(kind, role);
+      useOrganizationDirectory(directoryOfBoth());
+      const server = installStaffKitchensServer();
+      const page = (await StaffKitchensPage({
+        params: Promise.resolve({ locale }),
+      })) as ReactElement;
+      screen = mountInCatalogue(page, locale);
+      await act(() => flushPromises(2));
+      const select = screen.container.querySelector("select");
+      if (select === null) throw new Error("no status select");
+
+      expect(select.disabled).toBe(false);
+      expect(screen.container.textContent).not.toContain(
+        wordsOf(locale)("statusOnlyForSent"),
+      );
+      const [, status] = [...select.options].map(({ value }) => value);
+      act(() => {
+        select.value = status ?? "";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await act(() => flushPromises(2));
+
+      const asked = server.requests.at(-1)?.url.searchParams;
+      expect(status).toBeTruthy();
+      expect([asked?.get("segment"), asked?.get("status")]).toEqual([
+        "sent",
+        status,
+      ]);
     },
   );
 

@@ -11,6 +11,8 @@ import type {
   FakeOrganization,
   OrganizationId,
   OrganizationSettings,
+  StaffPresetListing,
+  StaffPresetStore,
 } from "@lemnaria/persistence";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +27,7 @@ import {
   serveRequestsFrom,
   useOrganizationDirectory,
 } from "../../../support/request-world";
+import { staffPresetStoreOf } from "../../../support/staff-preset-store-registry";
 import {
   countingDirectory,
   LEMNARIA,
@@ -33,8 +36,14 @@ import {
 const prices = vi.hoisted(() => ({
   readActivePriceSequence: vi.fn<() => Promise<number | undefined>>(),
 }));
+const presets = vi.hoisted(() => ({
+  getStaffPresetStore: vi.fn<() => StaffPresetStore>(),
+}));
 
 vi.mock("@/price-dashboard/publish-source", () => prices);
+vi.mock("@/lib/server/staff/staff-preset-store-instance", () => presets);
+
+const listLive = vi.fn<() => Promise<StaffPresetListing>>();
 
 const HOST = "workshop.example";
 
@@ -73,6 +82,7 @@ interface World {
   readonly canonicalHost: string;
   readonly isCanonical: boolean;
   readonly sequence: number | undefined;
+  readonly hasPublishedPreset: boolean;
 }
 
 interface Reads {
@@ -80,6 +90,7 @@ interface Reads {
   hostAsks: () => number;
   entryReads: () => number;
   priceReads: () => number;
+  presetReads: () => number;
 }
 
 /** A process that has read nothing: the settings slot is emptied, so no run sees another's row. */
@@ -88,9 +99,27 @@ function install({
   canonicalHost,
   isCanonical,
   sequence,
+  hasPublishedPreset,
 }: World): Reads {
   resetSettingsWorld();
   prices.readActivePriceSequence.mockReset().mockResolvedValue(sequence);
+  listLive.mockReset().mockResolvedValue({
+    kind: "listed",
+    presets: [
+      {
+        id: "preset-1",
+        position: 1,
+        status: hasPublishedPreset ? "published" : "hidden",
+        shape: "linear",
+        walls: { aMm: 3600 },
+        heightMm: 2500,
+        thumbnailType: "image/webp",
+      },
+    ],
+  });
+  presets.getStaffPresetStore
+    .mockReset()
+    .mockImplementation(() => staffPresetStoreOf({ listLive }));
   const store = probeSettingsStore(WORKSHOP.id, () =>
     settings === undefined
       ? Promise.reject(new Error("no row"))
@@ -116,6 +145,7 @@ function install({
     hostAsks: () => counted.askedHosts.length,
     entryReads: () => entries.mock.calls.length,
     priceReads: () => prices.readActivePriceSequence.mock.calls.length,
+    presetReads: () => listLive.mock.calls.length,
   };
 }
 
@@ -124,6 +154,7 @@ const READABLE_WORLD: World = {
   canonicalHost: HOST,
   isCanonical: true,
   sequence: 1,
+  hasPublishedPreset: false,
 };
 
 beforeEach(() => {
@@ -184,6 +215,7 @@ const worlds = fc.record({
     fc.oneof(fc.constantFrom(1, 2), fc.integer({ min: 1, max: 1_000_000 })),
     { nil: undefined, freq: 8 },
   ),
+  hasPublishedPreset: fc.boolean(),
 });
 
 const totals = fc.option(
@@ -191,11 +223,21 @@ const totals = fc.option(
   { nil: undefined, freq: 8 },
 );
 
+function holdsEveryRequired(capabilities: readonly Capability[]): boolean {
+  return (["price.edit", "preset.create", "preset.manage"] as const).every(
+    (required) => capabilities.includes(required),
+  );
+}
+
+function read(viewer: GettingStartedViewer) {
+  return readGettingStartedFacts({ viewer, organization: WORKSHOP.id });
+}
+
 function isEligible(viewer: GettingStartedViewer, world: World): boolean {
   const { settings } = world;
   return (
     viewer.kind === "manufacturer" &&
-    viewer.capabilities.includes("price.edit") &&
+    holdsEveryRequired(viewer.capabilities) &&
     settings !== undefined &&
     !settings.usesDeploymentNotificationAddress &&
     !settings.usesDeploymentShopPhone &&
@@ -214,7 +256,7 @@ describe("drawn exactly when eligible, every fact read, a link made and a step o
         async (viewer, world, sentKitchenTotal) => {
           const reads = install(world);
 
-          const facts = await readGettingStartedFacts(viewer);
+          const facts = await read(viewer);
           const steps = gettingStartedStepsOf({ facts, sentKitchenTotal });
 
           const eligible = isEligible(viewer, world);
@@ -224,6 +266,7 @@ describe("drawn exactly when eligible, every fact read, a link made and a step o
             hasFacts
               ? {
                   activePriceSequence: world.sequence,
+                  hasPublishedPreset: world.hasPublishedPreset,
                   shareLink: `https://${world.canonicalHost}/${world.settings?.defaultLocale ?? ""}`,
                 }
               : undefined,
@@ -231,10 +274,13 @@ describe("drawn exactly when eligible, every fact read, a link made and a step o
           const drawn =
             hasFacts &&
             sentKitchenTotal !== undefined &&
-            ((world.sequence ?? 0) < 2 || sentKitchenTotal === 0);
+            ((world.sequence ?? 0) < 2 ||
+              !world.hasPublishedPreset ||
+              sentKitchenTotal === 0);
           expect(steps.length > 0).toBe(drawn);
           if (!eligible) {
             expect(reads.priceReads()).toBe(0);
+            expect(reads.presetReads()).toBe(0);
             expect(reads.entryReads()).toBe(0);
           }
           seen[drawn ? "drawn" : "absent"] += 1;
@@ -251,12 +297,14 @@ describe("what a viewer costs", () => {
   it("is one or more of every read for an eligible viewer, so the zero counts below mean something", async () => {
     const reads = install(READABLE_WORLD);
 
-    expect(await readGettingStartedFacts(ADMINISTRATOR)).toBeDefined();
+    expect(await read(ADMINISTRATOR)).toBeDefined();
 
     expect(reads.settings()).toBeGreaterThan(0);
-    expect(reads.hostAsks()).toBeGreaterThan(0);
+    // The organization is handed in, so the request's host is never asked.
+    expect(reads.hostAsks()).toBe(0);
     expect(reads.entryReads()).toBeGreaterThan(0);
     expect(reads.priceReads()).toBe(1);
+    expect(reads.presetReads()).toBe(1);
   });
 
   it("is nothing at all for any viewer who fails on kind or capability", async () => {
@@ -265,19 +313,18 @@ describe("what a viewer costs", () => {
         fc.constantFrom("manufacturer" as const, "consumer" as const),
         fc.subarray([...CAPABILITIES]),
         async (kind, capabilities) => {
-          fc.pre(kind === "consumer" || !capabilities.includes("price.edit"));
+          fc.pre(kind === "consumer" || !holdsEveryRequired(capabilities));
           const reads = install(READABLE_WORLD);
 
-          expect(
-            await readGettingStartedFacts({ kind, capabilities }),
-          ).toBeUndefined();
+          expect(await read({ kind, capabilities })).toBeUndefined();
 
           expect([
             reads.settings(),
             reads.hostAsks(),
             reads.entryReads(),
             reads.priceReads(),
-          ]).toEqual([0, 0, 0, 0]);
+            reads.presetReads(),
+          ]).toEqual([0, 0, 0, 0, 0]);
         },
       ),
     );
@@ -296,7 +343,7 @@ describe("a fact that cannot be had", () => {
     async (_name, canonicalHost, isCanonical) => {
       install({ ...READABLE_WORLD, canonicalHost, isCanonical });
 
-      expect(await readGettingStartedFacts(ADMINISTRATOR)).toBeUndefined();
+      expect(await read(ADMINISTRATOR)).toBeUndefined();
     },
   );
 
@@ -310,14 +357,14 @@ describe("a fact that cannot be had", () => {
       settings: { ...PROVISIONED, ...change },
     });
 
-    expect(await readGettingStartedFacts(ADMINISTRATOR)).toBeUndefined();
+    expect(await read(ADMINISTRATOR)).toBeUndefined();
   });
 
   it("draws nothing, and does not hang, when the settings store never answers", async () => {
     vi.useFakeTimers();
     install(READABLE_WORLD);
     probeSettingsStore(WORKSHOP.id, () => new Promise(() => undefined));
-    const reading = readGettingStartedFacts(ADMINISTRATOR);
+    const reading = read(ADMINISTRATOR);
 
     await vi.advanceTimersByTimeAsync(10_000);
 

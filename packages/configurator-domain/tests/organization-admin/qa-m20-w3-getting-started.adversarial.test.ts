@@ -43,9 +43,11 @@ function judgeEveryViewer(): Judgement {
   let eligible = 0;
   for (let set = 0; set < EVERY_CAPABILITY_SET_COUNT; set += 1) {
     const capabilities = capabilitySetOf(set);
-    const editsPrices = capabilities.includes("price.edit");
+    const holdsAll = (
+      ["price.edit", "preset.create", "preset.manage"] as const
+    ).every((required) => capabilities.includes(required));
     for (const kind of KINDS) {
-      const mayRead = kind === "manufacturer" && editsPrices;
+      const mayRead = kind === "manufacturer" && holdsAll;
       if (mayReadGettingStarted({ kind, capabilities }) !== mayRead) {
         wrong.push(`mayRead ${kind} ${String(set)}`);
       }
@@ -68,7 +70,8 @@ function judgeEveryViewer(): Judgement {
 describe("QA M20 W3 S2: eligibility, exhaustively", () => {
   it("holds over every capability set, both kinds and all eight flag combinations", () => {
     expect(judgeEveryViewer()).toEqual({
-      eligible: EVERY_CAPABILITY_SET_COUNT / 2,
+      // One set in eight holds the three required capabilities.
+      eligible: EVERY_CAPABILITY_SET_COUNT / 8,
       wrong: [],
     });
   });
@@ -93,20 +96,23 @@ describe("QA M20 W3 S2: eligibility, exhaustively", () => {
 describe("QA M20 W3 S2: the open steps", () => {
   const progress = fc.record({
     activePriceSequence: fc.integer({ min: 1, max: 1_000_000 }),
+    hasPublishedPreset: fc.boolean(),
     sentKitchenTotal: fc.integer({ min: 0, max: 1_000_000 }),
   });
 
   it("keeps the drawing order, repeats no step, changes nothing and answers the same twice", () => {
     fc.assert(
-      fc.property(progress, ({ activePriceSequence, sentKitchenTotal }) => {
-        const facts = Object.freeze({ activePriceSequence, shareLink: "l" });
+      fc.property(progress, ({ sentKitchenTotal, ...read }) => {
+        const facts = Object.freeze({ ...read, shareLink: "l" });
         const input = Object.freeze({ facts, sentKitchenTotal });
 
         const steps = gettingStartedStepsOf(input);
 
         expect(gettingStartedStepsOf(input)).toEqual(steps);
         expect(steps).toEqual(
-          (["prices", "share"] as const).filter((step) => steps.includes(step)),
+          (["prices", "preset", "share"] as const).filter((step) =>
+            steps.includes(step),
+          ),
         );
       }),
     );
@@ -119,18 +125,28 @@ describe("QA M20 W3 S2: the open steps", () => {
         fc.nat({ max: 3 }),
         fc.nat({ max: 3 }),
         (from, published, sent) => {
-          const stepsAt = (sequence: number, total: number) =>
+          const stepsAt = (
+            sequence: number,
+            hasPublishedPreset: boolean,
+            total: number,
+          ) =>
             gettingStartedStepsOf({
-              facts: { activePriceSequence: sequence, shareLink: "l" },
+              facts: {
+                activePriceSequence: sequence,
+                hasPublishedPreset,
+                shareLink: "l",
+              },
               sentKitchenTotal: total,
             });
           const before = stepsAt(
             from.activePriceSequence,
+            from.hasPublishedPreset,
             from.sentKitchenTotal,
           );
 
           const after = stepsAt(
             from.activePriceSequence + published,
+            from.hasPublishedPreset || published > 0,
             from.sentKitchenTotal + sent,
           );
 
@@ -142,7 +158,7 @@ describe("QA M20 W3 S2: the open steps", () => {
 });
 
 describe("QA M20 W3 S1: the offered segments fail closed", () => {
-  it("offers no drafts to any kind but manufacturer, and leaves the list's own segments as they were", () => {
+  it("offers the sent segment alone to any kind but manufacturer, and leaves the list's own segments as they were", () => {
     fc.assert(
       fc.property(
         fc.string().filter((kind) => kind !== "manufacturer"),
@@ -151,7 +167,7 @@ describe("QA M20 W3 S1: the offered segments fail closed", () => {
             staffKitchenSegmentsOf(
               staffKitchenVisibilityOf(kind as AdminOrganizationKind),
             ),
-          ).toEqual(["sent", "all"]);
+          ).toEqual(["sent"]);
         },
       ),
     );

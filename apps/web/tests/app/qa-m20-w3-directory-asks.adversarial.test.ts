@@ -3,7 +3,7 @@
 // whose table is one render's plays the render, as `request-organization-once.test.ts` does.
 import { FakeOrganizationDirectory } from "@lemnaria/persistence";
 import type { FakeOrganization, OrganizationId } from "@lemnaria/persistence";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readGettingStartedFacts } from "@/lib/server/staff/getting-started";
 
@@ -17,6 +17,11 @@ import {
   serveRequestsFrom,
   useOrganizationDirectory,
 } from "../support/request-world";
+import {
+  clearStaffPresetStore,
+  registerStaffPresetStore,
+  staffPresetStoreOf,
+} from "../support/staff-preset-store-registry";
 
 const framework = vi.hoisted(() => ({
   cookie: "",
@@ -82,6 +87,10 @@ function directoryOfWorkshop() {
   });
 }
 
+afterEach(() => {
+  clearStaffPresetStore();
+});
+
 beforeEach(async () => {
   framework.render.clear();
   const world = freshOrganizationAwareAccountWorld([WORKSHOP.id]);
@@ -94,6 +103,11 @@ beforeEach(async () => {
     .accounts.setRoleOf(account.accountId, "administrator");
   framework.cookie = account.cookie;
   serveRequestsFrom(framework.host);
+  registerStaffPresetStore(() =>
+    staffPresetStoreOf({
+      listLive: () => Promise.resolve({ kind: "listed", presets: [] }),
+    }),
+  );
   replaceSettingsRow(WORKSHOP.id, {
     locales: ["ro"],
     defaultLocale: "ro",
@@ -114,12 +128,16 @@ describe("one server render of the kitchens page with the panel's facts read aft
     expect(read.kind).toBe("signed-in");
     const asksOfTheGate = directory.askedHosts.length;
     const facts = await readGettingStartedFacts({
-      kind: "manufacturer",
-      capabilities: ["price.edit"],
+      viewer: {
+        kind: "manufacturer",
+        capabilities: ["price.edit", "preset.create", "preset.manage"],
+      },
+      organization: WORKSHOP.id,
     });
 
     expect(facts).toEqual({
       activePriceSequence: 1,
+      hasPublishedPreset: false,
       shareLink: "https://workshop.example/ro",
     });
     expect(asksOfTheGate).toBe(1);

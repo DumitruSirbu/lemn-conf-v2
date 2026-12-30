@@ -229,7 +229,8 @@ export type StateWireReading =
   | { readonly kind: "ready"; readonly wire: DashboardStateWire }
   | Exclude<DashboardStateReading, { readonly kind: "ready" }>;
 
-async function readStateWire(
+/** The state of the organization named, for a page whose gate already resolved it: the host is not asked. */
+export async function readStateWire(
   organization: OrganizationId,
 ): Promise<StateWireReading> {
   const stores = await getPriceStores(organization);

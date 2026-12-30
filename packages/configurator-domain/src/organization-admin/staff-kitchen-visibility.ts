@@ -25,11 +25,16 @@ export function includesUnsentKitchens(
   return visibility === "sent-or-owned";
 }
 
-/** The list's segments a screen offers: "drafts" holds only unsent kitchens, so `sent-only` has no use for it. */
+const SENT_ONLY_SEGMENTS: readonly StaffKitchenSegment[] = ["sent"];
+
+/**
+ * The list's segments a screen offers. Under `sent-only` "drafts" would always be empty and "all" would hold the rows of
+ * "sent" again, so one segment is left.
+ */
 export function staffKitchenSegmentsOf(
   visibility: StaffKitchenVisibility,
 ): readonly StaffKitchenSegment[] {
   return includesUnsentKitchens(visibility)
     ? STAFF_KITCHEN_SEGMENTS
-    : STAFF_KITCHEN_SEGMENTS.filter((segment) => segment !== "drafts");
+    : SENT_ONLY_SEGMENTS;
 }

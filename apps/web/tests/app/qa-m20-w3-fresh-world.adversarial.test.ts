@@ -23,6 +23,11 @@ vi.mock("@/lib/server/price-stores", () =>
     world.freshPriceStoresModule(),
   ),
 );
+vi.mock("@/lib/server/staff/staff-preset-store-instance", () =>
+  import("../support/fresh-organization-world").then((world) =>
+    world.freshStaffPresetStoreModule(),
+  ),
+);
 vi.mock("@/lib/server/translations/translation-stores", () =>
   import("../support/fresh-organization-world").then((world) =>
     world.freshTranslationStoresModule(),
@@ -135,12 +140,21 @@ describe("the S2 facts read on the fresh organization", () => {
     capabilities: CAPABILITIES,
   } as const;
 
+  function factsOfTheNewOrganization() {
+    return readGettingStartedFacts({
+      viewer: ADMINISTRATOR,
+      organization: currentFreshOrganization().organizationId,
+    });
+  }
+
   it("reads version 1 through the real price state read", async () => {
-    await expect(readActivePriceSequence()).resolves.toBe(1);
+    const { organizationId } = currentFreshOrganization();
+
+    await expect(readActivePriceSequence(organizationId)).resolves.toBe(1);
   });
 
   // The control for the case below: the production read is sound once the directory says what the batch wrote.
-  it("gives both facts once the directory holds the host as canonical", async () => {
+  it("gives every fact once the directory holds the host as canonical", async () => {
     const { organizationId, host } = currentFreshOrganization();
     useOrganizationDirectory(
       new FakeOrganizationDirectory({
@@ -158,19 +172,24 @@ describe("the S2 facts read on the fresh organization", () => {
       }),
     );
 
-    await expect(readGettingStartedFacts(ADMINISTRATOR)).resolves.toEqual({
+    await expect(factsOfTheNewOrganization()).resolves.toEqual({
       activePriceSequence: 1,
+      hasPublishedPreset: false,
       shareLink: `https://${host}/ro`,
     });
   });
 
-  it("gives sequence 1 and the link on the organization's own host, logging nothing", async () => {
+  it("gives sequence 1, no preset and the link on the organization's own host, logging nothing", async () => {
     const { host } = currentFreshOrganization();
 
-    const facts = await readGettingStartedFacts(ADMINISTRATOR);
+    const facts = await factsOfTheNewOrganization();
 
     expect({ facts, errorLines }).toEqual({
-      facts: { activePriceSequence: 1, shareLink: `https://${host}/ro` },
+      facts: {
+        activePriceSequence: 1,
+        hasPublishedPreset: false,
+        shareLink: `https://${host}/ro`,
+      },
       errorLines: [],
     });
   });

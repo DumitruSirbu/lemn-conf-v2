@@ -299,13 +299,20 @@ const VISITOR: readonly CensusRow[] = [
     "the organization can take a request (mail identity configured)",
     [testId("contact-cta", "contact/contact-form.tsx", 538)],
   ),
-  visitorPage("d/[id]", "the visitor's own kitchen, priced from version 1", [
-    testId(
-      "bottom-bar-back",
-      "app/configurator/configure/configure-screen.tsx",
-      394,
-    ),
-  ]),
+  // A page with no price draws no price row, and an empty kitchen's row holds a prompt where the figure would be.
+  visitorPage(
+    "d/[id]",
+    "the visitor's own kitchen, priced from version 1",
+    [
+      testId(
+        "price-row",
+        "app/configurator/configure/configure-screen.tsx",
+        371,
+      ),
+      testId("price-bar-total", "price/price-bar.tsx", 85),
+    ],
+    ["price-bar-empty"],
+  ),
   // A review with no price draws the same bottom region, so the figure is what says the page is priced.
   visitorPage(
     "d/[id]/review",

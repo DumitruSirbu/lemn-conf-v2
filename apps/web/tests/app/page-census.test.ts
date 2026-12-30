@@ -246,6 +246,16 @@ describe("what a row's state has to prove", () => {
     );
   });
 
+  it("[locale]/d/[id]/page.tsx names the price row and the figure inside it", () => {
+    const row = rowOf("[locale]/d/[id]/page.tsx");
+
+    expect(row.states).toEqual([
+      expect.objectContaining({ by: "test-id", testId: "price-row" }),
+      expect.objectContaining({ by: "test-id", testId: "price-bar-total" }),
+    ]);
+    expect(row.absent).toEqual(["price-bar-empty"]);
+  });
+
   it("opens Step 1 with a room the screen accepts, so that the press leaves the form", () => {
     const query = rowOf("[locale]/configurator/room/page.tsx").afterSteps
       ?.query;

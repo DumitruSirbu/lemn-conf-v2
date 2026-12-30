@@ -8,12 +8,14 @@ import {
   DashboardStoreError,
   FakeOrganizationDirectory,
 } from "@lemnaria/persistence";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import { CAPABILITIES, SAMPLE_PRICE_BOOK } from "@lemnaria/configurator-domain";
 
 import { PRICE_VERSION_PAGE_SIZE } from "@lemnaria/persistence";
 
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
+import { getPriceStores } from "@/lib/server/price-stores";
 import { readGettingStartedFacts } from "@/lib/server/staff/getting-started";
 import { pendingPriceCountOf } from "@/price-dashboard/cabinet-list-model";
 import {
@@ -48,6 +50,11 @@ import {
   putChange,
 } from "../../../support/price-versions";
 import {
+  clearStaffPresetStore,
+  registerStaffPresetStore,
+  staffPresetStoreOf,
+} from "../../../support/staff-preset-store-registry";
+import {
   freshStaffWorld,
   signedInAs,
   type StaffWorld,
@@ -64,9 +71,13 @@ vi.mock("@/lib/server/staff/staff-audit-store-instance", () =>
   ),
 );
 vi.mock("@/lib/server/price-stores", () =>
-  import("../../../support/price-dashboard-world").then((world) =>
-    world.priceStoresModule(),
-  ),
+  import("../../../support/price-dashboard-world").then((world) => {
+    const module = world.priceStoresModule();
+    const getPriceStores = vi.fn<
+      (organization: OrganizationId) => ReturnType<typeof module.getPriceStores>
+    >(module.getPriceStores);
+    return { ...module, getPriceStores };
+  }),
 );
 
 const OTHER_ANCHOR_MINOR = 500_000;
@@ -87,6 +98,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  clearStaffPresetStore();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -301,21 +313,38 @@ describe("the count of waiting prices", () => {
 
 describe("the active price version's sequence number", () => {
   it("is 1 before the organization publishes and 2 after its first publish", async () => {
-    expect(await readActivePriceSequence()).toBe(1);
+    expect(await readActivePriceSequence(LEMNARIA.id)).toBe(1);
 
     await publishAnchor(cookie, OTHER_ANCHOR_MINOR, "Second");
 
-    expect(await readActivePriceSequence()).toBe(2);
+    expect(await readActivePriceSequence(LEMNARIA.id)).toBe(2);
+  });
+
+  it("is read from the stores of the organization passed, not of the one the host names", async () => {
+    const named = 7 as OrganizationId;
+    vi.mocked(getPriceStores).mockClear();
+
+    await readActivePriceSequence(named);
+
+    expect(vi.mocked(getPriceStores).mock.calls).toEqual([[named]]);
+  });
+
+  it("is nothing for an availability that cannot be read", async () => {
+    vi.spyOn(prices.stores.availability, "readCurrent").mockRejectedValue(
+      new DashboardStoreError("read the catalogue availability", "unavailable"),
+    );
+
+    expect(await readActivePriceSequence(LEMNARIA.id)).toBeUndefined();
   });
 
   it("is nothing for a draft or a price book that cannot be read", async () => {
     holdUnreadableDraft("9");
-    expect(await readActivePriceSequence()).toBeUndefined();
+    expect(await readActivePriceSequence(LEMNARIA.id)).toBeUndefined();
     vi.restoreAllMocks();
     vi.spyOn(prices.stores.priceBook, "readActive").mockRejectedValue(
       new DashboardStoreError("read the active price version", "unavailable"),
     );
-    expect(await readActivePriceSequence()).toBeUndefined();
+    expect(await readActivePriceSequence(LEMNARIA.id)).toBeUndefined();
   });
 });
 
@@ -330,15 +359,21 @@ describe("a page render writes nothing and spends nothing", () => {
       "ready",
     );
     expect(await readPendingPriceCount()).toBe(0);
-    expect(await readActivePriceSequence()).toBe(1);
+    expect(await readActivePriceSequence(LEMNARIA.id)).toBe(1);
     provisionTheWorldsOrganization("workshop.example");
+    registerStaffPresetStore(() =>
+      staffPresetStoreOf({
+        listLive: () => Promise.resolve({ kind: "listed", presets: [] }),
+      }),
+    );
     expect(
       await readGettingStartedFacts({
-        kind: "manufacturer",
-        capabilities: CAPABILITIES,
+        viewer: { kind: "manufacturer", capabilities: CAPABILITIES },
+        organization: LEMNARIA.id,
       }),
     ).toEqual({
       activePriceSequence: 1,
+      hasPublishedPreset: false,
       shareLink: "https://workshop.example/ro",
     });
 

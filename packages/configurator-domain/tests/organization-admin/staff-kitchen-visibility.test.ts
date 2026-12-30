@@ -52,15 +52,16 @@ describe("staffKitchenSegmentsOf", () => {
       expect(offered.includes("drafts")).toBe(
         includesUnsentKitchens(visibility),
       );
+      expect(offered.includes("all")).toBe(includesUnsentKitchens(visibility));
     },
   );
 
-  it("offers all three to a manufacturer's staff, and no drafts to sent-only", () => {
+  it("offers all three to a manufacturer's staff, and the sent ones alone to sent-only", () => {
     expect(staffKitchenSegmentsOf("sent-or-owned")).toEqual([
       "sent",
       "drafts",
       "all",
     ]);
-    expect(staffKitchenSegmentsOf("sent-only")).toEqual(["sent", "all"]);
+    expect(staffKitchenSegmentsOf("sent-only")).toEqual(["sent"]);
   });
 });

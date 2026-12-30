@@ -10,7 +10,7 @@ import type { OrganizationId } from "@lemnaria/persistence";
 
 import { readVisitorHost } from "@/lib/server/organization/organization-mail-identity";
 import { readOrganizationSettings } from "@/lib/server/organization/organization-settings-reader";
-import { requestOrganizationId } from "@/lib/server/price-stores-of-request";
+import { getStaffPresetStore } from "@/lib/server/staff/staff-preset-store-instance";
 import { readActivePriceSequence } from "@/price-dashboard/publish-source";
 
 // What the getting-started panel of the kitchens page stands on. It reads and never writes: no session, no limiter
@@ -18,33 +18,52 @@ import { readActivePriceSequence } from "@/price-dashboard/publish-source";
 
 const LOG_LABEL = "[getting-started]";
 
+export interface GettingStartedRequest {
+  readonly viewer: GettingStartedViewer;
+  /** The one the staff gate resolved: every read is this organization's, and the host is not asked again. */
+  readonly organization: OrganizationId;
+}
+
 /** Nothing for a viewer who is not eligible, and nothing when a fact cannot be read: the page is never refused. */
 export function readGettingStartedFacts(
-  viewer: GettingStartedViewer,
+  request: GettingStartedRequest,
 ): Promise<GettingStartedFacts | undefined> {
-  return readFactsIfEligible(viewer).catch(() => {
+  return readFactsIfEligible(request).catch(() => {
     reportUnexpectedThrow();
     return undefined;
   });
 }
 
-async function readFactsIfEligible(
-  viewer: GettingStartedViewer,
-): Promise<GettingStartedFacts | undefined> {
+async function readFactsIfEligible({
+  viewer,
+  organization,
+}: GettingStartedRequest): Promise<GettingStartedFacts | undefined> {
   if (!mayReadGettingStarted(viewer)) return undefined;
-  const organization = await requestOrganizationId();
   const reading = await readOrganizationSettings(organization);
   if (reading.status !== "read") return undefined;
   const { settings } = reading;
   if (!isEligibleForGettingStarted(viewer, settings)) return undefined;
-  const [activePriceSequence, shareLink] = await Promise.all([
-    readActivePriceSequence(),
-    readShareLink(organization, settings.defaultLocale),
-  ]);
+  const [activePriceSequence, hasPublishedPreset, shareLink] =
+    await Promise.all([
+      readActivePriceSequence(organization),
+      readHasPublishedPreset(organization),
+      readShareLink(organization, settings.defaultLocale),
+    ]);
   if (activePriceSequence === undefined || shareLink === undefined) {
     return undefined;
   }
-  return { activePriceSequence, shareLink };
+  return { activePriceSequence, hasPublishedPreset, shareLink };
+}
+
+/** A list past its ceiling is not answered in part, so the fact cannot be told: that is a read that failed. */
+async function readHasPublishedPreset(
+  organization: OrganizationId,
+): Promise<boolean> {
+  const listing = await getStaffPresetStore(organization).listLive();
+  if (listing.kind !== "listed") {
+    throw new Error(`The preset list was not answered: ${listing.kind}`);
+  }
+  return listing.presets.some(({ status }) => status === "published");
 }
 
 /** On the organization's canonical host, by the rule its mail links use, never on the host the request names. */

@@ -4,8 +4,8 @@ import {
   type AdminOrganizationKind,
 } from "./staff-pages.js";
 
-/** The steps of the "getting started" panel, in the order it draws them. Neither is ever drawn as done. */
-export type GettingStartedStep = "prices" | "share";
+/** The steps of the "getting started" panel, in the order it draws them. None is ever drawn as done. */
+export type GettingStartedStep = "prices" | "preset" | "share";
 
 /** Who is looking: the organization's kind and the capabilities the session holds, not those its role names. */
 export interface GettingStartedViewer {
@@ -23,6 +23,8 @@ export interface DeploymentValueFlags {
 /** What the server reads for an eligible viewer. It is handed to a client screen, so it stays plain data. */
 export interface GettingStartedFacts {
   readonly activePriceSequence: number;
+  /** Whether any live preset is published: a hidden one is offered to no customer. */
+  readonly hasPublishedPreset: boolean;
   /** Where the organization's customers start a kitchen. */
   readonly shareLink: string;
 }
@@ -36,6 +38,13 @@ export interface GettingStartedProgress {
 /** Version 1 is the sample book provisioning writes, so the second is the first the organization published itself. */
 const FIRST_OWN_PRICE_SEQUENCE = 2;
 
+/** What the steps ask of the viewer: publishing prices, saving a kitchen as a preset, and publishing that preset. */
+const REQUIRED_CAPABILITIES: readonly Capability[] = [
+  ADMIN_PAGE_CAPABILITY.publish,
+  "preset.create",
+  ADMIN_PAGE_CAPABILITY.presets,
+];
+
 /** The part of eligibility that needs no read: whoever fails it has nothing read on their behalf. */
 export function mayReadGettingStarted({
   kind,
@@ -43,7 +52,7 @@ export function mayReadGettingStarted({
 }: GettingStartedViewer): boolean {
   return (
     kind === "manufacturer" &&
-    capabilities.includes(ADMIN_PAGE_CAPABILITY.publish)
+    REQUIRED_CAPABILITIES.every((required) => capabilities.includes(required))
   );
 }
 
@@ -70,6 +79,7 @@ export function gettingStartedStepsOf({
   if (facts.activePriceSequence < FIRST_OWN_PRICE_SEQUENCE) {
     steps.push("prices");
   }
+  if (!facts.hasPublishedPreset) steps.push("preset");
   if (sentKitchenTotal === 0) steps.push("share");
   return steps;
 }

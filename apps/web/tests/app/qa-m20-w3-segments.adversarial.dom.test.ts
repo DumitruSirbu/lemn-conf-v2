@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 //
-// Adversarial QA of M20 W3 S1: the consumer organization's kitchens page never offers or names drafts, in any state a
-// person can walk it into, and never asks for them. The manufacturer's page is the control that the search finds them.
+// Adversarial QA of M20 W3 S1 and S1b: the consumer organization's kitchens page has no segment control and never names
+// drafts, in any state a person can walk it into, and asks for the sent kitchens alone. The manufacturer's page is the
+// control that the search finds them.
 import {
   staffKitchenSegmentsOf,
   staffKitchenVisibilityOf,
@@ -171,7 +172,7 @@ describe.each([
   { locale: "ru" as const, isDesktop: false },
   { locale: "ru" as const, isDesktop: true },
 ])("the kitchens page in $locale, desktop $isDesktop", (view) => {
-  it("never names, offers or asks for drafts on the consumer organization, whatever is done on it", async () => {
+  it("offers the consumer organization no segment, names no draft and asks for sent alone, whatever is done", async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.constantFrom("empty", "rows", "failed"),
@@ -186,11 +187,13 @@ describe.each([
             answer = ANSWERS[action.answer];
             await perform(page, action);
             expect(page.innerHTML).not.toMatch(DRAFT_WORDS);
-            for (const value of offeredRadios(page)) {
-              expect(["sent", "all"]).toContain(value);
-            }
+            expect(offeredRadios(page)).toEqual([]);
+            expect(page.querySelector("fieldset")).toBeNull();
           }
-          expect(askedSegments()).not.toContain("drafts");
+          expect(askedSegments().length).toBeGreaterThan(0);
+          expect(askedSegments().filter((asked) => asked !== "sent")).toEqual(
+            [],
+          );
           leave();
         },
       ),
@@ -198,16 +201,14 @@ describe.each([
     );
   });
 
-  it("says nothing of drafts under All, empty or not", async () => {
+  it("keeps the status filter enabled, whether the list is empty or not", async () => {
     for (const answer of [ANSWERS.empty, ANSWERS.rows]) {
       arrive();
       server.script(() => answer);
+
       const page = await visit("consumer", view);
 
-      await perform(page, { control: "radio", pick: 1, answer: "empty" });
-
-      expect(askedSegments().at(-1)).toBe("all");
-      expect(page.innerHTML).not.toMatch(DRAFT_WORDS);
+      expect(page.querySelector("select")?.disabled).toBe(false);
       leave();
     }
   });

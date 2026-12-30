@@ -25,27 +25,34 @@ const EVERY_FLAG_SET: readonly DeploymentValueFlags[] = BOOLEANS.flatMap(
       })),
     ),
 );
-const PRICE_EDITOR: readonly Capability[] = ["price.edit"];
+const REQUIRED: readonly Capability[] = [
+  "price.edit",
+  "preset.create",
+  "preset.manage",
+];
 const SHARE_LINK = "https://workshop.example/ro";
 const LARGEST_SWEPT = 1_000_000;
 
-function facts(activePriceSequence: number) {
-  return { activePriceSequence, shareLink: SHARE_LINK };
+function facts(activePriceSequence: number, hasPublishedPreset = false) {
+  return { activePriceSequence, hasPublishedPreset, shareLink: SHARE_LINK };
 }
 
 describe("isEligibleForGettingStarted", () => {
-  it("is a manufacturer's price editor whose organization uses no deployment value, and nobody else", () => {
+  it("is a manufacturer's holder of all three capabilities with no deployment value, and nobody else", () => {
     let eligible = 0;
     let refused = 0;
     fc.assert(
       fc.property(
-        fc.subarray([...CAPABILITIES]),
+        fc.oneof(
+          fc.constant([...CAPABILITIES]),
+          fc.subarray([...CAPABILITIES]),
+        ),
         fc.constantFrom(...KINDS),
         fc.constantFrom(...EVERY_FLAG_SET),
         (capabilities, kind, flags) => {
           const expected =
             kind === "manufacturer" &&
-            capabilities.includes("price.edit") &&
+            REQUIRED.every((required) => capabilities.includes(required)) &&
             Object.values(flags).every((flag) => flag === false);
           if (expected) eligible += 1;
           else refused += 1;
@@ -76,10 +83,13 @@ describe("isEligibleForGettingStarted", () => {
 
 describe("mayReadGettingStarted", () => {
   it.each([
-    ["manufacturer", PRICE_EDITOR, true],
+    ["manufacturer", REQUIRED, true],
     ["manufacturer", [], false],
     ["manufacturer", ["design.read.any"], false],
-    ["consumer", PRICE_EDITOR, false],
+    ["manufacturer", ["preset.create", "preset.manage"], false],
+    ["manufacturer", ["price.edit", "preset.manage"], false],
+    ["manufacturer", ["price.edit", "preset.create"], false],
+    ["consumer", REQUIRED, false],
   ] as const)("answers a %s holding %o with %s", (kind, capabilities, may) => {
     expect(mayReadGettingStarted({ kind, capabilities })).toBe(may);
   });
@@ -87,15 +97,20 @@ describe("mayReadGettingStarted", () => {
 
 describe("gettingStartedStepsOf", () => {
   it.each([
-    [1, 0, ["prices", "share"]],
-    [1, 1, ["prices"]],
-    [2, 0, ["share"]],
-    [2, 1, []],
+    [1, false, 0, ["prices", "preset", "share"]],
+    [1, true, 0, ["prices", "share"]],
+    [1, false, 1, ["prices", "preset"]],
+    [2, false, 0, ["preset", "share"]],
+    [2, false, 1, ["preset"]],
+    [2, true, 1, []],
   ] as const)(
-    "opens, at price version %i with %i sent kitchens, %o",
-    (sequence, sentKitchenTotal, steps) => {
+    "opens, at price version %i, a published preset %s and %i sent kitchens, %o",
+    (sequence, hasPublishedPreset, sentKitchenTotal, steps) => {
       expect(
-        gettingStartedStepsOf({ facts: facts(sequence), sentKitchenTotal }),
+        gettingStartedStepsOf({
+          facts: facts(sequence, hasPublishedPreset),
+          sentKitchenTotal,
+        }),
       ).toEqual(steps);
     },
   );
@@ -113,7 +128,7 @@ describe("gettingStartedStepsOf", () => {
     fc.assert(
       fc.property(sequences, totals, (sequence, sentKitchenTotal) => {
         const steps = gettingStartedStepsOf({
-          facts: facts(sequence),
+          facts: facts(sequence, true),
           sentKitchenTotal,
         });
         if (steps.includes("prices")) drawn.prices += 1;
