@@ -30,14 +30,6 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 **Observed (a checking agent's report, NOT verified by the coordinator).** From screenshots of the freshly provisioned organization "Mobila Primul Pas SRL". *Layout:* the privacy-notice desktop card sits top-left with no header; the two-line hint pill touches the screen edges on a phone; the page title is truncated to "Co…" / "Конфи…" on the phone `d/[id]`, `s/[token]` and staff 3D pages. *Missing or wrong locale:* the `[...unmatched]` route shows the bare English Next.js 404 on a ru phone; Romanian cabinet names and "Versiunea 1" appear on ru staff pages; the staff translations `brand` row shows "Lemnaria" to another manufacturer. *Staff behaviour and copy:* the staff 3D view shows the "tap a cabinet to edit" hint though it is read-only; on the staff kitchens page (ru and ro, phone) the header says "all prices published" above the "review and publish prices" step; "cot la stânga" should read "colț la stânga". **Also not verifiable from captures:** the getting-started panel's third step and its copy button at 390 px. **Status.** None is decided as W3 scope; the owner has not chosen which to fix. Re-check each before acting. **Owner:** unassigned.
 
-## 461. The header title breaks mid-word on ru account pages at 390 px — RECORDED 2026-12-30 (M20 W3 S5; coordinator, VERIFIED)
-
-**Observed (verified by the coordinator from screenshots).** On the ru forgot-password page at 390 px the header title breaks mid-word. The register and verify-email pages were reported to do the same, not separately verified. **Fix direction.** Not investigated. **Owner:** unassigned.
-
-## 460. The configurator's 1/4 step pill is crushed by a long organization name at 390 px — RECORDED 2026-12-30 (M20 W3 S5; coordinator, VERIFIED)
-
-**Observed (verified by the coordinator from screenshots).** Configurator room step, ro, 390 px, organization "Mobila Primul Pas SRL": the 1/4 step pill is squeezed to a sliver by the long organization name. **Fix direction.** Not investigated. **Owner:** unassigned.
-
 ## 459. The staff getting-started panel imports the copy hook from the done screen's folder — RECORDED 2026-12-31 (M20 W3 review R2.2)
 
 **Observed.** Review round 2 of W3: the staff panel imports the clipboard-copy hook from the done screen's folder, a dependency from staff code into a consumer screen. Deferred, not fixed. **Fix direction.** Move the hook to a shared folder; no behaviour change. **Owner:** unassigned.

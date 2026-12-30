@@ -485,8 +485,8 @@ status corrections, in one of these two files:
 | 457 | The first page after a deploy can miss the 300 ms host-lookup deadline (served, not counted; logged once per process) | open.md — recorded 2026-12-28 (M21 go-live) |
 | 458 | `qa-m23-w5-s4a-challenge-and-body` "never a 5xx, for any JSON value" failed once (seed -746678427) | open.md — recorded 2026-12-31 (M20 W3); flaky, passes alone |
 | 459 | The staff getting-started panel imports the copy hook from the done screen's folder | open.md — recorded 2026-12-31 (M20 W3 review R2.2) |
-| 460 | The configurator's 1/4 step pill is crushed by a long organization name at 390 px | open.md — recorded 2026-12-30 (M20 W3 S5); verified; owner has not chosen |
-| 461 | The header title breaks mid-word on ru account pages at 390 px | open.md — recorded 2026-12-30 (M20 W3 S5); verified (forgot-password); owner has not chosen |
+| 460 | The configurator's 1/4 step pill is crushed by a long organization name at 390 px | resolved.md — recorded 2026-12-30 (M20 W3 S5), fixed 2026-12-31; 320 px and staff-header residuals listed there |
+| 461 | The header title breaks mid-word on ru account pages at 390 px | resolved.md — recorded 2026-12-30 (M20 W3 S5), fixed 2026-12-31; 320 px residual listed there |
 | 462 | Smaller visual and copy findings from the S5 capture review, not verified | open.md — recorded 2026-12-30 (M20 W3 S5); a checking agent's report; owner has not chosen |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.

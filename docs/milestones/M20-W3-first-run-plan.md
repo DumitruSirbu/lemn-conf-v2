@@ -35,6 +35,10 @@
 > the file alone then passed 85/85 (backlog 458). Review round 2: R2.1, R2.4 fixed; R2.2 (the staff panel imports the copy
 > hook from the done screen's folder) deferred to backlog 459; R2.3 (nit) deferred. Visual capture was a throwaway harness
 > with a fake fetch at 390/900/1440, not a real stack. Older "not built" statements above are superseded.
+> **Update 2026-12-31 (relayed): backlog 460 and 461 (header CSS in `room.module.css` and `account.module.css`) fixed**, QA'd
+> once with one low regression fixed by the developer (not re-QA'd); third live pass on `lemn_conf_m23_test` passed (2 tests,
+> 4.6 min, 0 rows left). S5 fix budget: 3 of 5 used. Residuals accepted at 320 px; see `docs/backlog/resolved.md`. W3 is
+> still NOT closed (Lemnaria e2e and `ci:local` not run on this state).
 > Original header follows. Branch `claude/m20-w3-w4`, cut from `origin/main` `7a67280d` (W0 and W1 merged in PR #44).
 > Parent: [M20](M20-organization-admin.md) §5.3, §6 row W3, §7 W3. **Tier: Light + visual, one combined reviewer**
 > (M20 §6). Nothing here was run; no database was read.
