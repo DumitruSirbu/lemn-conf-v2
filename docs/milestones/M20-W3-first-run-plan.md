@@ -7,7 +7,15 @@
 > R1.8: W1's `qa-m20-w1-kind-gate` edited additively. **Not built:** S3a, S3b (wait on the owner's approval of the drawing
 > and ro/ru copy, Q5); S5 (waits on the owner's yes to a database, Q1). W4 not started.
 > **Amended 2026-12-31** on two owner rulings (relayed by the coordinator): Q2 is answered with option B (new slice S1b),
-> and a third step, "create your first preset", is added (D8, D9, new slice S2b). Not built.
+> and a third step, "create your first preset", is added (D8, D9, new slice S2b).
+> **Update 2026-12-31 (relayed): S1b, S2b, S3a and S3b are built, QA'd, reviewed and committed.** Q2 and Q5 closed (owner:
+> option B; three-step drawing and ro/ru copy approved). **W3 is NOT closed:** S5 has not run (waits on the owner's yes to
+> a database, Q1); Lemnaria e2e and `ci:local` not run. Final tree: web 2041 files, 52956 passed, 1 failed, 3 skipped;
+> domain 16853 passed, 1 skipped; typecheck and `format:check` pass. The failure, `tests/signup/qa-m23-w5-s4a-challenge-and-body.adversarial.test.ts`
+> "never a 5xx, for any JSON value" (fast-check seed -746678427: a 429, the list allows 202/400/409), is untouched by W3;
+> the file alone then passed 85/85 (backlog 458). Review round 2: R2.1, R2.4 fixed; R2.2 (the staff panel imports the copy
+> hook from the done screen's folder) deferred to backlog 459; R2.3 (nit) deferred. Visual capture was a throwaway harness
+> with a fake fetch at 390/900/1440, not a real stack. Older "not built" statements above are superseded.
 > Original header follows. Branch `claude/m20-w3-w4`, cut from `origin/main` `7a67280d` (W0 and W1 merged in PR #44).
 > Parent: [M20](M20-organization-admin.md) §5.3, §6 row W3, §7 W3. **Tier: Light + visual, one combined reviewer**
 > (M20 §6). Nothing here was run; no database was read.

@@ -483,6 +483,8 @@ status corrections, in one of these two files:
 | 455 | The registration and profile pages tell a consumer about "oferta ta" | open.md — recorded 2026-12-28 (M21 W7 close) |
 | 456 | A stored material or hardware id the catalogue lacks reads differently on the review and in the settings sheet | open.md — recorded 2026-12-28 (M21 W7 close) |
 | 457 | The first page after a deploy can miss the 300 ms host-lookup deadline (served, not counted; logged once per process) | open.md — recorded 2026-12-28 (M21 go-live) |
+| 458 | `qa-m23-w5-s4a-challenge-and-body` "never a 5xx, for any JSON value" failed once (seed -746678427) | open.md — recorded 2026-12-31 (M20 W3); flaky, passes alone |
+| 459 | The staff getting-started panel imports the copy hook from the done screen's folder | open.md — recorded 2026-12-31 (M20 W3 review R2.2) |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

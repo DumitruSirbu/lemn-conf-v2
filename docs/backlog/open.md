@@ -26,6 +26,14 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 459. The staff getting-started panel imports the copy hook from the done screen's folder — RECORDED 2026-12-31 (M20 W3 review R2.2)
+
+**Observed.** Review round 2 of W3: the staff panel imports the clipboard-copy hook from the done screen's folder, a dependency from staff code into a consumer screen. Deferred, not fixed. **Fix direction.** Move the hook to a shared folder; no behaviour change. **Owner:** unassigned.
+
+## 458. `qa-m23-w5-s4a-challenge-and-body` "never a 5xx, for any JSON value" failed once — RECORDED 2026-12-31 (M20 W3 final run); flaky
+
+**Observed.** In the full web run on the W3 branch: `tests/signup/qa-m23-w5-s4a-challenge-and-body.adversarial.test.ts`, fast-check seed -746678427, got a `429` where the list allows 202, 400 and 409. One failure in that run; the file alone then passed 85/85. W3 did not touch it. **Likely cause [inference]:** a rate-limit counter shared across generated cases; not investigated. **Fix direction.** Replay the seed; either allow `429` in the list or isolate the limiter per case. **Owner:** unassigned.
+
 ## 457. The first page after a deploy can miss the 300 ms host-lookup deadline — RECORDED 2026-12-28 (M21 go-live; coordinator)
 
 **Observed (coordinator's relay).** After the deploy of `b5eaa554`, the first `GET /ro` on the live site logged one `host-resolution-unavailable` warning with `ReadDeadlinePassedError`. Five later requests logged none. **What it means** [src: `apps/web/src/proxy.ts`]: looking up the organization took longer than `COUNTED_READ_DEADLINE_MS` (300 ms), so the proxy let that page read through without counting it against the page limit. The page is not refused. **The silence afterwards proves little:** the line is written once for each server process and error name (`claimFirstLine`), so a process that has logged it stays silent if it happens again. **Likely cause [inference]:** the first database connection of a cold process; module loading is outside the deadline. Not measured, and not shown to come from M21. **Fix direction.** Count the misses before changing the deadline. **Owner:** unassigned.
