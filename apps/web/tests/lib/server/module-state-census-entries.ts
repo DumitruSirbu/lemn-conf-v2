@@ -573,7 +573,23 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     noTenantData(PROCESS_FLAG),
   ),
 
+  binding(
+    "payments/payment-gateway-instance.ts",
+    "globalThis",
+    "globalThis",
+    NO_VIA,
+    noTenantData(
+      "The one payment stand-in of the process, which plays an external provider that the whole platform shares, and the flag of its one configuration line. Its records are that provider's play payments, found by a random id and refused in production; nothing calls it until the checkout routes (M22 W3b), which must judge this entry again.",
+    ),
+  ),
+
   // Constants built by a call or a constructor.
+  everyBuiltBy(
+    "payments/payment-configuration.ts",
+    "call",
+    "placeholderPack",
+    noTenantData("The placeholder credit packs. " + FROZEN_CONSTANT),
+  ),
   binding(
     "account/password-hash.ts",
     "DUMMY_PHC",
