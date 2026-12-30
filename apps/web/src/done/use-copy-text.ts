@@ -47,10 +47,15 @@ export function useCopyText(text: string): CopyText {
     // The write is issued inside the press: a browser that wants a gesture for it would refuse a later one.
     new Promise<void>((resolve) => {
       resolve(clipboard.writeText(text));
-    }).then(showCopied, () => {
-      // A refusal that arrives after a later press says nothing about that press.
-      if (press === latestPressRef.current) fallBackToSelection();
-    });
+    }).then(
+      // An answer that arrives after a later press says nothing about that press.
+      () => {
+        if (press === latestPressRef.current) showCopied();
+      },
+      () => {
+        if (press === latestPressRef.current) fallBackToSelection();
+      },
+    );
   }
 
   return { isCopied, hasCopyFailed, copy, shownTextRef };
