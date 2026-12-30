@@ -4,8 +4,13 @@
 > `dab50618` (R1.1 to R1.3, R1.6, R1.7; hooks ran on every commit). QA on S1 and S2: web 2033 files, 52823 passed, 3 skipped;
 > domain 587 files, 16848 passed, 1 skipped. After the fixes: affected tests (196 files / 6982 passed; 5 files / 138 passed
 > after the last edit), web typecheck, eslint on changed files, `format:check` pass; full suites, `ci:local`, e2e not run.
-> R1.8: W1's `qa-m20-w1-kind-gate` edited additively. **Not built:** S3a, S3b (wait on the owner's approval of the drawing
-> and ro/ru copy, Q5); S5 (waits on the owner's yes to a database, Q1). W4 not started.
+> R1.8: W1's `qa-m20-w1-kind-gate` edited additively. **Not built (as of this first entry; superseded below):** S3a, S3b
+> (were waiting on the owner's approval, Q5); S5 (was waiting on the owner's yes to a database, Q1; answered, and S5 ran,
+> see the 2026-12-30 live-pass entry). W4 not started.
+> **2026-12-30 `pnpm ci:local` on `01290c93`:** format, lint, typecheck, test (web 52959 passed / 2 skipped; domain
+> 16853 passed / 1 skipped), build, boundary, lockfile and sca PASS (sca: 1 advisory below high). `e2e` and
+> `e2e-shard-budget` FAILED only because `TEST_DATABASE_URL` is not set in this worktree, so the default browser tests did
+> not run. W3 therefore still has no green default e2e.
 > **Amended 2026-12-31** on two owner rulings (relayed by the coordinator): Q2 is answered with option B (new slice S1b),
 > and a third step, "create your first preset", is added (D8, D9, new slice S2b).
 > **2026-12-30:** the owner approved `lemn_conf_m23_test` for S5 (Q1); `0061`, `0062` and the three `app_m18` grants were
@@ -23,8 +28,8 @@
 > allowlist line was removed and never committed. **W3 is still NOT closed:** the Lemnaria default e2e
 > (`pnpm test:e2e`) and `pnpm ci:local` have not run.
 > **Update 2026-12-31 (relayed): S1b, S2b, S3a and S3b are built, QA'd, reviewed and committed.** Q2 and Q5 closed (owner:
-> option B; three-step drawing and ro/ru copy approved). **W3 is NOT closed:** S5 has not run (waits on the owner's yes to
-> a database, Q1); Lemnaria e2e and `ci:local` not run. Final tree: web 2041 files, 52956 passed, 1 failed, 3 skipped;
+> option B; three-step drawing and ro/ru copy approved). **W3 is NOT closed:** (at that entry S5 had not run; it has since,
+> see the live-pass entry above); Lemnaria e2e and `ci:local` not run. Final tree: web 2041 files, 52956 passed, 1 failed, 3 skipped;
 > domain 16853 passed, 1 skipped; typecheck and `format:check` pass. The failure, `tests/signup/qa-m23-w5-s4a-challenge-and-body.adversarial.test.ts`
 > "never a 5xx, for any JSON value" (fast-check seed -746678427: a 429, the list allows 202/400/409), is untouched by W3;
 > the file alone then passed 85/85 (backlog 458). Review round 2: R2.1, R2.4 fixed; R2.2 (the staff panel imports the copy
@@ -323,7 +328,7 @@ approved drawing, the S4 table and the S5 captures; `best-practices/browser-and-
 | New staff never reach the kitchens page, because sign-in lands staff on the configurator (`on-signed-in.ts:57-61`) | Q4. W3 does not change where staff land |
 | A real preset save has never run on a provisioned host (default e2e fakes it) | S5 step 5 runs it for real; a failure is a W3 finding |
 | The preset step hides on a preset no room matches (D8 residual) | Accepted; the text says "published", not "offered" |
-| No database is approved | S1 to S4 close without one. S5 is recorded as not run, never as passed |
+| No database is approved (resolved 2026-12-30: the owner approved `lemn_conf_m23_test`; S5 run 2 passed there) | Residual: the default e2e needs `TEST_DATABASE_URL`, unset in this worktree, so it did not run in `ci:local` |
 | The pass finds more than five defects | Classify them, fix five, and send the rest to the backlog or a W3b |
 
 ## 9. Owner questions
