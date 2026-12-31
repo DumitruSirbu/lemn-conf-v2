@@ -26,6 +26,7 @@ export {
   InvalidOrderRefError,
   PAYMENT_STATUSES,
   ProviderEventRejectedError,
+  REVENUE_LINES,
   UnknownPaymentError,
   assertValidMoney,
   assertValidOrderRef,
@@ -46,8 +47,28 @@ export {
   type RawProviderEvent,
   type RefundOutcome,
   type RefundRequest,
+  type RevenueLine,
   type SavedCardCharge,
 } from "./payment-gateway.js";
+export {
+  ANY_COUNTRY,
+  findRoutingTableProblems,
+  routePayment,
+  type AdapterRefusalCode,
+  type PaymentRoute,
+  type PaymentRouting,
+  type RouteRefusalCode,
+  type RouteRequest,
+  type RoutingRow,
+  type RoutingTableProblem,
+  type RoutingTableProblemCode,
+} from "./route-payment.js";
+export {
+  findCreditPackProblems,
+  type CreditPack,
+  type CreditPackProblem,
+  type CreditPackProblemCode,
+} from "./credit-packs.js";
 export { MOCK_PROVIDER, MOCK_SIGNATURE_HEADER } from "./mock-callback.js";
 export {
   createMockPaymentProvider,
