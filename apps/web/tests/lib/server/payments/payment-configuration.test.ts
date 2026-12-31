@@ -114,6 +114,26 @@ describe("an offer with a problem", () => {
   it("refuses an offer with no pack", () => {
     expect(problemsOf({ packs: [] })).toEqual([{ code: "NO_PACKS" }]);
   });
+
+  it("raises only the named error when a list, or a read of its index, raises", () => {
+    const { proxy, revoke } = Proxy.revocable<RoutingRow[]>([], {});
+    revoke();
+    const raisingAtIndex = Object.defineProperty([] as RoutingRow[], 0, {
+      get: () => {
+        throw new Error("SENTINEL");
+      },
+    });
+
+    for (const table of [proxy, raisingAtIndex]) {
+      expect(() => {
+        assertUsablePaymentOffer({
+          table,
+          adapters,
+          packs: PLACEHOLDER_CREDIT_PACKS,
+        });
+      }).toThrow(InvalidPaymentConfigurationError);
+    }
+  });
 });
 
 describe("placeholder packs", () => {

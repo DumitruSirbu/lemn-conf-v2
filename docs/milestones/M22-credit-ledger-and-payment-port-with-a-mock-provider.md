@@ -694,3 +694,8 @@ check is carried to W3b (§11.6).
 - **To accept or overturn:** D1 to D8 (all [rec]; D4's "no agent sets it" is the coordinator's brief, its name and
   format are [rec]); and ADR 0200, still Proposed. D3 also reads roadmap §0's "a startup check refuses it there" as a
   refusal on the payment path rather than a process that will not start.
+
+### 11.8 Coordinator rulings during W3a
+
+- **2026-12-31:** errors name a bad pack by `packIndex`, not its id, because `packId` is unvalidated (supersedes W3a-7's wording).
+- **2026-12-31:** a routing table that is not an array reports the new code `INVALID_TABLE` (extends D5).

@@ -90,24 +90,43 @@ function findPlaceholderProblems({
   table,
   packs,
 }: PaymentOffer): readonly PaymentConfigurationProblem[] {
-  if (!packs.some(isPlaceholderPack)) return [];
-  return table.flatMap((row, rowIndex) =>
+  if (!entriesOf(packs).some(isPlaceholderPack)) return [];
+  return entriesOf(table).flatMap((row, rowIndex) =>
     fieldOf(row, "provider") === MOCK_PROVIDER
       ? []
       : [{ code: "PLACEHOLDER_PACKS_WITH_REAL_PROVIDER", rowIndex }],
   );
 }
 
-function isPlaceholderPack(pack: CreditPack): boolean {
+function isPlaceholderPack(pack: unknown): boolean {
   const id = fieldOf(pack, "id");
   return typeof id === "string" && id.startsWith(PLACEHOLDER_PACK_ID_PREFIX);
 }
 
-// An entry that is not an object is the domain checks' to report, so reading it here must not throw.
+// The three readers below never throw: what is not a list, or raises when read, reads as nothing here, and the domain
+// checks report it.
+function entriesOf(list: unknown): readonly unknown[] {
+  const length = readOrNothing(() => (Array.isArray(list) ? list.length : 0));
+  return Array.from({ length: length ?? 0 }, (_, index) =>
+    fieldOf(list, String(index)),
+  );
+}
+
 function fieldOf(entry: unknown, field: string): unknown {
-  return typeof entry === "object" && entry !== null
-    ? (entry as Record<string, unknown>)[field]
-    : undefined;
+  return readOrNothing(() =>
+    typeof entry === "object" && entry !== null
+      ? (entry as Record<string, unknown>)[field]
+      : undefined,
+  );
+}
+
+// A getter or a proxy trap runs the value's own code, whose error must not leave this module.
+function readOrNothing<Value>(read: () => Value): Value | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
 }
 
 function withoutPackId(
