@@ -12,6 +12,7 @@ import {
 import {
   assertValidMoney,
   assertValidOrderRef,
+  REVENUE_LINES,
   type CardRegistrationRequest,
   type ChargeOutcome,
   type CheckoutRequest,
@@ -27,8 +28,8 @@ import {
 
 // A full adapter of the port, not a bypass: staging and tests run checkout, the signed callback, the event
 // dedupe and the ledger entry exactly as a real provider's would (backlog 383, roadmap §3, ADR 0200). Signing
-// and ids are injected so the domain stays I/O-free. Production configuration must refuse `provider === "mock"`;
-// that startup check belongs to apps/web.
+// and ids are injected so the domain stays I/O-free. apps/web refuses the mock in production on the payment
+// path, not at process startup.
 
 const MOCK_HOSTED_PAGE_URL = "https://mock-payments.invalid/pay";
 
@@ -76,7 +77,11 @@ function createMockGateway(
 ): PaymentGateway {
   return {
     provider: MOCK_PROVIDER,
-    capabilities: { recurring: true, merchantOfRecord: false },
+    capabilities: {
+      recurring: true,
+      merchantOfRecord: false,
+      revenueLines: REVENUE_LINES,
+    },
     startCheckout: (request: CheckoutRequest) =>
       asPromise(() => startHostedPage(store, { request, origin: "checkout" })),
     registerCardForRecurring: (request: CardRegistrationRequest) =>

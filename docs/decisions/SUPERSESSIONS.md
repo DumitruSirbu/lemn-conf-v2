@@ -583,3 +583,9 @@ Preserved here verbatim from that column so nothing is lost by the table's slimm
   **DEVELOPMENT-SPEC** §11 row 29 (*"never a move across a corner"*) and §13.1's M15 note, and **M15** AC-M6 and its §2
   non-goal *"Moving across a corner or between walls"*, carry dated pointers. A wall end with no corner still refuses
   `MOVE_NO_NEIGHBOUR`, and a corner's own column still refuses both ways (`MOVE_CORNER_IS_STRUCTURAL`).
+- **Annotated 2026-12-31, M22 W3a re-plan, one phrase withdrawn, nothing struck in place; a dated note appended.**
+  **ADR 0200** decision 6's *"after the shape of the fake price stores' veto (`apps/web/src/lib/server/price-stores.ts:55-64`)"*
+  → **withdrawn** by that record's note of 2026-12-31, item 2: the veto treats Preview as production, so the mock is
+  permitted only on positive evidence of a non-production environment (M22 §11.2 D2). The rest of decision 6 stands,
+  its "startup check" read as a refusal on the payment path (note item 3). Decision 7's staging secret is named and
+  kept (note item 4).

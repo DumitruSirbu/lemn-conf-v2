@@ -445,6 +445,8 @@ describe("only these modules may go near a price, and only one of them may round
       "contact/use-contact-submission.ts",
       // The shop's notice prints a stored review's figure and rows and derives nothing; it rounds nothing.
       "lib/server/mail/lead-notification.ts",
+      // The placeholder credit packs' US-cent amounts (M22 W3a): no kitchen price, and it derives and rounds nothing.
+      "lib/server/payments/payment-configuration.ts",
       // The server's projection of a stored book onto its declared members, before a page is handed it: it copies the
       // book's amounts and derives, rounds and prices nothing.
       "lib/server/project-price-book.ts",

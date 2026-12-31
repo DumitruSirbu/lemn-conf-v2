@@ -210,6 +210,24 @@ prints it. This guide previously carried no such list; the plan's *Proposed vari
   ([runbook](../runbooks/applying-a-table-migration-and-its-application-role-grant.md)).
 - **Set on no deployment (2026-12-24).** M23's test database has one, in an untracked file of M23's worktree.
 
+### `PAYMENT_PROVIDER` and `MOCK_PAYMENT_SIGNING_SECRET` (M22 W3a, 2026-12-31; names only; the owner's)
+
+**Proposed, set nowhere.** No agent sets, reads or prints either. The rules are
+[ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md)'s
+note of 2026-12-31 and [M22 §11](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md); the repo-root
+`.env.example` names both, commented, with no value.
+
+- **When and where.** Only the owner, only on Vercel **Preview**, add-only, and only **after M22 W3b is merged**.
+  **Never Production.** Until then payments are off everywhere.
+- **`PAYMENT_PROVIDER`:** exactly `mock` selects the stand-in provider. Unset or empty: payments are off. Any other
+  value: off, with one log line per process that names the variable and not the value. A selected stand-in is refused,
+  on the payment path only, unless `VERCEL_ENV` is `preview` or `development`, or, with no `VERCEL_ENV`, `NODE_ENV` is
+  `development` or `test`.
+- **`MOCK_PAYMENT_SIGNING_SECRET`** (a secret): sixty-four lowercase hexadecimal characters, made with
+  `openssl rand -hex 32`, **a value of its own, never `DIGEST_SECRET`'s**. Read only after the stand-in is selected and
+  permitted. Missing or malformed, the payment path fails with a named error that holds no value; there is no built-in or
+  fallback key. Tests make their own per run.
+
 ### `DIGEST_SECRET` (decided by the owner 2026-10-08: *"lets add this secret"*, then *"lets use same secret"*)
 
 - **What it is.** One secret that keys two digests: every rate-limit bucket key (8F, 8G, 8K) and the contact request's

@@ -117,3 +117,31 @@ from entitlements (M21 §4).
   carry notes pointing here. This record's status moves to Accepted on the owner's acceptance.
 - Open, deferred by roadmap §0: which provider (OD-2 beyond the maib default), prices (OD-7, OD-8), credit lots and
   expiry (backlog 357).
+
+## Note 2026-12-31 — how the mock is selected, refused and signed (M22 W3a re-plan)
+
+Decided by the architect on the owner's delegation of design doubts (relayed by the coordinator, 2026-12-31); that no
+agent sets any variable is the coordinator's brief. Full text, alternatives and criteria: [M22 §11](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md).
+Nothing below changes decisions 1 to 5 or 8; it narrows how decisions 6 and 7 are built. Item 2 withdraws one phrase of
+decision 6, in place of striking it.
+
+1. **Payments are off unless a variable selects the mock.** `PAYMENT_PROVIDER` (set in no environment) exactly `mock`
+   selects it; unset or empty is off, with nothing validated or built; any other value is off with one log line naming
+   the variable, never its value. This is not alternative 3 above: the mock remains the only payment path, and "off" is
+   the absence of configuration beside it, not a flag instead of it. Without this, decision 6's refusal plus a committed
+   all-mock table would refuse production on the next merge to `main`.
+2. **Decision 6's "after the shape of the fake price stores' veto" is withdrawn.** That veto
+   (`apps/web/src/lib/server/price-stores.ts:66` at `d009b81f`) treats any `VERCEL_ENV` as production, so it would refuse
+   the mock on Preview, where M22 needs it [src]. ("Staging" in M22 is the Vercel Preview deployment.) The mock is permitted only on positive evidence of a non-production
+   environment: `VERCEL_ENV` exactly `preview` or `development`, or, with no `VERCEL_ENV`, `NODE_ENV` exactly
+   `development` or `test`. Everything else, `VERCEL_ENV=production` first, refuses a selected mock. Off Vercel the rule
+   fails closed; that is the host-neutral debt this decision asked to be recorded (a new host's staging cannot run the
+   mock until it names a marker).
+3. **"A startup check" means before the process takes any payment.** The configuration is read on first use, never at
+   import or build, and a refusal throws a named error on the payment path only; there is no `instrumentation` hook,
+   because a throw there is undocumented in the installed Next.js and could stop every page for one stray variable.
+4. **Decision 7's staging secret is `MOCK_PAYMENT_SIGNING_SECRET`,** sixty-four lower-case hexadecimal characters,
+   read only after the mock is selected and permitted. Missing or malformed, it is a named error on the payment path
+   that holds no value; there is no built-in or fallback key and no literal secret in the repository. M22's agents
+   write the code and the documentation only; the owner sets it, on Preview alone, when W3b is merged.
+5. **The roadmap's "startup check" (§0) is read the same way as item 3:** a refusal on the payment path.

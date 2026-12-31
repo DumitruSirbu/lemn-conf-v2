@@ -52,6 +52,12 @@ describe("mock gateway: identity and checkout", () => {
     expect(provider.gateway.capabilities).toEqual({
       recurring: true,
       merchantOfRecord: false,
+      revenueLines: [
+        "consumer-credits",
+        "b2b-subscription",
+        "lead-fee",
+        "featured-placement",
+      ],
     });
   });
 
