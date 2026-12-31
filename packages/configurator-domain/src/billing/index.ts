@@ -10,6 +10,14 @@ export {
   type CreditReversal,
 } from "./credit-ledger.js";
 export {
+  InvalidCreditKeyError,
+  SPEND_PURPOSES,
+  grantKeyOf,
+  reversalKeyOf,
+  spendKeyOf,
+  type SpendPurpose,
+} from "./credit-keys.js";
+export {
   IDEMPOTENCY_KEY_MAX_LENGTH,
   MAX_CREDITS_PER_ENTRY,
   isValidCreditAmount,
