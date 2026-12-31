@@ -25,7 +25,10 @@ import type { SignUpLine } from "@/lib/server/signup/signup-log";
 import { SIGNUP_AVAILABILITY_BY_BLOCK_CEILING } from "@/lib/server/rate-limit/limit-policy";
 
 import { fakeSignUpPorts } from "../support/fake-signup-availability-ports";
-import { currentPlatformCeilingStore } from "../support/platform-ceiling-store";
+import {
+  currentPlatformCeilingStore,
+  freshPlatformCeilingStore,
+} from "../support/platform-ceiling-store";
 import {
   PERSONAL_VALUES,
   HOUR_MS,
@@ -1066,6 +1069,8 @@ describe("the sixty-first request of an hour, and the failures that never allow"
         fc.constantFrom("rejects", "never-answers", "answers"),
         async (storeFails, directoryFails, counter) => {
           vi.restoreAllMocks();
+          // Every run asks from the one network block, whose hourly allowance would otherwise run out across the runs.
+          freshPlatformCeilingStore();
           vi.useFakeTimers();
           for (const method of [
             "error",

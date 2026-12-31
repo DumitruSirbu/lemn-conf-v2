@@ -15,7 +15,10 @@ import { ORGANIZATION_DISPLAY_NAME_MAX_LENGTH } from "@lemnaria/configurator-dom
 import { MAIL_VARIABLE_NAMES } from "@/lib/server/mail/mail-configuration";
 
 import { drainAfterTasks, forgetAfterTasks } from "../support/after-queue";
-import { currentPlatformCeilingStore } from "../support/platform-ceiling-store";
+import {
+  currentPlatformCeilingStore,
+  freshPlatformCeilingStore,
+} from "../support/platform-ceiling-store";
 import { currentSignUpWorld } from "../support/signup-store";
 import {
   forgetMintedTokens,
@@ -421,6 +424,9 @@ describe("a body that is not the form it should be", () => {
         fc.constantFrom(...MEMBERS),
         fc.jsonValue(),
         async (member, value) => {
+          // Valid forms share one address, whose daily allowance would otherwise run out across the runs.
+          freshPlatformCeilingStore();
+
           const response = await route.POST(post({ [member]: value }));
 
           expect([202, 400, 409]).toContain(response.status);

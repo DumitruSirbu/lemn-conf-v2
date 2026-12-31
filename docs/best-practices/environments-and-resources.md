@@ -162,6 +162,14 @@ at the owner's request, one per CI persistence job
 ([ADR 0208](../decisions/0208-each-ci-persistence-job-has-its-own-test-database.md)). No new role, secret or variable:
 CI swaps the database name into `TEST_DATABASE_URL`. Retiring them is the owner's decision.
 
+On each, `app_designs` holds the same two column `SELECT` grants as on `lemn-conf-v2-staging` (2026-12-29, with the
+owner's yes). No migration makes them, so a new CI database needs them after its first `migrate test`:
+
+```sql
+grant select (created_at, display_name, id, is_fallback_for_unmapped_hosts, kind, slug, status) on public.organizations to app_designs;
+grant select (host, is_canonical, kind, organization_id, verified_at) on public.organization_domains to app_designs;
+```
+
 ## Test-database isolation
 
 `resolveTestDatabaseUrl` refuses to run the live suite if its target resolves to the same database

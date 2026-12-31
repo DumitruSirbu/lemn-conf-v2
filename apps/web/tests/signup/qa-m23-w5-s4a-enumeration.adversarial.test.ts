@@ -343,6 +343,9 @@ describe("an address the form accepts is never answered 503 by the ceiling, over
   it("whatever the form accepts and the mail can be written to, the route answers 202 and mails exactly that mailbox", async () => {
     await fc.assert(
       fc.asyncProperty(address, async (email) => {
+        // Every accepted address counts against the platform's one daily share, which the runs would otherwise use up.
+        freshPlatformCeilingStore();
+
         const judged = judgeSignUp({
           companyName: "Acme",
           subdomain: "abcde",
