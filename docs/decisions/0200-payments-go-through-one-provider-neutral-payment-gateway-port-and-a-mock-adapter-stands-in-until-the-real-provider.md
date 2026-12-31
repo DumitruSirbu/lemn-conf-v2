@@ -168,7 +168,10 @@ tables' arrival. Nothing was built or run for this note.
    `exceeds_grant` are outcomes of the statement; its insert is a targetless `on conflict do nothing`, because a targeted
    one raises on the "one reversal per grant" index instead of absorbing it. That index includes `account_id`. After an
    absorbed conflict or an `unknown_grant`, the store re-reads both its own key and the grant's reversals, so the loser
-   of two reversals of one grant answers `already_reversed` (D10).
+   of two reversals of one grant answers `already_reversed` (D10). *Corrected 2026-12-31 (coordinator, M22 W2-A):*
+   reversal keys are derived from the grant key, so a second reversal through the store is a replay of the same key
+   or an `IDEMPOTENCY_CONFLICT`, not `already_reversed`; that outcome only guards rows written another way (M22
+   §12.8).
 3. **A grant's credits and account come only from the intent, and one store method settles an event.** The dedupe
    insert, the transition (which now also requires the event's money to equal the intent's, and sets the provider
    payment id when the intent has none) and the grant or the refund's reversal are one transaction sent by one method;

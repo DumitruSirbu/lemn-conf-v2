@@ -1082,6 +1082,10 @@ alone) and then the grant key's conflict as well (W2-16 red); drop the named bal
 falsifier in W2-C or W2-E stops W2 and returns it here, with nothing pushed; the alternative is ADR 0200's alternative
 5. At W2's pull request: `pnpm ci:local` and GitHub's run of the merge candidate, then D18's order.
 
+*Note 2026-12-31 (W2-A close):* the sabotage pairs "make the reversal's conflict targeted" and "drop D10's re-read of
+`reverses_key`" are not expected to go red through `reverse()`, because reversal keys are derived from the grant key
+(§12.8) [inference until W2-C runs them]. W2-C must exercise them with rows planted through a `plantReversal` hook.
+
 ### 12.6 Handed on
 
 **To W3b.** The checkout calls `createPendingIntent` before `startCheckout` and attaches the returned id after; the
@@ -1163,3 +1167,12 @@ kept as written.
     W2-C].
 - **2026-12-31, after the reviews:** `FakeBillingTables.append` throws for a key the account already holds and for a
   second reversal of one grant, so a fake that writes without judging cannot pass. W2-E's fake checks before it appends.
+
+### 12.9 W2-A result (2026-12-31)
+
+W2-A (the credit ledger contract, keys and fake) is **built and committed** on `claude/m22-w2a-ledger-contract`
+(last commit `3bb845c7`), **not pushed and not merged**. W2-B to W2-E wait for M20's migration 0063 on `main`.
+Reviews done: logic, security and clean-code, no blocker; the findings were fixed. Reported passing by the
+implementer and coordinator (not re-run here): domain billing 488 tests, and the W2-A persistence files 161 tests.
+**Not run:** the full persistence suite and the live (database) suites. Deviations: §12.8's rulings and the §12.5
+note above.
