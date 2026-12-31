@@ -345,6 +345,16 @@ async function expectDeleteRefusedByCatalogThenByServer(
 
 const CONTACT_SUBMISSIONS = "public.contact_submissions";
 const ORGANIZATION_SETTINGS = "public.organization_settings";
+/** D2 of the M20 W4 plan: the columns the settings editor writes, written out here and not read from the repository.
+ *  `organization_id` and the three `uses_deployment_` flags are not among them. */
+const ORGANIZATION_SETTINGS_UPDATABLE_COLUMNS = [
+  "locales",
+  "default_locale",
+  "display_name",
+  "notification_address",
+  "shop_phone_e164",
+  "revision",
+];
 const PLATFORM_RATE_LIMIT_COUNTERS = "public.platform_rate_limit_counters";
 const ORGANIZATION_SIGN_UPS = "public.organization_signups";
 const DAILY_ALLOWANCE_USAGE = "public.daily_allowance_usage";
@@ -1773,10 +1783,10 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     },
   );
 
-  // `0057`'s table is read by the application and written by nobody it can name: W4's provisioning role gets its insert
-  // and M20 an update, each by its own grant. Asked of the catalog, so a grant to `PUBLIC` or an inherited role counts.
+  // `0057`'s table: read by the application, updated by it column by column (below), inserted into by the provisioning
+  // role alone. A table-level grant would reach the flags. Asked of the catalog, so `PUBLIC` or an inherited role counts.
   guardedTest(
-    "effectively holds exactly select on public.organization_settings, and no insert, update, delete, truncate, column privilege to PUBLIC or grant option, once it exists",
+    "effectively holds no table privilege but select on public.organization_settings, and no insert or references column, column privilege to PUBLIC or grant option, once it exists",
     async (context) => {
       await skipUnlessTheTableExists(context, ORGANIZATION_SETTINGS);
       const sql = neon(readDatabaseUrl());
@@ -1789,7 +1799,14 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       expect(await privilegesHeldOn(sql, ORGANIZATION_SETTINGS, known)).toEqual(
         ["SELECT"],
       );
-      for (const privilege of ["INSERT", "UPDATE", "REFERENCES"]) {
+      // Before `0063` there is no grant to hold, so no column is updatable either; the next case skips there.
+      const hasEditorColumns = (
+        await columnsOf(sql, ORGANIZATION_SETTINGS)
+      ).includes("revision");
+      const unheldColumnPrivileges = hasEditorColumns
+        ? ["INSERT", "REFERENCES"]
+        : ["INSERT", "UPDATE", "REFERENCES"];
+      for (const privilege of unheldColumnPrivileges) {
         expect(
           await columnsHolding(sql, ORGANIZATION_SETTINGS, privilege),
           privilege,
@@ -1800,6 +1817,39 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       expect(await columnsGrantedToPublic(sql, ORGANIZATION_SETTINGS)).toEqual(
         [],
       );
+    },
+  );
+
+  guardedTest(
+    "may update exactly the six columns of public.organization_settings that the settings editor writes, once 0063 has added them",
+    async (context) => {
+      await skipUnlessTheTableExists(context, ORGANIZATION_SETTINGS);
+      const sql = neon(readDatabaseUrl());
+      context.skip(
+        !(await columnsOf(sql, ORGANIZATION_SETTINGS)).includes("revision"),
+        `0063 is not applied: ${ORGANIZATION_SETTINGS} has no revision column on this database`,
+      );
+
+      expect(
+        sorted(await columnsHolding(sql, ORGANIZATION_SETTINGS, "UPDATE")),
+      ).toEqual(sorted(ORGANIZATION_SETTINGS_UPDATABLE_COLUMNS));
+    },
+  );
+
+  guardedTest(
+    "leaves app_provisioning no update on public.organization_settings, whole table or column",
+    async (context) => {
+      await skipUnlessTheRoleExists(context, PROVISIONING_ROLE);
+      await skipUnlessTheTableExists(context, ORGANIZATION_SETTINGS);
+
+      expect(
+        await privilegesHeldByRoleOn(
+          neon(readDatabaseUrl()),
+          PROVISIONING_ROLE,
+          ORGANIZATION_SETTINGS,
+          ["UPDATE"],
+        ),
+      ).toEqual([]);
     },
   );
 

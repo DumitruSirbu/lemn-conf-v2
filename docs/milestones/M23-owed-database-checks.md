@@ -208,3 +208,15 @@ SMTP double behind the real Gmail adapter (the fake sender cannot be read from a
   check it.
 
 W4's probes P0 to P5 passed on 2026-12-24 ([report](../research/2026-12-platform/m23-w0/REPORT.md)); P6 to P8 are step 6's two provisioning files.
+
+## Owed by M20 wave W4, slice S1 (added 2026-12-31; neither file has run)
+
+`0063` adds two columns to `organization_settings`. Both files are under `packages/persistence/`, and both skip without
+their connections. Only the application-role file needs the owner to name a database. CI runs
+`migration-0063.live.test.ts` automatically on the pull request, after it has migrated `0063`; running it once on a
+listed test database before the pull request opens is still advisable.
+
+- `tests/migration-0063.live.test.ts`: as the owner of a listed test database (`TEST_DATABASE_URL`). It applies `0036`,
+  `0057` and `0063` in a scratch schema it rolls back, so the database need not hold `0063`.
+- `tests/organization-settings-update.application-role.test.ts`: needs `0063` and its column grant, with `DATABASE_URL`
+  and `MIGRATION_DATABASE_URL`.
