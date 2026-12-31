@@ -5,7 +5,8 @@ import {
   InvalidCreditKeyError,
   SPEND_PURPOSES,
   grantKeyOf,
-  isGrantOrReversalKey,
+  isReversalKeyFor,
+  isSpendKey,
   reversalKeyOf,
   spendKeyOf,
   type SpendPurpose,
@@ -79,17 +80,44 @@ describe("the keys a grant, a reversal and a spend take", () => {
     },
   );
 
-  it("reserves every grant and reversal key and no spend key, whatever its suffix says", () => {
-    const composed = [
-      grantKeyOf("mock", "pay_1"),
-      reversalKeyOf("mock", "pay_1"),
-    ];
-    const spends = SPEND_PURPOSES.map((purpose) =>
+  it("knows every composed spend key as a spend's", () => {
+    const composed = SPEND_PURPOSES.map((purpose) =>
       spendKeyOf(purpose, "grant:mock:pay_1"),
     );
 
-    expect(composed.map(isGrantOrReversalKey)).toEqual([true, true]);
-    expect(spends.map(isGrantOrReversalKey)).toEqual([false, false, false]);
+    expect(composed.map(isSpendKey)).toEqual([true, true, true]);
+    expect(isSpendKey("spend:pass::")).toBe(true);
+  });
+
+  it.each([
+    grantKeyOf("mock", "pay_1"),
+    reversalKeyOf("mock", "pay_1"),
+    "attempt-1",
+    "spend:",
+    "spend:mint",
+    "spend:mint:",
+    "spend:gift:attempt-1",
+    "Spend:mint:attempt-1",
+    "xspend:mint:attempt-1",
+  ])("does not take %s for a spend's key", (key) => {
+    expect(isSpendKey(key)).toBe(false);
+  });
+
+  it("knows a composed reversal key as that of the grant composed from the same parts", () => {
+    const grant = grantKeyOf("mock", "pay:1");
+
+    expect(isReversalKeyFor(grant, reversalKeyOf("mock", "pay:1"))).toBe(true);
+  });
+
+  it.each([
+    ["another payment's", "grant:mock:pay_1", "reversal:mock:pay_2"],
+    ["the grant's own", "grant:mock:pay_1", "grant:mock:pay_1"],
+    ["one with more after it", "grant:mock:pay_1", "reversal:mock:pay_1:2"],
+    ["a spend's", "grant:mock:pay_1", "spend:mint:pay_1"],
+    ["one for a spend", "spend:mint:pay_1", "reversal:mint:pay_1"],
+    ["one for a reversal", "reversal:mock:pay_1", "reversal:mock:pay_1"],
+  ])("does not take %s key for a grant's reversal", (_label, grant, key) => {
+    expect(isReversalKeyFor(grant, key)).toBe(false);
   });
 
   it("takes a suffix that fills the key to 200 characters and refuses one more", () => {

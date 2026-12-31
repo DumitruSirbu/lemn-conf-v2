@@ -39,6 +39,10 @@ describe("FakeCreditLedgerStore", () => {
       tables.plantBalance(ownAccount(accountId), balance);
       return Promise.resolve();
     },
+    plantReversal: ({ accountId, ...reversal }) => {
+      tables.append(ownAccount(accountId), { kind: "reversal", ...reversal });
+      return Promise.resolve();
+    },
     hasBalanceRow: (accountId) =>
       Promise.resolve(tables.hasBalanceRow(ownAccount(accountId))),
     propertyRuns: PROPERTY_RUNS,
@@ -76,6 +80,69 @@ describe("FakeCreditLedgerStore", () => {
         balanceAfter: Number.MAX_SAFE_INTEGER,
       });
       expect(own.entriesOf(account)).toHaveLength(1);
+    });
+
+    it.each([
+      [
+        "a key the account holds",
+        { kind: "grant", idempotencyKey: "grant:mock:1", credits: 1 },
+      ],
+      [
+        "a second reversal of one grant",
+        {
+          kind: "reversal",
+          idempotencyKey: "reversal:mock:other",
+          credits: 1,
+          reversesKey: "grant:mock:1",
+        },
+      ],
+    ] as const)(
+      "throw for %s, leaving the entries and the balance as they were",
+      (_label, second) => {
+        const own = new FakeBillingTables();
+        const account = ownAccount(generateAccountId());
+        own.append(account, {
+          kind: "grant",
+          idempotencyKey: "grant:mock:1",
+          credits: 5,
+        });
+        own.append(account, {
+          kind: "reversal",
+          idempotencyKey: "reversal:mock:1",
+          credits: 2,
+          reversesKey: "grant:mock:1",
+        });
+        const before = own.entriesOf(account);
+
+        expect(() => own.append(account, second)).toThrow(/already holds/);
+
+        expect(own.entriesOf(account)).toEqual(before);
+        expect(own.balanceRowOf(account)).toBe(3);
+      },
+    );
+
+    it("take one key in each account and each organization", () => {
+      const own = new FakeBillingTables();
+      const accountId = generateAccountId();
+      const accounts = [
+        ownAccount(accountId),
+        ownAccount(generateAccountId()),
+        { organizationId: FAKE_ORGANIZATION_B, accountId },
+      ];
+
+      const appended = accounts.map((account) =>
+        own.append(account, {
+          kind: "grant",
+          idempotencyKey: "grant:mock:1",
+          credits: 1,
+        }),
+      );
+
+      expect(appended.map(({ kind }) => kind)).toEqual([
+        "appended",
+        "appended",
+        "appended",
+      ]);
     });
 
     it("hold their own entries, which a caller cannot change through what it read or sent", () => {

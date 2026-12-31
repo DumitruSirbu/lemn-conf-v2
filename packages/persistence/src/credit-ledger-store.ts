@@ -1,5 +1,6 @@
 import {
-  isGrantOrReversalKey,
+  isReversalKeyFor,
+  isSpendKey,
   isValidCreditAmount,
   isValidIdempotencyKey,
 } from "@lemnaria/configurator-domain";
@@ -63,7 +64,8 @@ export interface CreditLedgerStore {
   readLedger(accountId: string): Promise<readonly StoredCreditEntry[]>;
   /** Appends only while the balance covers it, judged and written in one atomic step. */
   spend(request: CreditSpendRequest): Promise<CreditSpendOutcome>;
-  /** Undoes one grant once; the only write that may take a balance below 0. */
+  /** Undoes one grant once, under the grant's own key with the reversal prefix; the only write that may take a
+   *  balance below 0. */
   reverse(request: CreditReversalRequest): Promise<CreditReversalOutcome>;
 }
 
@@ -92,54 +94,42 @@ export function requireSpendRequest(request: CreditSpendRequest): void {
   );
 }
 
-/** The refusal a spend gets before the database is asked: its key is judged first, then its credits. A key of a
- *  grant's or a reversal's namespace is refused, or a spend could absorb a later grant. */
-export function refusalOfMalformedSpend(
-  request: CreditSpendRequest,
-): CreditLedgerRefusalCode | undefined {
-  const { idempotencyKey } = request;
+/** The refusal a spend gets before the database is asked: its key is judged first, then its credits. Only a spend's
+ *  own form of key passes, so a spend can never absorb a later grant or reversal. */
+export function refusalOfMalformedSpend({
+  idempotencyKey,
+  credits,
+}: CreditSpendRequest): CreditLedgerRefusalCode | undefined {
+  if (!isValidIdempotencyKey(idempotencyKey) || !isSpendKey(idempotencyKey)) {
+    return "INVALID_IDEMPOTENCY_KEY";
+  }
+  return isValidCreditAmount(credits) ? undefined : "INVALID_CREDITS";
+}
+
+/** As a spend's. A reversal's key is derived from the grant it reverses, so it can occupy no other key. */
+export function refusalOfMalformedReversal({
+  idempotencyKey,
+  credits,
+  reversesKey,
+}: CreditReversalRequest): CreditLedgerRefusalCode | undefined {
   if (
-    isValidIdempotencyKey(idempotencyKey) &&
-    isGrantOrReversalKey(idempotencyKey)
+    !isValidIdempotencyKey(idempotencyKey) ||
+    !isValidIdempotencyKey(reversesKey) ||
+    !isReversalKeyFor(reversesKey, idempotencyKey)
   ) {
     return "INVALID_IDEMPOTENCY_KEY";
   }
-  return refusalOfMalformedWrite(request);
-}
-
-/** The key, then the credits, then the reversed key: text the database may not accept is never sent to it. */
-export function refusalOfMalformedReversal(
-  request: CreditReversalRequest,
-): CreditLedgerRefusalCode | undefined {
-  const refusal = refusalOfMalformedWrite(request);
-  if (refusal) return refusal;
-  return isValidIdempotencyKey(request.reversesKey)
-    ? undefined
-    : "INVALID_IDEMPOTENCY_KEY";
-}
-
-function refusalOfMalformedWrite({
-  idempotencyKey,
-  credits,
-}: CreditSpendRequest | CreditReversalRequest):
-  | CreditLedgerRefusalCode
-  | undefined {
-  if (!isValidIdempotencyKey(idempotencyKey)) return "INVALID_IDEMPOTENCY_KEY";
-  if (!isValidCreditAmount(credits)) return "INVALID_CREDITS";
-  return undefined;
+  return isValidCreditAmount(credits) ? undefined : "INVALID_CREDITS";
 }
 
 // No `-0`, no sign or zero padding, no exponent: the one text an `int8` is printed as.
 const INT8_TEXT = /^(0|-?[1-9][0-9]*)$/;
 
-/** An `int8` selected as `::text`. Anything but the decimal text of a safe integer is a store error. */
-export function readInt8Text(
-  value: unknown,
-  operation: CreditLedgerOperation,
-): number {
+/** An `int8` selected as `::text`. Anything but the decimal text of a safe integer throws what `refusal` builds. */
+export function readInt8Text(value: unknown, refusal: () => Error): number {
   if (typeof value === "string" && INT8_TEXT.test(value)) {
     const read = Number(value);
     if (Number.isSafeInteger(read)) return read;
   }
-  throw new CreditLedgerStoreError(operation);
+  throw refusal();
 }

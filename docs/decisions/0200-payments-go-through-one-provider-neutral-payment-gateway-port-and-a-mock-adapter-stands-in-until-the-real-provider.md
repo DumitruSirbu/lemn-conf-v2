@@ -160,7 +160,10 @@ tables' arrival. Nothing was built or run for this note.
    spend under the same key just wrote, so it can find the balance short where the truth is a replay. After
    `insufficient`, and after an absorbed conflict, the store reads the key once more and judges it with
    `isSameCreditEntry`. The Neon store sends no full-ledger precheck; the fake judges with `judgeCreditEntry`, and one
-   contract suite holds the two equal (M22 §12.2 D9).
+   contract suite holds the two equal (M22 §12.2 D9). *Corrected 2026-12-31 (coordinator, M22 W2-A):* the fake does
+   not judge every write with `judgeCreditEntry`. It judges a held key first with `isSameCreditEntry`, then a spend on
+   the balance row, as the statement does; only a new reversal is judged with `judgeCreditEntry`. Both stores also
+   refuse a key that is not in its kind's form before either judgement (M22 §12.8).
 2. **Reversals answer their own refusals and absorb any conflict.** `unknown_grant`, `already_reversed` and
    `exceeds_grant` are outcomes of the statement; its insert is a targetless `on conflict do nothing`, because a targeted
    one raises on the "one reversal per grant" index instead of absorbing it. That index includes `account_id`. After an

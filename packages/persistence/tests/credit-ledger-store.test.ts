@@ -7,6 +7,7 @@ import {
 } from "../src/credit-ledger-store.js";
 
 const OPERATION = "read a credit balance";
+const refusal = () => new CreditLedgerStoreError(OPERATION);
 
 /** The texts an `int8` is printed as, within the numbers JavaScript holds exactly. */
 function isSafeIntegerText(text: string): boolean {
@@ -26,9 +27,9 @@ describe("readInt8Text", () => {
     "reads exactly the decimal texts of safe integers and refuses every other text",
     (text) => {
       if (isSafeIntegerText(text)) {
-        expect(readInt8Text(text, OPERATION)).toBe(Number(text));
+        expect(readInt8Text(text, refusal)).toBe(Number(text));
       } else {
-        expect(() => readInt8Text(text, OPERATION)).toThrow(
+        expect(() => readInt8Text(text, refusal)).toThrow(
           CreditLedgerStoreError,
         );
       }
@@ -38,7 +39,7 @@ describe("readInt8Text", () => {
   it.each(["0", "-1", "9007199254740991", "-9007199254740991"])(
     "reads %s",
     (text) => {
-      expect(readInt8Text(text, OPERATION)).toBe(Number(text));
+      expect(readInt8Text(text, refusal)).toBe(Number(text));
     },
   );
 
@@ -59,13 +60,19 @@ describe("readInt8Text", () => {
     null,
     undefined,
   ])("refuses %o as a store error", (value) => {
-    expect(() => readInt8Text(value, OPERATION)).toThrow(
-      CreditLedgerStoreError,
+    expect(() => readInt8Text(value, refusal)).toThrow(CreditLedgerStoreError);
+  });
+
+  it("throws whatever error the caller builds, so another store can use the one reader", () => {
+    class AmountError extends Error {}
+
+    expect(() => readInt8Text("1e3", () => new AmountError())).toThrow(
+      AmountError,
     );
   });
 
   it("names the operation and leaves the value out of the error", () => {
-    expect(() => readInt8Text("31337x", OPERATION)).toThrow(
+    expect(() => readInt8Text("31337x", refusal)).toThrow(
       expect.objectContaining({
         name: "CreditLedgerStoreError",
         operation: OPERATION,

@@ -1,5 +1,4 @@
-// Adversarial pass over M22 W2-A, adding only what `support/credit-ledger-contract.ts` does not draw. That suite
-// predicts outcomes with `judgeCreditEntry`, the function the fake judges with; the sweep here predicts them itself.
+// Cases the contract does not draw; the sweep predicts outcomes itself, not with `judgeCreditEntry`.
 import {
   grantKeyOf,
   reversalKeyOf,
@@ -21,95 +20,24 @@ import {
   FAKE_ORGANIZATION_B,
 } from "./support/fake-organizations.js";
 
-const LOWEST_BALANCE = -Number.MAX_SAFE_INTEGER;
-const LARGEST_CREDITS = 1_000_000;
 const GRANT = grantKeyOf("mock", "pay_1");
 const SPEND = spendKeyOf("mint", "attempt-1");
 const OTHER_SPEND = spendKeyOf("mint", "attempt-2");
 const REVERSAL = reversalKeyOf("mock", "pay_1");
-const OTHER_REVERSAL = reversalKeyOf("mock", "dispute_1");
+const STRAY_REVERSAL = reversalKeyOf("mock", "dispute_1");
 
 /** A store of organization A over a new account in new tables, already granted `credits` under `key`. */
-function granted(credits: number, key = GRANT) {
+function granted(credits: number) {
   const tables = new FakeBillingTables();
   const store = new FakeCreditLedgerStore(FAKE_ORGANIZATION_A, tables);
   const accountId = generateAccountId();
   const account = { organizationId: FAKE_ORGANIZATION_A, accountId };
-  tables.append(account, { kind: "grant", idempotencyKey: key, credits });
+  tables.append(account, { kind: "grant", idempotencyKey: GRANT, credits });
   return { tables, store, accountId, account };
 }
 
-describe("keys that name the wrong kind of entry", () => {
-  async function reversedOnce() {
-    const ledger = granted(5);
-    await ledger.store.reverse({
-      accountId: ledger.accountId,
-      idempotencyKey: REVERSAL,
-      credits: 2,
-      reversesKey: GRANT,
-    });
-    return ledger;
-  }
-
-  it.each([
-    ["a reversal of a reversal", OTHER_REVERSAL, REVERSAL, "UNKNOWN_GRANT"],
-    ["a reversal of itself", OTHER_REVERSAL, OTHER_REVERSAL, "UNKNOWN_GRANT"],
-    ["a reversal keyed as its own grant", GRANT, GRANT, "IDEMPOTENCY_CONFLICT"],
-  ])(
-    "refuses %s and writes nothing",
-    async (_label, idempotencyKey, reversesKey, code) => {
-      const { store, accountId } = await reversedOnce();
-
-      const outcome = await store.reverse({
-        accountId,
-        idempotencyKey,
-        credits: 1,
-        reversesKey,
-      });
-
-      expect(outcome).toEqual({ kind: "refused", code });
-      expect(await store.readBalance(accountId)).toBe(3);
-      expect(await store.readLedger(accountId)).toHaveLength(2);
-    },
-  );
-});
-
-describe("a replay after the account has moved on", () => {
-  async function spentThenReversed() {
-    const ledger = granted(5);
-    const { store, accountId } = ledger;
-    const spend = { accountId, idempotencyKey: SPEND, credits: 4 };
-    const reversal = {
-      accountId,
-      idempotencyKey: REVERSAL,
-      credits: 5,
-      reversesKey: GRANT,
-    };
-    await store.spend(spend);
-    await store.reverse(reversal);
-    return { ...ledger, spend, reversal };
-  }
-
-  it("answers a replayed spend, never insufficient, once the account is in debt", async () => {
-    const { store, accountId, spend } = await spentThenReversed();
-
-    const outcome = await store.spend(spend);
-
-    expect(outcome).toMatchObject({ kind: "replayed" });
-    expect(await store.readBalance(accountId)).toBe(-4);
-  });
-
-  it("answers replays, not a range refusal, at the lowest storable balance", async () => {
-    const { tables, store, account, spend, reversal } =
-      await spentThenReversed();
-    tables.plantBalance(account, LOWEST_BALANCE);
-
-    const outcomes = [await store.spend(spend), await store.reverse(reversal)];
-
-    expect(outcomes.map(({ kind }) => kind)).toEqual(["replayed", "replayed"]);
-  });
-
-  it("keeps a spend that bought nothing that way when the repeat names something", async () => {
+describe("a replay that names something new", () => {
+  it("keeps a spend that bought nothing that way", async () => {
     const { store, accountId } = granted(2);
     const spend = { accountId, idempotencyKey: SPEND, credits: 1 };
     await store.spend(spend);
@@ -120,55 +48,6 @@ describe("a replay after the account has moved on", () => {
       kind: "replayed",
       entry: { kind: "spend", idempotencyKey: SPEND, credits: 1 },
     });
-  });
-});
-
-describe("the largest values the store accepts", () => {
-  it("writes, reads back and replays 1,000,000 credits under a 200-character key and effect reference", async () => {
-    const { store, accountId } = granted(LARGEST_CREDITS);
-    const spend = {
-      accountId,
-      idempotencyKey: spendKeyOf(
-        "copy",
-        "s".repeat(200 - "spend:copy:".length),
-      ),
-      credits: LARGEST_CREDITS,
-      effectRef: "e".repeat(200),
-    };
-
-    const first = await store.spend(spend);
-    const again = await store.spend(spend);
-
-    const entry = {
-      kind: "spend",
-      idempotencyKey: spend.idempotencyKey,
-      credits: LARGEST_CREDITS,
-      effectRef: spend.effectRef,
-    };
-    expect(spend.idempotencyKey).toHaveLength(200);
-    expect(first).toEqual({ kind: "appended", balanceAfter: 0 });
-    expect(again).toEqual({ kind: "replayed", entry });
-    expect(await store.readLedger(accountId)).toContainEqual(entry);
-  });
-
-  it("reverses a grant composed from the longest provider and payment id, under its 200-character key", async () => {
-    const provider = `p${"-".repeat(39)}`;
-    const paymentId = "I".repeat(150);
-    const grantKey = grantKeyOf(provider, paymentId);
-    const { store, accountId } = granted(5, grantKey);
-    const reversal = {
-      accountId,
-      idempotencyKey: reversalKeyOf(provider, paymentId),
-      credits: 5,
-      reversesKey: grantKey,
-    };
-
-    const first = await store.reverse(reversal);
-    const again = await store.reverse(reversal);
-
-    expect(reversal.idempotencyKey).toHaveLength(200);
-    expect(first).toEqual({ kind: "appended", balanceAfter: 0 });
-    expect(again).toMatchObject({ kind: "replayed" });
   });
 });
 
@@ -195,26 +74,6 @@ describe("what a caller cannot bring about", () => {
     expect(
       tables.hasBalanceRow({
         organizationId: FAKE_ORGANIZATION_B,
-        accountId,
-      }),
-    ).toBe(false);
-  });
-
-  it("creates no balance row by a refused reversal", async () => {
-    const tables = new FakeBillingTables();
-    const store = new FakeCreditLedgerStore(FAKE_ORGANIZATION_A, tables);
-    const accountId = generateAccountId();
-
-    await store.reverse({
-      accountId,
-      idempotencyKey: REVERSAL,
-      credits: 1,
-      reversesKey: GRANT,
-    });
-
-    expect(
-      tables.hasBalanceRow({
-        organizationId: FAKE_ORGANIZATION_A,
         accountId,
       }),
     ).toBe(false);
@@ -266,31 +125,57 @@ const HOLDERS = [FAKE_ORGANIZATION_A, FAKE_ORGANIZATION_B].flatMap(
     ACCOUNT_IDS.map((accountId) => ({ organizationId, accountId })),
 );
 const GRANT_KEYS = [GRANT, grantKeyOf("mock", "pay_2")];
+const REVERSAL_PAIRS = [
+  { key: REVERSAL, reversesKey: GRANT },
+  {
+    key: reversalKeyOf("mock", "pay_2"),
+    reversesKey: grantKeyOf("mock", "pay_2"),
+  },
+];
 const SPEND_KEYS = [SPEND, OTHER_SPEND, spendKeyOf("copy", "attempt-1")];
-const REVERSAL_KEYS = [REVERSAL, OTHER_REVERSAL];
 
 const holder = fc.integer({ min: 0, max: HOLDERS.length - 1 });
 const credits = fc.integer({ min: 1, max: 6 });
 const steps: fc.Arbitrary<Step> = fc.oneof(
-  fc.record({
-    holder,
-    credits,
-    kind: fc.constant("grant" as const),
-    key: fc.constantFrom(...GRANT_KEYS),
-  }),
-  fc.record({
-    holder,
-    credits,
-    kind: fc.constant("spend" as const),
-    key: fc.constantFrom(...SPEND_KEYS, GRANT, REVERSAL),
-  }),
-  fc.record({
-    holder,
-    credits,
-    kind: fc.constant("reversal" as const),
-    key: fc.constantFrom(...REVERSAL_KEYS, SPEND, GRANT),
-    reversesKey: fc.constantFrom(...GRANT_KEYS, SPEND, REVERSAL),
-  }),
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      holder,
+      credits,
+      kind: fc.constant("grant" as const),
+      key: fc.constantFrom(...GRANT_KEYS),
+    }),
+  },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      holder,
+      credits,
+      kind: fc.constant("spend" as const),
+      key: fc.constantFrom(...SPEND_KEYS, GRANT, REVERSAL),
+    }),
+  },
+  // Mostly a grant's own reversal key; sometimes a key and a reversed key that do not belong together.
+  {
+    weight: 2,
+    arbitrary: fc
+      .record({ holder, credits, pair: fc.constantFrom(...REVERSAL_PAIRS) })
+      .map(({ pair, ...drawn }) => ({
+        ...drawn,
+        ...pair,
+        kind: "reversal" as const,
+      })),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      holder,
+      credits,
+      kind: fc.constant("reversal" as const),
+      key: fc.constantFrom(STRAY_REVERSAL, REVERSAL, SPEND, GRANT),
+      reversesKey: fc.constantFrom(...GRANT_KEYS, SPEND, REVERSAL),
+    }),
+  },
 );
 
 function balanceOfModel(entries: readonly StoredCreditEntry[]): number {
@@ -319,9 +204,6 @@ function refusalExpected(
     (entry) => entry.kind === "grant" && entry.idempotencyKey === target,
   );
   if (!grant) return "UNKNOWN_GRANT";
-  if (entries.some((entry) => reversedKeyOf(entry) === target)) {
-    return "ALREADY_REVERSED";
-  }
   return operation.credits > grant.credits
     ? "REVERSAL_EXCEEDS_GRANT"
     : undefined;
@@ -336,13 +218,22 @@ function entryOf(operation: Operation): StoredCreditEntry {
   return { kind, idempotencyKey, credits, reversesKey };
 }
 
+/** The form each kind's key must take, written out rather than asked of the code under test. */
+function hasRefusedForm(operation: Operation): boolean {
+  if (operation.kind === "spend") {
+    return !/^spend:(mint|copy|pass):./.test(operation.key);
+  }
+  const { key, reversesKey } = operation as Operation & { reversesKey: string };
+  const [prefix, ...rest] = reversesKey.split(":");
+  return prefix !== "grant" || key !== ["reversal", ...rest].join(":");
+}
+
 /** What the port must answer, appending to the model what it must have appended. */
 function expectedOutcome(
   entries: StoredCreditEntry[],
   operation: Operation,
 ): object {
-  // A spend takes no key of a grant's or a reversal's namespace.
-  if (operation.kind === "spend" && /^(grant|reversal):/.test(operation.key)) {
+  if (hasRefusedForm(operation)) {
     return { kind: "refused", code: "INVALID_IDEMPOTENCY_KEY" };
   }
   const held = entries.find((entry) => entry.idempotencyKey === operation.key);
@@ -430,9 +321,9 @@ const SWEPT_ARMS = [
   "reversal appended",
   "reversal replayed",
   "reversal UNKNOWN_GRANT",
-  "reversal ALREADY_REVERSED",
   "reversal REVERSAL_EXCEEDS_GRANT",
   "reversal IDEMPOTENCY_CONFLICT",
+  "reversal INVALID_IDEMPOTENCY_KEY",
   "debt",
 ];
 

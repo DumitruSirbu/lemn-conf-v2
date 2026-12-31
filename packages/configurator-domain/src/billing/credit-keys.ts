@@ -44,12 +44,25 @@ export function spendKeyOf(
   clientSuffix: string,
 ): string {
   requireSpendPurpose(purpose);
-  return composeKey(`spend:${purpose}:`, clientSuffix);
+  return composeKey(spendPrefixOf(purpose), clientSuffix);
 }
 
-/** Whether a key lies where a grant's or a reversal's is composed. A spend may take no such key. */
-export function isGrantOrReversalKey(key: string): boolean {
-  return key.startsWith(GRANT_PREFIX) || key.startsWith(REVERSAL_PREFIX);
+/** Whether a key is in the one form a spend may take: `spend:`, a known purpose, `:` and something after it. */
+export function isSpendKey(key: string): boolean {
+  return SPEND_PURPOSES.some((purpose) => {
+    const prefix = spendPrefixOf(purpose);
+    return key.startsWith(prefix) && key.length > prefix.length;
+  });
+}
+
+/** Whether `key` is the one a reversal of `grantKey` takes: the grant's own, under the reversal prefix. */
+export function isReversalKeyFor(grantKey: string, key: string): boolean {
+  if (!grantKey.startsWith(GRANT_PREFIX)) return false;
+  return key === `${REVERSAL_PREFIX}${grantKey.slice(GRANT_PREFIX.length)}`;
+}
+
+function spendPrefixOf(purpose: SpendPurpose): string {
+  return `spend:${purpose}:`;
 }
 
 // `test` reads `undefined` and `null` as their names, which match the pattern, so the type is checked first.

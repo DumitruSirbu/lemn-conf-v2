@@ -1,5 +1,4 @@
-// Adversarial pass over M22 W2-A's composers. `credit-keys.test.ts` sweeps the provider names they accept and names
-// a few they refuse; this sweeps the refusing side, against D16's column shape written out here.
+// The refusing side of the provider-name check, against the column's shape written out here.
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
