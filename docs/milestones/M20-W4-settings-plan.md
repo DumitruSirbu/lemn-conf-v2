@@ -7,6 +7,11 @@
 > visual** (raised from M20 §6's "Full + visual": the wave adds a write on a tenant table, a grant, and a personal-data field).
 > Gate E8 applies: `0063` and its grant are applied on preview and production before any code that reads them merges.
 > Nothing here was run, and no database was read.
+>
+> **Update, 2026-12-31.** S1 (migration `0063`, the grant runbook, tests, and ADR 0209 as Proposed) was committed locally at
+> `aacb0468` on branch `claude/m20-w4-s1-schema`, and is not pushed. It started before W3 closed, at the coordinating
+> session's request, as an exception for this slice only; S2a onward still waits for W3. `0063` is an attended migration
+> (D1 expected otherwise). No database test has run, so the grant, the row security and the re-apply are unproven.
 
 **Evidence.** **[src]** read in this tree at `1318013f` (or `origin/main` `7a67280d`), with file:line. **[doc]** a dated
 record. **[inf]** the architect's reasoning, with what would falsify it.
