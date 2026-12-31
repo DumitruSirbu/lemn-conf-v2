@@ -707,3 +707,16 @@ check is carried to W3b (§11.6).
   - The callback verifies the raw body text.
   - Before the owner sets the two variables on Preview, confirm which database Preview uses.
   - Never expose `completeCheckout` or `scriptNextCharge` without login and order ownership.
+
+### 11.9 Result of W3a (2026-12-31)
+
+W3a is implemented and committed on branch `claude/m22-w3a-payment-routing`; **not pushed, not merged**.
+Commits: `d4867935` (W3a-i, domain), `087b9710` (W3a-ii, web), `d4df3d60` and `0229e1a4` and `2ae84c0c` (review
+fixes); `25178c0e` is the plan amendment.
+
+- **Verified by the coordinator at `2ae84c0c`:** `format:check`, `gate:boundary`, lint, typecheck and build exit 0;
+  domain 16983 passed, 1 skipped; web 53008 passed, 2 skipped. Persistence and browser suites not run (nothing there changed).
+- **Reviews:** logic, clean-code and security, on both slices. No blocker, nothing exploitable; findings fixed.
+- **Not done:** test audit (owed at milestone close). W2 waits because migration 0063 belongs to M20; W3b, W4, W5 not started.
+- **Payments stay off everywhere.** After W3b, and after confirming which database Preview uses, the owner adds
+  `PAYMENT_PROVIDER` and `MOCK_PAYMENT_SIGNING_SECRET` on Preview only.
