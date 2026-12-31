@@ -209,7 +209,7 @@ SMTP double behind the real Gmail adapter (the fake sender cannot be read from a
 
 W4's probes P0 to P5 passed on 2026-12-24 ([report](../research/2026-12-platform/m23-w0/REPORT.md)); P6 to P8 are step 6's two provisioning files.
 
-## Owed by M20 wave W4, slice S1 (added 2026-12-31; neither file has run)
+## Owed by M20 wave W4, slice S1 (added 2026-12-31; one file has run, the application-role file has not)
 
 `0063` adds two columns to `organization_settings`. Both files are under `packages/persistence/`, and both skip without
 their connections. Only the application-role file needs the owner to name a database. CI runs
@@ -218,5 +218,8 @@ listed test database before the pull request opens is still advisable.
 
 - `tests/migration-0063.live.test.ts`: as the owner of a listed test database (`TEST_DATABASE_URL`). It applies `0036`,
   `0057` and `0063` in a scratch schema it rolls back, so the database need not hold `0063`.
+  **Run once, 2026-12-31**, on `lemn_conf_m23_test` with the owner's yes, at commit `aacb0468`: 26 of 26 passed
+  [reported by the caller; not re-run by the scribe]. Scratch schema, rolled back; `0063` was not applied to that
+  database. A temporary allowlist line was added for the run, removed afterwards and not committed.
 - `tests/organization-settings-update.application-role.test.ts`: needs `0063` and its column grant, with `DATABASE_URL`
-  and `MIGRATION_DATABASE_URL`.
+  and `MIGRATION_DATABASE_URL`. **Not run.** The privilege test with `DATABASE_URL` has not run either.

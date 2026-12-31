@@ -7,7 +7,7 @@ Type: Decision (the architect's design, written by the scribe from the M20 W4 pl
 Milestone: M20 W4 (parent [M20](../milestones/M20-organization-admin.md) §5.4)
 
 **Evidence tiers.** **[doc]** a dated record. **[src]** read in this tree on 2026-12-31. **[inf]** the architect's
-reasoning. The scribe ran nothing, and nothing here has been run against a database.
+reasoning. The scribe ran nothing. Nothing here had been run against a database when this was written; since then `packages/persistence/tests/migration-0063.live.test.ts` has been run once (2026-12-31, scratch schema, 26 of 26 passed; see the 0063 section of `docs/milestones/M23-owed-database-checks.md`).
 
 ## Context
 
