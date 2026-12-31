@@ -699,3 +699,11 @@ check is carried to W3b (§11.6).
 
 - **2026-12-31:** errors name a bad pack by `packIndex`, not its id, because `packId` is unvalidated (supersedes W3a-7's wording).
 - **2026-12-31:** a routing table that is not an array reports the new code `INVALID_TABLE` (extends D5).
+- **2026-12-31, coordinator note:** W3a-2's agreement with `isValidMoney` excludes inherited money members: the pack
+  check reads own members only, so it fails closed.
+- **2026-12-31, coordinator note, for W3b:**
+  - Any real adapter path must call `assertUsablePaymentOffer`.
+  - Routes import only `getPaymentConfiguration`.
+  - The callback verifies the raw body text.
+  - Before the owner sets the two variables on Preview, confirm which database Preview uses.
+  - Never expose `completeCheckout` or `scriptNextCharge` without login and order ownership.

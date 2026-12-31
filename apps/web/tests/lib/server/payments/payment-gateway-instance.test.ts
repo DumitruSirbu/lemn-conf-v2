@@ -1,4 +1,7 @@
-import { createMockPaymentProvider } from "@lemnaria/configurator-domain";
+import {
+  createMockPaymentProvider,
+  type MockPaymentProvider,
+} from "@lemnaria/configurator-domain";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -271,12 +274,30 @@ describe("payments on", () => {
     expect(packs).toBe(PLACEHOLDER_CREDIT_PACKS);
   });
 
-  it("throws for an offer with a problem, and holds nothing", () => {
+  it("throws for an offer with a problem", () => {
     const offer = { ...SHIPPED_PAYMENT_OFFER, packs: [] };
 
     expect(() => composePaymentConfiguration(permitted(), offer)).toThrow(
       InvalidPaymentConfigurationError,
     );
+  });
+
+  it("holds nothing of a build that fails its validation, and builds again on the next read", () => {
+    stubProcessEnvironment(permitted());
+    // A mock that declares no revenue line, so the shipped table does not validate against it.
+    vi.mocked(createMockPaymentProvider).mockImplementationOnce(
+      () =>
+        ({
+          gateway: {
+            provider: "mock",
+            capabilities: { merchantOfRecord: false, revenueLines: [] },
+          },
+        }) as unknown as MockPaymentProvider,
+    );
+
+    expect(getPaymentConfiguration).toThrow(InvalidPaymentConfigurationError);
+    expect(getPaymentConfiguration().kind).toBe("on");
+    expect(createMockPaymentProvider).toHaveBeenCalledTimes(2);
   });
 
   it("throws for an absent secret on every read, then builds once it is there", () => {

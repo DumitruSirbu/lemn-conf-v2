@@ -115,6 +115,21 @@ describe("an offer with a problem", () => {
     expect(problemsOf({ packs: [] })).toEqual([{ code: "NO_PACKS" }]);
   });
 
+  it("raises only the named error when a list reports a length no array has", () => {
+    const endless = new Proxy<RoutingRow[]>([], {
+      get: (target, name) =>
+        name === "length" ? Infinity : (Reflect.get(target, name) as unknown),
+    });
+
+    expect(() => {
+      assertUsablePaymentOffer({
+        table: endless,
+        adapters,
+        packs: PLACEHOLDER_CREDIT_PACKS,
+      });
+    }).toThrow(InvalidPaymentConfigurationError);
+  });
+
   it("raises only the named error when a list, or a read of its index, raises", () => {
     const { proxy, revoke } = Proxy.revocable<RoutingRow[]>([], {});
     revoke();

@@ -20,6 +20,7 @@ import {
 } from "@/lib/server/payments/payment-configuration";
 import {
   MockPaymentProviderRefusedError,
+  ownEnvironmentValue,
   PAYMENT_PROVIDER_VARIABLE,
   selectPaymentProvider,
   type PaymentEnvironment,
@@ -93,19 +94,15 @@ function paymentsOnWithMock(
   { table, packs }: PaymentOffer,
 ): PaymentsOn {
   const mock = createMockPaymentProvider({
-    sign: createMockSigner(signingSecretOf(environment)),
+    sign: createMockSigner(
+      ownEnvironmentValue(environment, MOCK_PAYMENT_SIGNING_SECRET_VARIABLE),
+    ),
     // Random, never a counter: provider events are deduplicated across every process (ADR 0200 d3).
     nextPaymentId: () => `mock_${randomUUID()}`,
   });
   const routing = { table, adapters: [mock.gateway] };
   assertUsablePaymentOffer({ ...routing, packs });
   return { kind: "on", mock, routing, packs };
-}
-
-function signingSecretOf(environment: PaymentEnvironment): unknown {
-  return Object.hasOwn(environment, MOCK_PAYMENT_SIGNING_SECRET_VARIABLE)
-    ? environment[MOCK_PAYMENT_SIGNING_SECRET_VARIABLE]
-    : undefined;
 }
 
 function reportUnrecognisedSelectionOnce(): void {

@@ -106,10 +106,15 @@ function isPlaceholderPack(pack: unknown): boolean {
 // The three readers below never throw: what is not a list, or raises when read, reads as nothing here, and the domain
 // checks report it.
 function entriesOf(list: unknown): readonly unknown[] {
-  const length = readOrNothing(() => (Array.isArray(list) ? list.length : 0));
-  return Array.from({ length: length ?? 0 }, (_, index) =>
-    fieldOf(list, String(index)),
+  // The copy is inside the guard: a length no array can have raises only here.
+  const entries = readOrNothing(() =>
+    Array.isArray(list)
+      ? Array.from({ length: list.length }, (_, index) =>
+          fieldOf(list, String(index)),
+        )
+      : [],
   );
+  return entries ?? [];
 }
 
 function fieldOf(entry: unknown, field: string): unknown {

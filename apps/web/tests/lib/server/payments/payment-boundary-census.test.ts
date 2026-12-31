@@ -16,6 +16,12 @@ import {
 const PAYMENTS = "lib/server/payments/";
 const INSTANCE = `${PAYMENTS}payment-gateway-instance.ts`;
 const SELECTION = `${PAYMENTS}payment-selection.ts`;
+/** What builds or signs for the mock; only the instance may take these, so only it can make one. */
+const MOCK_BUILDERS: ReadonlySet<string> = new Set([
+  "createMockPaymentProvider",
+  "createMockVerifier",
+  "signCallback",
+]);
 const ENVIRONMENT_NAMES: ReadonlySet<string> = new Set([
   "NODE_ENV",
   "VERCEL_ENV",
@@ -73,6 +79,10 @@ function namesIn(path: string, text: string): string[] {
     .map((node) => node.text);
 }
 
+function namesAMockBuilder(path: string, text: string): boolean {
+  return namesIn(path, text).some((name) => MOCK_BUILDERS.has(name));
+}
+
 const paymentSources = sources.filter(({ path }) => path.startsWith(PAYMENTS));
 
 describe("nothing outside the payments folder uses it (reads source)", () => {
@@ -101,6 +111,32 @@ describe("nothing outside the payments folder uses it (reads source)", () => {
   ])("does not take %s for an import (control)", (source) => {
     expect(importsPayments("lib/server/account/planted.ts", source)).toBe(
       false,
+    );
+  });
+});
+
+describe("only the instance takes the mock's builders from the domain (reads source)", () => {
+  it("finds them named in no other file under src", () => {
+    const namers = sources
+      .filter(({ path, text }) => namesAMockBuilder(path, text))
+      .map(({ path }) => path);
+
+    expect(namers).toEqual([INSTANCE]);
+  });
+
+  it.each([
+    [
+      'import { createMockPaymentProvider } from "@lemnaria/configurator-domain";',
+    ],
+    ['import { signCallback as sign } from "@lemnaria/configurator-domain";'],
+    ['export { createMockVerifier } from "@lemnaria/configurator-domain";'],
+    [
+      '(await import("@lemnaria/configurator-domain")).createMockPaymentProvider;',
+    ],
+    ['domain["createMockPaymentProvider"]({});'],
+  ])("sees a planted %s (control)", (source) => {
+    expect(namesAMockBuilder("lib/server/account/planted.ts", source)).toBe(
+      true,
     );
   });
 });

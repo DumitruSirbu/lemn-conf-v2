@@ -37,7 +37,7 @@ const NON_PRODUCTION_MODES: readonly unknown[] = ["development", "test"];
 export function selectPaymentProvider(
   environment: PaymentEnvironment,
 ): PaymentSelection {
-  const requested = ownValue(environment, PAYMENT_PROVIDER_VARIABLE);
+  const requested = ownEnvironmentValue(environment, PAYMENT_PROVIDER_VARIABLE);
   if (requested === undefined || requested === "") return "off";
   if (requested !== MOCK_PROVIDER) return "unrecognised";
   return isShownNotToBeProduction(environment) ? "mock" : "mock-refused";
@@ -49,10 +49,13 @@ function isShownNotToBeProduction(environment: PaymentEnvironment): boolean {
   if (Object.hasOwn(environment, "VERCEL_ENV")) {
     return NON_PRODUCTION_DEPLOYMENTS.includes(environment.VERCEL_ENV);
   }
-  return NON_PRODUCTION_MODES.includes(ownValue(environment, "NODE_ENV"));
+  return NON_PRODUCTION_MODES.includes(
+    ownEnvironmentValue(environment, "NODE_ENV"),
+  );
 }
 
-function ownValue(
+/** `undefined` for a variable the environment does not itself hold, whatever it inherits. */
+export function ownEnvironmentValue(
   environment: PaymentEnvironment,
   name: keyof PaymentEnvironment,
 ): unknown {
