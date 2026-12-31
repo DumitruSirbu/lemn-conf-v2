@@ -11,7 +11,10 @@
 > **Update, 2026-12-31.** S1 (migration `0063`, the grant runbook, tests, and ADR 0209 as Proposed) was committed locally at
 > `aacb0468` on branch `claude/m20-w4-s1-schema`, and is not pushed. It started before W3 closed, at the coordinating
 > session's request, as an exception for this slice only; S2a onward still waits for W3. `0063` is an attended migration
-> (D1 expected otherwise). No database test has run, so the grant, the row security and the re-apply are unproven.
+> (D1 expected otherwise). The scratch-schema test `migration-0063.live` ran once on 2026-12-31 on `lemn_conf_m23_test`
+> (26 of 26 passed; commit `223ccc55` on `claude/m20-w4-s1-schema` records it), so the table checks and a repeated apply of
+> the SQL are shown there. The grant and the row security are still unproven (the application-role and privilege tests
+> have not run), and the runner's forget-the-ledger path was not run.
 
 **Evidence.** **[src]** read in this tree at `1318013f` (or `origin/main` `7a67280d`), with file:line. **[doc]** a dated
 record. **[inf]** the architect's reasoning, with what would falsify it.
