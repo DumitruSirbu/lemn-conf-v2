@@ -17,6 +17,7 @@ import { deployedCatalogueOf } from "@/lib/server/translations/translation-deplo
 import { PLATFORM_NAME } from "@/signup/platform-name";
 
 import { drainAfterTasks, forgetAfterTasks } from "../support/after-queue";
+import { freshPlatformCeilingStore } from "../support/platform-ceiling-store";
 import {
   forgetMintedTokens,
   forgetSenders,
@@ -221,6 +222,9 @@ describe("nothing the visitor typed is in the mail, whatever the company name ho
       fc.asyncProperty(
         fc.string({ minLength: 1, maxLength: 30 }),
         async (tail) => {
+          // Every sent mail counts against the platform's one daily share, which the runs would otherwise use up.
+          freshPlatformCeilingStore();
+
           const companyName = `${MARKER}${tail}`;
           const sentBefore = sentMails().length;
 
