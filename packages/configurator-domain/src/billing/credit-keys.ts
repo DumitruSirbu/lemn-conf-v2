@@ -6,6 +6,9 @@ export const SPEND_PURPOSES = Object.freeze(["mint", "copy", "pass"] as const);
 
 export type SpendPurpose = (typeof SPEND_PURPOSES)[number];
 
+const GRANT_PREFIX = "grant:";
+const REVERSAL_PREFIX = "reversal:";
+
 // The provider columns' shape. It holds no `:`, so a provider and a payment id cannot be split a second way.
 const PROVIDER_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -25,7 +28,7 @@ export function grantKeyOf(
   providerPaymentId: string,
 ): string {
   requireProviderName(provider);
-  return composeKey(`grant:${provider}:`, providerPaymentId);
+  return composeKey(`${GRANT_PREFIX}${provider}:`, providerPaymentId);
 }
 
 export function reversalKeyOf(
@@ -33,7 +36,7 @@ export function reversalKeyOf(
   providerPaymentId: string,
 ): string {
   requireProviderName(provider);
-  return composeKey(`reversal:${provider}:`, providerPaymentId);
+  return composeKey(`${REVERSAL_PREFIX}${provider}:`, providerPaymentId);
 }
 
 export function spendKeyOf(
@@ -42,6 +45,11 @@ export function spendKeyOf(
 ): string {
   requireSpendPurpose(purpose);
   return composeKey(`spend:${purpose}:`, clientSuffix);
+}
+
+/** Whether a key lies where a grant's or a reversal's is composed. A spend may take no such key. */
+export function isGrantOrReversalKey(key: string): boolean {
+  return key.startsWith(GRANT_PREFIX) || key.startsWith(REVERSAL_PREFIX);
 }
 
 // `test` reads `undefined` and `null` as their names, which match the pattern, so the type is checked first.

@@ -13,6 +13,7 @@ export {
   InvalidCreditKeyError,
   SPEND_PURPOSES,
   grantKeyOf,
+  isGrantOrReversalKey,
   reversalKeyOf,
   spendKeyOf,
   type SpendPurpose,

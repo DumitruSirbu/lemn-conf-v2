@@ -1,4 +1,5 @@
 import {
+  isGrantOrReversalKey,
   isValidCreditAmount,
   isValidIdempotencyKey,
 } from "@lemnaria/configurator-domain";
@@ -91,8 +92,33 @@ export function requireSpendRequest(request: CreditSpendRequest): void {
   );
 }
 
-/** The refusal a spend gets before the database is asked: its key is judged first, then its credits. */
-export function refusalOfMalformedSpend({
+/** The refusal a spend gets before the database is asked: its key is judged first, then its credits. A key of a
+ *  grant's or a reversal's namespace is refused, or a spend could absorb a later grant. */
+export function refusalOfMalformedSpend(
+  request: CreditSpendRequest,
+): CreditLedgerRefusalCode | undefined {
+  const { idempotencyKey } = request;
+  if (
+    isValidIdempotencyKey(idempotencyKey) &&
+    isGrantOrReversalKey(idempotencyKey)
+  ) {
+    return "INVALID_IDEMPOTENCY_KEY";
+  }
+  return refusalOfMalformedWrite(request);
+}
+
+/** The key, then the credits, then the reversed key: text the database may not accept is never sent to it. */
+export function refusalOfMalformedReversal(
+  request: CreditReversalRequest,
+): CreditLedgerRefusalCode | undefined {
+  const refusal = refusalOfMalformedWrite(request);
+  if (refusal) return refusal;
+  return isValidIdempotencyKey(request.reversesKey)
+    ? undefined
+    : "INVALID_IDEMPOTENCY_KEY";
+}
+
+function refusalOfMalformedWrite({
   idempotencyKey,
   credits,
 }: CreditSpendRequest | CreditReversalRequest):
@@ -101,17 +127,6 @@ export function refusalOfMalformedSpend({
   if (!isValidIdempotencyKey(idempotencyKey)) return "INVALID_IDEMPOTENCY_KEY";
   if (!isValidCreditAmount(credits)) return "INVALID_CREDITS";
   return undefined;
-}
-
-/** As a spend's, then the reversed key: text the database may not accept is never sent to it. */
-export function refusalOfMalformedReversal(
-  request: CreditReversalRequest,
-): CreditLedgerRefusalCode | undefined {
-  const refusal = refusalOfMalformedSpend(request);
-  if (refusal) return refusal;
-  return isValidIdempotencyKey(request.reversesKey)
-    ? undefined
-    : "INVALID_IDEMPOTENCY_KEY";
 }
 
 // No `-0`, no sign or zero padding, no exponent: the one text an `int8` is printed as.

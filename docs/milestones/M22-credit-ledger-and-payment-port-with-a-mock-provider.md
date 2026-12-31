@@ -889,9 +889,11 @@ this amendment, and no database was read for it.
   exactly `INTENT_STATUSES`, and a text test holds them equal.
 - **D13. `int8` and overflow [rec].** `credit_balances.balance` is `bigint` with a named check
   `credit_balances_balance_is_safe` (between −9,007,199,254,740,991 and 9,007,199,254,740,991); `payment_intents.amount_minor`
-  is `bigint` with the same bound and positive. Both are selected `::text` and parsed by one strict reader: `^-?(0|[1-9][0-9]*)$`
-  and `Number.isSafeInteger`, or a store error; never `Number(text)` unchecked. A write that would cross the bound fails
-  the check, the whole transaction rolls back, and the store answers the named refusal `BALANCE_OUT_OF_RANGE`, never a
+  is `bigint` with the same bound and positive. Both are selected `::text` and parsed by one strict reader:
+  `^(0|-?[1-9][0-9]*)$` and `Number.isSafeInteger`, or a store error; never `Number(text)` unchecked (*Corrected
+  2026-12-31, coordinator: the first pattern, `^-?(0|[1-9][0-9]*)$`, accepted `-0`, which W2-11 refuses*). A write that
+  would cross the bound fails the check, the whole transaction rolls back, and the store answers the named refusal
+  `BALANCE_OUT_OF_RANGE`, never a
   generic database error and never success. In practice only a planted balance reaches it (about 9×10⁹ grants of the
   largest size).
 - **D14. Isolation and repeats [rec].** Every ledger, intent and settle call names `isolation: "ReadCommitted"` (the
@@ -1125,3 +1127,17 @@ invariant). Backlog 306 still applies.
 Also open: D9 to D19 (all [rec]; D17's "numbers after M20 W4" is the coordinator's brief) and ADR 0200, still
 Proposed. **Owner steps W2 will need:** the yes for Q9, and after D18's merge the apply and grants on preview, then on
 production, from the runbook section W2-B and W2-D write.
+
+### 12.8 Coordinator rulings during W2-A
+
+Ruled after W2-A's adversarial QA. Items 1 and 2 narrow D9, and W2-4 where named; the text above is kept as written.
+
+- **2026-12-31:** a spend is judged on the **balance row**, not on the sum of the entries, by the fake as by the
+  database statement. A key the ledger already holds is judged first (replay or conflict), then the balance row. A
+  reversal is still judged with `judgeCreditEntry` in the fake. The shared contract suite holds both stores to it with
+  planted rows. This narrows D9's *"the fake judges with `judgeCreditEntry` over its full in-memory ledger"*.
+- **2026-12-31:** a **spend** key that begins `grant:` or `reversal:` (the prefixes the composers use) is refused as
+  `INVALID_IDEMPOTENCY_KEY` by both stores, before the database is asked and before the credits are judged, so a spend
+  can never absorb a later grant. The one shared check is `refusalOfMalformedSpend` over the domain's
+  `isGrantOrReversalKey`; W2-C's Neon store calls it. This narrows D9's input check, and W2-4: a spend under a grant's
+  key answers `INVALID_IDEMPOTENCY_KEY`, not `IDEMPOTENCY_CONFLICT`. Reversal keys are not judged by this rule.

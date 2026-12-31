@@ -218,7 +218,6 @@ function describeSpends(subject: CreditLedgerStoreContractSubject): void {
     it.each([
       ["another amount the balance covers", { credits: 2 }],
       ["another amount the balance does not cover", { credits: 99 }],
-      ["the key a grant holds", { idempotencyKey: GRANT }],
     ])(
       "answers a conflict, never a success, for %s under a key already held",
       async (_label, change) => {
@@ -236,6 +235,108 @@ function describeSpends(subject: CreditLedgerStoreContractSubject): void {
         expect(await stateOf(store, accountId)).toEqual(before);
       },
     );
+    it("refuses a spend under a grant's or a reversal's key, so a later grant still lands", async () => {
+      const { store, accountId } = await granted(subject, 5);
+      const reserved = [OTHER_GRANT, GRANT, REVERSAL];
+
+      const outcomes = [];
+      for (const idempotencyKey of reserved) {
+        const spend = { accountId, idempotencyKey, credits: 1 };
+        outcomes.push(await store.spend(spend));
+      }
+      await subject.plantGrant("own", {
+        accountId,
+        idempotencyKey: OTHER_GRANT,
+        credits: 2,
+      });
+
+      expect(outcomes).toEqual(
+        reserved.map(() => ({
+          kind: "refused",
+          code: "INVALID_IDEMPOTENCY_KEY",
+        })),
+      );
+      expect(await stateOf(store, accountId)).toEqual({
+        balance: 7,
+        entries: [grantEntry(5), grantEntry(2, OTHER_GRANT)],
+      });
+    });
+
+    it("judges a reserved key before the credits of a spend", async () => {
+      const { store, accountId } = await granted(subject, 5);
+
+      const outcome = await store.spend({
+        accountId,
+        idempotencyKey: OTHER_GRANT,
+        credits: 0,
+      });
+
+      expect(outcome).toEqual({
+        kind: "refused",
+        code: "INVALID_IDEMPOTENCY_KEY",
+      });
+    });
+
+    it.each([
+      "grant-1",
+      "reversal",
+      "Grant:1",
+      spendKeyOf("mint", "grant:mock:pay_1"),
+    ])(
+      "appends a spend under %s, which is in neither namespace",
+      async (idempotencyKey) => {
+        const { store, accountId } = await granted(subject, 5);
+
+        const outcome = await store.spend({
+          accountId,
+          idempotencyKey,
+          credits: 1,
+        });
+
+        expect(outcome).toEqual({ kind: "appended", balanceAfter: 4 });
+      },
+    );
+
+    it.each([
+      ["in debt", -10, 1],
+      ["at 0", 0, 5],
+      ["one above the lowest storable balance", LOWEST_BALANCE + 1, 3],
+    ])(
+      "refuses a spend the entries cover when the balance row is %s, writing nothing",
+      async (_label, balance, credits) => {
+        const { store, accountId } = await granted(subject, 5);
+        await subject.plantBalance(accountId, balance);
+
+        const outcome = await store.spend({
+          accountId,
+          idempotencyKey: SPEND,
+          credits,
+        });
+
+        expect(outcome).toEqual({
+          kind: "refused",
+          code: "INSUFFICIENT_CREDIT",
+        });
+        expect(await stateOf(store, accountId)).toEqual({
+          balance,
+          entries: [grantEntry(5)],
+        });
+      },
+    );
+
+    it("appends a spend the balance row covers although the entries do not", async () => {
+      const { store, accountId } = await granted(subject, 1);
+      await subject.plantBalance(accountId, 7);
+
+      const outcome = await store.spend({
+        accountId,
+        idempotencyKey: SPEND,
+        credits: 5,
+      });
+
+      expect(outcome).toEqual({ kind: "appended", balanceAfter: 2 });
+      expect(await store.readBalance(accountId)).toBe(2);
+    });
   });
 }
 
@@ -588,7 +689,7 @@ const steps: fc.Arbitrary<Step> = fc.oneof(
     weight: 3,
     arbitrary: fc.record({
       kind: fc.constant("spend" as const),
-      idempotencyKey: fc.constantFrom(...SPEND_KEYS, ...GRANT_KEYS.slice(0, 1)),
+      idempotencyKey: fc.constantFrom(...SPEND_KEYS),
       credits: fc.integer({ min: 1, max: 5 }),
     }),
   },

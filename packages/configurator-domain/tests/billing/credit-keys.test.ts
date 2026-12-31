@@ -5,6 +5,7 @@ import {
   InvalidCreditKeyError,
   SPEND_PURPOSES,
   grantKeyOf,
+  isGrantOrReversalKey,
   reversalKeyOf,
   spendKeyOf,
   type SpendPurpose,
@@ -77,6 +78,19 @@ describe("the keys a grant, a reversal and a spend take", () => {
       ]);
     },
   );
+
+  it("reserves every grant and reversal key and no spend key, whatever its suffix says", () => {
+    const composed = [
+      grantKeyOf("mock", "pay_1"),
+      reversalKeyOf("mock", "pay_1"),
+    ];
+    const spends = SPEND_PURPOSES.map((purpose) =>
+      spendKeyOf(purpose, "grant:mock:pay_1"),
+    );
+
+    expect(composed.map(isGrantOrReversalKey)).toEqual([true, true]);
+    expect(spends.map(isGrantOrReversalKey)).toEqual([false, false, false]);
+  });
 
   it("takes a suffix that fills the key to 200 characters and refuses one more", () => {
     const room = 200 - "spend:mint:".length;

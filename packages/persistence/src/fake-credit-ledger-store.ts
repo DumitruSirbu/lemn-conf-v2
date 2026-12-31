@@ -1,4 +1,7 @@
-import { judgeCreditEntry } from "@lemnaria/configurator-domain";
+import {
+  isSameCreditEntry,
+  judgeCreditEntry,
+} from "@lemnaria/configurator-domain";
 import type { CreditReversal } from "@lemnaria/configurator-domain";
 
 import { requireAccountIdShape } from "./account-id-shape.js";
@@ -23,8 +26,9 @@ import type { FakeBillingAccount } from "./fake-billing-tables.js";
 import type { OrganizationId } from "./organization-directory.js";
 
 /**
- * In-memory `CreditLedgerStore` for one organization, judging with `judgeCreditEntry` over the account's full ledger.
- * It is atomic only because no write awaits between its read and its append, so it proves nothing about concurrency.
+ * In-memory `CreditLedgerStore` for one organization. It judges a held key first, then a spend on the balance row, as
+ * the statement does, and a reversal with `judgeCreditEntry` over the account's full ledger. It is atomic only because
+ * no write awaits between its read and its append, so it proves nothing about concurrency.
  */
 export class FakeCreditLedgerStore implements CreditLedgerStore {
   readonly organizationId: OrganizationId;
@@ -75,15 +79,12 @@ export class FakeCreditLedgerStore implements CreditLedgerStore {
   ): CreditWriteOutcome<Entry> {
     const account = this.accountOf(accountId);
     const entries = this.tables.entriesOf(account);
-    const judgement = judgeCreditEntry(entries, candidate);
-    if (!judgement.ok) return refused(judgement.code);
-    if (judgement.outcome === "replay") {
-      // A replay is the same kind of entry, or it would have been a conflict.
-      const stored = entries.find(
-        (entry) => entry.idempotencyKey === candidate.idempotencyKey,
-      ) as Entry;
-      return { kind: "replayed", entry: stored };
-    }
+    const held = entries.find(
+      (entry) => entry.idempotencyKey === candidate.idempotencyKey,
+    );
+    if (held) return answerHeld(held, candidate);
+    const refusal = this.refusalOfNew(account, entries, candidate);
+    if (refusal) return refused(refusal);
     const appended = this.tables.append(account, candidate);
     if (appended.kind === "out-of-range") {
       return refused("BALANCE_OUT_OF_RANGE");
@@ -91,9 +92,35 @@ export class FakeCreditLedgerStore implements CreditLedgerStore {
     return { kind: "appended", balanceAfter: appended.balanceAfter };
   }
 
+  private refusalOfNew(
+    account: FakeBillingAccount,
+    entries: readonly StoredCreditEntry[],
+    candidate: StoredCreditSpend | CreditReversal,
+  ): CreditLedgerRefusalCode | undefined {
+    if (candidate.kind === "spend") {
+      return candidate.credits > this.tables.balanceRowOf(account)
+        ? "INSUFFICIENT_CREDIT"
+        : undefined;
+    }
+    const judgement = judgeCreditEntry(entries, candidate);
+    return judgement.ok ? undefined : judgement.code;
+  }
+
   private accountOf(accountId: string): FakeBillingAccount {
     return { organizationId: this.organizationId, accountId };
   }
+}
+
+/** What a write under a key the ledger already holds answers: nothing is appended. */
+function answerHeld<Entry extends StoredCreditSpend | CreditReversal>(
+  held: StoredCreditEntry,
+  candidate: Entry,
+): CreditWriteOutcome<Entry> {
+  if (!isSameCreditEntry(held, candidate)) {
+    return refused("IDEMPOTENCY_CONFLICT");
+  }
+  // The same entry is of the same kind, so the stored one has the candidate's type.
+  return { kind: "replayed", entry: held as Entry };
 }
 
 function refused(code: CreditLedgerRefusalCode): {
