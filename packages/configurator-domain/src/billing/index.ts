@@ -61,6 +61,11 @@ export {
   type SavedCardCharge,
 } from "./payment-gateway.js";
 export {
+  INTENT_STATUSES,
+  isAllowedIntentTransition,
+  type IntentStatus,
+} from "./payment-intent-status.js";
+export {
   ANY_COUNTRY,
   findRoutingTableProblems,
   routePayment,

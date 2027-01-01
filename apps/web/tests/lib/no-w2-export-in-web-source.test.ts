@@ -138,6 +138,9 @@ describe("nothing under apps/web/src reaches W2's exports (a scan of the source 
         "grantKeyOf",
         "SPEND_PURPOSES",
         "SpendPurpose",
+        "INTENT_STATUSES",
+        "isAllowedIntentTransition",
+        "IntentStatus",
       ]),
     );
   });
