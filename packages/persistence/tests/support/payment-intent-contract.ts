@@ -25,6 +25,11 @@ const NEAR_HIGHEST_BALANCE = Number.MAX_SAFE_INTEGER - 1;
 const OTHER_AMOUNT = { ...MONEY, amountMinor: MONEY.amountMinor + 1 };
 const OTHER_CURRENCY = { ...MONEY, currency: "EUR" };
 const OTHER_MONEY = [OTHER_AMOUNT, OTHER_CURRENCY];
+const UNSENDABLE_TEXTS = [
+  ["a NUL", "a\u0000b"],
+  ["a lone high surrogate", "a\uD800b"],
+  ["a lone low surrogate", "a\uDC00b"],
+] as const;
 
 /** Settles the events one after another and names the answers. */
 async function settled(
@@ -56,6 +61,7 @@ export function describePaymentIntentStoreContract(
   describeRefundFirstAndOtherReadings(subject);
   describeRefunds(subject);
   describeRefusedSettlements(subject);
+  describeUnsendableText(subject);
   describeTwoOrganizations(subject);
 }
 
@@ -459,6 +465,26 @@ function describeRefundFirstAndOtherReadings(
       });
     });
 
+    // With no stored id there is nothing to compare a repeat's id with, and a declined reading grants nothing.
+    it("answers a declined repeat on an intent with no payment id as already settled, and refuses another id once one is stored", async () => {
+      const checkout = await openCheckout(subject);
+      const { orderRef } = checkout.request;
+      await subject.createStore().transition({ orderRef, to: "declined" });
+
+      const withNoId = await settled(subject, checkout, "declined");
+      await subject.createStore().attachProviderPaymentId({
+        orderRef,
+        providerPaymentId: subject.newPaymentId(),
+      });
+      const withAnotherId = await settled(subject, checkout, "declined");
+
+      expect([...withNoId, ...withAnotherId]).toEqual([
+        "already-settled",
+        "payment-id-mismatch",
+      ]);
+      expect((await stateOf(subject, checkout)).entries).toEqual([]);
+    });
+
     it("records a pending reading of a pending intent and moves nothing", async () => {
       const checkout = await openCheckout(subject);
 
@@ -754,7 +780,6 @@ function describeRefusedSettlements(
       ["a dedupe key with a space", { dedupeKey: "pay 1:succeeded" }],
       ["an empty dedupe key", { dedupeKey: "" }],
       ["a provider with a colon", { provider: "a:b" }],
-      ["an order reference with a NUL", { orderRef: "a\u0000b" }],
     ])(
       "answers invalid event for %s and writes nothing",
       async (_label, change) => {
@@ -809,6 +834,53 @@ function describeRefusedSettlements(
       expect(await settled(subject, checkout, "succeeded")).toEqual([
         "granted",
       ]);
+    });
+  });
+}
+
+function describeUnsendableText(subject: PaymentIntentContractSubject): void {
+  describe.each(UNSENDABLE_TEXTS)("text holding %s", (_label, text) => {
+    it("is answered as an unknown order reference, and records no event", async () => {
+      const store = subject.createStore();
+      const checkout = newCheckout(subject, { orderRef: text });
+      const event = eventOf(checkout, "succeeded");
+
+      expect(await store.findIntent(text)).toBeUndefined();
+      expect([
+        await store.attachProviderPaymentId({
+          orderRef: text,
+          providerPaymentId: checkout.paymentId,
+        }),
+        await store.transition({ orderRef: text, to: "declined" }),
+        await store.settleProviderEvent(event),
+      ]).toEqual(Array(3).fill({ kind: "no-intent" }));
+      expect(await subject.eventHolderOf(event)).toBeUndefined();
+    });
+
+    it("is refused by name in every other string a caller supplies", async () => {
+      const store = subject.createStore();
+      const checkout = await openCheckout(subject);
+      const { request } = checkout;
+
+      const attached = await store.attachProviderPaymentId({
+        orderRef: request.orderRef,
+        providerPaymentId: text,
+      });
+      const outcomes = await Promise.all(
+        [{ dedupeKey: text }, { providerPaymentId: text }, { provider: text }]
+          .map((change) => eventOf(checkout, "succeeded", change))
+          .map((event) => store.settleProviderEvent(event)),
+      );
+
+      expect(attached).toEqual({ kind: "invalid-payment-id" });
+      expect(outcomes).toEqual(Array(3).fill({ kind: "invalid-event" }));
+      await expect(
+        store.createPendingIntent({ ...request, orderRef: text }),
+      ).rejects.toThrow("Refusing to create a payment intent");
+      expect((await stateOf(subject, checkout)).intent).toEqual({
+        ...request,
+        status: "pending",
+      });
     });
   });
 }

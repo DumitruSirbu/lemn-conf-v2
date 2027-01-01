@@ -23,10 +23,11 @@ import {
   answerForHeldIntent,
   answerForUnattached,
   answerForUnmoved,
+  answerForUnsentEvent,
   copyOfEvent,
   copyOfRequest,
   isProviderPaymentId,
-  isSettleableEvent,
+  isSendableText,
   judgeSettlement,
   requireIntentRequest,
   requireUnledgeredMove,
@@ -54,6 +55,8 @@ import type {
 
 /** The check a balance past the safe-integer range fails (`0065`). */
 const BALANCE_RANGE_CONSTRAINT = "credit_balances_balance_is_safe";
+/** SQLSTATE class 23's check violation. */
+const CHECK_VIOLATION = "23514";
 /** The global key of `0066`: one provider payment is one intent, whichever organization holds it. */
 const PAYMENT_ID_CONSTRAINT = "payment_intents_provider_payment_id_is_unique";
 
@@ -102,6 +105,7 @@ export class NeonPaymentIntentStore implements PaymentIntentStore {
     if (!isProviderPaymentId(providerPaymentId)) {
       return { kind: "invalid-payment-id" };
     }
+    if (!isSendableText(orderRef)) return { kind: "no-intent" };
     const attachment = { orderRef, providerPaymentId };
     const replies = await this.sendAttach(attachment);
     if (replies === "payment-id-taken") return { kind: replies };
@@ -134,6 +138,7 @@ export class NeonPaymentIntentStore implements PaymentIntentStore {
   }
 
   async findIntent(orderRef: string): Promise<StoredPaymentIntent | undefined> {
+    if (!isSendableText(orderRef)) return undefined;
     const operation = "read a payment intent";
     const [held] = await this.send({
       operation,
@@ -145,6 +150,7 @@ export class NeonPaymentIntentStore implements PaymentIntentStore {
   async transition({ orderRef, to }: IntentMove): Promise<MoveOutcome> {
     const move = { orderRef, to };
     requireUnledgeredMove(move);
+    if (!isSendableText(orderRef)) return { kind: "no-intent" };
     const operation = "move a payment intent";
     const [moved, held] = await this.send({
       operation,
@@ -161,7 +167,8 @@ export class NeonPaymentIntentStore implements PaymentIntentStore {
 
   async settleProviderEvent(event: ProviderEvent): Promise<SettlementOutcome> {
     const received = copyOfEvent(event);
-    if (!isSettleableEvent(received)) return { kind: "invalid-event" };
+    const unsent = answerForUnsentEvent(received);
+    if (unsent) return unsent;
     let replies: Replies;
     try {
       replies = await this.executor.queryAll(
@@ -205,10 +212,15 @@ function refusedSettlement(failure: unknown): SettlementOutcome {
   if (isUniqueViolationOf(failure, PAYMENT_ID_CONSTRAINT)) {
     return { kind: "payment-id-taken" };
   }
-  if (failureFactsOf(failure).constraint === BALANCE_RANGE_CONSTRAINT) {
+  if (isBalanceOutOfRange(failure)) {
     return { kind: "refused", code: "BALANCE_OUT_OF_RANGE" };
   }
   throw storeFailureFrom("settle a provider event", failure);
+}
+
+function isBalanceOutOfRange(failure: unknown): boolean {
+  const { code, constraint } = failureFactsOf(failure);
+  return code === CHECK_VIOLATION && constraint === BALANCE_RANGE_CONSTRAINT;
 }
 
 /** The replies are the dedupe insert's, the transition's, the ledger statement's where there is one, and the read's. */

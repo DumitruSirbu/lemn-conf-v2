@@ -12,10 +12,11 @@ import {
   answerForHeldIntent,
   answerForUnattached,
   answerForUnmoved,
+  answerForUnsentEvent,
   copyOfEvent,
   copyOfRequest,
   isProviderPaymentId,
-  isSettleableEvent,
+  isSendableText,
   judgeSettlement,
   PaymentIntentStoreError,
   requireIntentRequest,
@@ -74,6 +75,7 @@ export class FakePaymentIntentStore implements PaymentIntentStore {
     if (!isProviderPaymentId(providerPaymentId)) {
       return { kind: "invalid-payment-id" };
     }
+    if (!isSendableText(orderRef)) return { kind: "no-intent" };
     const intent = this.tables.intentOf(this.keyOf(orderRef));
     if (intent === undefined) return { kind: "no-intent" };
     const mismatch = answerForUnattached(intent, attachment);
@@ -86,12 +88,14 @@ export class FakePaymentIntentStore implements PaymentIntentStore {
 
   // eslint-disable-next-line @typescript-eslint/require-await -- see createPendingIntent.
   async findIntent(orderRef: string): Promise<StoredPaymentIntent | undefined> {
+    if (!isSendableText(orderRef)) return undefined;
     return this.tables.intentOf(this.keyOf(orderRef));
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- see createPendingIntent.
   async transition(move: IntentMove): Promise<MoveOutcome> {
     requireUnledgeredMove(move);
+    if (!isSendableText(move.orderRef)) return { kind: "no-intent" };
     const intent = this.tables.intentOf(this.keyOf(move.orderRef));
     if (intent && isAllowedIntentTransition(intent.status, move.to)) {
       this.save({ ...intent, status: move.to });
@@ -105,7 +109,8 @@ export class FakePaymentIntentStore implements PaymentIntentStore {
   // eslint-disable-next-line @typescript-eslint/require-await -- see createPendingIntent.
   async settleProviderEvent(event: ProviderEvent): Promise<SettlementOutcome> {
     const received = copyOfEvent(event);
-    if (!isSettleableEvent(received)) return { kind: "invalid-event" };
+    const unsent = answerForUnsentEvent(received);
+    if (unsent) return unsent;
     const held = this.tables.intentOf(this.keyOf(received.orderRef));
     const moved = held && movedBy(held, received);
     if (moved && this.isPaymentIdTaken(moved)) {

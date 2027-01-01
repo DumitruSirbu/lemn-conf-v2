@@ -90,8 +90,8 @@ export type SettlementKind =
   | "transition-refused";
 
 /**
- * `invalid-event` is answered before anything is sent; `payment-id-taken` and the refusal roll the whole settlement
- * back.
+ * `invalid-event` is answered before anything is sent, and so is the `no-intent` of an order reference that cannot be
+ * sent, which records no event. `payment-id-taken` and the refusal roll the whole settlement back.
  */
 export type SettlementOutcome =
   | {
@@ -140,6 +140,20 @@ const PACK_ID_SHAPE = /^[a-z0-9-]{1,40}$/;
 const PAYMENT_ID_SHAPE = /^[A-Za-z0-9:_-]{1,150}$/;
 const DEDUPE_KEY_SHAPE = /^[!-~]{1,255}$/;
 
+const LONE_SURROGATE = /\p{Surrogate}/u;
+
+/**
+ * Text the database can be asked about: no NUL and no surrogate without its pair. An order reference that is not is
+ * one nothing can be stored under, so the stores answer it as unknown without sending it.
+ */
+export function isSendableText(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    !value.includes("\u0000") &&
+    !LONE_SURROGATE.test(value)
+  );
+}
+
 function hasShape(value: unknown, shape: RegExp): value is string {
   return typeof value === "string" && shape.test(value);
 }
@@ -172,23 +186,41 @@ export function requireUnledgeredMove({ to }: IntentMove): void {
   );
 }
 
-/** Whether every field of a reading can be stored and compared. An order reference only has to be sendable: an
- *  unknown one is answered `no-intent`. */
+/** Whether every field of a reading can be sent, stored and compared. */
 export function isSettleableReading(reading: SettlementReading): boolean {
-  const { provider, providerPaymentId, orderRef, status, money } = reading;
-  return (
-    hasShape(provider, PROVIDER_SHAPE) &&
-    isProviderPaymentId(providerPaymentId) &&
-    typeof orderRef === "string" &&
-    !orderRef.includes("\u0000") &&
-    isPaymentStatus(status) &&
-    isValidMoney(money)
-  );
+  return hasStorableFields(reading) && isSendableText(reading.orderRef);
 }
 
 export function isSettleableEvent(event: ProviderEvent): boolean {
   return (
     hasShape(event.dedupeKey, DEDUPE_KEY_SHAPE) && isSettleableReading(event)
+  );
+}
+
+/** What a settlement answers without sending anything; `undefined` for an event that is sent. */
+export function answerForUnsentEvent(
+  event: ProviderEvent,
+): SettlementOutcome | undefined {
+  if (isSettleableEvent(event)) return undefined;
+  const isOnlyItsReference =
+    hasShape(event.dedupeKey, DEDUPE_KEY_SHAPE) &&
+    hasStorableFields(event) &&
+    typeof event.orderRef === "string";
+  return { kind: isOnlyItsReference ? "no-intent" : "invalid-event" };
+}
+
+/** Every field but the order reference, which has no shape here: an unknown one is answered `no-intent`. */
+function hasStorableFields({
+  provider,
+  providerPaymentId,
+  status,
+  money,
+}: SettlementReading): boolean {
+  return (
+    hasShape(provider, PROVIDER_SHAPE) &&
+    isProviderPaymentId(providerPaymentId) &&
+    isPaymentStatus(status) &&
+    isValidMoney(money)
   );
 }
 

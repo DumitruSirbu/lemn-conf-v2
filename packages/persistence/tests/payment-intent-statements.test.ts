@@ -448,6 +448,10 @@ describe("NeonPaymentIntentStore over a scripted driver", () => {
   it.each([
     ["another unique key", driverError("23505", "payment_intents_pkey")],
     ["another check", driverError("23514", "credit_balances_account_id_shape")],
+    [
+      "the range check's name under another code",
+      driverError("23505", "credit_balances_balance_is_safe"),
+    ],
     ["a missing grant", driverError("42501")],
   ])(
     "throws a store error without the driver's text for %s",
@@ -489,6 +493,27 @@ describe("NeonPaymentIntentStore over a scripted driver", () => {
     expect(outcome).toEqual({ kind: "invalid-event" });
     expect(transactions).toEqual([]);
   });
+
+  it.each(["a\u0000b", "a\uD800b"])(
+    "sends nothing for the unsendable order reference %j",
+    async (orderRef) => {
+      const { store, transactions } = storeAnswering();
+
+      const answers = [
+        await store.findIntent(orderRef),
+        await store.attachProviderPaymentId({ ...attachment, orderRef }),
+        await store.transition({ orderRef, to: "unknown" }),
+        await store.settleProviderEvent({
+          ...eventReporting("succeeded"),
+          orderRef,
+        }),
+      ];
+
+      const unknown = { kind: "no-intent" };
+      expect(answers).toEqual([undefined, unknown, unknown, unknown]);
+      expect(transactions).toEqual([]);
+    },
+  );
 
   it("settles the event it was given, whatever the caller changes while a retry waits", async () => {
     const event = eventReporting("succeeded");
