@@ -204,7 +204,6 @@ describe("a request the guard refuses, over the caller's own pending order", () 
       { secFetchSite: null, headers: { origin: "null" } },
       403,
     ],
-    ["no content type", { contentType: null }, 415],
     ["a form", { contentType: "application/x-www-form-urlencoded" }, 415],
     ["multipart", { contentType: "multipart/form-data; boundary=a" }, 415],
     ["a lookalike type", { contentType: "application/jsonx" }, 415],
@@ -215,6 +214,20 @@ describe("a request the guard refuses, over the caller's own pending order", () 
     const response = await complete(orderRef, asking);
 
     await expectUntouched(response, status, orderRef);
+  });
+
+  // A string body is given `text/plain` by `Request` itself, so the header is taken off the built request.
+  it("refuses no content type", async () => {
+    const { orderRef } = await holdIntent(world);
+    const request = completionRequest(world, {
+      order: orderRef,
+      result: "succeeded",
+    });
+    request.headers.delete("content-type");
+
+    const response = await route.POST(request);
+
+    await expectUntouched(response, 415, orderRef);
   });
 
   function bodyOfBytes(order: string, bytes: number, filler: string): string {
