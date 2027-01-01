@@ -1,0 +1,83 @@
+// @vitest-environment happy-dom
+
+// M22 §13.2 D27 to D29: what the return page of a checkout shows, in both languages.
+import { createElement } from "react";
+import { createTranslator } from "next-intl";
+import { afterEach, describe, expect, it } from "vitest";
+
+import {
+  OrderStandingScreen,
+  type OrderStanding,
+} from "@/account/payments/order-standing-screen";
+
+import { CATALOGUES, type CatalogueLocale } from "../support/catalogues";
+import { priceWordsIn } from "../support/price-words";
+import {
+  mountInCatalogue,
+  type MountedScreen,
+} from "../support/render-with-intl";
+
+let mounted: MountedScreen | undefined;
+
+afterEach(() => {
+  mounted?.unmount();
+  mounted = undefined;
+});
+
+function show(standing: OrderStanding, locale: CatalogueLocale): HTMLElement {
+  mounted = mountInCatalogue(
+    createElement(OrderStandingScreen, { locale, standing }),
+    locale,
+  );
+  return mounted.container;
+}
+
+const STANDINGS: readonly [OrderStanding, string, string][] = [
+  [{ kind: "confirming" }, "confirmingTitle", "neutral"],
+  [{ kind: "added", credits: 30 }, "addedTitle", "success"],
+  [{ kind: "not-completed" }, "notCompletedTitle", "error"],
+  [{ kind: "refunded" }, "refundedTitle", "neutral"],
+];
+
+describe.each(CATALOGUES)("the return page in %s", (locale, messages) => {
+  const translate = createTranslator({ locale, messages });
+  const copy = messages.accountCredits;
+
+  it.each(STANDINGS)("heads %o with its own title", (standing, key, tone) => {
+    const screen = show(standing, locale);
+
+    expect(screen.querySelector("h1")?.textContent).toBe(
+      copy[key as keyof typeof copy],
+    );
+    expect(screen.querySelector("section")?.dataset.tone).toBe(tone);
+  });
+
+  it.each([1, 2, 19, 20, 21, 30, 75])("counts %i credits", (count) => {
+    const screen = show({ kind: "added", credits: count }, locale);
+
+    expect(screen.querySelector("section p")?.textContent).toBe(
+      translate("accountCredits.addedBody", { count }),
+    );
+    expect(screen.querySelector("section p")?.textContent).toContain(
+      String(count),
+    );
+  });
+
+  it("names no price in any of its words", () => {
+    const words = Object.values(copy).join(" ");
+
+    expect(priceWordsIn(words, locale)).toEqual([]);
+  });
+
+  it("leads only back to the configurator, so the order stays in no link", () => {
+    const screen = show({ kind: "confirming" }, locale);
+
+    const links = [...screen.querySelectorAll("a")].map((link) =>
+      link.getAttribute("href"),
+    );
+
+    expect(links.length).toBeGreaterThan(0);
+    expect(new Set(links)).toEqual(new Set([`/${locale}`]));
+    expect(screen.querySelectorAll("button")).toHaveLength(0);
+  });
+});

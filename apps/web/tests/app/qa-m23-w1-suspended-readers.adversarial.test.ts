@@ -10,7 +10,10 @@ import {
   readDesignRouteOrganization,
   readPresetRouteOrganization,
 } from "@/lib/server/design-route-organization";
-import { admitPaymentRoute } from "@/lib/server/payments/payment-surface";
+import {
+  admitPaymentPage,
+  admitPaymentRoute,
+} from "@/lib/server/payments/payment-surface";
 import { absorbStoreFailure } from "@/lib/server/price-dashboard/admitted-failure";
 import { readOrganizationOrRefuse } from "@/lib/server/organization/read-organization-or-refuse";
 import {
@@ -106,6 +109,7 @@ const PAGE_READERS: Readonly<Record<string, () => Promise<unknown>>> = {
       signedIn: () => Promise.resolve(null),
     }),
   withActivePriceBook: () => withActivePriceBook(null),
+  admitPaymentPage: () => admitPaymentPage(),
   "createI18nRequestConfig (every page that loads messages)": () =>
     createI18nRequestConfig(LOCALE),
 };

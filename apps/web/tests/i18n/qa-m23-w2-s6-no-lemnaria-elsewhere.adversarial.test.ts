@@ -122,7 +122,7 @@ describe("another organization's request catalogue says its own name and spells 
         .filter(([, text]) => text.includes("{brand}"))
         .map(([path]) => path);
 
-      expect(takingBrand).toHaveLength(34);
+      expect(takingBrand).toHaveLength(35);
       for (const key of takingBrand) {
         const sentence = (
           translate as unknown as {

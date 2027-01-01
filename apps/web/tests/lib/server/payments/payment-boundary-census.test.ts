@@ -10,11 +10,12 @@ import {
   sourceFilesMatching,
 } from "../server-source-support";
 
-// M22 §11.4 W3a-10 and §13.4 W3b-11, read from source: who may use the payments folder, and each route that does is
-// named here.
+// M22 §11.4 W3a-10 and §13.4 W3b-11, read from source: who may use the payments folder, and each page and route that
+// does is named here.
 
 const PAYMENTS = "lib/server/payments/";
 const PAYMENT_ENTRY_FILES: readonly string[] = [
+  "app/[locale]/account/credits/page.tsx",
   "app/api/payments/callback/[provider]/route.ts",
   "app/api/payments/checkout/route.ts",
   "app/api/payments/mock/completion/route.ts",
@@ -108,7 +109,7 @@ function namersOfCompletionSigning(files: typeof sources): string[] {
 const paymentSources = sources.filter(({ path }) => path.startsWith(PAYMENTS));
 
 describe("who outside the payments folder uses it (reads source)", () => {
-  it("is the payment routes alone", () => {
+  it("is the payment pages and routes alone", () => {
     const importers = sources
       .filter(({ path }) => !path.startsWith(PAYMENTS))
       .filter(({ path, text }) => importsPayments(path, text))
@@ -242,7 +243,7 @@ describe("which payment modules touch the environment (reads source)", () => {
       .filter(({ path, text }) => namesIn(path, text).includes("process"))
       .map(({ path }) => path);
 
-    expect(paymentSources).toHaveLength(12);
+    expect(paymentSources).toHaveLength(13);
     expect(readers).toEqual([INSTANCE]);
   });
 

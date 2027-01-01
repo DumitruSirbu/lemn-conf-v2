@@ -122,7 +122,10 @@ const UNDRIVEN: Readonly<Record<string, string>> = {};
  * that, so any other page that returns is red.
  */
 const NOTICE_PAGE =
-  /^\[locale\]\/(staff\/|account\/(export|kitchens|password|profile)\/page\.tsx$)/;
+  /^\[locale\]\/(staff\/|account\/(credits|export|kitchens|password|profile)\/page\.tsx$)/;
+
+/** A manufacturer has no payment page, and nobody has one while payments are off: on a mapped host these are a `404`. */
+const PAYMENT_PAGE = /^\[locale\]\/account\/credits\/page\.tsx$/;
 
 function directoryFailingWith(failure: OrganizationDirectoryError) {
   return {
@@ -179,7 +182,9 @@ describe.each(PAGES.filter(({ path }) => !(path in UNDRIVEN)))(
 
       const outcome = await outcomeOf(page);
 
-      if ("thrown" in outcome) {
+      if (PAYMENT_PAGE.test(page.path)) {
+        expect(outcome).toMatchObject({ thrown: { digest: NOT_FOUND_DIGEST } });
+      } else if ("thrown" in outcome) {
         expect(outcome.thrown).not.toBeInstanceOf(OrganizationSuspendedError);
         expect(outcome.thrown).not.toMatchObject({ digest: NOT_FOUND_DIGEST });
         expect(outcome.thrown).not.toBeInstanceOf(OrganizationDirectoryError);

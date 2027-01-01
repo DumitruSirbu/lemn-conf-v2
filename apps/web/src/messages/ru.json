@@ -1191,6 +1191,17 @@
     "downloadAgain": "Скачать ещё раз",
     "backToProfile": "Назад в профиль"
   },
+  "accountCredits": {
+    "metaTitle": "Кредиты — {brand}",
+    "confirmingTitle": "Платёж подтверждается",
+    "confirmingBody": "Кредиты появятся после подтверждения платежа. Обнови страницу чуть позже.",
+    "addedTitle": "Кредиты зачислены",
+    "addedBody": "{count, plural, one {На твой счёт зачислен # кредит.} few {На твой счёт зачислено # кредита.} many {На твой счёт зачислено # кредитов.} other {На твой счёт зачислено # кредита.}}",
+    "notCompletedTitle": "Платёж не завершён",
+    "notCompletedBody": "Кредиты не зачислены.",
+    "refundedTitle": "Платёж возвращён",
+    "refundedBody": "Деньги за этот заказ возвращены."
+  },
   "privacyNotice": {
     "metaTitle": "Уведомление о конфиденциальности — {brand}",
     "badge": "Временная страница",
@@ -2401,6 +2412,7 @@
       "accountEmailChange": "Смена адреса",
       "accountRevertEmail": "Отмена смены адреса",
       "accountExport": "Экспорт данных",
+      "accountCredits": "Результат платежа",
       "privacyNotice": "Уведомление о конфиденциальности",
       "accountMail": "Письма клиентам",
       "leadNotice": "Уведомление для магазина",

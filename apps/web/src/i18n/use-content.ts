@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import {
   resolveAccountCheckInboxCopy,
   resolveAccountControlCopy,
+  resolveAccountCreditsCopy,
   resolveAccountEmailChangeCopy,
   resolveAccountExportCopy,
   resolveAccountForbiddenCopy,
@@ -88,6 +89,10 @@ export function useAccountNotFoundCopy() {
 
 export function useAccountForbiddenCopy() {
   return useResolved(resolveAccountForbiddenCopy);
+}
+
+export function useAccountCreditsCopy() {
+  return useResolved(resolveAccountCreditsCopy);
 }
 
 export function useAccountControlCopy() {

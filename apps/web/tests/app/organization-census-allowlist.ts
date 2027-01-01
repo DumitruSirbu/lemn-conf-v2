@@ -212,6 +212,7 @@ export const ENTRY_READERS: readonly EntryReader[] = [
   ...readersOf("lib/server/visitor-resume", "driven", ["resumeVisitorRoute"]),
   ...readersOf("lib/server/payments/payment-surface", "driven", [
     "admitPaymentRoute",
+    "admitPaymentPage",
   ]),
   ...readersOf("lib/server/account/signed-in-page", "driven", [
     "readSignedInPage",
