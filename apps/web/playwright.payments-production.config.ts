@@ -1,9 +1,5 @@
 import { defineConfig } from "@playwright/test";
 
-import {
-  TRANSLATIONS_FILES_ONLY_ENABLED,
-  TRANSLATIONS_FILES_ONLY_FLAG,
-} from "./src/lib/server/translations/files-only-flag";
 import { secretOfThisRun } from "./tests/e2e/support/e2e-rate-limit-run";
 import { OFF_PORT, REFUSED_PORT } from "./tests/e2e-payments/support/servers";
 import {
@@ -15,6 +11,7 @@ import {
 // build, with no payment variable and with the mock selected and therefore refused. It plants a host row on the test
 // database, so it is not part of `pnpm test:e2e` and CI never runs it: run it on purpose, with
 // `pnpm test:e2e:payments-production`, from the same shell as the payment journey. It asks by HTTP alone, no browser.
+// A deployment ignores the files-only translations flag, so a text published on the test database is what is served.
 
 const databaseUrl = settlePaymentRunEnvironment();
 
@@ -24,7 +21,6 @@ const SERVER_ENVIRONMENT = {
   NEXT_TELEMETRY_DISABLED: "1",
   TRUSTED_HOST_SOURCE: "host",
   VERCEL_ENV: "production",
-  [TRANSLATIONS_FILES_ONLY_FLAG]: TRANSLATIONS_FILES_ONLY_ENABLED,
 };
 
 function serverOn(port: number, payments: Record<string, string>) {
