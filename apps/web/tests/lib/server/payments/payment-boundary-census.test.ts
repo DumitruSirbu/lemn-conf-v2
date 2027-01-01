@@ -52,7 +52,7 @@ function importedPaths(path: string, text: string): string[] {
     .map(({ text: specifier }) =>
       specifier.startsWith(".")
         ? posix.join(posix.dirname(path), specifier)
-        : specifier.replace(/^@\//, ""),
+        : posix.normalize(specifier.replace(/^@\//, "")),
     );
 }
 
@@ -109,6 +109,8 @@ describe("nothing outside the payments folder uses it (reads source)", () => {
     ['export * from "../payments/mock-signer";'],
     ['await import("@/lib/server/payments/payment-gateway-instance");'],
     ['type A = import("../payments/payment-selection").PaymentSelection;'],
+    ['import { a } from "@/lib/server/account/../payments/mock-signer";'],
+    ['import { a } from "@/lib/server/./payments/mock-signer";'],
   ])("sees a planted %s (control)", (source) => {
     expect(importsPayments("lib/server/account/planted.ts", source)).toBe(true);
   });
@@ -158,10 +160,38 @@ describe("who may have the mock sign a completion (reads source)", () => {
     ["configuration.mock.signCompletion(payment, result);"],
     ['mock["signCompletion"](payment, result);'],
     ["const { signCompletion } = configuration.mock;"],
+    ["const { signCompletion: sign } = configuration.mock;"],
+    ["mock?.[`signCompletion`]?.(payment, result);"],
+    ["mock.sign\\u0043ompletion(payment, result);"],
   ])("sees a planted %s (control)", (text) => {
     const planted = { path: "lib/server/account/planted.ts", text };
 
     expect(namersOfCompletionSigning([planted])).toEqual([planted.path]);
+  });
+});
+
+// M22 §13.2 D24: nothing under src completes a checkout from the mock's memory, or scripts its charges.
+describe("the mock's stateful controls (reads source)", () => {
+  const namesAStatefulControl = (path: string, text: string): boolean =>
+    namesIn(path, text).some((name) =>
+      ["completeCheckout", "scriptNextCharge"].includes(name),
+    );
+
+  it("are named in no file under src", () => {
+    const namers = sources
+      .filter(({ path, text }) => namesAStatefulControl(path, text))
+      .map(({ path }) => path);
+
+    expect(namers).toEqual([]);
+  });
+
+  it.each([
+    ['configuration.mock.completeCheckout(id, "succeeded");'],
+    ['mock["scriptNextCharge"]("declined");'],
+  ])("sees a planted %s (control)", (text) => {
+    expect(namesAStatefulControl("lib/server/account/planted.ts", text)).toBe(
+      true,
+    );
   });
 });
 
