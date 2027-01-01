@@ -3,7 +3,7 @@
 // M22 §13.2 D27 to D29: what the return page of a checkout shows, in both languages.
 import { createElement } from "react";
 import { createTranslator } from "next-intl";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   OrderStandingScreen,
@@ -23,7 +23,11 @@ let mounted: MountedScreen | undefined;
 afterEach(() => {
   mounted?.unmount();
   mounted = undefined;
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
+
+const LONGER_THAN_ANY_POLL_MS = 3_600_000;
 
 function show(standing: OrderStanding, locale: CatalogueLocale): HTMLElement {
   mounted = mountInCatalogue(
@@ -51,6 +55,9 @@ describe.each(CATALOGUES)("the return page in %s", (locale, messages) => {
       copy[key as keyof typeof copy],
     );
     expect(screen.querySelector("section")?.dataset.tone).toBe(tone);
+    expect(screen.querySelector("section")?.dataset.glyph).toBe(
+      tone === "neutral" ? "question" : undefined,
+    );
   });
 
   it.each([1, 2, 19, 20, 21, 30, 75])("counts %i credits", (count) => {
@@ -70,16 +77,38 @@ describe.each(CATALOGUES)("the return page in %s", (locale, messages) => {
     expect(priceWordsIn(words, locale)).toEqual([]);
   });
 
-  it("leads only back to the configurator, so the order stays in no link", () => {
-    const screen = show({ kind: "confirming" }, locale);
+  it.each(STANDINGS)(
+    "leads %o only back, so the order stays in no link",
+    (standing) => {
+      const screen = show(standing, locale);
 
-    const links = [...screen.querySelectorAll("a")].map((link) =>
-      link.getAttribute("href"),
-    );
+      const links = [...screen.querySelectorAll("a")].map((link) =>
+        link.getAttribute("href"),
+      );
 
-    expect(links.length).toBeGreaterThan(0);
-    expect(new Set(links)).toEqual(new Set([`/${locale}`]));
-    expect(screen.querySelectorAll("button")).toHaveLength(0);
+      expect(links.length).toBeGreaterThan(0);
+      expect(new Set(links)).toEqual(new Set([`/${locale}`]));
+      expect(screen.querySelectorAll("button")).toHaveLength(
+        standing.kind === "confirming" ? 1 : 0,
+      );
+    },
+  );
+
+  it("offers a reload while confirming, and reloads only when it is pressed", () => {
+    vi.useFakeTimers();
+    const reload = vi
+      .spyOn(window.location, "reload")
+      .mockImplementation(() => undefined);
+    const asked = vi.spyOn(window, "fetch");
+    const button = show({ kind: "confirming" }, locale).querySelector("button");
+
+    vi.advanceTimersByTime(LONGER_THAN_ANY_POLL_MS);
+    expect(reload).not.toHaveBeenCalled();
+    button?.click();
+
+    expect(button?.textContent).toBe(messages.accountForm.reloadPage);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(asked).not.toHaveBeenCalled();
   });
 });
 

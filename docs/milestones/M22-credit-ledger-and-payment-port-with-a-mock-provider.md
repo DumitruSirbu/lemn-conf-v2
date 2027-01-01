@@ -1700,7 +1700,14 @@ W3b-D is `2d56e67a` (census fix `4f9771b9`), QA `5a1ca547`, `330099a9`. Logic an
 
 ### 13.11 W3b-E as built and the rulings its reviews add (2027-01-01)
 
-Logic and security found no blocker. The browser journey and the production-build check are written and **not yet run**.
+Logic and security found no blocker.
+
+- **W3b-12 run, 2027-01-02,** by the coordinating session on `lemn_conf_m21_test` (allowlist entry added for the run and
+  reverted, not committed), the server connected as the application role: journey 8/8; production-build check 9/9 after a
+  rebuild.
+- **Visual review:** 20 captures pass. Not captured: the unavailable, forbidden, sending and failed states. Accepted for
+  the mock: no busy indicator while sending, and the generic failed wording. Its two fixes, made after the captures: the
+  confirming state has a reload button (no polling), and the neutral mark carries a question mark.
 
 - **D20 is narrower than written.** A payment page that is off carries the account headers (`private, no-store`,
   `noindex`), set by path, and an unknown account address does not (D27 requires the listing), so the two can be told

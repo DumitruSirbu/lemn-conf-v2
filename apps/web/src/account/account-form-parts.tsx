@@ -361,7 +361,7 @@ function CountdownRateLimitNotice({
 
 export interface OutcomeHeroProps {
   readonly tone: "success" | "error" | "neutral";
-  /** The neutral tone's mark: a letter for "check your e-mail", a question mark for a page that does not exist. */
+  /** The neutral tone's mark: a letter for "check your e-mail", a question mark where there is nothing to report. */
   readonly glyph?: "mail" | "question";
   readonly title: string;
   readonly children: ReactNode;
