@@ -1,5 +1,6 @@
 import { openDatabase } from "../../src/open-database.js";
 
+import { billingPlantStatements } from "./billing-table-plants.js";
 import { entitlementPlantStatements } from "./entitlement-table-plants.js";
 import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 import { plantStatementsFor } from "./m18-rehearsal-plants.js";
@@ -39,7 +40,7 @@ export interface PlantedPair {
 /**
  * Makes two organizations (ids from 3, never organization 2: ADR 0151) after removing what an interrupted run of the
  * same marker left, then plants each with the rows of the rehearsal in one owner transaction, the five singleton tables
- * copied from organization 2's seeded row, and one row in each entitlement table. Every table's count for each
+ * copied from organization 2's seeded row, and one row in each entitlement and billing table. Every table's count for each
  * organization is read back and must be non-zero: a plant that did not land would make every "sees none of B's rows"
  * proof vacuous.
  */
@@ -64,6 +65,7 @@ export async function plantPair(
   const statements = [a, b].flatMap((organization) => [
     ...plantStatementsFor(organization, all),
     ...entitlementPlantStatements(organization.id),
+    ...billingPlantStatements(organization.id),
     ...TABLES_CLONED_FROM_ORGANIZATION_TWO.map((table) =>
       clonedFromOrganizationTwo(table, organization.id),
     ),

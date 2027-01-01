@@ -634,6 +634,8 @@ const LATER_TABLES_BY_FILE = [
   ["0057", "organization_settings"],
   ["0061", "daily_allowance_usage"],
   ["0062", "account_premium_passes"],
+  ["0064", "credit_ledger_entries"],
+  ["0065", "credit_balances"],
 ] as const;
 const LATER_FILES_DIRECTORY = "packages/persistence/src/migrations";
 const REPOSITORY_ROOT = new URL("../../../", import.meta.url);
@@ -661,7 +663,7 @@ function expectedLaterOf(generator: string): string[] {
   return [...list.matchAll(/\(\s*'([^']+)'\s*\)/g)].map((m) => m[1] ?? "");
 }
 
-describe("the later tables: what the generator expects, and the one transaction that restores each (M21 W3)", () => {
+describe("the later tables: what the generator expects, and the one transaction that restores each (M21 W3, M22 W2-B)", () => {
   const section = textBetween(
     runbook,
     "#### The later tables, when the ledger holds their files",
@@ -696,6 +698,8 @@ describe("the later tables: what the generator expects, and the one transaction 
     });
     expect(section.indexOf("`0057`")).toBeLessThan(section.indexOf("`0061`"));
     expect(section.indexOf("`0061`")).toBeLessThan(section.indexOf("`0062`"));
+    expect(section.indexOf("`0062`")).toBeLessThan(section.indexOf("`0064`"));
+    expect(section.indexOf("`0064`")).toBeLessThan(section.indexOf("`0065`"));
   });
 
   it("names each later file by path, and never runs one the ledger does not hold", () => {
@@ -718,7 +722,7 @@ describe("the later tables: what the generator expects, and the one transaction 
     );
   });
 
-  it("says how the generator behaves at ledger 60 and at ledger 62", () => {
+  it("says how the generator behaves at ledger 60, 62, 64 and 65", () => {
     const generatorSection = collapseWhitespace(
       textBetween(
         runbook,
@@ -735,6 +739,12 @@ describe("the later tables: what the generator expects, and the one transaction 
     );
     expect(generatorSection).toContain(
       "| 54, before-`0055` form | none | 27 | 54 |",
+    );
+    expect(generatorSection).toContain(
+      "| 64 (a failed apply of `0065`), after-`0055` form | and `credit_ledger_entries` | 31 | 89 |",
+    );
+    expect(generatorSection).toContain(
+      "| 65 or later (M22 W2-B applied), after-`0055` form | all five | 32 | 91 |",
     );
   });
 });

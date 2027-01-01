@@ -654,7 +654,7 @@ const CLEAN_COLUMNS: OrganizationColumnRow[] = [
 ];
 
 describe("organizationDefaultFindings", () => {
-  it("finds nothing when the 30 tenant tables carry the column and none has a default", () => {
+  it("finds nothing when the 32 tenant tables carry the column and none has a default", () => {
     expect(organizationDefaultFindings(CLEAN_COLUMNS)).toEqual([]);
   });
 
@@ -669,7 +669,7 @@ describe("organizationDefaultFindings", () => {
   });
 
   it("reports a tenant table the catalogue lacks, so a wrong schema reads as 30 missing rather than 30 clean", () => {
-    expect(organizationDefaultFindings([])).toHaveLength(30);
+    expect(organizationDefaultFindings([])).toHaveLength(32);
     expect(
       organizationDefaultFindings(
         CLEAN_COLUMNS.filter((row) => row.table_name !== "designs"),

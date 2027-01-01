@@ -559,7 +559,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 32 listed tables (the 30 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
+      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 34 listed tables (the 32 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
   },
   "migration-0051-0052-foreign-keys.live.test.ts": {
     gate: "live test database",
@@ -595,7 +595,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 30 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 30 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
+      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 32 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 32 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
   },
   "no-default.application-role.test.ts": {
     gate: "DATABASE_URL",

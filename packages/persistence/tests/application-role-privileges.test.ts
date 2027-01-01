@@ -370,6 +370,25 @@ const DAILY_ALLOWANCE_INSERTABLE_COLUMNS = [
   "used",
 ];
 const DAILY_ALLOWANCE_UPDATABLE_COLUMNS = ["used"];
+const CREDIT_LEDGER_ENTRIES = "public.credit_ledger_entries";
+const CREDIT_BALANCES = "public.credit_balances";
+/** D15 of the M22 plan, written out here and not read from the repository. The ledger takes no `UPDATE`, so it is
+ *  append-only by privilege; `created_at` is the database's; no key column of a balance may move. */
+const CREDIT_LEDGER_INSERTABLE_COLUMNS = [
+  "organization_id",
+  "account_id",
+  "idempotency_key",
+  "kind",
+  "credits",
+  "reverses_key",
+  "effect_ref",
+];
+const CREDIT_BALANCE_INSERTABLE_COLUMNS = [
+  "organization_id",
+  "account_id",
+  "balance",
+];
+const CREDIT_BALANCE_UPDATABLE_COLUMNS = ["balance", "updated_at"];
 /** ADR 0201 decision 6, with the notes that remove `password_hash` and `consent_version`: what a sign-up form may write, written out here and
  *  not read from the repository. `consumed_at`, `organization_id` and `created_at` are not among them. */
 const SIGN_UP_INSERTABLE_COLUMNS = [
@@ -2202,6 +2221,91 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       );
 
       for (const table of [DAILY_ALLOWANCE_USAGE, ACCOUNT_PREMIUM_PASSES]) {
+        expect(
+          await privilegesHeldByRoleOn(sql, PROVISIONING_ROLE, table, known),
+          table,
+        ).toEqual([]);
+      }
+    },
+  );
+
+  // `0064`'s ledger is read and appended to, and never changed: no table-level `INSERT`, no `UPDATE` of any column and
+  // no `DELETE` (D15). A table-level `INSERT` stays false, because a column grant does not hold it.
+  guardedTest(
+    "effectively holds exactly select and insert of seven columns on public.credit_ledger_entries, and no update, delete, truncate, references, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, CREDIT_LEDGER_ENTRIES);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(await privilegesHeldOn(sql, CREDIT_LEDGER_ENTRIES, known)).toEqual(
+        ["SELECT"],
+      );
+      expect(
+        sorted(await columnsHolding(sql, CREDIT_LEDGER_ENTRIES, "INSERT")),
+      ).toEqual(sorted(CREDIT_LEDGER_INSERTABLE_COLUMNS));
+      for (const privilege of ["UPDATE", "REFERENCES"]) {
+        expect(
+          await columnsHolding(sql, CREDIT_LEDGER_ENTRIES, privilege),
+          privilege,
+        ).toEqual([]);
+      }
+      await expectNothingHeldWithGrantOption(sql, CREDIT_LEDGER_ENTRIES, known);
+      expect(await grantsToPublicOn(sql, CREDIT_LEDGER_ENTRIES)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, CREDIT_LEDGER_ENTRIES)).toEqual(
+        [],
+      );
+    },
+  );
+
+  // `0065`'s balances: inserted once per account, then only `balance` and `updated_at` move (D15).
+  guardedTest(
+    "effectively holds exactly select, insert of three columns and update of balance and updated_at on public.credit_balances, and no delete, truncate, references, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, CREDIT_BALANCES);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(await privilegesHeldOn(sql, CREDIT_BALANCES, known)).toEqual([
+        "SELECT",
+      ]);
+      expect(
+        sorted(await columnsHolding(sql, CREDIT_BALANCES, "INSERT")),
+      ).toEqual(sorted(CREDIT_BALANCE_INSERTABLE_COLUMNS));
+      expect(
+        sorted(await columnsHolding(sql, CREDIT_BALANCES, "UPDATE")),
+      ).toEqual(sorted(CREDIT_BALANCE_UPDATABLE_COLUMNS));
+      expect(await columnsHolding(sql, CREDIT_BALANCES, "REFERENCES")).toEqual(
+        [],
+      );
+      await expectNothingHeldWithGrantOption(sql, CREDIT_BALANCES, known);
+      expect(await grantsToPublicOn(sql, CREDIT_BALANCES)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, CREDIT_BALANCES)).toEqual([]);
+    },
+  );
+
+  // A new organization holds no ledger entry and no balance, so the role that creates one needs nothing of either.
+  guardedTest(
+    "gives the provisioning role no privilege, table or column, on public.credit_ledger_entries or public.credit_balances, where the role exists",
+    async (context) => {
+      await skipUnlessTheRoleExists(context, PROVISIONING_ROLE);
+      await skipUnlessTheTableExists(context, CREDIT_LEDGER_ENTRIES);
+      await skipUnlessTheTableExists(context, CREDIT_BALANCES);
+      const sql = neon(readDatabaseUrl());
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      for (const table of [CREDIT_LEDGER_ENTRIES, CREDIT_BALANCES]) {
         expect(
           await privilegesHeldByRoleOn(sql, PROVISIONING_ROLE, table, known),
           table,

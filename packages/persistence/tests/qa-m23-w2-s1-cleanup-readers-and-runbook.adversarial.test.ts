@@ -223,6 +223,8 @@ describe("the reader scan's blind spots, measured", () => {
     "qa-m23-w2-s1-cleanup-readers-and-runbook.adversarial.test.ts": "this file",
     "support/test-organizations.ts":
       "the cleanup list: guarded above and by the live file's own arm",
+    "provisioning-statements.test.ts":
+      "the tables a new organization is seeded in and those it holds no row in, judged against the migrations' own text",
     "tenant-table-agreement.test.ts":
       "the live-list control, a hand copy on purpose; it lists organization_settings",
     "support/m18-contract-catalogue.ts": "M18's key lists, by table; history",
@@ -275,13 +277,13 @@ describe("the break-glass generator (after 0055) and the live tenant list", () =
     }
   });
 
-  it("names every live tenant table, so the generator's STOP fires for none of them: 0054's 27 and the tables 0057, 0061 and 0062 add", () => {
+  it("names every live tenant table, so the generator's STOP fires for none of them: 0054's 27 and the tables 0057, 0061, 0062, 0064 and 0065 add", () => {
     expect(sorted(allValuesListsOf(AFTER_0055))).toEqual(
       sorted(liveTenantTables()),
     );
   });
 
-  it("keeps organization_settings out of 0054's own list and in the later one, with M21's two, which the generator may find absent", () => {
+  it("keeps organization_settings out of 0054's own list and in the later one, with M21's two and M22's two, which the generator may find absent", () => {
     expect(valuesListOf(AFTER_0055)).not.toContain(ORGANIZATION_SETTINGS);
     expect(
       allValuesListsOf(AFTER_0055).filter(
@@ -289,7 +291,7 @@ describe("the break-glass generator (after 0055) and the live tenant list", () =
       ),
     ).toHaveLength(1);
     expect(collapseWhitespace(AFTER_0055)).toContain(
-      "expected_later(table_name) as ( values ('organization_settings'), ('daily_allowance_usage'), ('account_premium_passes') )",
+      "expected_later(table_name) as ( values ('organization_settings'), ('daily_allowance_usage'), ('account_premium_passes'), ('credit_ledger_entries'), ('credit_balances') )",
     );
   });
 

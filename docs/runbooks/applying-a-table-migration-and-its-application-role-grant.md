@@ -3664,6 +3664,285 @@ test pass. A privilege that should not be there is revoked only by the owner, de
 means the code that reads these columns does not merge. Neither column is in the nightly export yet, and no code writes
 either one until the settings editor ships.
 
+## For `0064_create_credit_ledger_entries.sql`, `0065_create_credit_balances.sql` and the two payment tables (M22 wave W2, added 2027-01-01)
+
+**Not ready to run.** `0064` and `0065` are written. The files of `payment_intents` and `provider_events` are not: every
+step marked **added by W2-D** is completed by that wave, which also states their numbers. Run this section only once all
+four files are on `main`. Nothing here has been run on any database.
+
+Four tables, one grant step each, and one apply. The owner runs these statements, in one session for each environment,
+**preview first, then production**.
+
+**The order is merge, then apply, then grant, then read back** (M22 plan, D18). W2 merges as its own pull request, which
+holds the migrations, the registries, the tests and the persistence stores, and no importer in `apps/web`. So `main` runs
+the same whether the tables exist or not, and a test in `apps/web/tests` holds that. This is the order of the `0056` to
+`0060` section, and not the order of the M21 section below.
+
+**No later M22 merge that carries a caller (waves W3b, W4 and W5) is made until the four tables and their grants are
+applied and read back on preview and on production** (the invariant of
+[ADR 0204](../decisions/0204-m21s-two-migrations-are-applied-and-granted-on-preview-and-production-before-its-code-is-merged.md)).
+A cron schedule in `apps/web/vercel.json` is a reader too.
+
+**What the files are.** All are **attended**: each creates one table, turns row security on and forced, and creates the
+policy `organization_isolation`. The unattended screen refuses those statements, so the files are in
+`ATTENDED_MIGRATIONS`. No file holds a `GRANT`.
+
+- `0064` creates `credit_ledger_entries`: one row for each grant, spend or reversal of an account's credits. The
+  application role may add rows and read them, and never change or delete one.
+- `0065` creates `credit_balances`: one row for each account that has a ledger entry.
+- **Added by W2-D:** `payment_intents` (one row for each checkout) and `provider_events` (one row for each payment
+  provider event, so that a repeat is recorded once).
+
+Between the merge and the apply, `migrate:attended-pending-check` refuses a `workflow_dispatch` deploy of `main`, and
+`migrate:status` reads `behind`. Vercel's Git deploys run no migration check and are unaffected.
+
+### The named commit
+
+Every command is run from **one checkout of the merge commit on `main`**. Write its name in the session record, and use
+the same commit on preview and on production.
+
+### The order, per environment
+
+The commands are shown for preview. On production write `production` in their place. Name the environment in each
+command, never a URL. Set `MIGRATION_DATABASE_URL` in your shell, and never print it, paste it or record it.
+
+**0. Preconditions. Stop unless every line holds.**
+
+- The checkout is the named commit with nothing edited: `git rev-parse HEAD` prints it and `git status --porcelain`
+  prints nothing. `migrate` applies the files on disk, not the commit.
+- The ledger is at 63, so the `0063` section above is complete, grant included. The runner has no "up to" flag: a pending
+  earlier file would be applied in the same run, without its own section's preflight.
+
+  ```bash
+  pnpm --filter @lemnaria/persistence run migrate:status preview
+  ```
+
+  Expect the database `behind` by exactly `0064_create_credit_ledger_entries.sql`, `0065_create_credit_balances.sql` and
+  the two payment files (**added by W2-D**), and exit 1. **Stop** if any other file is named. A later file of another
+  milestone on `main` is also applied by this run: ask the coordinator first.
+
+  ```bash
+  pnpm --filter @lemnaria/persistence run migrate:attended-pending-check preview
+  ```
+
+  Expect exit 1, naming the same files.
+
+**1. Preflight, as the owner role.** First the identity row:
+
+```sql
+select current_user, r.rolbypassrls from pg_roles r where r.rolname = current_user;
+```
+
+**Stop** unless `rolbypassrls` is true. The new tables force row security, so a role that bypasses nothing reads 0 rows
+from them and every count below would prove nothing.
+
+```sql
+-- Expect highest = 63 and applied = 63.
+select max(version) as highest, count(*) as applied from public.schema_migrations;
+-- Expect both columns null: neither table exists yet. Added by W2-D: the same for the two payment tables.
+select to_regclass('public.credit_ledger_entries') as ledger_table, to_regclass('public.credit_balances') as balance_table;
+```
+
+Then run the **open-transactions query** of step 1 of the M21 section below, and its five `designs` probes. Write the
+five answers down. **Stop** if a table already exists (`create table if not exists` passes over a table of the same name,
+so a stray one would be accepted silently), or if that query shows what its section says to stop on. End your own
+transaction (`rollback;`) before step 2.
+
+**2. Apply, from the named commit.**
+
+```bash
+pnpm --filter @lemnaria/persistence run migrate preview
+```
+
+Expect exit 0, naming the files of step 0 as applied. Then `migrate:status preview` must read **level** and exit 0, and
+`migrate:attended-pending-check preview` must exit 0. Quote all three outputs. Each file is in its own transaction with
+its ledger row, so each is applied and recorded, or neither.
+
+**3. Read `pg_default_acl`** before any grant, with the query of step 3 of the M21 section below. **Stop** if a row for
+tables names `app_designs` or `PUBLIC`.
+
+**4. Run the privilege test before the grants.** From `packages/persistence`, after `pnpm run build:deps`, with
+`DATABASE_URL` set to the environment's **application-role** URL for that one invocation:
+
+```bash
+pnpm exec vitest run tests/application-role-privileges.test.ts
+```
+
+Quote the line `reached database "…" as role "…"`. Never paste a URL. Write down which cases skipped. Expect these red,
+with nothing held:
+
+- *effectively holds exactly select and insert of seven columns on public.credit_ledger_entries, and no update, delete,
+  truncate, references, column privilege to PUBLIC or grant option, once it exists*;
+- *effectively holds exactly select, insert of three columns and update of balance and updated_at on
+  public.credit_balances, and no delete, truncate, references, column privilege to PUBLIC or grant option, once it
+  exists*;
+- the planning cases of W2's statements, refused `42501` (**added by W2-C and W2-E**);
+- the exact-grant cases of `payment_intents` and `provider_events` (**added by W2-D**).
+
+*gives the provisioning role no privilege, table or column, on public.credit_ledger_entries or public.credit_balances,
+where the role exists* is green, or skips where `app_provisioning` does not exist. The e-mail-change case is red for the
+known reason stated in the M21 section. **Stop** if any other case is red, or an exact-grant case shows anything held.
+
+**5. The grants, as the owner role, exactly these statements.** A `GRANT` of a privilege already held changes nothing.
+
+```sql
+GRANT SELECT ON TABLE public.credit_ledger_entries TO app_designs;
+GRANT INSERT (organization_id, account_id, idempotency_key, kind, credits, reverses_key, effect_ref) ON TABLE public.credit_ledger_entries TO app_designs;
+GRANT SELECT ON TABLE public.credit_balances TO app_designs;
+GRANT INSERT (organization_id, account_id, balance), UPDATE (balance, updated_at) ON TABLE public.credit_balances TO app_designs;
+```
+
+**Added by W2-D** (do not run before its two files are applied):
+
+```sql
+GRANT SELECT ON TABLE public.payment_intents TO app_designs;
+GRANT INSERT (organization_id, account_id, order_ref, provider, pack_id, credits, amount_minor, currency, status), UPDATE (status, provider_payment_id, updated_at) ON TABLE public.payment_intents TO app_designs;
+GRANT SELECT ON TABLE public.provider_events TO app_designs;
+GRANT INSERT (organization_id, provider, dedupe_key, event_status) ON TABLE public.provider_events TO app_designs;
+```
+
+- The ledger is append-only by privilege: no `UPDATE` and no `DELETE`.
+- A spend locks its balance row, which needs an `UPDATE` privilege on the table; no key column is among the columns.
+
+**Never:** `DELETE` on any of the four, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL`, `WITH GRANT OPTION`, anything to
+`PUBLIC`, anything on `ALL TABLES IN SCHEMA`, and **nothing to `app_provisioning`**: a new organization needs no row in
+any of them. Add-only: nothing is revoked.
+
+**6. Read back, as the owner. Quote every answer. A different answer means stop**: delete nothing and tell the
+coordinator. Run the identity row of step 1 first. **Added by W2-D:** the same read-backs for the two payment tables.
+
+```sql
+-- Expect one row with both columns true. The ledger is level with the checkout, as step 2 showed.
+select to_regclass('public.credit_ledger_entries') is not null as ledger_table, to_regclass('public.credit_balances') is not null as balance_table;
+
+-- Row security: expect t / t for both tables.
+select relname, relrowsecurity, relforcerowsecurity from pg_class
+where oid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass) order by relname;
+
+-- Policy: expect exactly two rows, one for each table, both named organization_isolation.
+select tablename, policyname, cmd, roles from pg_policies
+where schemaname = 'public' and tablename in ('credit_ledger_entries', 'credit_balances') order by tablename;
+
+-- Indexes: expect exactly three, credit_balances_pkey, credit_ledger_entries_one_reversal_per_grant (unique, on
+-- (organization_id, account_id, reverses_key), where kind = 'reversal') and credit_ledger_entries_pkey.
+select tablename, indexname, indexdef from pg_indexes
+where schemaname = 'public' and tablename in ('credit_ledger_entries', 'credit_balances') order by indexname;
+
+-- Columns: expect twelve rows. credit_balances: organization_id bigint | account_id text | balance bigint |
+-- updated_at timestamp with time zone, default now(). credit_ledger_entries: organization_id bigint | account_id text |
+-- idempotency_key text | kind text | credits integer | reverses_key text | effect_ref text |
+-- created_at timestamp with time zone, default now(). not_null is false on reverses_key and effect_ref alone.
+select c.relname as table_name, a.attname as column_name, format_type(a.atttypid, a.atttypmod) as column_type,
+  a.attnotnull as not_null, pg_get_expr(d.adbin, d.adrelid) as column_default
+from pg_attribute a
+join pg_class c on c.oid = a.attrelid
+left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+where a.attrelid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass)
+  and a.attnum > 0 and not a.attisdropped
+order by c.relname, a.attnum;
+
+-- Check, primary and foreign keys: expect exactly these fourteen names, and no key to accounts. Read each definition
+-- against its migration file.
+--   credit_balances_account_id_shape, credit_balances_balance_is_safe, credit_balances_organization_id_fkey,
+--   credit_balances_pkey, credit_ledger_entries_account_id_shape, credit_ledger_entries_credits_in_range,
+--   credit_ledger_entries_effect_ref_on_spends_only, credit_ledger_entries_effect_ref_shape,
+--   credit_ledger_entries_idempotency_key_shape, credit_ledger_entries_kind_is_known,
+--   credit_ledger_entries_organization_id_fkey, credit_ledger_entries_pkey,
+--   credit_ledger_entries_reverses_key_on_reversals_only, credit_ledger_entries_reverses_key_shape
+select conrelid::regclass as table_name, conname, contype, pg_get_constraintdef(oid) as definition
+from pg_constraint
+where conrelid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass)
+  and contype in ('c', 'f', 'p')
+order by conrelid::regclass::text, conname;
+
+-- No rows yet: expect 0 and 0.
+select (select count(*) from public.credit_ledger_entries) as ledger_rows, (select count(*) from public.credit_balances) as balance_rows;
+```
+
+The privilege probes. A column grant does not make `has_table_privilege(…, 'INSERT')` or `'UPDATE'` true. Expect
+`held = true` on exactly **five** rows (ledger select, ledger insert any column, balance select, balance insert any
+column, balance update any column), and false on the other twelve:
+
+```sql
+select 'ledger select' as probe, has_table_privilege('app_designs', 'public.credit_ledger_entries', 'SELECT') as held
+union all select 'ledger insert (table)', has_table_privilege('app_designs', 'public.credit_ledger_entries', 'INSERT')
+union all select 'ledger insert (any column)', has_any_column_privilege('app_designs', 'public.credit_ledger_entries', 'INSERT')
+union all select 'ledger update (any column)', has_any_column_privilege('app_designs', 'public.credit_ledger_entries', 'UPDATE')
+union all select 'ledger delete', has_table_privilege('app_designs', 'public.credit_ledger_entries', 'DELETE')
+union all select 'ledger truncate', has_table_privilege('app_designs', 'public.credit_ledger_entries', 'TRUNCATE')
+union all select 'ledger references (any column)', has_any_column_privilege('app_designs', 'public.credit_ledger_entries', 'REFERENCES')
+union all select 'ledger trigger', has_table_privilege('app_designs', 'public.credit_ledger_entries', 'TRIGGER')
+union all select 'balance select', has_table_privilege('app_designs', 'public.credit_balances', 'SELECT')
+union all select 'balance insert (table)', has_table_privilege('app_designs', 'public.credit_balances', 'INSERT')
+union all select 'balance insert (any column)', has_any_column_privilege('app_designs', 'public.credit_balances', 'INSERT')
+union all select 'balance update (table)', has_table_privilege('app_designs', 'public.credit_balances', 'UPDATE')
+union all select 'balance update (any column)', has_any_column_privilege('app_designs', 'public.credit_balances', 'UPDATE')
+union all select 'balance delete', has_table_privilege('app_designs', 'public.credit_balances', 'DELETE')
+union all select 'balance truncate', has_table_privilege('app_designs', 'public.credit_balances', 'TRUNCATE')
+union all select 'balance references (any column)', has_any_column_privilege('app_designs', 'public.credit_balances', 'REFERENCES')
+union all select 'balance trigger', has_table_privilege('app_designs', 'public.credit_balances', 'TRIGGER');
+```
+
+The columns, one by one. Expect exactly **twelve rows**: balance `INSERT` on `account_id`, `balance` and
+`organization_id`; balance `UPDATE` on `balance` and `updated_at`; ledger `INSERT` on `account_id`, `credits`,
+`effect_ref`, `idempotency_key`, `kind`, `organization_id` and `reverses_key`:
+
+```sql
+select c.relname, a.attname, p.privilege
+from pg_attribute a
+join pg_class c on c.oid = a.attrelid
+cross join (values ('INSERT'), ('UPDATE')) as p (privilege)
+where a.attrelid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass)
+  and a.attnum > 0 and not a.attisdropped
+  and has_column_privilege('app_designs', a.attrelid, a.attnum, p.privilege)
+order by c.relname, p.privilege, a.attname;
+```
+
+Nothing to `PUBLIC` and nothing with the right to grant it on, by column and by table. Expect **no rows** from either:
+
+```sql
+select a.attrelid::regclass as table_name, a.attname as column_name, entry.grantee, entry.privilege_type, entry.is_grantable
+from pg_attribute a
+cross join lateral aclexplode(a.attacl) as entry
+where a.attrelid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass)
+  and a.attnum > 0 and not a.attisdropped and (entry.grantee = 0 or entry.is_grantable);
+```
+
+```sql
+select c.relname, a.privilege_type, a.is_grantable
+from pg_class c, lateral aclexplode(c.relacl) a
+where c.oid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass)
+  and (a.grantee = 0 or a.is_grantable);
+```
+
+`app_provisioning` holds nothing. Expect **no row** where the role does not exist, and two rows with `holds_something`
+false where it does:
+
+```sql
+select r.rolname, t.relation,
+  has_table_privilege(r.rolname, t.relation, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+  or has_any_column_privilege(r.rolname, t.relation, 'SELECT, INSERT, UPDATE, REFERENCES') as holds_something
+from pg_roles r
+cross join (values ('public.credit_ledger_entries'), ('public.credit_balances')) as t (relation)
+where r.rolname = 'app_provisioning';
+```
+
+**7. Run the privilege test again**, as in step 4. The red cases of step 4 must now have **run and passed, not skipped**.
+**Stop** on any red but the known e-mail-change case. Then run the five `designs` probes again, expect the same five
+answers, and load a Lemnaria page.
+
+### If a step fails
+
+Nothing is rolled back and nothing is dropped: **add-only**. Write down what you saw, stop and tell the coordinator. A
+failed apply records nothing and is safe to run again. A missed or mistyped grant is re-issued exactly as written, never
+widened to make a test pass. A privilege that should not be there is revoked only by the owner, deliberately. While a
+read-back disagrees, no caller of these tables merges.
+
+### Not in the nightly export
+
+None of the four tables is in the nightly export (M22 plan, D19): during L5 the credits come from the mock provider and
+carry no money. The tables join a backup before a real provider takes money.
+
 ## For `0061_create_daily_allowance_usage.sql` and `0062_create_account_premium_passes.sql` (M21 wave W3, added 2026-12-26)
 
 **Done on preview and production, 2026-12-28** [relayed by the session that ran it; not re-checked here]: both ledgers at

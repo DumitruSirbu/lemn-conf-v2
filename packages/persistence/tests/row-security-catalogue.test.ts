@@ -98,7 +98,7 @@ function withPolicy(
 }
 
 describe("rowSecurityDisagreements", () => {
-  it("finds nothing in a catalogue where the 30 tables are enabled, forced and hold the one measured policy", () => {
+  it("finds nothing in a catalogue where the 32 tables are enabled, forced and hold the one measured policy", () => {
     expect(
       rowSecurityDisagreements(protectedCatalogue(), TENANT_TABLES),
     ).toEqual([]);
@@ -251,7 +251,7 @@ function withColumn(
 }
 
 describe("organizationIdColumnDisagreements (M-4, W9-3)", () => {
-  it("finds nothing when the 30 tables each have a not-null organization_id with no default", () => {
+  it("finds nothing when the 32 tables each have a not-null organization_id with no default", () => {
     expect(
       organizationIdColumnDisagreements(cleanColumns(), TENANT_TABLES),
     ).toEqual([]);

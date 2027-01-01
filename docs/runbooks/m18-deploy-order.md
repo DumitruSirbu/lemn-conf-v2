@@ -132,7 +132,8 @@ was lost or moved**, except where the application itself deletes. New rows are e
 not one, and a soft delete such as `deleted_by_client_at` or `revoked_at` is not a row delete); else it is **exact** if
 it has a creation timestamp written once, else **weaker**. The table below is the classification, with the file and line
 of each delete. This table is M18's 27 and is frozen. A tenant table a later milestone adds (`organization_settings`,
-`0057`; `daily_allowance_usage`, `0061`; `account_premium_passes`, `0062`) is not classified here and no test fails for it; a new delete on one of the 27 is still read against this table.
+`0057`; `daily_allowance_usage`, `0061`; `account_premium_passes`, `0062`; `credit_ledger_entries`, `0064`;
+`credit_balances`, `0065`) is not classified here and no test fails for it; a new delete on one of the 27 is still read against this table.
 
 <!-- begin m3-classes -->
 
@@ -375,7 +376,9 @@ transaction. Quote its output and its duration. Do not run it twice in parts.
    `policy_count` 1. Any other row is a table that has row security or a policy and is not in `0054`'s list.
    On a database that also holds a later file, the query returns one more row for each later table it holds, each with
    `is_listed` false: `organization_settings` (`0057`, M23), `daily_allowance_usage` (`0061`, M21) and
-   `account_premium_passes` (`0062`, M21; `0063` adds no table, so 62 or later reads the same). At ledger 60 that is one more row, and at ledger 62 it is three more. Each
+   `account_premium_passes` (`0062`, M21; `0063` adds no table), `credit_ledger_entries` (`0064`, M22) and
+   `credit_balances` (`0065`, M22). At ledger 60 that is one more row, and at ledger 62 it is three more. At ledger 65 it
+   is five more. Each
    such table is forced by its own file and is judged by that file's own post-check
    (`docs/runbooks/m18-break-glass.md`, the later-tables section), not by this list.
 

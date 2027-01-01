@@ -148,6 +148,16 @@ export const INSERT_STATEMENTS: readonly {
     statement: (org) =>
       `insert into daily_allowance_usage (account_id, day, used, organization_id) values ('${PROBE_ID}', '${PROBE_ENTRY_DAY}', 1, ${org})`,
   },
+  {
+    table: "credit_ledger_entries",
+    statement: (org) =>
+      `insert into credit_ledger_entries (account_id, idempotency_key, kind, credits, organization_id) values ('${PROBE_ID}', 'spend:mint:w8a-role-probe', 'spend', 1, ${org})`,
+  },
+  {
+    table: "credit_balances",
+    statement: (org) =>
+      `insert into credit_balances (account_id, balance, organization_id) values ('${PROBE_ID}', 0, ${org})`,
+  },
 ];
 
 /**

@@ -61,7 +61,7 @@ describe("W8a-8, as the application role: the inserts are written for exactly th
     );
 
     expect(INSERT_STATEMENTS.map(({ table }) => table)).toEqual(reachable);
-    expect(reachable).toHaveLength(23);
+    expect(reachable).toHaveLength(25);
     expect(
       TABLES_THE_ROLE_CANNOT_INSERT_INTO.filter(
         (table) => !TENANT_TABLES.includes(table),
@@ -92,7 +92,7 @@ describe("W8a-8, as the application role: the inserts are written for exactly th
 describe.skipIf(!hasLiveDatabase)(
   "W8a-8, as the application role: the foreign keys refuse what they guard (application database)",
   () => {
-    it("holds INSERT on each of the 23 tables a case is written for, and on none of the seven it is not", async () => {
+    it("holds INSERT on each of the 25 tables a case is written for, and on none of the seven it is not", async () => {
       const sql = neon(readDatabaseUrl());
       const insertable: string[] = [];
       for (const table of TENANT_TABLES) {

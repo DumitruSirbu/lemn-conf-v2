@@ -72,6 +72,11 @@ const INDEXES_OF_0061: readonly string[] = [
   "daily_allowance_usage_pkey",
 ];
 const INDEXES_OF_0062: readonly string[] = ["account_premium_passes_pkey"];
+const INDEXES_OF_0064: readonly string[] = [
+  "credit_ledger_entries_one_reversal_per_grant",
+  "credit_ledger_entries_pkey",
+];
+const INDEXES_OF_0065: readonly string[] = ["credit_balances_pkey"];
 
 /** The expand indexes of 0043 to 0047, written out and not read from the files, so that a renamed or dropped one fails here. */
 const INDEXES_OF_THE_0043_TO_0047_EXPANDS: readonly string[] = [
@@ -249,6 +254,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           ...INDEXES_OF_0057,
           ...INDEXES_OF_0061,
           ...INDEXES_OF_0062,
+          ...INDEXES_OF_0064,
+          ...INDEXES_OF_0065,
         ].sort(),
       );
     });

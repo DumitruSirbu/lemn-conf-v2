@@ -272,6 +272,8 @@ describe("the break-glass runbook agrees with the migrations about which tables 
         "organization_settings",
         "daily_allowance_usage",
         "account_premium_passes",
+        "credit_ledger_entries",
+        "credit_balances",
       ]);
     },
   );
@@ -358,6 +360,16 @@ describe("the break-glass runbook agrees with the migrations about which tables 
         table: "account_premium_passes",
         file: "0062_create_account_premium_passes.sql",
         number: "0062",
+      },
+      {
+        table: "credit_ledger_entries",
+        file: "0064_create_credit_ledger_entries.sql",
+        number: "0064",
+      },
+      {
+        table: "credit_balances",
+        file: "0065_create_credit_balances.sql",
+        number: "0065",
       },
     ]) {
       const heading = `##### \`${number}\`: \`${table}\``;

@@ -462,7 +462,12 @@ describe("no per-organization table is left unseeded", () => {
     const excepted = Object.keys(TABLES_A_NEW_ORGANIZATION_HOLDS_NO_ROW_IN);
 
     expect(excepted.sort()).toEqual(
-      ["account_premium_passes", "daily_allowance_usage"].sort(),
+      [
+        "account_premium_passes",
+        "credit_balances",
+        "credit_ledger_entries",
+        "daily_allowance_usage",
+      ].sort(),
     );
     for (const table of excepted) {
       expect(tenantTablesOf(migrations), table).toContain(table);
@@ -475,7 +480,7 @@ describe("no per-organization table is left unseeded", () => {
     }
   });
 
-  it("is red for a table that is not named an exception, even one beside the two that are", async () => {
+  it("is red for a table that is not named an exception, even one beside the four that are", async () => {
     const written = insertsOf(await theBatch()).map(({ table }) => table);
     const required = tablesTheBatchMustSeed(
       shippedWith(`

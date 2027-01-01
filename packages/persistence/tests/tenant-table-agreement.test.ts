@@ -49,6 +49,8 @@ const CLEAN_TENANT_TABLES = [
   "organization_settings",
   "daily_allowance_usage",
   "account_premium_passes",
+  "credit_ledger_entries",
+  "credit_balances",
 ];
 
 const CLEAN_PLATFORM_TABLES = [
@@ -95,18 +97,18 @@ function without(
 }
 
 describe("tenantTableDisagreements", () => {
-  it("reports nothing for the 30 tenant tables and the five platform tables, `organization_domains` and `organization_signups` carrying the column", () => {
+  it("reports nothing for the 32 tenant tables and the five platform tables, `organization_domains` and `organization_signups` carrying the column", () => {
     const rows = cleanCatalogue();
 
-    expect(rows).toHaveLength(35);
+    expect(rows).toHaveLength(37);
     expect(tenantTableDisagreements(rows)).toEqual([]);
   });
 
-  it("reports a planted 31st table that has an organization_id column", () => {
-    const rows = [...cleanCatalogue(), tenantRow("planted_31st")];
+  it("reports a planted 33rd table that has an organization_id column", () => {
+    const rows = [...cleanCatalogue(), tenantRow("planted_33rd")];
 
     expect(tenantTableDisagreements(rows)).toEqual([
-      "planted_31st has an organization_id column and is not a listed tenant table",
+      "planted_33rd has an organization_id column and is not a listed tenant table",
     ]);
   });
 

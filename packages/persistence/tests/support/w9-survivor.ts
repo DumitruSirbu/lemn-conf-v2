@@ -11,6 +11,7 @@ import {
   clonedFromOrganizationTwo,
 } from "./m18-singleton-clone.js";
 import { consumedSignUpStatement } from "./consumed-sign-up-row.js";
+import { billingPlantStatements } from "./billing-table-plants.js";
 import { entitlementPlantStatements } from "./entitlement-table-plants.js";
 import { PNG_BYTES } from "./png-probe-bytes.js";
 import { rowsOf } from "./rows-of.js";
@@ -75,7 +76,7 @@ function staffId(label: string): string {
 const PASSWORD_HASH =
   "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
 
-/** One insert per tenant table, every one naming the organization: the 22 plantable tables, the 2 entitlement tables, the host map, the consumed sign-up row, then the 6 clones. */
+/** One insert per tenant table, every one naming the organization: the 22 plantable tables, the 2 entitlement and 2 billing tables, the host map, the consumed sign-up row, then the 6 clones. */
 export function survivorStatements(
   organizationId: number,
   slug: string,
@@ -89,6 +90,7 @@ export function survivorStatements(
     ...presetAndTranslationStatements(org),
     ...telemetryStatements(org),
     ...entitlementPlantStatements(organizationId),
+    ...billingPlantStatements(organizationId),
     `insert into organization_domains (host, organization_id, kind)
        values ('${slug}.invalid', ${org}, 'probe')`,
     consumedSignUpStatement("w9-survivor-sign-up", organizationId),
