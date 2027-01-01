@@ -237,7 +237,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(stray).toEqual([]);
     });
 
-    it("has no index touching organization_id other than the two of 0042, the sixteen expand indexes of 0043 to 0047, the canonical host index of 0056, the settings key of 0057 and the indexes of 0061 and 0062 (rate_limit_counters in particular has none)", async () => {
+    it("has no index touching organization_id other than the two of 0042, the sixteen expand indexes of 0043 to 0047, the canonical host index of 0056, the settings key of 0057 and the indexes of 0061, 0062 and 0064 to 0066 (rate_limit_counters in particular has none)", async () => {
       const indexes = (await sql.query(
         `select i.indexrelid::regclass::text as name
          from pg_index i

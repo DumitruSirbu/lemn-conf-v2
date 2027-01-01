@@ -2,6 +2,11 @@ import type { Client } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
 import {
+  columnsOf,
+  keysOf,
+  policyOids,
+} from "./support/migration-catalogue-reads.js";
+import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
 } from "./support/live-test-database.js";
@@ -18,6 +23,7 @@ import {
   migrationNamed,
   refusalOf,
   scratchSchemaRunner,
+  setContext,
 } from "./support/scratch-schema-migrations.js";
 import type { Refusal } from "./support/scratch-schema-migrations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
@@ -50,6 +56,7 @@ const DAY = "2026-12-30";
 
 const USAGE = "daily_allowance_usage";
 const PASSES = "account_premium_passes";
+const TABLES = [USAGE, PASSES];
 const USAGE_SHAPE = "daily_allowance_usage_account_id_shape";
 const USAGE_POSITIVE = "daily_allowance_usage_used_is_positive";
 const PASS_SHAPE = "account_premium_passes_account_id_shape";
@@ -80,12 +87,6 @@ async function withTablesApplied<Result>(
     await setContext(client, OTHER_ORGANIZATION);
     return work(client);
   });
-}
-
-async function setContext(client: Client, organization: number): Promise<void> {
-  await client.query(
-    `select set_config('app.org_id', '${String(organization)}', true)`,
-  );
 }
 
 function checkRefusal(constraint: string): Refusal {
@@ -138,13 +139,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       "gives the usage table its columns, none with a default, and the organization first in the key",
       async () => {
         await withTablesApplied(async (client) => {
-          expect(await columnsOf(client, USAGE)).toEqual([
+          expect(
+            await columnsOf(client, { schema: SCRATCH_SCHEMA, table: USAGE }),
+          ).toEqual([
             ["organization_id", "bigint", "NO", null],
             ["account_id", "text", "NO", null],
             ["day", "date", "NO", null],
             ["used", "integer", "NO", null],
           ]);
-          expect(await keysOf(client, USAGE)).toEqual([
+          expect(
+            await keysOf(client, { schema: SCRATCH_SCHEMA, table: USAGE }),
+          ).toEqual([
             {
               name: "daily_allowance_usage_organization_id_fkey",
               definition:
@@ -164,13 +169,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       "gives the pass table its columns, only updated_at with a default, and the organization first in the key",
       async () => {
         await withTablesApplied(async (client) => {
-          expect(await columnsOf(client, PASSES)).toEqual([
+          expect(
+            await columnsOf(client, { schema: SCRATCH_SCHEMA, table: PASSES }),
+          ).toEqual([
             ["organization_id", "bigint", "NO", null],
             ["account_id", "text", "NO", null],
             ["expires_at", "timestamp with time zone", "NO", null],
             ["updated_at", "timestamp with time zone", "NO", "now()"],
           ]);
-          expect(await keysOf(client, PASSES)).toEqual([
+          expect(
+            await keysOf(client, { schema: SCRATCH_SCHEMA, table: PASSES }),
+          ).toEqual([
             {
               name: "account_premium_passes_organization_id_fkey",
               definition:
@@ -464,7 +473,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             ACCOUNT_ID,
             "2031-01-01 00:00:00+00",
           ]);
-          const oidsBefore = await policyOids(client);
+          const oidsBefore = await policyOids(client, {
+            schema: SCRATCH_SCHEMA,
+            tables: TABLES,
+          });
 
           await client.query(USAGE_SQL);
           await client.query(PASSES_SQL);
@@ -478,7 +490,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           expect(
             await rowsOf(client, `select account_id from ${PASSES}`),
           ).toEqual([{ account_id: ACCOUNT_ID }]);
-          const oidsAfter = await policyOids(client);
+          const oidsAfter = await policyOids(client, {
+            schema: SCRATCH_SCHEMA,
+            tables: TABLES,
+          });
           expect(oidsAfter.map(({ table_name }) => table_name)).toEqual([
             PASSES,
             USAGE,
@@ -529,49 +544,3 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
   });
 });
-
-/** Columns in order, as name, type, nullability and default. */
-async function columnsOf(
-  client: Client,
-  table: string,
-): Promise<(string | null)[][]> {
-  const rows = await rowsOf<{
-    column_name: string;
-    data_type: string;
-    is_nullable: string;
-    column_default: string | null;
-  }>(
-    client,
-    `select column_name, data_type, is_nullable, column_default from information_schema.columns
-     where table_schema = '${SCRATCH_SCHEMA}' and table_name = '${table}' order by ordinal_position`,
-  );
-  return rows.map((row) => [
-    row.column_name,
-    row.data_type,
-    row.is_nullable,
-    row.column_default,
-  ]);
-}
-
-/** The foreign and primary keys, by name: the only keys a table may hold, and none of them to `accounts`. */
-async function keysOf(
-  client: Client,
-  table: string,
-): Promise<{ name: string; definition: string }[]> {
-  return rowsOf(
-    client,
-    `select conname::text as name, pg_get_constraintdef(oid) as definition from pg_constraint
-     where conrelid = '${SCRATCH_SCHEMA}.${table}'::regclass and contype in ('p', 'f') order by conname`,
-  );
-}
-
-async function policyOids(
-  client: Client,
-): Promise<{ table_name: string; oid: string }[]> {
-  return rowsOf(
-    client,
-    `select c.relname::text as table_name, p.oid::text as oid from pg_policy p join pg_class c on c.oid = p.polrelid
-     where p.polrelid in ('${SCRATCH_SCHEMA}.${USAGE}'::regclass, '${SCRATCH_SCHEMA}.${PASSES}'::regclass)
-     order by c.relname`,
-  );
-}

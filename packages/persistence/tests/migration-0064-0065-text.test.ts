@@ -18,6 +18,7 @@ import {
   unmodelledConstructsOf,
 } from "../src/migration-safety.js";
 import { laterMigrationIsolationFindings } from "./support/later-migration-isolation.js";
+import { headerOf, rowSecurityStatements } from "./support/migration-text.js";
 import { MEASURED_POLICY_TEXT } from "./support/row-security-catalogue.js";
 
 /**
@@ -27,8 +28,6 @@ import { MEASURED_POLICY_TEXT } from "./support/row-security-catalogue.js";
  * Statements are compared whole and written out by hand, so a dropped check, a widened policy or a default on
  * `organization_id` turns a test red.
  */
-const ORGANIZATION_EXPRESSION =
-  "(select nullif(current_setting('app.org_id', true), '')::bigint)";
 const ACCOUNT_ID_PATTERN = "'^[a-za-z0-9_-]{21}$'";
 const KEY_PATTERN = "'^[a-za-z0-9:_-]{1,200}$'";
 
@@ -103,34 +102,11 @@ function migrationNamed(fileName: string): MigrationFile {
   return found;
 }
 
-function headerOf(sql: string): string {
-  return sql
-    .split("\n")
-    .filter((line) => line.startsWith("--"))
-    .map((line) => line.replace(/^--\s?/, ""))
-    .join(" ")
-    .replace(/\s+/g, " ");
-}
-
 /** The quoted pattern of `check (<column> ~ '…')`, as written, so that its case is the database's. */
 function patternOf(sql: string, column: string): RegExp {
   const source = new RegExp(`check \\(${column} ~ '([^']+)'\\)`).exec(sql)?.[1];
   if (source === undefined) throw new Error(`no pattern check on ${column}`);
   return new RegExp(source);
-}
-
-function rowSecurityStatements(
-  version: number,
-  table: string,
-): readonly string[] {
-  const fileNumber = String(version).padStart(4, "0");
-  return [
-    `do $$ begin if exists (select 1 from pg_policy where polrelid = '${table}'::regclass and polname <> 'organization_isolation') then raise exception '${fileNumber}: ${table} holds a policy other than organization_isolation'; end if; end $$`,
-    `alter table ${table} enable row level security`,
-    `alter table ${table} force row level security`,
-    `drop policy if exists organization_isolation on ${table}`,
-    `create policy organization_isolation on ${table} as permissive for all to public using (organization_id = ${ORGANIZATION_EXPRESSION}) with check (organization_id = ${ORGANIZATION_EXPRESSION})`,
-  ];
 }
 
 describe.each(TENANT_TABLE_FILES)("$fileName", (expected) => {

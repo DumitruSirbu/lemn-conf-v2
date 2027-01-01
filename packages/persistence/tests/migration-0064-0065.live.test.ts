@@ -2,6 +2,12 @@ import type { Client } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
 import {
+  columnsOf,
+  keysOf,
+  policyOids,
+  storedRows,
+} from "./support/migration-catalogue-reads.js";
+import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
 } from "./support/live-test-database.js";
@@ -14,9 +20,11 @@ import {
   CHECK_VIOLATION,
   TEST_TIMEOUT_MS,
   UNIQUE_VIOLATION,
+  messageRaisedBy,
   migrationNamed,
   refusalOf,
   scratchSchemaRunner,
+  setContext,
 } from "./support/scratch-schema-migrations.js";
 import type { Refusal } from "./support/scratch-schema-migrations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
@@ -48,6 +56,7 @@ const OTHER_ACCOUNT_ID = "ABCDEFGHIJKLMNOPQRSTU";
 
 const LEDGER = "credit_ledger_entries";
 const BALANCES = "credit_balances";
+const TABLES = [LEDGER, BALANCES];
 const ONE_REVERSAL_PER_GRANT = "credit_ledger_entries_one_reversal_per_grant";
 
 const ORGANIZATIONS_SQL = migrationNamed("0036_");
@@ -109,9 +118,7 @@ async function withTablesApplied<Result>(
     await client.query(LEDGER_SQL);
     await client.query(BALANCES_SQL);
     await client.query(INSERT_ORGANIZATION, [ORGANIZATION, "nine"]);
-    await client.query(
-      `select set_config('app.org_id', '${String(ORGANIZATION)}', true)`,
-    );
+    await setContext(client, ORGANIZATION);
     return work(client);
   });
 }
@@ -158,7 +165,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       "gives the ledger its columns, only created_at with a default, and no foreign key but the organization's",
       async () => {
         await withTablesApplied(async (client) => {
-          expect(await columnsOf(client, LEDGER)).toEqual([
+          expect(
+            await columnsOf(client, { schema: SCRATCH_SCHEMA, table: LEDGER }),
+          ).toEqual([
             ["organization_id", "bigint", "NO", null],
             ["account_id", "text", "NO", null],
             ["idempotency_key", "text", "NO", null],
@@ -168,7 +177,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             ["effect_ref", "text", "YES", null],
             ["created_at", "timestamp with time zone", "NO", "now()"],
           ]);
-          expect(await keysOf(client, LEDGER)).toEqual([
+          expect(
+            await keysOf(client, { schema: SCRATCH_SCHEMA, table: LEDGER }),
+          ).toEqual([
             {
               name: "credit_ledger_entries_organization_id_fkey",
               definition:
@@ -189,13 +200,20 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       "gives the balance table its columns, only updated_at with a default, and no foreign key but the organization's",
       async () => {
         await withTablesApplied(async (client) => {
-          expect(await columnsOf(client, BALANCES)).toEqual([
+          expect(
+            await columnsOf(client, {
+              schema: SCRATCH_SCHEMA,
+              table: BALANCES,
+            }),
+          ).toEqual([
             ["organization_id", "bigint", "NO", null],
             ["account_id", "text", "NO", null],
             ["balance", "bigint", "NO", null],
             ["updated_at", "timestamp with time zone", "NO", "now()"],
           ]);
-          expect(await keysOf(client, BALANCES)).toEqual([
+          expect(
+            await keysOf(client, { schema: SCRATCH_SCHEMA, table: BALANCES }),
+          ).toEqual([
             {
               name: "credit_balances_organization_id_fkey",
               definition:
@@ -413,23 +431,35 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           await client.query(INSERT_ENTRY, valuesOf(GRANT));
           await client.query(INSERT_ENTRY, valuesOf(REVERSAL));
           await client.query(INSERT_BALANCE, [ACCOUNT_ID, "0"]);
-          const rowsBefore = await storedRows(client);
-          const oidsBefore = await policyOids(client);
+          const rowsBefore = await storedRows(client, {
+            schema: SCRATCH_SCHEMA,
+            tables: TABLES,
+          });
+          const oidsBefore = await policyOids(client, {
+            schema: SCRATCH_SCHEMA,
+            tables: TABLES,
+          });
 
           await client.query(LEDGER_SQL);
           await client.query(BALANCES_SQL);
 
           expect(rowsBefore).toHaveLength(3);
-          expect(await storedRows(client)).toEqual(rowsBefore);
-          const oidsAfter = await policyOids(client);
-          expect(oidsAfter.map((row) => row["table_name"])).toEqual([
+          expect(
+            await storedRows(client, {
+              schema: SCRATCH_SCHEMA,
+              tables: TABLES,
+            }),
+          ).toEqual(rowsBefore);
+          const oidsAfter = await policyOids(client, {
+            schema: SCRATCH_SCHEMA,
+            tables: TABLES,
+          });
+          expect(oidsAfter.map((row) => row.table_name)).toEqual([
             BALANCES,
             LEDGER,
           ]);
           expect(
-            oidsAfter.map(
-              (row, index) => row["oid"] !== oidsBefore[index]?.["oid"],
-            ),
+            oidsAfter.map((row, index) => row.oid !== oidsBefore[index]?.oid),
           ).toEqual([true, true]);
           expect(
             await rowsOf(
@@ -474,61 +504,3 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
   });
 });
-
-/** Columns in order, as name, type, nullability and default. */
-async function columnsOf(client: Client, table: string): Promise<unknown[][]> {
-  const rows = await rowsOf(
-    client,
-    `select column_name, data_type, is_nullable, column_default from information_schema.columns
-     where table_schema = '${SCRATCH_SCHEMA}' and table_name = '${table}' order by ordinal_position`,
-  );
-  return rows.map((row) => [
-    row["column_name"],
-    row["data_type"],
-    row["is_nullable"],
-    row["column_default"],
-  ]);
-}
-
-/** The foreign and primary keys, by name: the only keys a table may hold, and none of them to `accounts`. */
-async function keysOf(client: Client, table: string): Promise<unknown[]> {
-  return rowsOf(
-    client,
-    `select conname::text as name, pg_get_constraintdef(oid) as definition from pg_constraint
-     where conrelid = '${SCRATCH_SCHEMA}.${table}'::regclass and contype in ('p', 'f') order by conname`,
-  );
-}
-
-/** Every row of both tables, whole, as text. */
-async function storedRows(client: Client): Promise<unknown[]> {
-  return rowsOf(
-    client,
-    `select entry::text as stored from ${LEDGER} as entry
-     union all select held::text from ${BALANCES} as held order by 1`,
-  );
-}
-
-async function policyOids(client: Client) {
-  return rowsOf(
-    client,
-    `select c.relname::text as table_name, p.oid::text as oid from pg_policy p join pg_class c on c.oid = p.polrelid
-     where p.polrelid in ('${SCRATCH_SCHEMA}.${LEDGER}'::regclass, '${SCRATCH_SCHEMA}.${BALANCES}'::regclass)
-     order by c.relname`,
-  );
-}
-
-/** What a statement raises, or `undefined` when it is accepted; either way nothing is kept. */
-async function messageRaisedBy(
-  client: Client,
-  statement: string,
-): Promise<string | undefined> {
-  await client.query("savepoint probe_message");
-  try {
-    await client.query(statement);
-    return undefined;
-  } catch (failure) {
-    return (failure as Error).message;
-  } finally {
-    await client.query("rollback to savepoint probe_message");
-  }
-}

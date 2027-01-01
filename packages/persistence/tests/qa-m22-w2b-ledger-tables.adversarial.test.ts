@@ -1,7 +1,7 @@
 // M22 W2-B and W2-D, adversarial (no database). Each group names what the other tests leave open.
 // - The two migration text tests compare statements after lower-casing them, so the case of a string literal is
-//   not pinned. The `0064` one reads a `GRANT` only at the start of a line, and both ask that the read-backs mention
-//   the constraint names, not that they list exactly them.
+//   not pinned. The `0064` one reads a `GRANT` only at the start of a line, and asks that the read-backs mention the
+//   constraint and index names, not that they list exactly them.
 // - `application-role-privileges.test.ts` writes D15 and the table names out again, which no offline test reads, and
 //   its cases skip where the named table is absent, so a mistyped name would skip for ever.
 // - No other offline test holds the sign-up e2e's list of an organization's tables to the cleanup list.

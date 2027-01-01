@@ -10,11 +10,11 @@ export const BILLING_PLANT_CREDITS = 5;
 const BILLING_PLANT_ORDER_REF = "bill-plant-order-0001";
 
 /**
- * One row in each billing table for one test organization, as the owner plants it: a grant, the balance it adds up
- * to, an intent and a provider event. The intent's payment id and the event's key are global, so each carries the
- * organization's id. Each insert names the organization, last, as the other plants do. The tables are in no frozen M18 plant list and
- * in no copy of organization 2, which holds no row of either. A string and nothing more: it reaches no database by
- * itself. Organizations 1 and 2 are refused, so a plant cannot reach Lemnaria's rows (ADR 0151).
+ * One row in each of the four billing tables for one test organization, as the owner plants it: a grant, the balance it
+ * adds up to, an intent and a provider event. The intent's payment id and the event's key are global, so each carries
+ * the organization's id. Each insert names the organization, last, as the other plants do. The tables are in no frozen
+ * M18 plant list and in no copy of organization 2, which holds no row of any of the four. A string and nothing more: it
+ * reaches no database by itself. Organizations 1 and 2 are refused, so a plant cannot reach Lemnaria's rows (ADR 0151).
  */
 export function billingPlantStatements(organizationId: number): string[] {
   assertPlantableOrganization(organizationId);
