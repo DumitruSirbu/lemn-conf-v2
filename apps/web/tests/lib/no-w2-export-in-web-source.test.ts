@@ -57,8 +57,13 @@ const PERSISTENCE_SOURCE_DIR = join(
 
 /** Each file under `src` that may use W2, with exactly the names it uses. */
 const PERMITTED_USES: readonly string[] = [
+  "lib/server/payments/handle-provider-event.ts: IntentStatus",
+  "lib/server/payments/handle-provider-event.ts: PaymentIntentStore",
+  "lib/server/payments/handle-provider-event.ts: SettlementOutcome",
   "lib/server/payments/payment-intent-store-instance.ts: NeonPaymentIntentStore",
   "lib/server/payments/payment-intent-store-instance.ts: PaymentIntentStore",
+  "lib/server/payments/payment-log.ts: IntentStatus",
+  "lib/server/payments/payment-log.ts: SettlementOutcome",
 ];
 
 /** A comment inside an export block would otherwise become part of the next name, which then matches nothing. */

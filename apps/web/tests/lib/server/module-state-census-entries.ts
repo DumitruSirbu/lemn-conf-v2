@@ -589,6 +589,16 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     ),
   ),
 
+  binding(
+    "payments/payment-log.ts",
+    "writtenFirstLines",
+    "new",
+    "Set",
+    noTenantData(
+      "Which payment lines this process has already written: an organization's id or the word for none, then a fixed word or an error's clamped name. No order, account, payment or money.",
+    ),
+  ),
+
   // Constants built by a call or a constructor.
   everyBuiltBy(
     "payments/payment-configuration.ts",

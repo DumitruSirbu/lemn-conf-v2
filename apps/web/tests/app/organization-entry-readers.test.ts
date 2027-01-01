@@ -16,6 +16,7 @@ import {
 import { readSignedInPage } from "@/lib/server/account/signed-in-page";
 import { readProfilePage } from "@/lib/server/account/profile-page";
 import { readStaffPage } from "@/lib/server/staff/staff-page";
+import { admitPaymentRoute } from "@/lib/server/payments/payment-surface";
 import { resumeVisitorRoute } from "@/lib/server/visitor-resume";
 import { withActivePriceBook } from "@/lib/server/with-active-price-book";
 import { readCatalogPage } from "@/app/[locale]/staff/catalog/_lib/read-catalog-page";
@@ -89,6 +90,7 @@ const DRIVERS: Readonly<Record<string, () => Promise<unknown>>> = {
   readDesignRouteOrganization: () => readDesignRouteOrganization("load"),
   readPresetRouteOrganization: () =>
     readPresetRouteOrganization("preset-list", refused),
+  admitPaymentRoute: () => admitPaymentRoute(),
   resumeVisitorRoute: () =>
     resumeVisitorRoute(resumeRequest(currentHost()), {
       params: Promise.resolve({ locale: LOCALE }),
