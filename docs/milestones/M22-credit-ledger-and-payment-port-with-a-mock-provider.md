@@ -1662,3 +1662,16 @@ Each step is complete before the next starts. Steps 1 to 3 are W2's and W3b cann
 **Needs your word, not a preference:** §13.6 steps 1 to 3 on preview and production, and a yes for each of the two
 merges. Q11's second half is closed by D28; its first half (balances may be shown) stands. D20 to D31 are open to
 overturn, and ADR 0200 is still Proposed.
+
+### 13.x W3b-A result and the rules its reviews add (2027-01-01)
+
+W3b-A is `0170ba05`, QA `73b5db4c`. QA, logic and security found no production defect.
+
+- **W3b-B:** list by name the files that use `getPaymentIntentStore`; the W2 export census does not see them. The
+  consumer-organization limit of that getter is enforced by D20's gate, not by the getter.
+- **W3b-C:** the order reference comes only from `generateOrderRef()`, and the same value goes to the intent, the return
+  address and `startCheckout`, in D21's order. The instance does not check its shape.
+- **W3b-D:** check `result` at runtime, before any store read or signing: only `succeeded` and `declined`. `refunded`,
+  `pending`, `unknown`, wrong case, a non-string and a missing value each answer 400 with nothing signed or settled
+  (`signCompletion` signs whatever it is told). Add a concurrent complete-and-decline case: at most one grant, both 200.
+- **W4:** judge again the module-state entry saying nothing reads the mock's records back, once `fetchPayment` is called.
