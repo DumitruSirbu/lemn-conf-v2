@@ -3038,15 +3038,19 @@ union all select 'platform delete', has_table_privilege('app_designs', 'public.p
 union all select 'platform truncate', has_table_privilege('app_designs', 'public.platform_rate_limit_counters', 'TRUNCATE');
 ```
 
+**Note, 2026-12-31:** once the grant of the `0063` section is issued, `settings update` reads `true`, so this block then
+answers `held = true` on six rows and `false` on four.
+
 Run `0031`'s column-level `PUBLIC` check with each table in place of `public.presets`: **expect no rows**. Then run the
 privilege test file with `DATABASE_URL` set to the environment's application-role URL for that one invocation (from
 `packages/persistence`, after `pnpm run build:deps`: `pnpm exec vitest run tests/application-role-privileges.test.ts`),
 and quote its line `reached database "…" as role "…"`. These arms must have **run and passed, not skipped**:
-*effectively holds exactly select on public.organization_settings, and no insert, update, delete, truncate, column
-privilege to PUBLIC or grant option, once it exists*; *effectively holds exactly select, insert, update and delete on
-public.platform_rate_limit_counters, and no truncate, column privilege to PUBLIC or grant option, once it exists*; *can
-have the platform counter's upsert, prune and totals planned, once the table exists*; and *reads the whole host
-directory with is_canonical, as the application role*. A skip means the table is not on the database reached. Confirm
+*effectively holds no table privilege but select on public.organization_settings, and no insert or references column,
+column privilege to PUBLIC or grant option, once it exists* (renamed 2026-12-31, see the `0063` section); *effectively
+holds exactly select, insert, update and delete on public.platform_rate_limit_counters, and no truncate, column
+privilege to PUBLIC or grant option, once it exists*; *can have the platform counter's upsert, prune and totals planned,
+once the table exists*; and *reads the whole host directory with is_canonical, as the application role*. A skip means
+the table is not on the database reached. Confirm
 `designs` is unchanged by `has_table_privilege`, not by attempting a delete.
 
 ### The merge: once, after steps 0 to 3 are quoted on preview and on production
@@ -3499,6 +3503,166 @@ A trigger that is found disabled (`tgenabled` not `O`) is the owner's to report:
 into any organization its credential names. Look before the file is ever run again by hand: a
 second run enables the trigger again without saying so. If sign-ups fail for no visible reason, look also at the role's own
 defaults (`select rolconfig from pg_roles where rolname = 'app_provisioning'`, expected null) and at whether its password still works: the role can change both itself, and only the owner can put them back.
+
+## For `0063_organization_settings_revision_and_shop_phone.sql` (M20 wave W4, added 2026-12-31)
+
+**Nothing in this section has been run.** The statements are for the owner, in one attended session per environment,
+**preview first, then production**. Name the environment `preview` or `production` in each command, never a URL.
+`MIGRATION_DATABASE_URL` is set in your shell for that environment and is never printed, pasted or written into the
+session record. The decisions are in ADR 0209 (Proposed), ADR 0203's order and ADR 0096 decision 5.
+
+**What the file is.** It adds two columns to `organization_settings`: `revision` (`bigint not null default 1`, at least
+1) and `shop_phone_e164` (`text`, nullable; `+`, then 7 to 15 digits that do not start with 0, and never
+`+37300000000`). It is **attended** (it is in `ATTENDED_MIGRATIONS`): the unattended screen reads its inline `check (`
+as a function call. The file is not a `GRANT`. It changes no row's existing value and no policy.
+
+### The order
+
+1. The schema-only pull request (the file, its tests and this section, with no code that reads either column) merges.
+   Its checks migrate the shared test databases, so from its first run the file is frozen, and a checkout without it is
+   refused by those databases ("checkout is older than the database"). Merge it the day its checks run.
+2. Steps 0 to 4 below, on preview and then on production.
+3. Only after the answers of both are quoted does the code that reads or writes either column merge. Code that reads a
+   column the database lacks reads every organization's settings as unreadable, which hides the shop's phone and stops
+   all mail, Lemnaria's included.
+
+**Run steps 0 to 4 from the merge commit** of the schema pull request (ADR 0203 decision 2), the same one on preview and
+on production, and write its name in the session record. An apply before the merge would make `migrate:status` read
+`diverged` from every checkout of `main`. Between the merge and the apply, `migrate:attended-pending-check` refuses a
+`workflow_dispatch` deploy. The deploy that Vercel makes of the merge runs no migration check, and needs none: that
+commit holds no code that reads either column.
+
+### 0. Preflight. Stop unless every line holds
+
+The checkout is the merge commit, with nothing edited (`migrate` applies the files on disk, not the commit). The first
+command must print the merge commit's name, and the second must print nothing:
+
+```bash
+git rev-parse HEAD
+```
+
+```bash
+git status --porcelain
+```
+
+```bash
+pnpm --filter @lemnaria/persistence run migrate:status <environment>
+```
+
+**Expect** the outcome `behind` by the one file `0063_organization_settings_revision_and_shop_phone.sql`, and exit 1.
+
+```sql
+-- Expect highest = 62 and applied = 62.
+select max(version) as highest, count(*) as applied from public.schema_migrations;
+-- Expect no row: `add column if not exists` passes over a column of the same name without a word.
+select column_name from information_schema.columns
+where table_schema = 'public' and table_name = 'organization_settings' and column_name in ('revision', 'shop_phone_e164');
+-- Expect false: the application role updates nothing on this table yet.
+select has_any_column_privilege('app_designs', 'public.organization_settings', 'UPDATE') as can_update;
+```
+
+Run the open-transactions query of the `0057` section, and end your own session's transaction (`rollback;`). `ALTER
+TABLE` takes `ACCESS EXCLUSIVE` unless its documentation says otherwise (quoted in the `0057` section, *What each
+statement locks*), the request path reads this table, and the runner sets no `lock_timeout`. So an open transaction that
+has read the table delays the apply, and every later read waits behind it [inf: not measured, and the documentation was
+not re-read for this section].
+
+### 1. Apply
+
+```bash
+pnpm --filter @lemnaria/persistence run migrate <environment>
+pnpm --filter @lemnaria/persistence run migrate:status <environment>
+```
+
+**Expect** the status `level` at version 63 and exit 0. Quote both outputs.
+
+### 2. Read back the columns, as the owner. Quote every answer; a different one means stop
+
+```sql
+-- Two rows: revision | bigint | NO | 1, and shop_phone_e164 | text | YES | null.
+select column_name, data_type, is_nullable, column_default from information_schema.columns
+where table_schema = 'public' and table_name = 'organization_settings' and column_name in ('revision', 'shop_phone_e164')
+order by column_name;
+-- Two rows: the positive-revision check, and the phone's shape check naming '+37300000000'.
+select conname, pg_get_constraintdef(oid) from pg_constraint
+where conrelid = 'public.organization_settings'::regclass
+  and conname in ('organization_settings_revision_positive', 'organization_settings_shop_phone_e164_shape')
+order by conname;
+-- From a role that bypasses row security. Expect both numbers equal, and at least 2.
+select count(*) as all_rows, count(*) filter (where revision = 1 and shop_phone_e164 is null) as untouched_rows
+from public.organization_settings;
+```
+
+### 3. The grant, as the owner role, exactly this statement
+
+Read `pg_default_acl` first, as step 1b of the `0057` section says. The statement is idempotent.
+
+Then read row security, read-only, just before the grant. A half-finished break-glass re-enable would otherwise make
+the grant a cross-organization write. **Stop, and do not grant,** unless the first query returns `t` / `t` and the
+second returns exactly one row, `organization_isolation`:
+
+```sql
+select relname, relrowsecurity, relforcerowsecurity from pg_class
+where oid = 'public.organization_settings'::regclass;
+select tablename, policyname, cmd, roles from pg_policies
+where schemaname = 'public' and tablename = 'organization_settings';
+```
+
+```sql
+GRANT UPDATE (locales, default_locale, display_name, notification_address, shop_phone_e164, revision) ON public.organization_settings TO app_designs;
+```
+
+`app_provisioning` gets nothing. No policy changes: `organization_isolation` already holds an update to the
+organization's own row. **Never:** a table-level `UPDATE` (it would reach the three `uses_deployment_` flags, which are
+the owner's alone), `organization_id`, a flag, `WITH GRANT OPTION`, or anything to `PUBLIC`. Add-only: nothing is
+revoked.
+
+### 4. Read back the grant. Quote every answer; a different one means stop
+
+```sql
+-- Exactly six rows: default_locale, display_name, locales, notification_address, revision, shop_phone_e164.
+select attname from pg_attribute
+where attrelid = 'public.organization_settings'::regclass and attnum > 0 and not attisdropped
+  and has_column_privilege('app_designs', attrelid, attnum, 'UPDATE')
+order by attname;
+-- Expect true on the first row and false on the other four. The first is the `settings update` probe of the 0057
+-- section, which read false until this grant.
+select 'settings update, any column' as probe, has_any_column_privilege('app_designs', 'public.organization_settings', 'UPDATE') as held
+union all select 'settings update, whole table', has_table_privilege('app_designs', 'public.organization_settings', 'UPDATE')
+union all select 'settings update, grant option', has_any_column_privilege('app_designs', 'public.organization_settings', 'UPDATE WITH GRANT OPTION')
+union all select 'settings insert', has_any_column_privilege('app_designs', 'public.organization_settings', 'INSERT')
+union all select 'settings delete', has_table_privilege('app_designs', 'public.organization_settings', 'DELETE');
+-- No row (the database has no such role), or one row with held = false.
+select rolname, has_any_column_privilege(oid, 'public.organization_settings', 'UPDATE') as held
+from pg_roles where rolname = 'app_provisioning';
+```
+
+The column-level `PUBLIC` check of the `0031` section, with `public.organization_settings` in place of `public.presets`,
+expects no rows. The 75 rows of the `app_provisioning` read-back are unchanged: its grants name neither new column.
+
+Then run the privilege test file with `DATABASE_URL` set to the environment's application-role URL for that one
+invocation (from `packages/persistence`, after `pnpm run build:deps`:
+`pnpm exec vitest run tests/application-role-privileges.test.ts`). These arms must have **run and passed, not skipped**:
+*effectively holds no table privilege but select on public.organization_settings, and no insert or references column,
+column privilege to PUBLIC or grant option, once it exists* and *may update exactly the six columns of
+public.organization_settings that the settings editor writes, once 0063 has added them*. A third,
+*leaves app_provisioning no update on public.organization_settings, whole table or column*, skips where the database has
+no such role.
+
+### The live file, on a listed test database only
+
+`packages/persistence/tests/organization-settings-update.application-role.test.ts` proves which rows the application
+role reaches, which columns it may name and what the table refuses. It needs `DATABASE_URL` (the application role) and
+`MIGRATION_DATABASE_URL` (the owner) for one listed test database that holds `0063` and the grant, and it refuses any
+other database. **Not run yet**: which database it runs on is the owner's to name.
+
+### If a step fails
+
+Nothing is rolled back and nothing is dropped: **add-only**. Write down what you saw and stop. A failed apply records
+nothing and is safe to run again. A missed or mistyped grant is re-issued exactly as written, never widened to make a
+test pass. A privilege that should not be there is revoked only by the owner, deliberately. A read-back that disagrees
+means the code that reads these columns does not merge. Neither column is in the nightly export yet, and no code writes
+either one until the settings editor ships.
 
 ## For `0061_create_daily_allowance_usage.sql` and `0062_create_account_premium_passes.sql` (M21 wave W3, added 2026-12-26)
 

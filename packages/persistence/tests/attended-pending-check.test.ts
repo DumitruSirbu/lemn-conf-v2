@@ -47,9 +47,10 @@ const EXPECTED_ATTENDED_FILE_NAMES = [
   "0060_guard_provisioning_inserts.sql",
   "0061_create_daily_allowance_usage.sql",
   "0062_create_account_premium_passes.sql",
+  "0063_organization_settings_revision_and_shop_phone.sql",
 ];
 const FIRST_ATTENDED_VERSION = 48;
-const LAST_ATTENDED_VERSION = 62;
+const LAST_ATTENDED_VERSION = 63;
 
 type PresentLedger = Extract<MigrationLedgerReading, { kind: "present" }>;
 
@@ -81,7 +82,7 @@ function expectNoSecretIn(...streams: readonly string[]): void {
 describe("pendingAttendedMigrations", () => {
   const files = readMigrationFiles();
 
-  it("returns 0048 to 0055, 0057 and 0060 to 0062 for a ledger at 0047", () => {
+  it("returns 0048 to 0055, 0057 and 0060 to 0063 for a ledger at 0047", () => {
     const pending = pendingAttendedMigrations(
       files,
       ledgerThrough(FIRST_ATTENDED_VERSION - 1),
@@ -91,7 +92,7 @@ describe("pendingAttendedMigrations", () => {
     expect(namesOf(pending)).toEqual(EXPECTED_ATTENDED_FILE_NAMES);
   });
 
-  it("returns 0054, 0055, 0057 and 0060 to 0062 for a ledger at 0053", () => {
+  it("returns 0054, 0055, 0057 and 0060 to 0063 for a ledger at 0053", () => {
     const pending = pendingAttendedMigrations(
       files,
       ledgerThrough(53),
@@ -105,10 +106,11 @@ describe("pendingAttendedMigrations", () => {
       "0060_guard_provisioning_inserts.sql",
       "0061_create_daily_allowance_usage.sql",
       "0062_create_account_premium_passes.sql",
+      "0063_organization_settings_revision_and_shop_phone.sql",
     ]);
   });
 
-  it("returns 0055, 0057 and 0060 to 0062 for a ledger at 0054", () => {
+  it("returns 0055, 0057 and 0060 to 0063 for a ledger at 0054", () => {
     const pending = pendingAttendedMigrations(
       files,
       ledgerThrough(54),
@@ -121,10 +123,11 @@ describe("pendingAttendedMigrations", () => {
       "0060_guard_provisioning_inserts.sql",
       "0061_create_daily_allowance_usage.sql",
       "0062_create_account_premium_passes.sql",
+      "0063_organization_settings_revision_and_shop_phone.sql",
     ]);
   });
 
-  it("returns 0057 and 0060 to 0062 for a ledger at 0056, the state M18's databases are in", () => {
+  it("returns 0057 and 0060 to 0063 for a ledger at 0056, the state M18's databases are in", () => {
     const pending = pendingAttendedMigrations(
       files,
       ledgerThrough(56),
@@ -136,11 +139,12 @@ describe("pendingAttendedMigrations", () => {
       "0060_guard_provisioning_inserts.sql",
       "0061_create_daily_allowance_usage.sql",
       "0062_create_account_premium_passes.sql",
+      "0063_organization_settings_revision_and_shop_phone.sql",
     ]);
   });
 
   it.each([57, 58, 59])(
-    "returns 0060 to 0062 for a ledger at %i, because 0058 and 0059 are not attended",
+    "returns 0060 to 0063 for a ledger at %i, because 0058 and 0059 are not attended",
     (version) => {
       expect(
         namesOf(
@@ -154,11 +158,12 @@ describe("pendingAttendedMigrations", () => {
         "0060_guard_provisioning_inserts.sql",
         "0061_create_daily_allowance_usage.sql",
         "0062_create_account_premium_passes.sql",
+        "0063_organization_settings_revision_and_shop_phone.sql",
       ]);
     },
   );
 
-  it("returns 0061 and 0062 for a ledger at 0060", () => {
+  it("returns 0061 to 0063 for a ledger at 0060", () => {
     expect(
       namesOf(
         pendingAttendedMigrations(
@@ -170,10 +175,11 @@ describe("pendingAttendedMigrations", () => {
     ).toEqual([
       "0061_create_daily_allowance_usage.sql",
       "0062_create_account_premium_passes.sql",
+      "0063_organization_settings_revision_and_shop_phone.sql",
     ]);
   });
 
-  it("returns only 0062 for a ledger at 0061", () => {
+  it("returns 0062 and 0063 for a ledger at 0061", () => {
     expect(
       namesOf(
         pendingAttendedMigrations(
@@ -182,10 +188,13 @@ describe("pendingAttendedMigrations", () => {
           ATTENDED_MIGRATIONS,
         ),
       ),
-    ).toEqual(["0062_create_account_premium_passes.sql"]);
+    ).toEqual([
+      "0062_create_account_premium_passes.sql",
+      "0063_organization_settings_revision_and_shop_phone.sql",
+    ]);
   });
 
-  it("returns nothing for a ledger at 0062", () => {
+  it("returns nothing for a ledger at 0063", () => {
     expect(
       pendingAttendedMigrations(
         files,

@@ -633,6 +633,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M18 W8b QA1.4: as the application role, the presets restore's on conflict do nothing over another organization's id, and no-context and wrong-context inserts; plants and removes two test organizations of its own as the owner, so it is run alone",
   },
+  "organization-settings-update.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M20 W4 S1: as the application role, updates of organization_settings, its column grant and the checks of 0063, every statement rolled back; plants and removes two test organizations of its own as the owner through MIGRATION_DATABASE_URL, so it is run alone",
+  },
   "application-role-privileges.test.ts": {
     gate: "DATABASE_URL",
     lock: "none",
@@ -824,6 +830,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M21 W3 (W3-1b, W3-2): applies 0036, 0061 and 0062 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of the scratch schema, shows each named check refusing its row by constraint name and a second run changing nothing, calls no runner and writes nothing in public",
   },
+  "migration-0063.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M20 W4 S1: applies 0036, 0057 and 0063 to private tables in a scratch schema inside one transaction it always rolls back, shows the two checks refusing their rows by constraint name, the provisioning insert the application builds and a second run changing no row; reads the catalogue of the scratch schema, calls no runner and writes nothing in public",
+  },
   "neon-daily-allowance-store.live.test.ts": {
     gate: "live test database",
     lock: "shared",
@@ -975,6 +987,8 @@ const READS_A_URL_WITHOUT_THE_GUARD: Readonly<Record<string, string>> = {
     "reads TEST_DATABASE_URL, PROVISIONING_DATABASE_URL and DATABASE_URL itself, then asks the server for current_database() on each and refuses unless ALLOWED_TEST_DATABASE_NAMES lists it, before it writes",
   "qa-m23-w4-provisioning-store.provisioning-role.live.test.ts":
     "reads the three variables as its skip gate only; its connections come from requireProvisioningConnections (see neon-provisioning-store.provisioning-role.live.test.ts)",
+  "organization-settings-update.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
   "neon-configuration-repository.test.ts":
     "reads DATABASE_URL only to compare its database name with the test URL's; its connections use liveTestDatabaseUrl",
   "no-default.application-role.test.ts":
