@@ -571,7 +571,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "DATABASE_URL",
     lock: "none",
     reason:
-      "M18 W8a S2b, QA1.1: as the application role, one insert into each of the 22 tenant tables it can insert into, naming an organization that does not exist, is refused 23503 on its organization key, and six inserts stamped organization 2 naming a parent that does not exist are refused 23503 on their composite; every statement is refused and sent in one transaction forced to fail after it, so nothing is written even if a key regressed, and the file reads the role's INSERT grants, the organizations table and four parent keys, and nothing else",
+      "M18 W8a S2b, QA1.1: as the application role, one insert into each of the 25 tenant tables it can insert into, naming an organization that does not exist, is refused 23503 on its organization key, and six inserts stamped organization 2 naming a parent that does not exist are refused 23503 on their composite; every statement is refused and sent in one transaction forced to fail after it, so nothing is written even if a key regressed, and the file reads the role's INSERT grants, the organizations table and four parent keys, and nothing else",
   },
   "qa-m18-w8a-digest-job-counts.live.test.ts": {
     gate: "live test database",
@@ -837,6 +837,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "exclusive",
     reason:
       "M21 W3 (W3-1b, W3-2): applies 0036, 0061 and 0062 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of the scratch schema, shows each named check refusing its row by constraint name and a second run changing nothing, calls no runner and writes nothing in public",
+  },
+  "migration-0064-0065.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M22 W2-B (D16, W2-1): applies 0036, 0064 and 0065 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of the scratch schema, shows each named check and the one-reversal index refusing their rows by constraint name, a second run changing no row and a policy of another name stopping each file; calls no runner and writes nothing in public",
   },
   "migration-0063.live.test.ts": {
     gate: "live test database",
