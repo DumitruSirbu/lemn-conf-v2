@@ -126,7 +126,8 @@ async function openCheckout(
   const { provider } = gateway;
   const intent = { accountId, orderRef, provider, packId, credits, money };
   const created = await store.createPendingIntent(intent);
-  if (created.kind !== "created") {
+  // `existing` is this same intent: the store re-sends a write whose reply was lost, and the reference is new.
+  if (created.kind === "order-ref-conflict") {
     throw new CheckoutNotOpenedError(created.kind);
   }
   const returnUrl = `/${locale}/account/credits?order=${orderRef}`;

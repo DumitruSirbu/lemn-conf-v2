@@ -1,5 +1,5 @@
-// M22 §13.4 W3b-6, W3b-7, W3b-9's sibling criteria and W3b-10 for the checkout: the real route, session lookup, limiter
-// and mock provider, over the fake account stores and the fake intent store.
+// M22 §13.4 W3b-6, W3b-7 and W3b-10 and §13.2 D30 for the checkout: the real route, session lookup, limiter and mock
+// provider, over the fake account stores and the fake intent store.
 import type { PaymentRouting } from "@lemnaria/configurator-domain";
 import type {
   AttachOutcome,
@@ -20,6 +20,7 @@ import type { PaymentsOn } from "@/lib/server/payments/payment-gateway-instance"
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 
 import {
+  ACME,
   ACME_HOST,
   CONSUMER,
   directoryWithFallback,
@@ -103,6 +104,8 @@ const POLICY_NAME = "payment-checkout-by-account-per-60-utc-minutes";
 const OTHER_METHODS = ["DELETE", "GET", "OPTIONS", "PATCH", "PUT"] as const;
 
 let store: FakePaymentIntentStore;
+/** The store's own create, past the spy. */
+let createInStore: FakePaymentIntentStore["createPendingIntent"];
 let create: MockInstance<FakePaymentIntentStore["createPendingIntent"]>;
 let attach: MockInstance<FakePaymentIntentStore["attachProviderPaymentId"]>;
 let client: Awaited<ReturnType<typeof signedInClient>>;
@@ -118,6 +121,7 @@ beforeEach(async () => {
   doubles.rewire = undefined;
   store = newBillingWorld().storeOf(CONSUMER.id);
   doubles.getPaymentIntentStore.mockReset().mockReturnValue(store);
+  createInStore = store.createPendingIntent.bind(store);
   create = vi.spyOn(store, "createPendingIntent");
   attach = vi.spyOn(store, "attachProviderPaymentId");
   selectTheMock();
@@ -242,6 +246,20 @@ describe("a checkout that opens", () => {
     }
   });
 
+  it("goes on when the store re-sent a create whose reply was lost", async () => {
+    create.mockImplementation(async (request) => {
+      await createInStore(request);
+      return createInStore(request);
+    });
+
+    const response = await checkout();
+
+    expect(response.status).toBe(201);
+    await expect(create.mock.results[0]?.value).resolves.toMatchObject({
+      kind: "existing",
+    });
+  });
+
   it("makes two intents and two addresses for two clicks", async () => {
     await checkout();
     await checkout();
@@ -307,10 +325,6 @@ describe("a checkout that cannot be opened (W3b-6)", () => {
   it.each<[string, CreateIntentOutcome | Error]>([
     ["throws", new Error("lost")],
     ["finds the reference taken", { kind: "order-ref-conflict" }],
-    [
-      "finds an intent already there",
-      { kind: "existing", intent: {} as never },
-    ],
   ])("never reaches the provider when the create %s", async (_name, answer) => {
     const started = vi.spyOn(mockGateway(), "startCheckout");
     if (answer instanceof Error) create.mockRejectedValue(answer);
@@ -517,7 +531,9 @@ describe("the route while it is off, absent or refused (W3b-10)", () => {
   ];
 
   async function answersOfEveryCaller() {
-    const recordHits = vi.spyOn(getRateLimitStore(CONSUMER.id), "recordHits");
+    const limiters = [CONSUMER, ACME].map(({ id }) =>
+      vi.spyOn(getRateLimitStore(id), "recordHits"),
+    );
     const answers: string[] = [];
     for (const [, headers] of CALLERS) {
       const request = checkoutRequest(PLAIN_BODY, { cookie: null });
@@ -527,7 +543,9 @@ describe("the route while it is off, absent or refused (W3b-10)", () => {
       answers.push(await wireOf(await route.POST(request)));
       expect(request.bodyUsed).toBe(false);
     }
-    expect(recordHits).not.toHaveBeenCalled();
+    for (const recordHits of limiters) {
+      expect(recordHits).not.toHaveBeenCalled();
+    }
     expect(currentAccountWorld().calls).toEqual([]);
     expect(doubles.getPaymentIntentStore).not.toHaveBeenCalled();
     return answers;
