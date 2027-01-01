@@ -148,7 +148,8 @@ function conflictClausesOf(path: string): string[] {
  * Every `on conflict` in the persistence package's statements, written out by hand. A target names a key the contracted
  * catalogue still holds: a global key that stays (`token_hash`, `design_id`, the rate-limit window), or a per-organization
  * key `0049` to `0053` promoted. The ten targetless clauses are insert-or-skip statements, where a collision on any
- * unique key reads as "nothing written"; see ADR 0197 (targetless upsert rule) and, for the two ledger writes, ADR 0200.
+ * unique key reads as "nothing written"; see ADR 0197 (targetless upsert rule). The two ledger inserts are M22 plan D10,
+ * and ADR 0200 records the reversal's.
  */
 const EXPECTED_CONFLICT_CLAUSES: readonly string[] = [
   "account-email-change-statements.ts: token_hash",

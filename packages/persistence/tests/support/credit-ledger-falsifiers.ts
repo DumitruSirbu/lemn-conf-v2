@@ -355,6 +355,55 @@ export function describeCreditLedgerFalsifiers(
     );
   });
 
+  // The statement's snapshot holds the balance from before the other write: the move must be from the one it locked.
+  describe("a write that appends after waiting for the balance row", () => {
+    it(
+      "takes a spend from the balance the other spend left",
+      async () => {
+        const account = await granted(3);
+        const counter = { sends: 0 };
+        const entry = { ...account, idempotencyKey: OTHER_SPEND, credits: 1 };
+
+        const outcome = await sentBehindTheLock(
+          database().ownerUrl,
+          { kind: "spend", entry },
+          () =>
+            storeOf(database(), "a", counting(counter)).spend(
+              spendOf(account, { credits: 2 }),
+            ),
+        );
+
+        expect(outcome).toEqual({ kind: "appended", balanceAfter: 0 });
+        expect(counter.sends).toBe(1);
+        expect((await rowsOf(account)).balance).toBe(0);
+      },
+      CASE_TIMEOUT_MS,
+    );
+
+    it(
+      "takes a reversal from the balance a spend left, into debt",
+      async () => {
+        const account = await granted(5);
+        const counter = { sends: 0 };
+        const entry = { ...account, idempotencyKey: SPEND, credits: 4 };
+
+        const outcome = await sentBehindTheLock(
+          database().ownerUrl,
+          { kind: "spend", entry },
+          () =>
+            storeOf(database(), "a", counting(counter)).reverse(
+              reversalOf(account, 5),
+            ),
+        );
+
+        expect(outcome).toEqual({ kind: "appended", balanceAfter: -4 });
+        expect(counter.sends).toBe(1);
+        expect((await rowsOf(account)).balance).toBe(-4);
+      },
+      CASE_TIMEOUT_MS,
+    );
+  });
+
   describe("at the edges", () => {
     it(
       "answers BALANCE_OUT_OF_RANGE for a reversal past the lowest balance, appending no entry (W2-10)",
