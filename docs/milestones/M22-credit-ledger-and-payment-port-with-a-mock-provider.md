@@ -1302,3 +1302,16 @@ pairs).
 
 **Decided, not added:** a check forbidding a `succeeded` or `refunded` intent with a null `provider_payment_id`. The
 database accepts such a row; the code is what keeps it from being written.
+
+### 12.13 W2-D on the test database, and a ruling before W2-E (2027-01-01)
+
+**Run by the coordinator on `lemn_conf_m21_test`:** `0066` and `0067` applied by the runner (ledger 65 to 67) and D15's
+grants for both given to `app_m18`, read back. As the owner, ten live files: 347 passed. As `app_m18`, the privilege,
+row-isolation, foreign-key and ledger application-role files: 384 passed, 1 failed (`0063`'s own column grant, §12.10).
+
+**Ruling [rec] on §12.12's open question (a repeated reading).** The answer comes from the intent's state, never from
+the dedupe row: when the event's organization, provider, provider payment id and money match the intent and the intent
+already holds the status the event reports (`succeeded`, `declined` or `refunded`), the outcome is `already-settled` and
+nothing is written to the intent or the ledger. A `pending` reading of a `pending` intent stays `recorded`. Any other
+pair that `isAllowedIntentTransition` refuses stays `transition-refused`.
+
