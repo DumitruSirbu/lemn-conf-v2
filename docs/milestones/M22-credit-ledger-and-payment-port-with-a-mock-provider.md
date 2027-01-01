@@ -1,5 +1,9 @@
 # M22 — Credit ledger and payment port, with a mock provider (roadmap §0, L5)
 
+> **Update 2027-01-01 (W3b): W3b is planned in §13**, at HEAD `4ffe7166`: read it before §5.3's mock text, §5.4, §6's W3b
+> row, §7 W3b, §11.6, §11.7 and §12.6 *Prices*, which it supersedes where they disagree. W3b is five dispatches, needs no
+> migration, and merges only after W2's four tables and grants are on preview and production (§13.6).
+>
 > **Update 2026-12-31 (W2): W2 was re-planned against HEAD `ade13b37`** (branch `claude/m22-w2-plan`, which holds
 > W3a): read §12 before §3's executor bullet, §4's W2 row, §5.1's precheck ruling, §5.2, §6's W2 row, §7 W2, §9 and
 > §10, which it supersedes where they disagree. W2 is five dispatches; the first needs no database and no migration
@@ -287,7 +291,7 @@ found at HEAD on 2026-12-31, are in §12.6*):
 | **W1 Ledger rules, port, mock** (dispatched 2026-12-12 from the coordinator's design, concurrently with this plan) | (1) credit amount and key rules; (2) `CreditEntry`, `balanceOf`, `isInDebt`; (3) `judgeCreditEntry` and its codes; (4) the port types and `ProviderEventVerifier`; (5) `createMockPaymentProvider` with its verifier | `src/billing/credit-rules.ts`, `credit-ledger.ts`, `judge-credit-entry.ts`, `payment-gateway.ts`, `mock-payment-gateway.ts` (+ the folder index) | This plan §2, §5.1, §5.3; the coordinator's design spec (M22 W1 section); ADR 0200; roadmap §3 *P3's payment port*; backlog 351, 355, 383 | Full | Nothing |
 | **W2 Ledger and payment tables** — *superseded 2026-12-31 by §12.3 (five dispatches, W2-A to W2-E, with corrected files and reading; M18's archived plans are not read)* | (1) the four tables' migrations with their catalogue and privilege tests; (2) the spend, grant and reversal statements (§5.2) and the ledger store; (3) the intent and event stores; (4) fakes and contracts, two-organization case included; (5) the live falsifiers of §7 W2 on M18's test database | 4 migrations (excess, declared), `credit-ledger-statements.ts`, `neon-credit-ledger-store.ts`, `payment-intent-statements.ts`, `neon-payment-intent-store.ts`, the fake | §5.2; M18 §5.2 (statement rule), W8b, W9; ADR 0197 d2, d9–d12 and its W0 note (S0.4, S0.7); ADR 0006, 0145, 0146, 0151; `scoped-executor.ts`; `application-role-privileges.test.ts`; the grants runbook | Full (security reviewer added) | W1; M18 W3, W4b; M18's migrations through `0055` in the tree |
 | **W3a Routing, packs, refusal** — *superseded 2026-12-31 by §11.3 (two dispatches, corrected files and reading)* | (1) the domain routing function and the merchant-of-record refusal; (2) the routing table and packs as validated configuration; (3) the startup refusal of `mock` in production; (4) the staging HMAC signer for the mock; (5) the gateway instance module that builds adapters from the table | `src/billing/route-payment.ts` (domain), `apps/web/src/lib/server/payments/payment-configuration.ts`, `payment-gateway-instance.ts`, `mock-signer.ts`, `refuse-mock-in-production.ts` | §5.3; ADR 0200 d5–d7; roadmap §3, OD-2 (c); `price-stores.ts:40-90`; `best-practices/environments-and-resources.md` | Full (security reviewer added) | W1 |
-| **W3b Checkout and callback** | (1) `POST` checkout: signed-in organization-1 account, pack id, intent row first, then `startCheckout`; (2) the provider callback: raw body, verify, then one batch (dedupe, transition, grant); (3) the mock's hosted page, staging only; (4) the return page reads the intent, never grants; (5) responses and failure logs (ADR 0146) | 2 route handlers, the mock page, `lib/server/payments/handle-provider-event.ts`, `start-checkout.ts` | §5.2 *The callback batch*, §5.4; ADR 0200 d2–d4; ADR 0146, 0155, 0197 d6; M18 §7 W3 amendment (S6) and rulings; research 06 §7.4 | Full (security reviewer added) | W2, W3a, M18 W3, W4b |
+| **W3b Checkout and callback** — *superseded 2027-01-01 by §13.3 (five dispatches, corrected files and reading)* | (1) `POST` checkout: signed-in organization-1 account, pack id, intent row first, then `startCheckout`; (2) the provider callback: raw body, verify, then one batch (dedupe, transition, grant); (3) the mock's hosted page, staging only; (4) the return page reads the intent, never grants; (5) responses and failure logs (ADR 0146) | 2 route handlers, the mock page, `lib/server/payments/handle-provider-event.ts`, `start-checkout.ts` | §5.2 *The callback batch*, §5.4; ADR 0200 d2–d4; ADR 0146, 0155, 0197 d6; M18 §7 W3 amendment (S6) and rulings; research 06 §7.4 | Full (security reviewer added) | W2, W3a, M18 W3, W4b |
 | **W4 Reconciliation** | (1) the job over pending and unknown intents through `fetchPayment`; (2) the shared transition and grant path; (3) the balance-versus-ledger report; (4) the cron route and its auth (`cron-auth.ts`); (5) failure on empty organization lists and context mismatch | `lib/server/payments/reconcile-payments.ts`, the cron route, the persistence read for stale intents | §5.5; ADR 0197 d11; M18 §7 W1b T-4 (job shape); roadmap §3 *Reconciliation job*; backlog 306 (crons on a new host) | Full | W3b |
 | **W5 Spends wired to M21** | (1) a mint past the free allowance spends one credit under `spend:mint:<attemptKey>`, one key authorising at most one design row (§5.6); (2) the premium pass bought with credits, its extension in the spend's own statement (§5.6); (3) the balance shown to the consumer in organization 1; (4) the refusal when credits are short or in debt; (5) the costs as configuration | `app/api/designs/route.ts`, `lib/server/account/kitchen-mutations.ts`, a pass-purchase route, the balance read, the editor's credit badge | M21 §6.2, §6.5, §8 W4; §5.2, §5.6; ADR 0114 (H1, rotate on mint); ADR 0147 (as amended at M21 W4); ADR 0200 d4 | Full (security reviewer added) | W4, M21 W3, W4 |
 
@@ -387,6 +391,8 @@ production on the next merge to `main`; QA and review test §11.4, not the three
   stops startup with a named error; outside production it starts. No environment variable is written by the check.
 
 ### W3b Checkout and callback
+
+*Superseded 2027-01-01 by §13.4;* QA and review test that section, not the five criteria below.
 
 - **W3b-1 (intent first).** A checkout writes the `pending` intent before `startCheckout` is called (a gateway double
   that fails the test if the row is absent); a gateway throw leaves the intent `pending`, never deleted.
@@ -1118,7 +1124,8 @@ invariant). Backlog 306 still applies.
 - **Prices.** ADR 0197's amendment of 2026-12-27 says consumer pages show no price. The architect's reading **[rec]**:
   it covers furniture prices; a credit balance is a count, not money, and may be shown; a pack's amount is the
   platform's own fee and is shown only on W3b's checkout surface, which production does not serve while payments are
-  off (Q11). It gates W3b's and W5's screens, not W2.
+  off (Q11). It gates W3b's and W5's screens, not W2. *Replaced in part 2027-01-01 (§13.2 D28): no amount is shown to a
+  consumer anywhere, the checkout included; a count of credits may be.*
 
 ### 12.7 For the owner (nothing here blocks W2-A)
 
@@ -1127,7 +1134,7 @@ invariant). Backlog 306 still applies.
 | Q8 | Must the ledger and payment tables be in a backup before real money | **Yes, before a real provider takes money; not during L5**, where credits come from the mock (D19). A backlog item, gating the real-provider milestone |
 | Q9 | May M22 use `lemn_conf_m21_test` for W2's live cases | **Yes**: on M22's branch allowlist only, M20's then W2's files applied there, D15's grants mirrored to `app_m18` by the coordinator (D17). Needs the owner's yes, as M21's database did |
 | Q10 | May W2's database part merge on its own, before the rest of M22 | **Yes, in ADR 0203's order extended to the stores (D18)**: merge, then the owner applies and grants on preview then production; no `apps/web` code reads the tables until W3b |
-| Q11 | Do consumer pages that must show no price (ADR 0197, 2026-12-27) forbid showing credit balances and pack amounts | **No for balances, which are counts; pack amounts appear only on the checkout**, and production serves none while payments are off (§12.6) |
+| Q11 | Do consumer pages that must show no price (ADR 0197, 2026-12-27) forbid showing credit balances and pack amounts | **No for balances, which are counts; pack amounts appear only on the checkout**, and production serves none while payments are off (§12.6). *2027-01-01: pack amounts appear nowhere (§13.2 D28)* |
 | Q12 | Are provider events and ledger rows ever pruned | **Not in L5** (no `DELETE` granted, D19); retention is decided with the accountant (Q7, OD-1) |
 
 Also open: D9 to D19 (all [rec]; D17's "numbers after M20 W4" is the coordinator's brief) and ADR 0200, still
@@ -1365,3 +1372,290 @@ The QA file lost its block on unsendable order references, which repeated the co
 faults were planted one at a time in the fake (`findIntent`, attach, move, each with a NUL and a lone surrogate, and the
 settlement with a lone surrogate; each throwing or answering wrongly): every one turned a case of the block and a case of
 the contract red.
+
+## 13. Amendment 2027-01-01 — W3b planned at HEAD
+
+Read against `4ffe7166` on branch `claude/m22-w3b-plan`: `origin/main` at `8cd53f3e` (which holds `0063`) plus W2, built
+and reviewed but not pushed. Nothing of W3b exists, so §13.1 lists **plan defects and contract gaps**, not
+implementation defects. Rulings marked **[rec]** are the architect's under the owner's delegation of 2026-12-31 and
+2027-01-01; the owner may overturn them. **[brief]** is the coordinator's dispatch. No test was run, no database was
+read and no variable was set for this section.
+
+**Goal.** In a consumer organization, a signed-in client starts a checkout for a pack; the mock's page completes it; a
+signed callback settles it; the credits are granted once. While payments are off, which is everywhere today, every
+address of W3b answers `404`.
+
+### 13.1 What was stale, or missing
+
+- **U1. Setting the two variables on Preview would show nothing.** Without `TRUSTED_HOST_SOURCE`, every host resolves to
+  the fallback organization, Lemnaria [src: `organization-of-request.ts`, `hostOf`; `0036:45`], which is a manufacturer,
+  and W3b answers consumers only. The hosts runbook adds that Preview deployments *"cannot be mapped, so they keep the
+  fallback"* [doc: `mapping-an-organizations-hosts.md:12`]. §11.7 and §11.9 did not see this. It blocks the trial on
+  Preview, not W3b's merge (§13.6, Q13).
+- **U2. §12.6 and Q11 would show a pack's amount on the checkout.** The brief restates the owner's ruling as *no prices
+  shown to consumers*; ADR 0197's amendment of 2026-12-27 says the pages *"mention none"*. Replaced by D28.
+- **U3. The mock cannot complete a checkout from another process.** `completeCheckout` reads an in-memory map and throws
+  `UnknownPaymentError` (`mock-payment-gateway.ts`, `mock-payment-store.ts`) [src]. Fixed by D24.
+- **U4. The hosted page's address is a constant** (`https://mock-payments.invalid/pay`), and `signCallback` is not
+  exported by the billing index, while the census lets only the instance module name it [src]. D24 changes the domain.
+- **U5. Routing needs a country and the application has none.** `routePayment` refuses anything but two capital letters,
+  `*` included [src: `route-payment.ts`]; no server module reads a visitor's country. Fixed by D22.
+- **U6. Organization 1 has no origin for an absolute return address.** `0057` seeds it with `uses_deployment_origin`
+  false; `publicOriginOfCanonicalHost` needs a canonical host row and refuses every `.localhost` name [src]. A census also
+  forbids building an address from the request (`qa-m18-w3-no-request-built-urls`). Fixed by D23.
+- **U7. Account headers reach only `/{locale}/account/{page}`**, exactly three segments, for pages listed in `proxy.ts`
+  (`isAccountPageIn`) [src]. A fourth segment would lose `no-store` and `noindex`. Fixed by D27.
+- **U8. Nothing draws an order reference.** The column wants 21 characters of `[A-Za-z0-9_-]` (`0066:28`); `nanoid` is a
+  dependency of the persistence package and not of `apps/web` [src]. Fixed by D21.
+- **U9. W3b-4 forbids a limiter before the signature check.** *"No row written in any table"* includes
+  `rate_limit_counters`. Fixed by D25.
+- **U10. §11.6's test-only opt-in is not needed.** D2 permits the mock where `VERCEL_ENV` is absent and `NODE_ENV` is
+  `development`, and M21 W7 already drove organization 1 on `next dev` through a mapped `platform.localhost`
+  [src: `consumer-pdf.capture.ts:4-9`]. Fixed by D31.
+
+**Earlier records swept:** ADR 0200 and its notes (kept; a note of today narrows d6), ADR 0197 d3, d6 and the amendment
+of 2026-12-27 (kept; D28 applies it), ADR 0146 and 0155 (kept), ADR 0172 (its client capability is reused), ADR 0203 and
+0204 (kept, D32). None says the opposite of a decision below.
+
+### 13.2 Decisions
+
+- **D20. One gate, in one order, on every route and page of W3b [rec].** (1) The organization, by host: an unmapped host
+  is the framework's `404`, a suspended one `503`. (2) Its kind: anything but `consumer` is an empty `404`, **before the
+  payment configuration is read**, so Lemnaria never meets a payment error. (3) `getPaymentConfiguration()`: off is the
+  same `404`. A throw (refused mock, missing secret, invalid offer) is `503` on a route and the unavailable screen on a
+  page, with one log line per organization and error name for the process. (4) Only then the body, the session, the
+  limiter and the stores. *Alternative:* the account routes' order, body before organization (rejected: an address that
+  is off would answer `403` or `415` and so show that it exists). The other methods keep the framework's `405`, as every
+  named route does. Of W3a's modules, W3b's code takes only `getPaymentConfiguration` (§11.8).
+- **D21. Checkout [rec].** `POST /api/payments/checkout`, body `{ packId, locale }`, through `readGuardedBody` (same
+  site, JSON, bounded). The session must hold `design.edit.own`, as the mint's does: a confirmed client; staff get `403`.
+  Account from the session, credits and money from the configured pack, provider from the route; **any other body member
+  is ignored**. The locale is judged against the platform's languages, then the organization's offer, as registration
+  does. Then, in this order: the limiter (D30), `routePayment`, `createPendingIntent` under a fresh reference,
+  `startCheckout`, `attachProviderPaymentId`. **The address is returned only after `attached`:** `201 { redirectUrl }`.
+  After any other attach outcome, or a throw, the answer is `503` and the intent stays `pending`; the buyer never
+  received the address, so cannot pay. The reference comes from a new `generateOrderRef()` in the persistence package,
+  beside `generateAccountId`. Two clicks make two pending intents and no charge; a client key is not worth its column.
+- **D22. The checkout's country is one server constant, `ZZ` [rec]** (ISO 3166 leaves it to users, so it names no
+  country). It can match no real row and always takes `*`, the only row L5 has. Never a header, never a client field.
+  **Debt:** a second routing row, or a provider bound to countries, first needs a real source for the country.
+- **D23. Addresses [rec].** The return address handed to the mock is a same-origin path,
+  `/{locale}/account/credits?order=<ref>`, so nothing is built from the request's host. **A real provider needs an
+  absolute one,** from the organization's canonical host through `publicOriginOfCanonicalHost`; that is built with the
+  first real adapter, and a checkout without it must then be refused before its intent. Recorded, not built.
+- **D24. The mock is completed from the stored intent, not from memory [rec].** `MockPaymentProvider` gains
+  `signCompletion(payment, result)`: stateless, it signs the body `completeCheckout` signs, for a payment id, order
+  reference and money it is handed. `MockPaymentDependencies` gains an optional `hostedPageUrlOf(request)`; absent, the
+  address stays today's. The instance supplies D27's mock page, its locale and order read from the return address it is
+  handed. Nothing in `apps/web` calls `completeCheckout` or
+  `scriptNextCharge` (§11.8's rule, met by not calling them). *Alternative:* a table for the mock's payments
+  (rejected: a migration for a stand-in, and the intent already holds every field).
+- **D25. Callback [rec].** `POST /api/payments/callback/[provider]`. After D20's gate, a `[provider]` other than the
+  configured one is the same `404`. **No session, no cross-site check, no media-type check:** the signature is the
+  authority. The body is read as text to 16 KiB (`413` beyond, `400` for a broken stream) and never re-serialised.
+  `verify` runs **before any store or limiter is touched**; `ProviderEventRejectedError` is an empty `401`, no row, and
+  one line per organization for the process, so a flood writes neither rows nor lines. No rate limit: a verified event
+  must never be refused for volume. One function, `handleProviderEvent({ organization, provider, raw })`, does all of it
+  after the body is read.
+- **D26. What each outcome answers [rec].** A named outcome was judged, and a repeat would be judged the same, so it is
+  `200`; the two that rolled the whole batch back are `503`, so that the provider keeps an event nothing here recorded.
+
+  | `settleProviderEvent` | Status | Line |
+  | --- | --- | --- |
+  | `granted`, `reversed`, `recorded`, `already-settled` | 200 | none |
+  | `no-intent`, the three mismatches, `transition-refused`, `partial-reversal-held`, `invalid-event` | 200 | alert or warning, below |
+  | `payment-id-taken`, `BALANCE_OUT_OF_RANGE` | 503 | alert |
+  | a thrown `PaymentIntentStoreError`, or any other throw | 503 | alert |
+
+  **Alert** is a `console.error` line with a fixed event name; the repository pages nobody, so the owner finds it in the
+  log. §12.14's rule decides it: a `succeeded` event that ends in anything but `granted` or `already-settled`, or a
+  `refunded` one in anything but `reversed`, `recorded` or `already-settled`. **One exception:** `succeeded` with
+  `transition-refused` reads the intent, and `refunded` there is a warning (an old delivery after a refund); any other
+  status, or a read that fails, stays an alert and the answer stays `200`. Every other event is a warning. **A line
+  holds** the organization, provider, event status, outcome, the intent's status when read, and the order reference only
+  when it has the 21-character shape: it is drawn by us, opens nothing (D27) and is the only handle a person has, since
+  `provider_events` stores none. **Never** the payment id, money, account, body, signature or an error's message.
+- **D27. Two pages and a completion route [rec].**
+  - `/{locale}/account/credits?order=<ref>`, the return page. It reads the intent and shows one of: being confirmed
+    (`pending`, and `unknown` in the same words), added with the number of credits, not completed, refunded. **It never
+    settles, fetches or retries.**
+  - `/{locale}/account/test-payment?order=<ref>`, the mock's page. It says that it is a test and takes no money, and
+    offers *complete* and *decline*. Loading it changes nothing.
+  - `POST /api/payments/mock/completion`, body `{ order, result }`, `result` `succeeded` or `declined`: guarded body,
+    session, ownership, then `signCompletion` from the intent and `handleProviderEvent` **in process**; it never calls
+    its own host, and it passes on the status that function answers. An intent no longer `pending` answers `200` and
+    sends nothing.
+  - **One ownership rule, one function.** Unknown, malformed or repeated `order`, another account's, and (for the mock's
+    two) an intent of another provider or without a payment id, all answer the same `404`.
+  - Both page names join `ACCOUNT_SIGNED_IN_PAGES` in `proxy.ts`. The gate of D20 runs before `readSignedInPage`, so an
+    address that is off is a `404` and never a redirect to the login page.
+- **D28. No amount and no currency reaches a consumer [brief; the owner's ruling, ADR 0197, 2026-12-27].** Not on a
+  page, in a response body, in page data or in a message; only a count of credits. **This replaces** §12.6's *"a pack's
+  amount … is shown only on W3b's checkout surface"* and Q11's second half. Amounts stay in the configuration, the intent
+  and the signed event. A real provider's own page will show one: Q14, before any real adapter.
+- **D29. No way in yet [rec].** No page links to the checkout and no pack list is shown; W5 brings the entry with the
+  balance. A named interim (`WORKFLOW.md`, *Nothing ships mid-milestone*).
+- **D30. Limit [rec].** A new policy `payment-checkout-by-account`, **10 an hour per account**, judged by
+  `judgeAccountSubject` before the intent, failing closed (`503`). No migration: `rate_limit_counters` stores a hash and
+  no policy name (`0007:20-29`). The completion route has no limit: it needs a session and an own pending intent, and it
+  moves that intent once.
+- **D31. Proof in a browser without a new flag [rec].** A Playwright config of its own, outside `pnpm test:e2e` and CI as
+  the sign-up run is, on `next dev` with a secret made for the run, `PAYMENT_PROVIDER=mock`, `TRUSTED_HOST_SOURCE=host`
+  and a planted `platform.localhost` row for organization 1. Separately, a **production build** proves the off and
+  refused states (W3b-12). *Alternative:* an opt-in for `next start` (rejected: a second way to switch the mock on, for a
+  run that does not need it).
+- **D32. Merge order [brief; D18 and ADR 0204].** §13.6. W3b adds no migration, no grant and no cron schedule. **That
+  payments are off would keep a premature merge from reaching the tables; it is not a reason to merge early.**
+
+### 13.3 Work items: five dispatches
+
+In order, each after the one before is committed. Paths without a package are under `apps/web/src/`. Tier **Full, security reviewer added** for all (money, a public
+endpoint, customer data); W3b-E also gets a **visual** reviewer. **Forbidden in all five:** any migration or grant; any
+`.env*` file, `vercel.json` or environment variable; a real provider; a link from an existing page to the checkout
+(D29); any call to `reverse()`, `readLedger`, `completeCheckout` or `scriptNextCharge` from `apps/web/src`; a push before
+§13.6 step 4.
+
+| Slice | Items | Production files | Reading | Depends |
+| --- | --- | --- | --- | --- |
+| **W3b-A Foundations** | (1) `signCompletion` (D24); (2) the optional `hostedPageUrlOf`; (3) `generateOrderRef()`; (4) `getPaymentIntentStore(organization)`, one per organization; (5) the instance supplies the mock page's address, and the censuses change as §13.4 W3b-11 says | `packages/configurator-domain/src/billing/mock-payment-gateway.ts`; `packages/persistence/src/generate-order-ref.ts` (new), `index.ts`; `apps/web/src/lib/server/payments/payment-intent-store-instance.ts` (new), `payment-gateway-instance.ts` | §13.1 U3, U4, U8; D23, D24; W3b-1, W3b-11; §11.2 D2 to D4, D7, D8; §11.8; `mock-callback.ts`, `mock-payment-store.ts`; `generate-account-id.ts`; `daily-allowance-store-instance.ts`, `store-per-organization.ts`; the two payment censuses; `module-state-census-entries.ts:576-592`; ADR 0200 d6 and its notes | W2 (built) |
+| **W3b-B Callback** | (1) the gate (D20), for routes and pages; (2) `handleProviderEvent` and D26's table; (3) the payment log; (4) the callback route | `lib/server/payments/payment-surface.ts`, `handle-provider-event.ts`, `payment-log.ts`, `app/api/payments/callback/[provider]/route.ts` (all new) | D20, D25, D26; W3b-2 to W3b-5, W3b-10; §5.4; §12.12 *For W3b*, §12.13, §12.14; `payment-intent-store.ts` (the outcomes); `read-organization-or-refuse.ts`; `read-body-with-limit.ts`; `first-line-claim.ts`, `log-organization.ts`; `app/api/[...unmatched]/route.ts`; ADR 0146 B2, B3; ADR 0197 d6; ADR 0200 d2 to d4 | W3b-A |
+| **W3b-C Checkout** | (1) `startPackCheckout` in D21's order; (2) its route; (3) the limiter policy and purpose (D30); (4) the events `payment-checkout` and `payment-completion` in the account log | `lib/server/payments/start-pack-checkout.ts`, `app/api/payments/checkout/route.ts` (new); `rate-limit/limit-policy.ts`, `rate-limit/judge-account-request.ts`, `account/account-log.ts` | D20 to D23, D28, D30; W3b-6, W3b-7, W3b-9, W3b-10; `app/api/account/kitchens/[id]/duplicate/route.ts` and `kitchen-mutations.ts` (the order to follow after the gate); `own-kitchen-session.ts`; `account-request.ts`; `register-account.ts` and `organization-presentation-of-request.ts` (the two locale judgements); `route-payment.ts`; ADR 0155 d5, d6; ADR 0172 d8 | W3b-B |
+| **W3b-D Completion and the ownership rule** | (1) `readOwnPaymentIntent`, the one ownership rule; (2) `completeMockPayment`; (3) its route | `lib/server/payments/read-own-payment-intent.ts`, `complete-mock-payment.ts`, `app/api/payments/mock/completion/route.ts` (all new) | D20, D24, D27; W3b-5, W3b-8 to W3b-10; §12.14 *For W3b and W4*; W3b-A's, W3b-B's and W3b-C's files; `own-kitchen-session.ts` | W3b-C |
+| **W3b-E Pages and proof** | (1) the return page and its screen; (2) the mock's page and its screen; (3) their copy, Romanian and Russian; (4) `ACCOUNT_SIGNED_IN_PAGES`; (5) the journey (D31) and the production-build check | `app/[locale]/account/credits/page.tsx`, `account/test-payment/page.tsx`, two screens under `src/account/`, `i18n/content.ts`, `proxy.ts`, plus `ro.json` and `ru.json`. **Six code files, declared:** the pages are two thin shells over W3b-D's reader, and the coordinator does a mini-review of (1) before (2) | D20, D27 to D29, D31; W3b-8, W3b-9, W3b-12, W3b-13; `app/[locale]/account/kitchens/page.tsx`, `signed-in-page.ts`, `account/forbidden-screen.tsx` (the look to reuse: no new layout); `proxy.ts` `isAccountPageIn`; `tests/support/price-words.ts`; `playwright.w5-captures.config.ts`, `consumer-pdf.capture.ts:1-20`, `playwright.signup.config.ts`; `tests/e2e/support/staff-session.ts`; `best-practices/browser-and-visual-qa.md`; `engineering-conventions.md` on user-visible strings | W3b-D |
+
+**Reading lines.**
+
+- **QA (each slice):** §2 *Must not happen*; §13.2 and the slice's §13.4 criteria; ADR 0200 and its notes;
+  `best-practices/engineering-conventions.md`, *Coverage an adversarial pass owes*; for W3b-E also
+  `browser-and-visual-qa.md` and `environments-and-resources.md`, *Test-database isolation*.
+- **Logic reviewer:** §5.2 *The callback batch*, §5.4; §12.12 to §12.14; §13.1, §13.2; ADR 0200 d2 to d4; ADR 0197 d6 and
+  its amendment of 2026-12-27; the slice's diff.
+- **Clean-code reviewer:** `best-practices/engineering-conventions.md`; the slice's diff.
+- **Security reviewer:** D20, D21, D24 to D28, D30; §12.12 *For W3b*; ADR 0146; ADR 0155 d5; ADR 0172 d3, d8; ADR 0197
+  d6; `cross-site-request.ts`; the slice's diff. Questions to answer: can any request be granted credits without a
+  signature made by the server; can a client choose the credits, amount, account, provider or reference; can an
+  account learn that another's order exists, by status, body, header or line; can an anonymous caller write a row or an
+  unbounded number of lines; can organization 2 or an environment that is off reach a payment store; does any line or
+  response hold a secret, a payment id or an amount.
+- **Visual reviewer (W3b-E):** D27, D28; captures of every state of both pages at 390 × 844 and 1440 × 900, Romanian and
+  Russian; `best-practices/browser-and-visual-qa.md`.
+
+### 13.4 Acceptance criteria (replace §7 W3b)
+
+Handlers are tested over `FakePaymentIntentStore` and a real mock provider with a random secret; *live* is W3b-12.
+
+- **W3b-1 (the mock, stateless).** A completion signed by one provider instance verifies on **another** built with the
+  same secret and never told of the payment; with another secret it is rejected. For one payment and result its body and
+  dedupe key equal `completeCheckout`'s. It records nothing. Without `hostedPageUrlOf`, no W1 assertion changes.
+  `generateOrderRef` gives 21 characters of `[A-Za-z0-9_-]`, 10,000 draws distinct.
+- **W3b-2 (exactly once).** One signed `succeeded` event delivered 1, 2 and 10 times, in sequence and together: one grant,
+  one balance change, the intent `succeeded`, `200` every time. A `declined` after it changes nothing.
+- **W3b-3 (grants come from the intent).** Different money, a different payment id, an unknown reference and an event for
+  another organization's intent each grant nothing, answer `200` and write exactly one line, an alert when the event is
+  `succeeded`.
+- **W3b-4 (rejection).** A missing or wrong signature, a body changed by one byte, and an unreadable signed body answer
+  `401`; store and limiter doubles that fail on any call are not called; 1,000 rejections write one line. A body of
+  16 KiB + 1 byte is `413` and never verified. A cross-site `Sec-Fetch-Site`, no cookie and `text/plain` do **not** stop
+  a correctly signed event.
+- **W3b-5 (every outcome, once).** A table test over **every** member of `SettlementOutcome`, for each of the four event
+  statuses, asserts D26's status and line level; a new outcome fails to compile. A store that throws is `503`.
+  `succeeded` with `transition-refused` is a warning only when the intent reads `refunded`, and an alert for `declined`,
+  `unknown` and a read that throws.
+- **W3b-6 (intent first).** A gateway double finds the `pending` intent already stored when `startCheckout` runs. A
+  gateway that throws, and each attach outcome but `attached`, answer `503` with no address in the body, and the intent
+  is still there, `pending`. A create that fails never reaches the gateway.
+- **W3b-7 (nothing of the client's choosing).** A body that also names credits, money, an account, a provider, a
+  reference or a country yields the intent that the plain body yields. An unknown or placeholder-like pack id, a missing
+  member and an unoffered locale are `400`, with no intent. Anonymous is `401`; a staff account and an unconfirmed client
+  are `403`; the 11th checkout in an hour is `429`; a limiter that cannot judge is `503`; in none is there an intent or a
+  gateway call. With an exact `MD` row beside `*`, the checkout takes `*`.
+- **W3b-8 (ownership).** For both pages and the completion route, another account's order, an unknown one, a malformed
+  one, a repeated `order` parameter and none answer identically (status, body and headers), and no store method but
+  `findIntent` is called. An intent of another provider, or with no payment id, is the same `404` on the mock's two.
+- **W3b-9 (pages change nothing; completion once).** Loading either page 1 or 50 times calls no write, and no gateway
+  method at all. *Complete* grants once and *decline* grants nothing; after either, both answer `200` and send nothing.
+  Completion works when the process that started the checkout is gone (a fresh provider instance).
+- **W3b-10 (off, refused, and organization 2).** With payments off, every W3b route and page answers `404` for an
+  anonymous caller, a client and a cross-site request alike, and no store, limiter, session or body is read. In the
+  manufacturer organization the same holds **with the mock selected, and with it refused**: `getPaymentConfiguration` is
+  not called. In the consumer organization a refused mock, a missing secret and an invalid offer are `503` on routes and
+  the unavailable screen on pages, one line each, no variable's value in it.
+- **W3b-11 (censuses, narrowed by name, none dropped).** `payment-boundary-census`: importers of the payments folder are
+  exactly W3b's routes and pages; its file count and its environment readers are updated; the mock's builders, and now
+  `signCompletion`, are named only where listed. `no-w2-export-in-web-source`: only the files under
+  `lib/server/payments/` that need a W2 name, listed one by one; the ban on table names stays whole. The module-state
+  entry for the instance is **judged again**, as it asks: nothing in `apps/web` reads the mock's memory back; the store
+  map and the log's first-line set get entries of their own. The
+  organization, log-organization, request-locale and route-order censuses and the policy tests list the new files.
+- **W3b-12 (live, run on purpose).** On D31's server: sign in, start a checkout by `fetch`, complete it, land on the
+  return page. The database then holds one intent `succeeded`, one event, one grant and a balance equal to the pack's
+  credits. Ten more copies of that signed event, sent together, are `200` and change nothing. On a **production build**
+  with `VERCEL_ENV=production`: with no payment variable, every W3b address is `404` on both organizations' hosts; with
+  `PAYMENT_PROVIDER=mock`, organization 1's are `503`, Lemnaria's `404`, and other pages of both still serve.
+- **W3b-13 (no price, no way in).** `priceWordsIn` finds nothing in any new key, in both languages; no W3b response, page
+  or page data contains `amountMinor`, a currency code or a pack's figure other than its credits (QA plants an amount
+  that appears nowhere else and searches for it). No file outside W3b names the checkout's address. Both pages carry
+  `private, no-store` and `noindex`.
+
+### 13.5 Verification
+
+Per slice: the paired suites, run by QA and re-run by the coordinator with `rtk proxy`; `pnpm typecheck`, `pnpm lint`,
+`pnpm format:check`, `pnpm gate:boundary`. **Sabotage pairs (R6)**, each must turn its criterion red: settle before
+verifying (W3b-4); take the credits or the account from the body (W3b-7); return the address before the attach (W3b-6);
+create the intent after `startCheckout` (W3b-6); settle from the return page (W3b-9); answer `403` for another account's
+order (W3b-8); read the configuration before the organization's kind (W3b-10); complete through `completeCheckout`
+(W3b-9, a fresh process); log every rejection (W3b-4); answer `200` to a store error (W3b-5); show the amount (W3b-13).
+None of these touches a database: destructive mutants run offline only (ADR 0155, §12.11). W3b-12 needs the database of
+Q15. Before the push: `pnpm ci:local`.
+
+**Risks.**
+
+- *A session cookie named `__Host-` on `http://platform.localhost`* works in Chromium [inf: browsers treat `.localhost`
+  as secure; falsified by W3b-12's first run; the fallback is the sign-up run's https front].
+- *A lost attach leaves a pending intent with no payment id.* No money can have moved (D21); W4's rule for intents
+  without an id covers it (§12.12).
+- *Nobody watches the log.* An alert is a line. Before a real provider, alerts must reach a person (§13.7).
+
+### 13.6 Merge order and owner steps
+
+Each step is complete before the next starts. Steps 1 to 3 are W2's and W3b cannot merge without them (D18, ADR 0204).
+
+1. **Owner:** `0063` and its column grant, on preview then production, from `8cd53f3e` (the grants runbook's `0063`
+   section). W2's section refuses to start at ledger 62.
+2. **Owner's yes, then the coordinator:** W2 is pushed and merged as its own pull request. **W3b's branch holds W2's
+   commits, so it is not pushed before this:** its CI would migrate the test databases ahead of every branch (§12.1 T7).
+3. **Owner:** `0064` to `0067` and D15's grants, preview then production, applied **and read back** (the W2 section). The
+   coordinator quotes both read-backs in W3b's pull request.
+4. **Coordinator:** `origin/main` is merged into W3b's branch, `pnpm ci:local` and W3b-12 pass on the result, then the
+   push, GitHub's run, **the owner's yes**, and the merge. Production is unchanged: no payment variable is set there.
+5. **Owner, later and optional, Preview only, never Production:** (a) confirm which database Preview's `DATABASE_URL`
+   reaches; it must be `lemn-conf-v2-preview`, at ledger 67 with the grants; (b) have a **stable** Preview host mapped to
+   organization 1 and `TRUSTED_HOST_SOURCE=host` there, which backlog 388's gates govern; (c) add `PAYMENT_PROVIDER=mock`
+   and `MOCK_PAYMENT_SIGNING_SECRET` (`openssl rand -hex 32`, a value of its own), add-only. **Without (b), (c) does
+   nothing** (U1).
+
+### 13.7 Handed on
+
+- **To W4.** The mock's `fetchPayment` knows only its own process's payments, so on Preview a reconciliation in another
+  instance meets `UnknownPaymentError`; W4 treats that as *not read*, never as declined, and logs no message of it
+  (§12.12). A suspended organization's callbacks answer `503`, so its late payments are W4's to settle.
+- **To W5.** The entry: a pack list showing credits only (D28), a client that posts to the checkout and follows
+  `redirectUrl`, and the balance, which may share `/account/credits`; without `order` that page is a `404` until then.
+- **Before a real provider** (beside §12.12 and §12.14): an absolute return address (D23); a country (D22); a
+  timing-safe signature check over the body as received; alerts that reach a person; the amount (Q14).
+- **To the scribe at close:** STATUS's M22 row; ADR 0200's status if the owner rules; the record of W2's merge order that
+  D18 owes; U1 in `environments-and-resources.md`'s payment entry.
+
+### 13.8 For the owner (nothing here blocks W3b-A to W3b-D)
+
+| # | Question | Recommendation (the plan proceeds on it) |
+| --- | --- | --- |
+| Q13 | The mock can be tried on Preview only if organization 1 has a fixed address there. Set that up now? | **Not now.** W3b is proved on a test database (D31). Add the two payment variables only when that address exists; earlier they do nothing |
+| Q14 | No price is shown to consumers, so W3b shows only the number of credits, also at checkout. Is that what you meant for credit packs too? | **Yes for now.** A real provider's page will show an amount, and a buyer must see it before paying [inf: consumer law, for the lawyer]; decide it with the prices (OD-7), before any real provider |
+| Q15 | May W3b's browser run use `lemn_conf_m21_test`, as W2's tests did | **Yes,** on the same terms as Q9: on the branch's allowlist for the run and removed before the push. It plants a host row, a test account and its payments, and removes what it may; **ledger, intent and event rows need the owner role to remove** |
+| Q16 | The Romanian and Russian texts of the two new pages | **Build with drafts;** you approve them, from captures, before W5 links to the pages |
+| Q17 | Who may buy credits, and how often | **Clients with a confirmed e-mail, not staff; 10 checkouts an hour per account** |
+
+**Needs your word, not a preference:** §13.6 steps 1 to 3 on preview and production, and a yes for each of the two
+merges. Q11's second half is closed by D28; its first half (balances may be shown) stands. D20 to D31 are open to
+overturn, and ADR 0200 is still Proposed.

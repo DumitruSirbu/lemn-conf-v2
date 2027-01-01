@@ -185,3 +185,24 @@ tables' arrival. Nothing was built or run for this note.
    grants), extended to the persistence statements and stores with no `apps/web` importer; every later M22 merge that
    carries a caller follows ADR 0204's invariant (tables and grants first) (D18). The scribe writes the order's own
    record when that pull request is prepared, as 0203 and 0204 were.
+
+## Note 2027-01-01 (W3b) — how the mock completes a checkout, and what a callback answers (M22 W3b plan)
+
+Decided by the architect under the owner's delegation; the rule on amounts is the owner's (ADR 0197, amendment of
+2026-12-27), as the coordinator's brief applies it. Full text, alternatives and criteria:
+[M22 §13](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md). Decisions 1 to 5 and 8 are unchanged;
+items 1 and 2 narrow decision 6. Nothing was built or run for this note.
+
+1. **The mock's completion is signed from the stored intent, not from the mock's memory,** because two requests of one
+   checkout may reach two processes. The mock gains a stateless signing method; the event still goes through the same
+   verifier, dedupe, intent and ledger (D24).
+2. **The mock's page is the application's own,** behind a session and the order's ownership, and completes in process
+   through the function the callback route calls (D27).
+3. **A callback is verified before anything is written or counted.** A judged event answers `200` whatever its outcome;
+   a store failure, and the two outcomes that roll the whole settlement back, answer `503` so that the provider keeps the
+   event (D25, D26).
+4. **Payment addresses answer `404` where payments are off and in every manufacturer organization,** before the payment
+   configuration is read in the latter (D20).
+5. **No amount is shown to a consumer,** at checkout or after it; a real provider's page reopens the question (D28).
+6. **Owed before a real adapter:** a source for the customer's country (L5 sends the placeholder `ZZ`, which only the `*`
+   row can answer) and an absolute return address from the organization's canonical host (D22, D23).
