@@ -1,4 +1,6 @@
+import { requireAccountIdShape } from "./account-id-shape.js";
 import {
+  refusalOfMalformedReversal,
   refusalOfMalformedSpend,
   requireSpendRequest,
 } from "./credit-ledger-store.js";
@@ -16,6 +18,8 @@ import type { StatementScope } from "./scoped-executor.js";
 /**
  * Judges and appends a spend, and moves the balance, in one statement: `appended`, `existing` (the key's entry),
  * `insufficient` (with the balance read, 0 for no balance row) or `raced` (the key was taken after the snapshot).
+ * `insufficient` and `raced` are not final: the key's entry may be newer than the snapshot, so a caller reads it again
+ * with `creditEntryStatement`, in a new statement, before it answers.
  * It runs the store's input checks itself and throws, so no other caller can skip them.
  */
 export function spendCreditsStatement<Statement>(
@@ -75,13 +79,19 @@ export function spendCreditsStatement<Statement>(
 /**
  * Judges and appends a reversal, and moves the balance, which may pass below zero, in one statement: `appended`,
  * `existing`, `unknown_grant`, `already_reversed`, `exceeds_grant` or `raced`. The grant is looked up only once the
- * balance row is locked.
+ * balance row is locked. It runs the store's input checks itself and throws, as the spend's builder does.
  */
 export function reverseGrantStatement<Statement>(
   scope: StatementScope<Statement>,
-  { accountId, idempotencyKey, credits, reversesKey }: CreditReversalRequest,
+  request: CreditReversalRequest,
 ): Statement {
+  requireAccountIdShape(request.accountId, "reverse a grant");
+  const refusal = refusalOfMalformedReversal(request);
+  if (refusal !== undefined) {
+    throw new Error(`Refusing to reverse a grant: ${refusal}.`);
+  }
   const { organizationId } = scope;
+  const { accountId, idempotencyKey, credits, reversesKey } = request;
   return scope.sql`
     with existing as (
       select idempotency_key, kind, credits, reverses_key, effect_ref from credit_ledger_entries

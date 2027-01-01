@@ -1197,3 +1197,39 @@ runbook's SQL.
 **Not added:** the security review's optional check tying a key's prefix to its kind. The contract suite plants rows it
 would refuse, and `0064` is frozen now that it has been applied.
 
+
+### 12.11 W2-C result (2027-01-01)
+
+W2-C (the ledger statements, `NeonCreditLedgerStore` and the live falsifiers) is built on
+`claude/m22-w2b-ledger-tables`, not pushed. Reviews found no blocker (reported by the coordinator).
+
+**Departure from D10 (2027-01-01, accepted at logic review).** D10 says that the answer to a reversal sent again after
+`unknown_grant` is final. The store departs from that in one case: when the reversal sent again answers `raced`, the
+store reads again, its own key and the grant's reversals, as after a first `raced`, and answers a store error only if
+that read settles nothing. A second `unknown_grant` is still a store error.
+
+**For W5** (beside §5.6, §5.7 and §12.6):
+
+- The spend statement's `insufficient` and `raced` are not final. Read the key again with `creditEntryStatement`, in a
+  new statement.
+- Judge that row as the store does: extract the row readers from `neon-credit-ledger-store.ts`, do not copy them.
+- Validate the input before the executor call.
+- Draw the design id once, send it as the spend's `effectRef`, and guard the design insert on the key **and**
+  `effect_ref`. Answer a replay from the stored `effect_ref`.
+- The premium pass needs a fragment form of the spend, or a dedicated statement: the finished builder cannot be used
+  there, because the pass is extended in the same statement as its spend (§5.6).
+- `readLedger` needs a limit before any route exposes it.
+- Routes take `accountId` from the session, and never expose `reverse()` to customers.
+
+**For W2-E:**
+
+- The refund statement locks the balance row first, and its entry insert selects from that lock. Without that it can
+  deadlock with `reverse()`.
+- Add a held-lock case of a refund settlement against `reverse()`.
+- A held partial reversal of another amount under the same key needs a named outcome of its own: not `reversed` and not
+  `already-settled`.
+
+**Running mutants.** `best-practices/engineering-conventions.md`, *A mutant of a destructive statement never touches a
+database* (ADR 0155), conflicts with §12.5's live sabotage pairs. W2-C had already run its live pairs against
+`lemn_conf_m21_test` as `app_m18`, on test organizations, when the conflict was raised; some of them changed statements
+that update rows. **W2-E runs such mutants offline only**, against a driver double.

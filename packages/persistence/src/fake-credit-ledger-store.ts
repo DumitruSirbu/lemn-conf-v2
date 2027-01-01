@@ -8,6 +8,7 @@ import {
   refusalOfMalformedSpend,
   refusedWrite,
   requireSpendRequest,
+  reversalEntryOf,
 } from "./credit-ledger-store.js";
 import type {
   CreditLedgerRefusalCode,
@@ -117,12 +118,4 @@ function spendEntryOf({
 }: CreditSpendRequest): StoredCreditSpend {
   const entry = { kind: "spend", idempotencyKey, credits } as const;
   return effectRef === undefined ? entry : { ...entry, effectRef };
-}
-
-function reversalEntryOf({
-  idempotencyKey,
-  credits,
-  reversesKey,
-}: CreditReversalRequest): CreditReversal {
-  return { kind: "reversal", idempotencyKey, credits, reversesKey };
 }

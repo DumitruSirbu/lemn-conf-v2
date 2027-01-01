@@ -1,10 +1,6 @@
 // The ledger's statements as text, and `NeonCreditLedgerStore` over a driver that answers what each case scripts. What
 // the statements do on Postgres is in the live files.
-import {
-  grantKeyOf,
-  reversalKeyOf,
-  spendKeyOf,
-} from "@lemnaria/configurator-domain";
+import { reversalKeyOf } from "@lemnaria/configurator-domain";
 import { NeonDbError } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
@@ -18,37 +14,38 @@ import {
 } from "../src/credit-ledger-statements.js";
 import { CreditLedgerStoreError } from "../src/credit-ledger-store.js";
 import type { CreditSpendRequest } from "../src/credit-ledger-store.js";
-import { NeonCreditLedgerStore } from "../src/neon-credit-ledger-store.js";
-import { parseOrganizationId } from "../src/organization-directory.js";
-import type { Row } from "../src/neon-row-guards.js";
-import type { StatementListBuilder } from "../src/scoped-executor.js";
+import type {
+  StatementListBuilder,
+  StatementScope,
+} from "../src/scoped-executor.js";
 import { referencesWithoutAnOrganizationPredicate } from "./support/organization-predicate-census.js";
 import { scopeProblemsIn } from "./support/qa-m18-w6a-scope-census.js";
 import {
-  asNeonExecutor,
   newRecordingExecutor,
   statementsBuiltUnder,
 } from "./support/recording-scoped-executor.js";
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
-
-const ORGANIZATION = parseOrganizationId(73_162);
-const ACCOUNT_ID = "A".repeat(21);
-const GRANT = grantKeyOf("mock", "pay_1");
-const REVERSAL = reversalKeyOf("mock", "pay_1");
-const SPEND = spendKeyOf("mint", "attempt-1");
-const CREDITS = 3;
-
-const spendRequest = {
-  accountId: ACCOUNT_ID,
-  idempotencyKey: SPEND,
-  credits: CREDITS,
-};
-const reversalRequest = {
-  accountId: ACCOUNT_ID,
-  idempotencyKey: REVERSAL,
-  credits: CREDITS,
-  reversesKey: GRANT,
-};
+import {
+  ACCOUNT_ID,
+  CREDITS,
+  GRANT,
+  GRANT_ROW,
+  NO_ENTRY,
+  ORGANIZATION,
+  REVERSAL,
+  REVERSAL_ROW,
+  SPEND,
+  SPEND_ROW,
+  STRAY_ROW,
+  answered,
+  driverError,
+  entryRow,
+  reversalRequest,
+  rows,
+  spendRequest,
+  storeAnswering,
+  thrown,
+} from "./support/scripted-credit-ledger.js";
 
 async function onlyStatementOf(
   build: StatementListBuilder<RecordedStatement>,
@@ -219,6 +216,22 @@ describe("the ledger's statements, pinned in full", () => {
   );
 });
 
+/** Calls `build` inside a scope: it must throw `message`, and only the probe statement is then sent. */
+async function expectToBuildNothing(
+  build: (scope: StatementScope<RecordedStatement>) => unknown,
+  message: RegExp,
+): Promise<void> {
+  const { executor, transactions } = newRecordingExecutor(ORGANIZATION);
+
+  const building = executor.queryOne((scope) => {
+    expect(() => build(scope)).toThrow(message);
+    return scope.sql`select 1`;
+  });
+
+  await expect(building).resolves.toEqual([]);
+  expect(transactions[0]?.statements).toHaveLength(2);
+}
+
 describe("the exported spend builder, called outside the store", () => {
   it.each([
     ["a grant's key", { idempotencyKey: GRANT }, "INVALID_IDEMPOTENCY_KEY"],
@@ -231,71 +244,37 @@ describe("the exported spend builder, called outside the store", () => {
     ["another account id", { accountId: "short" }, "an account id"],
     ["a spaced effect reference", { effectRef: "a b" }, "effect reference"],
   ])("throws for %s and builds nothing", async (_label, change, reason) => {
-    const { executor, transactions } = newRecordingExecutor(ORGANIZATION);
-
-    const building = executor.queryOne((scope) => {
-      expect(() =>
-        spendCreditsStatement(scope, { ...spendRequest, ...change }),
-      ).toThrow(new RegExp(`^Refusing to spend credits: .*${reason}`));
-      return scope.sql`select 1`;
-    });
-
-    await expect(building).resolves.toEqual([]);
-    expect(transactions[0]?.statements).toHaveLength(2);
+    await expectToBuildNothing(
+      (scope) => spendCreditsStatement(scope, { ...spendRequest, ...change }),
+      new RegExp(`^Refusing to spend credits: .*${reason}`),
+    );
   });
 });
 
-type Reply = readonly Row[] | Error;
-
-/** A store whose transactions are answered in turn; a send past the script fails the case. */
-function storeAnswering(...replies: readonly Reply[]) {
-  const pending = [...replies];
-  const { executor, transactions } = newRecordingExecutor(ORGANIZATION, () => {
-    const reply = pending.shift();
-    if (reply === undefined) throw new Error("a send nobody scripted");
-    if (reply instanceof Error) throw reply;
-    return [[], reply];
+describe("the exported reversal builder, called outside the store", () => {
+  it.each([
+    ["a spend's key", { idempotencyKey: SPEND }, "INVALID_IDEMPOTENCY_KEY"],
+    [
+      "the key another grant's reversal takes",
+      { idempotencyKey: reversalKeyOf("mock", "pay_2") },
+      "INVALID_IDEMPOTENCY_KEY",
+    ],
+    [
+      "a reversed key that is no grant's",
+      { reversesKey: SPEND },
+      "INVALID_IDEMPOTENCY_KEY",
+    ],
+    ["no credits", { credits: 0 }, "INVALID_CREDITS"],
+    ["another account id", { accountId: "short" }, "an account id"],
+  ])("throws for %s and builds nothing", async (_label, change, reason) => {
+    await expectToBuildNothing(
+      (scope) =>
+        reverseGrantStatement(scope, { ...reversalRequest, ...change }),
+      new RegExp(`^Refusing to reverse a grant: .*${reason}`),
+    );
   });
-  const store = new NeonCreditLedgerStore(asNeonExecutor(executor));
-  return { store, transactions, pending };
-}
+});
 
-const NO_ENTRY = {
-  idempotency_key: null,
-  kind: null,
-  credits: null,
-  reverses_key: null,
-  effect_ref: null,
-};
-
-function answered(outcome: string, balance: string | null = "0"): Reply {
-  return [{ ...NO_ENTRY, outcome, balance }];
-}
-
-function entryRow(
-  idempotencyKey: string,
-  kind: string,
-  credits: number,
-  reversesKey: string | null = null,
-): Row {
-  return {
-    idempotency_key: idempotencyKey,
-    kind,
-    credits,
-    reverses_key: reversesKey,
-    effect_ref: null,
-  };
-}
-
-const GRANT_ROW = entryRow(GRANT, "grant", 5);
-const SPEND_ROW = entryRow(SPEND, "spend", CREDITS);
-const REVERSAL_ROW = entryRow(REVERSAL, "reversal", CREDITS, GRANT);
-const STRAY_ROW = entryRow(
-  reversalKeyOf("mock", "dispute_1"),
-  "reversal",
-  1,
-  GRANT,
-);
 const replayedSpend = {
   kind: "replayed",
   entry: { kind: "spend", idempotencyKey: SPEND, credits: CREDITS },
@@ -323,9 +302,10 @@ describe("a reply that is no answer", () => {
     ["an existing entry with no entry", [{ ...NO_ENTRY, outcome: "existing" }]],
   ])(
     "is a store error for a spend and a reversal: %s",
-    async (_label, rows) => {
-      const spending = storeAnswering(rows).store.spend(spendRequest);
-      const reversing = storeAnswering(rows).store.reverse(reversalRequest);
+    async (_label, replied) => {
+      const reply = rows(...replied);
+      const spending = storeAnswering(reply).store.spend(spendRequest);
+      const reversing = storeAnswering(reply).store.reverse(reversalRequest);
 
       await expect(spending).rejects.toThrow(CreditLedgerStoreError);
       await expect(reversing).rejects.toThrow(CreditLedgerStoreError);
@@ -356,8 +336,10 @@ describe("a reply that is no answer", () => {
     ["a balance past the safe range", [{ balance: "9007199254740993" }]],
     ["a balance in exponent form", [{ balance: "1e3" }]],
     ["a balance sent as a number", [{ balance: 1 }]],
-  ])("is a store error for a balance read: %s", async (_label, rows) => {
-    const reading = storeAnswering(rows).store.readBalance(ACCOUNT_ID);
+  ])("is a store error for a balance read: %s", async (_label, replied) => {
+    const reading = storeAnswering(rows(...replied)).store.readBalance(
+      ACCOUNT_ID,
+    );
 
     await expect(reading).rejects.toThrow(CreditLedgerStoreError);
   });
@@ -373,7 +355,7 @@ describe("a reply that is no answer", () => {
     ["a grant that bought", { ...GRANT_ROW, effect_ref: "design-1" }],
     ["a spaced effect reference", { ...SPEND_ROW, effect_ref: "a b" }],
   ])("is a store error for a ledger holding %s", async (_label, row) => {
-    const reading = storeAnswering([GRANT_ROW, row]).store.readLedger(
+    const reading = storeAnswering(rows(GRANT_ROW, row)).store.readLedger(
       ACCOUNT_ID,
     );
 
@@ -382,13 +364,15 @@ describe("a reply that is no answer", () => {
 
   it("keeps neither the driver's error nor its text on the store error (ADR 0146)", async () => {
     const failure = new NeonDbError("S3cret value in the driver's message");
-    const reading = storeAnswering(failure).store.readBalance(ACCOUNT_ID);
+    const reading = storeAnswering(thrown(failure)).store.readBalance(
+      ACCOUNT_ID,
+    );
 
-    const thrown = await reading.catch((error: unknown) => error);
+    const caught = await reading.catch((error: unknown) => error);
 
-    expect(thrown).toBeInstanceOf(CreditLedgerStoreError);
-    expect((thrown as Error).cause).not.toBe(failure);
-    expect(JSON.stringify((thrown as Error).cause)).not.toContain("S3cret");
+    expect(caught).toBeInstanceOf(CreditLedgerStoreError);
+    expect((caught as Error).cause).not.toBe(failure);
+    expect(JSON.stringify((caught as Error).cause)).not.toContain("S3cret");
   });
 });
 
@@ -396,7 +380,10 @@ describe("a spend the statement left unsettled", () => {
   it.each(["insufficient", "raced"])(
     "after %s, replays the identical entry a second read finds",
     async (outcome) => {
-      const { store, pending } = storeAnswering(answered(outcome), [SPEND_ROW]);
+      const { store, pending } = storeAnswering(
+        answered(outcome),
+        rows(SPEND_ROW),
+      );
 
       expect(await store.spend(spendRequest)).toEqual(replayedSpend);
       expect(pending).toEqual([]);
@@ -406,9 +393,10 @@ describe("a spend the statement left unsettled", () => {
   it.each(["insufficient", "raced"])(
     "after %s, answers a conflict for another entry under the key",
     async (outcome) => {
-      const { store } = storeAnswering(answered(outcome), [
-        { ...SPEND_ROW, credits: 1 },
-      ]);
+      const { store } = storeAnswering(
+        answered(outcome),
+        rows({ ...SPEND_ROW, credits: 1 }),
+      );
 
       expect(await store.spend(spendRequest)).toEqual(
         refused("IDEMPOTENCY_CONFLICT"),
@@ -417,7 +405,7 @@ describe("a spend the statement left unsettled", () => {
   );
 
   it("after insufficient with no entry, is short", async () => {
-    const { store } = storeAnswering(answered("insufficient"), []);
+    const { store } = storeAnswering(answered("insufficient"), rows());
 
     expect(await store.spend(spendRequest)).toEqual(
       refused("INSUFFICIENT_CREDIT"),
@@ -425,7 +413,7 @@ describe("a spend the statement left unsettled", () => {
   });
 
   it("after raced with no entry, throws and never claims success", async () => {
-    const { store } = storeAnswering(answered("raced"), []);
+    const { store } = storeAnswering(answered("raced"), rows());
 
     await expect(store.spend(spendRequest)).rejects.toThrow(
       CreditLedgerStoreError,
@@ -433,9 +421,9 @@ describe("a spend the statement left unsettled", () => {
   });
 
   it("answers an existing entry without a second read", async () => {
-    const { store, transactions } = storeAnswering([
-      { ...SPEND_ROW, outcome: "existing", balance: "0" },
-    ]);
+    const { store, transactions } = storeAnswering(
+      rows({ ...SPEND_ROW, outcome: "existing", balance: "0" }),
+    );
 
     expect(await store.spend(spendRequest)).toEqual(replayedSpend);
     expect(transactions).toHaveLength(1);
@@ -456,12 +444,14 @@ describe("a reversal the statement left unsettled", () => {
   it.each(["raced", "unknown_grant"])(
     "after %s, judges its own key first, then another reversal of the grant",
     async (outcome) => {
-      const own = storeAnswering(answered(outcome), [
-        GRANT_ROW,
-        STRAY_ROW,
-        REVERSAL_ROW,
-      ]);
-      const other = storeAnswering(answered(outcome), [GRANT_ROW, STRAY_ROW]);
+      const own = storeAnswering(
+        answered(outcome),
+        rows(GRANT_ROW, STRAY_ROW, REVERSAL_ROW),
+      );
+      const other = storeAnswering(
+        answered(outcome),
+        rows(GRANT_ROW, STRAY_ROW),
+      );
 
       expect(await own.store.reverse(reversalRequest)).toEqual(replayed);
       expect(await other.store.reverse(reversalRequest)).toEqual(
@@ -473,11 +463,10 @@ describe("a reversal the statement left unsettled", () => {
   it.each(["raced", "unknown_grant"])(
     "after %s, takes a second read holding two rows under its key as no answer",
     async (outcome) => {
-      const { store } = storeAnswering(answered(outcome), [
-        GRANT_ROW,
-        REVERSAL_ROW,
-        { ...REVERSAL_ROW, credits: 1 },
-      ]);
+      const { store } = storeAnswering(
+        answered(outcome),
+        rows(GRANT_ROW, REVERSAL_ROW, { ...REVERSAL_ROW, credits: 1 }),
+      );
 
       await expect(store.reverse(reversalRequest)).rejects.toThrow(
         CreditLedgerStoreError,
@@ -486,7 +475,7 @@ describe("a reversal the statement left unsettled", () => {
   );
 
   it("after raced with neither, throws", async () => {
-    const { store } = storeAnswering(answered("raced"), [GRANT_ROW]);
+    const { store } = storeAnswering(answered("raced"), rows(GRANT_ROW));
 
     await expect(store.reverse(reversalRequest)).rejects.toThrow(
       CreditLedgerStoreError,
@@ -501,10 +490,10 @@ describe("a reversal the statement left unsettled", () => {
     ],
   ])(
     "after unknown_grant, is unknown when the second read finds %s, and sends no more",
-    async (_label, rows) => {
+    async (_label, replied) => {
       const { store, transactions } = storeAnswering(
         answered("unknown_grant"),
-        rows,
+        rows(...replied),
       );
 
       expect(await store.reverse(reversalRequest)).toEqual(
@@ -517,7 +506,7 @@ describe("a reversal the statement left unsettled", () => {
   it("after unknown_grant with the grant now there, sends the reversal once more", async () => {
     const { store, transactions } = storeAnswering(
       answered("unknown_grant"),
-      [GRANT_ROW],
+      rows(GRANT_ROW),
       answered("appended", "2"),
     );
 
@@ -531,7 +520,7 @@ describe("a reversal the statement left unsettled", () => {
   it("takes a second unknown_grant as no answer", async () => {
     const { store, transactions } = storeAnswering(
       answered("unknown_grant"),
-      [GRANT_ROW],
+      rows(GRANT_ROW),
       answered("unknown_grant"),
     );
 
@@ -544,9 +533,9 @@ describe("a reversal the statement left unsettled", () => {
   it("reads once more when the second send is raced, and sends no third", async () => {
     const { store, transactions } = storeAnswering(
       answered("unknown_grant"),
-      [GRANT_ROW],
+      rows(GRANT_ROW),
       answered("raced"),
-      [GRANT_ROW, REVERSAL_ROW],
+      rows(GRANT_ROW, REVERSAL_ROW),
     );
 
     expect(await store.reverse(reversalRequest)).toEqual(replayed);
@@ -563,16 +552,11 @@ describe("a reversal the statement left unsettled", () => {
   });
 });
 
-function violationOf(constraint: string): NeonDbError {
-  const violation = new NeonDbError("violates check constraint");
-  violation.code = "23514";
-  violation.constraint = constraint;
-  return violation;
-}
-
 describe("the balance's range check", () => {
   it("is the named refusal for both writes", async () => {
-    const violation = violationOf("credit_balances_balance_is_safe");
+    const violation = thrown(
+      driverError("23514", "credit_balances_balance_is_safe"),
+    );
 
     const spent = await storeAnswering(violation).store.spend(spendRequest);
     const reversed =
@@ -583,7 +567,9 @@ describe("the balance's range check", () => {
   });
 
   it("is not claimed for another check's violation", async () => {
-    const violation = violationOf("credit_ledger_entries_credits_in_range");
+    const violation = thrown(
+      driverError("23514", "credit_ledger_entries_credits_in_range"),
+    );
 
     const reversing = storeAnswering(violation).store.reverse(reversalRequest);
 
@@ -593,10 +579,15 @@ describe("the balance's range check", () => {
 
 describe("what is sent", () => {
   it("names ReadCommitted on every read, write and second read", async () => {
-    const reads = storeAnswering([], [], answered("raced"), [SPEND_ROW]);
+    const reads = storeAnswering(
+      rows(),
+      rows(),
+      answered("raced"),
+      rows(SPEND_ROW),
+    );
     const writes = storeAnswering(
       answered("unknown_grant"),
-      [GRANT_ROW],
+      rows(GRANT_ROW),
       answered("appended", "2"),
     );
 
@@ -626,8 +617,8 @@ describe("what is sent", () => {
   // The first send committed and its reply was lost: the executor sends the same transaction again.
   it("is the same write twice after a lost reply, which then answers a replay", async () => {
     const { store, transactions } = storeAnswering(
-      new SyntaxError("Unexpected end of JSON input"),
-      [{ ...SPEND_ROW, outcome: "existing", balance: "0" }],
+      thrown(new SyntaxError("Unexpected end of JSON input")),
+      rows({ ...SPEND_ROW, outcome: "existing", balance: "0" }),
     );
 
     expect(await store.spend(spendRequest)).toEqual(replayedSpend);
@@ -640,7 +631,7 @@ describe("what is sent", () => {
       -readonly [K in keyof CreditSpendRequest]: CreditSpendRequest[K];
     };
     const { store, transactions } = storeAnswering(
-      new SyntaxError("Unexpected end of JSON input"),
+      thrown(new SyntaxError("Unexpected end of JSON input")),
       answered("appended", "1"),
     );
 

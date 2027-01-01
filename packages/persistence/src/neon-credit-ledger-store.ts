@@ -22,6 +22,7 @@ import {
   refusalOfMalformedSpend,
   refusedWrite,
   requireSpendRequest,
+  reversalEntryOf,
 } from "./credit-ledger-store.js";
 import type {
   CreditLedgerOperation,
@@ -30,7 +31,9 @@ import type {
   CreditReversalRequest,
   CreditSpendOutcome,
   CreditSpendRequest,
+  CreditWriteOutcome,
   StoredCreditEntry,
+  StoredCreditSpend,
 } from "./credit-ledger-store.js";
 import type { Row } from "./neon-row-guards.js";
 import { failureFactsOf } from "./scoped-failure-facts.js";
@@ -46,7 +49,7 @@ const BALANCE_RANGE_CONSTRAINT = "credit_balances_balance_is_safe";
 
 // A stricter level raises on a concurrent conflict, and each read again relies on the newest-version lock of this one.
 // Every write keeps the default repeat policy: each is keyed, so a re-sent committed write answers `existing`.
-const SENT: ExecutionOptions = { isolation: "ReadCommitted" };
+const READ_COMMITTED: ExecutionOptions = { isolation: "ReadCommitted" };
 
 const SPEND_OUTCOMES = [
   "appended",
@@ -118,11 +121,7 @@ export class NeonCreditLedgerStore implements CreditLedgerStore {
       case "appended":
         return { kind: "appended", balanceAfter: answer.balanceAfter };
       case "existing":
-        requireAtMostOwnEntry([answer.held], {
-          operation: "spend credits",
-          idempotencyKey: spend.idempotencyKey,
-        });
-        return answerForHeldEntry(answer.held, spendEntryOf(spend));
+        return answerFromOwnEntries([answer.held], spendIdentityOf(spend));
       case "out_of_range":
         return refusedWrite("BALANCE_OUT_OF_RANGE");
       case "insufficient":
@@ -153,12 +152,8 @@ export class NeonCreditLedgerStore implements CreditLedgerStore {
     const held = await this.entriesOf("spend credits", (scope) =>
       creditEntryStatement(scope, spend),
     );
-    requireAtMostOwnEntry(held, {
-      operation: "spend credits",
-      idempotencyKey: spend.idempotencyKey,
-    });
-    const [entry] = held;
-    if (entry) return answerForHeldEntry(entry, spendEntryOf(spend));
+    const answered = answerFromOwnEntries(held, spendIdentityOf(spend));
+    if (answered) return answered;
     if (outcome === "insufficient") return refusedWrite("INSUFFICIENT_CREDIT");
     throw new CreditLedgerStoreError("spend credits");
   }
@@ -184,11 +179,7 @@ export class NeonCreditLedgerStore implements CreditLedgerStore {
       case "appended":
         return { kind: "appended", balanceAfter: answer.balanceAfter };
       case "existing":
-        requireAtMostOwnEntry([answer.held], {
-          operation: "reverse a grant",
-          idempotencyKey: reversal.idempotencyKey,
-        });
-        return answerForHeldEntry(answer.held, reversalEntryOf(reversal));
+        return answerFromOwnEntries([answer.held], reversalEntryOf(reversal));
       case "out_of_range":
         return refusedWrite("BALANCE_OUT_OF_RANGE");
       case "already_reversed":
@@ -237,7 +228,7 @@ export class NeonCreditLedgerStore implements CreditLedgerStore {
   }: Write<Outcome>): Promise<WriteAnswer<Outcome>> {
     let rows: readonly Row[];
     try {
-      rows = await this.executor.queryOne(build, SENT);
+      rows = await this.executor.queryOne(build, READ_COMMITTED);
     } catch (failure) {
       if (failureFactsOf(failure).constraint === BALANCE_RANGE_CONSTRAINT) {
         return { outcome: "out_of_range" };
@@ -269,7 +260,7 @@ export class NeonCreditLedgerStore implements CreditLedgerStore {
     build: StatementBuilder<NeonStatement>,
   ): Promise<readonly Row[]> {
     try {
-      return await this.executor.queryOne(build, SENT);
+      return await this.executor.queryOne(build, READ_COMMITTED);
     } catch (failure) {
       throw storeFailureFrom(operation, failure);
     }
@@ -355,21 +346,40 @@ function entryOfKind(
     : undefined;
 }
 
-/** An entry's identity leaves the key out, so a replay is judged only on one entry, under the write's own key. */
+/**
+ * The one way a held entry answers a write: `entries` are those a reply holds for the write's own key. More than one,
+ * or one under another key, is no answer. With none there is nothing to answer from.
+ */
+function answerFromOwnEntries<Entry extends StoredCreditSpend | CreditReversal>(
+  entries: readonly [StoredCreditEntry],
+  candidate: Entry,
+): CreditWriteOutcome<Entry>;
+function answerFromOwnEntries<Entry extends StoredCreditSpend | CreditReversal>(
+  entries: readonly StoredCreditEntry[],
+  candidate: Entry,
+): CreditWriteOutcome<Entry> | undefined;
+function answerFromOwnEntries<Entry extends StoredCreditSpend | CreditReversal>(
+  entries: readonly StoredCreditEntry[],
+  candidate: Entry,
+): CreditWriteOutcome<Entry> | undefined {
+  requireAtMostOwnEntry(entries, candidate);
+  const [held] = entries;
+  return held && answerForHeldEntry(held, candidate);
+}
+
+/** An entry's identity leaves the key out, so the key is checked here. */
 function requireAtMostOwnEntry(
   entries: readonly StoredCreditEntry[],
-  {
-    operation,
-    idempotencyKey,
-  }: {
-    readonly operation: CreditLedgerOperation;
-    readonly idempotencyKey: string;
-  },
+  { kind, idempotencyKey }: StoredCreditSpend | CreditReversal,
 ): void {
   const isOwnAlone =
     entries.length <= 1 &&
     entries.every((entry) => entry.idempotencyKey === idempotencyKey);
-  if (!isOwnAlone) throw new CreditLedgerStoreError(operation);
+  if (!isOwnAlone) {
+    throw new CreditLedgerStoreError(
+      kind === "spend" ? "spend credits" : "reverse a grant",
+    );
+  }
 }
 
 /** What the re-read rows decide: the reversal's own key first, then another reversal of the same grant. */
@@ -380,12 +390,8 @@ function settledByStanding(
   const own = standing.filter(
     (entry) => entry.idempotencyKey === reversal.idempotencyKey,
   );
-  requireAtMostOwnEntry(own, {
-    operation: "reverse a grant",
-    idempotencyKey: reversal.idempotencyKey,
-  });
-  const [held] = own;
-  if (held) return answerForHeldEntry(held, reversalEntryOf(reversal));
+  const answered = answerFromOwnEntries(own, reversalEntryOf(reversal));
+  if (answered) return answered;
   const isGrantReversed = standing.some(
     (entry) =>
       entry.kind === "reversal" && entry.reversesKey === reversal.reversesKey,
@@ -422,14 +428,6 @@ function copyOfReversal({
 }
 
 /** What the spend would write, to compare with a held entry: `effectRef` is not part of an entry's identity. */
-function spendEntryOf({ idempotencyKey, credits }: CreditSpendRequest) {
+function spendIdentityOf({ idempotencyKey, credits }: CreditSpendRequest) {
   return { kind: "spend", idempotencyKey, credits } as const;
-}
-
-function reversalEntryOf({
-  idempotencyKey,
-  credits,
-  reversesKey,
-}: CreditReversalRequest): CreditReversal {
-  return { kind: "reversal", idempotencyKey, credits, reversesKey };
 }

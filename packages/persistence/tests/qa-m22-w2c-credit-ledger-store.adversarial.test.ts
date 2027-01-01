@@ -1,104 +1,41 @@
-// M22 W2-C, adversarial QA: `NeonCreditLedgerStore` over a driver that answers anything at all.
+// Adversarial QA: `NeonCreditLedgerStore` over a driver that answers anything at all.
 // `credit-ledger-statements.test.ts` scripts one bad first reply at a time. This file fails the later sends, sweeps
 // arbitrary replies and requests, and asks what the store may claim from each.
-import {
-  grantKeyOf,
-  reversalKeyOf,
-  spendKeyOf,
-} from "@lemnaria/configurator-domain";
+import { reversalKeyOf, spendKeyOf } from "@lemnaria/configurator-domain";
 import { fc } from "@fast-check/vitest";
-import { NeonDbError } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
 import { spendCreditsStatement } from "../src/credit-ledger-statements.js";
 import { CreditLedgerStoreError } from "../src/credit-ledger-store.js";
 import type { CreditSpendRequest } from "../src/credit-ledger-store.js";
-import { NeonCreditLedgerStore } from "../src/neon-credit-ledger-store.js";
-import type { Row } from "../src/neon-row-guards.js";
-import { parseOrganizationId } from "../src/organization-directory.js";
 import {
-  asNeonExecutor,
-  newRecordingExecutor,
-} from "./support/recording-scoped-executor.js";
+  ACCOUNT_ID,
+  CREDITS,
+  GRANT,
+  GRANT_ROW,
+  NO_ENTRY,
+  ORGANIZATION,
+  REVERSAL,
+  REVERSAL_ROW,
+  SPEND,
+  SPEND_ROW,
+  STRAY_ROW,
+  answered,
+  driverError,
+  entryRow,
+  reversalRequest,
+  rows,
+  spendRequest,
+  storeAnswering,
+  thrown,
+} from "./support/scripted-credit-ledger.js";
+import type { Reply } from "./support/scripted-credit-ledger.js";
+import { newRecordingExecutor } from "./support/recording-scoped-executor.js";
+import type { Row } from "../src/neon-row-guards.js";
 
-const ORGANIZATION = parseOrganizationId(73_162);
-const ACCOUNT_ID = "A".repeat(21);
-const GRANT = grantKeyOf("mock", "pay_1");
-const REVERSAL = reversalKeyOf("mock", "pay_1");
-const SPEND = spendKeyOf("mint", "attempt-1");
 const ANOTHER_SPEND = spendKeyOf("mint", "attempt-2");
-const CREDITS = 3;
 const SEED = 20270101;
 const RUNS = 6_000;
-
-const spendRequest = {
-  accountId: ACCOUNT_ID,
-  idempotencyKey: SPEND,
-  credits: CREDITS,
-};
-const reversalRequest = {
-  accountId: ACCOUNT_ID,
-  idempotencyKey: REVERSAL,
-  credits: CREDITS,
-  reversesKey: GRANT,
-};
-
-/** Rows to answer with, or a value for the driver to throw. */
-type Reply = { readonly rows: readonly Row[] } | { readonly thrown: unknown };
-
-const rows = (...replied: Row[]): Reply => ({ rows: replied });
-const thrown = (failure: unknown): Reply => ({ thrown: failure });
-
-/** A store whose sends are answered in turn; a send past the script is itself a driver failure, and counted. */
-function storeAnswering(...replies: readonly Reply[]) {
-  const pending = [...replies];
-  const { executor, transactions } = newRecordingExecutor(ORGANIZATION, () => {
-    const reply =
-      pending.shift() ?? thrown(new Error("a send nobody scripted"));
-    if ("thrown" in reply) throw reply.thrown;
-    return [[], reply.rows];
-  });
-  const store = new NeonCreditLedgerStore(asNeonExecutor(executor));
-  return { store, transactions, pending };
-}
-
-const NO_ENTRY = {
-  idempotency_key: null,
-  kind: null,
-  credits: null,
-  reverses_key: null,
-  effect_ref: null,
-};
-
-function answered(outcome: string, balance: string | null = "0"): Reply {
-  return rows({ ...NO_ENTRY, outcome, balance });
-}
-
-function entryRow(
-  idempotencyKey: string,
-  kind: string,
-  credits: number,
-  reversesKey: string | null = null,
-): Row {
-  return {
-    idempotency_key: idempotencyKey,
-    kind,
-    credits,
-    reverses_key: reversesKey,
-    effect_ref: null,
-  };
-}
-
-const GRANT_ROW = entryRow(GRANT, "grant", 5);
-const SPEND_ROW = entryRow(SPEND, "spend", CREDITS);
-const REVERSAL_ROW = entryRow(REVERSAL, "reversal", CREDITS, GRANT);
-
-function driverError(code: string, constraint?: string): NeonDbError {
-  const error = new NeonDbError("S3cret driver text");
-  error.code = code;
-  if (constraint !== undefined) error.constraint = constraint;
-  return error;
-}
 
 /** Failures the executor sends only once. */
 const LASTING_FAILURES: readonly (readonly [string, unknown])[] = [
@@ -232,7 +169,7 @@ describe("the reversal sent again for a grant the second read found", () => {
   });
 });
 
-// W2-2: a reply of two rows is a store error, and no method answers a replay when no identical entry exists under the
+// A reply of two rows is a store error, and no method answers a replay when no identical entry exists under the
 // key. An entry's identity (`isSameCreditEntry`) leaves the key out, so the store's own reading of a row is the only
 // guard behind the statement's key predicate.
 describe("a write replays only the one entry held under its own key (W2-2)", () => {
@@ -308,12 +245,6 @@ const balances = fc.constantFrom<unknown>(
   2,
   null,
   undefined,
-);
-const STRAY_ROW = entryRow(
-  reversalKeyOf("mock", "dispute_1"),
-  "reversal",
-  1,
-  GRANT,
 );
 // No row here is the identical entry under another key: that is the block above. The stray reversal is another amount.
 const entryColumns = fc.constantFrom<Row>(

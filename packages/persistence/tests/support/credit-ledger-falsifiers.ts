@@ -7,17 +7,24 @@ import { fc } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
 import { spendCreditsStatement } from "../../src/credit-ledger-statements.js";
-import type {
-  CreditLedgerStore,
-  CreditReversalOutcome,
-  CreditSpendOutcome,
-} from "../../src/credit-ledger-store.js";
+import type { CreditLedgerStore } from "../../src/credit-ledger-store.js";
+import {
+  CASE_TIMEOUT_MS,
+  GRANT,
+  OTHER_SPEND,
+  RACE_TIMEOUT_MS,
+  SPEND,
+  counting,
+  creditAccountsOf,
+  failingAfterTheFirstCommit,
+  nameOf,
+  reversalOf,
+  spendOf,
+} from "./credit-ledger-race-fixtures.js";
+import type { Outcome } from "./credit-ledger-race-fixtures.js";
 import { newTestAccountId } from "./entitlement-test-rows.js";
 import { executorOf, storeOf } from "./neon-credit-ledger-subject.js";
-import type {
-  CreditLedgerDatabase,
-  Send,
-} from "./neon-credit-ledger-subject.js";
+import type { CreditLedgerDatabase } from "./neon-credit-ledger-subject.js";
 import {
   ownerRowsOf,
   plantCreditBalance,
@@ -26,29 +33,17 @@ import {
 } from "./plant-credit-grant.js";
 import type { OwnerAccountRows, PlantedAccount } from "./plant-credit-grant.js";
 
-/** The repetitions W2-3 and W2-4 name. */
+/** How often each race for one credit is run. */
 const RACE_ROUNDS = 50;
 /** The other races, which no criterion sizes. */
 const SHORT_RACE_ROUNDS = 10;
 const SEED = 20270101;
-/** 100 pairs, so 200 operations (W2-6). */
+/** 100 pairs, so 200 operations. */
 const SWEEP_PAIRS = 100;
-const RACE_TIMEOUT_MS = 300_000;
-const CASE_TIMEOUT_MS = 90_000;
-/** One above the lowest storable balance, so a reversal of 2 passes it (W2-10). */
+/** One above the lowest storable balance, so a reversal of 2 passes it. */
 const NEAR_LOWEST_BALANCE = -Number.MAX_SAFE_INTEGER + 1;
 
-const GRANT = grantKeyOf("mock", "pay_1");
-const SPEND = spendKeyOf("mint", "attempt-1");
-const OTHER_SPEND = spendKeyOf("copy", "attempt-2");
-const REVERSAL = reversalKeyOf("mock", "pay_1");
 const STRAY_REVERSAL = reversalKeyOf("mock", "dispute_1");
-
-type Outcome = CreditSpendOutcome | CreditReversalOutcome;
-
-function nameOf(outcome: Outcome): string {
-  return outcome.kind === "refused" ? outcome.code : outcome.kind;
-}
 
 /** What one round of a race left: the two answers in name order, and the rows the owner reads. */
 function summaryOf(outcomes: readonly Outcome[], rows: OwnerAccountRows) {
@@ -59,61 +54,11 @@ function summaryOf(outcomes: readonly Outcome[], rows: OwnerAccountRows) {
   };
 }
 
-/** Counts the sends, so a case can tell a call that read again from one answered by its first statement. */
-function counting(counter: { sends: number }) {
-  return (send: Send): Send =>
-    (statements, mode) => {
-      counter.sends += 1;
-      return send(statements, mode);
-    };
-}
-
-/** The first send reaches the database and commits; its reply is then lost (ADR 0197's S0.7 shape). */
-function losingTheFirstReply(counter: { sends: number }) {
-  return (send: Send): Send =>
-    async (statements, mode) => {
-      counter.sends += 1;
-      const reply = await send(statements, mode);
-      if (counter.sends === 1) {
-        throw new SyntaxError("Unexpected end of JSON input");
-      }
-      return reply;
-    };
-}
-
-/** The races and refusals of M22 W2 that only a real database can falsify (plan section 12.4). */
+/** The ledger's races and refusals that only a real database can falsify. */
 export function describeCreditLedgerFalsifiers(
   database: () => CreditLedgerDatabase,
 ): void {
-  const newAccount = (): PlantedAccount => ({
-    organizationId: database().organizations.a,
-    accountId: newTestAccountId(),
-  });
-
-  async function granted(credits: number): Promise<PlantedAccount> {
-    const account = newAccount();
-    await plantCreditGrant(database().ownerUrl, {
-      ...account,
-      idempotencyKey: GRANT,
-      credits,
-    });
-    return account;
-  }
-
-  const rowsOf = (account: PlantedAccount) =>
-    ownerRowsOf(database().ownerUrl, account);
-
-  const spendOf = (
-    { accountId }: PlantedAccount,
-    change: { idempotencyKey?: string; credits?: number; effectRef?: string },
-  ) => ({ accountId, idempotencyKey: SPEND, credits: 1, ...change });
-
-  const reversalOf = ({ accountId }: PlantedAccount, credits: number) => ({
-    accountId,
-    idempotencyKey: REVERSAL,
-    credits,
-    reversesKey: GRANT,
-  });
+  const { newAccount, granted, rowsOf } = creditAccountsOf(database);
 
   /** Runs `race` on fresh accounts and returns the rounds that did not leave `expected`. */
   async function roundsThatDiffer(
@@ -452,7 +397,13 @@ export function describeCreditLedgerFalsifiers(
       async (write) => {
         const account = await granted(5);
         const counter = { sends: 0 };
-        const store = storeOf(database(), "a", losingTheFirstReply(counter));
+        // The executor repeats this failure, as it does a reply lost in the shape ADR 0197 measured.
+        const lost = new SyntaxError("Unexpected end of JSON input");
+        const store = storeOf(
+          database(),
+          "a",
+          failingAfterTheFirstCommit(counter, lost),
+        );
 
         const outcome =
           write === "spend"

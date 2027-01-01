@@ -1,5 +1,5 @@
 // Against the application database, as the application role, once `0064`, `0065` and their grants are applied: the
-// W2-A contract and the ledger falsifiers over forced row security. The owner plants the grants and reads what the
+// store contract and the ledger falsifiers over forced row security. The owner plants the grants and reads what the
 // stores are judged by, through `requireTwoRoleConnections(…).ownerUrl`.
 import { afterAll, beforeAll, describe } from "vitest";
 

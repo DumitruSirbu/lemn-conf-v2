@@ -1,48 +1,32 @@
-// M22 W2-C, adversarial QA: what the contract and the falsifiers do not hold the ledger to. A double spend whose two
+// Adversarial QA: what the contract and the falsifiers do not hold the ledger to. A double spend whose two
 // calls are shown to overlap, two accounts of one organization under the same keys, many writers on one balance, and a
 // driver that fails after the commit. Each case writes only accounts of the file's own test organizations.
-import {
-  grantKeyOf,
-  reversalKeyOf,
-  spendKeyOf,
-} from "@lemnaria/configurator-domain";
+import { grantKeyOf, spendKeyOf } from "@lemnaria/configurator-domain";
 import { describe, expect, it } from "vitest";
 
 import { CreditLedgerStoreError } from "../../src/credit-ledger-store.js";
-import type {
-  CreditReversalOutcome,
-  CreditSpendOutcome,
-} from "../../src/credit-ledger-store.js";
-import { newTestAccountId } from "./entitlement-test-rows.js";
-import { storeOf } from "./neon-credit-ledger-subject.js";
-import type {
-  CreditLedgerDatabase,
-  Send,
-} from "./neon-credit-ledger-subject.js";
 import {
-  ownerRowsOf,
-  plantCreditBalance,
-  plantCreditGrant,
-  sentBehindTheLock,
-} from "./plant-credit-grant.js";
-import type { PlantedAccount } from "./plant-credit-grant.js";
+  CASE_TIMEOUT_MS,
+  GRANT,
+  OTHER_SPEND,
+  RACE_TIMEOUT_MS,
+  REVERSAL,
+  counting,
+  creditAccountsOf,
+  failingAfterTheFirstCommit,
+  nameOf,
+  reversalOf,
+  spendOf,
+} from "./credit-ledger-race-fixtures.js";
+import type { Outcome } from "./credit-ledger-race-fixtures.js";
+import { storeOf } from "./neon-credit-ledger-subject.js";
+import type { CreditLedgerDatabase } from "./neon-credit-ledger-subject.js";
+import { plantCreditBalance, sentBehindTheLock } from "./plant-credit-grant.js";
 
-const GRANT = grantKeyOf("mock", "pay_1");
 const OTHER_GRANT = grantKeyOf("mock", "pay_2");
-const SPEND = spendKeyOf("mint", "attempt-1");
-const OTHER_SPEND = spendKeyOf("copy", "attempt-2");
-const REVERSAL = reversalKeyOf("mock", "pay_1");
 
-const CASE_TIMEOUT_MS = 90_000;
-const RACE_TIMEOUT_MS = 300_000;
 const WRITERS = 12;
 const ROUNDS = 5;
-
-type Outcome = CreditSpendOutcome | CreditReversalOutcome;
-
-function nameOf(outcome: Outcome): string {
-  return outcome.kind === "refused" ? outcome.code : outcome.kind;
-}
 
 function tallyOf(outcomes: readonly Outcome[]): Record<string, number> {
   const tally: Record<string, number> = {};
@@ -59,61 +43,10 @@ function balancesAnswered(outcomes: readonly Outcome[]): number[] {
     .sort((a, b) => b - a);
 }
 
-function counting(counter: { sends: number }) {
-  return (send: Send): Send =>
-    (statements, mode) => {
-      counter.sends += 1;
-      return send(statements, mode);
-    };
-}
-
-/** The first send commits, and the caller gets a failure the executor does not repeat. */
-function failingAfterTheCommit(counter: { sends: number }) {
-  return (send: Send): Send =>
-    async (statements, mode) => {
-      counter.sends += 1;
-      const reply = await send(statements, mode);
-      if (counter.sends === 1) throw new TypeError("terminated");
-      return reply;
-    };
-}
-
 export function describeCreditLedgerAdversarialCases(
   database: () => CreditLedgerDatabase,
 ): void {
-  const newAccount = (): PlantedAccount => ({
-    organizationId: database().organizations.a,
-    accountId: newTestAccountId(),
-  });
-
-  async function grantTo(
-    account: PlantedAccount,
-    credits: number,
-    idempotencyKey = GRANT,
-  ): Promise<PlantedAccount> {
-    await plantCreditGrant(database().ownerUrl, {
-      ...account,
-      idempotencyKey,
-      credits,
-    });
-    return account;
-  }
-
-  const rowsOf = (account: PlantedAccount) =>
-    ownerRowsOf(database().ownerUrl, account);
-
-  const spendOf = (
-    { accountId }: PlantedAccount,
-    credits: number,
-    idempotencyKey = SPEND,
-  ) => ({ accountId, idempotencyKey, credits });
-
-  const reversalOf = ({ accountId }: PlantedAccount, credits: number) => ({
-    accountId,
-    idempotencyKey: REVERSAL,
-    credits,
-    reversesKey: GRANT,
-  });
+  const { newAccount, grantTo, granted, rowsOf } = creditAccountsOf(database);
 
   // The existing held-lock cases wait behind the same key, or behind a write that leaves enough. These wait behind one
   // that does not, so the predicate is judged on the balance the lock returns and not on the snapshot's.
@@ -121,7 +54,7 @@ export function describeCreditLedgerAdversarialCases(
     it(
       "is short when another key took the last credit while it waited",
       async () => {
-        const account = await grantTo(newAccount(), 1);
+        const account = await granted(1);
         const counter = { sends: 0 };
         const entry = { ...account, idempotencyKey: OTHER_SPEND, credits: 1 };
 
@@ -130,7 +63,7 @@ export function describeCreditLedgerAdversarialCases(
           { kind: "spend", entry },
           () =>
             storeOf(database(), "a", counting(counter)).spend(
-              spendOf(account, 1),
+              spendOf(account, { credits: 1 }),
             ),
         );
 
@@ -146,7 +79,7 @@ export function describeCreditLedgerAdversarialCases(
     it(
       "is short when the grant was reversed while it waited",
       async () => {
-        const account = await grantTo(newAccount(), 5);
+        const account = await granted(5);
         const entry = {
           ...account,
           idempotencyKey: REVERSAL,
@@ -157,7 +90,7 @@ export function describeCreditLedgerAdversarialCases(
         const outcome = await sentBehindTheLock(
           database().ownerUrl,
           { kind: "reversal", entry },
-          () => storeOf(database()).spend(spendOf(account, 1)),
+          () => storeOf(database()).spend(spendOf(account, { credits: 1 })),
         );
 
         expect(nameOf(outcome)).toBe("INSUFFICIENT_CREDIT");
@@ -169,13 +102,13 @@ export function describeCreditLedgerAdversarialCases(
     it(
       "is covered by a grant committed while it waited",
       async () => {
-        const account = await grantTo(newAccount(), 1);
+        const account = await granted(1);
         const entry = { ...account, idempotencyKey: OTHER_GRANT, credits: 4 };
 
         const outcome = await sentBehindTheLock(
           database().ownerUrl,
           { kind: "grant", entry },
-          () => storeOf(database()).spend(spendOf(account, 3)),
+          () => storeOf(database()).spend(spendOf(account, { credits: 3 })),
         );
 
         expect(outcome).toEqual({ kind: "appended", balanceAfter: 2 });
@@ -183,7 +116,9 @@ export function describeCreditLedgerAdversarialCases(
       },
       CASE_TIMEOUT_MS,
     );
+  });
 
+  describe("qa: a reversal that waited for the balance row is judged on what it then holds", () => {
     // The held reversal case commits another key, which conflicts on the one-per-grant index. This one commits the
     // call's own key, which conflicts on the primary key.
     it.each([
@@ -192,7 +127,7 @@ export function describeCreditLedgerAdversarialCases(
     ])(
       "meets the reversal under its own key committed while it waited and %s",
       async (_label, asked, expected) => {
-        const account = await grantTo(newAccount(), 5);
+        const account = await granted(5);
         const counter = { sends: 0 };
         const entry = {
           ...account,
@@ -223,8 +158,8 @@ export function describeCreditLedgerAdversarialCases(
   // Row security separates organizations, never two accounts of one: only the `account_id` predicates do.
   describe("qa: two accounts of one organization under the same keys", () => {
     async function twoAccounts(credits: number) {
-      const first = await grantTo(newAccount(), credits);
-      const second = await grantTo(newAccount(), credits);
+      const first = await granted(credits);
+      const second = await granted(credits);
       return [first, second] as const;
     }
 
@@ -235,8 +170,8 @@ export function describeCreditLedgerAdversarialCases(
         const store = storeOf(database());
 
         const outcomes = [
-          await store.spend(spendOf(first, 2)),
-          await store.spend(spendOf(second, 3)),
+          await store.spend(spendOf(first, { credits: 2 })),
+          await store.spend(spendOf(second, { credits: 3 })),
         ];
 
         expect(outcomes).toEqual([
@@ -274,12 +209,15 @@ export function describeCreditLedgerAdversarialCases(
     it(
       "cannot reverse the other's grant, nor spend the other's credits",
       async () => {
-        const rich = await grantTo(newAccount(), 100);
-        const poor = await grantTo(newAccount(), 1, OTHER_GRANT);
+        const rich = await granted(100);
+        const poor = await grantTo(newAccount(), {
+          credits: 1,
+          idempotencyKey: OTHER_GRANT,
+        });
         const store = storeOf(database());
 
         const reversed = await store.reverse(reversalOf(poor, 1));
-        const spent = await store.spend(spendOf(poor, 2));
+        const spent = await store.spend(spendOf(poor, { credits: 2 }));
 
         expect(nameOf(reversed)).toBe("UNKNOWN_GRANT");
         expect(nameOf(spent)).toBe("INSUFFICIENT_CREDIT");
@@ -294,19 +232,22 @@ export function describeCreditLedgerAdversarialCases(
     it(
       "keep another organization from reversing or replaying them, although its account has a balance",
       async () => {
-        const held = await grantTo(newAccount(), 5);
-        await storeOf(database()).spend(spendOf(held, 2));
+        const held = await granted(5);
+        await storeOf(database()).spend(spendOf(held, { credits: 2 }));
         const rivalAccount = {
           organizationId: database().organizations.b,
           accountId: held.accountId,
         };
-        await grantTo(rivalAccount, 1, OTHER_GRANT);
+        await grantTo(rivalAccount, {
+          credits: 1,
+          idempotencyKey: OTHER_GRANT,
+        });
         const before = await rowsOf(held);
         const rival = storeOf(database(), "b");
 
         const reversed = await rival.reverse(reversalOf(held, 1));
-        const short = await rival.spend(spendOf(held, 2));
-        const own = await rival.spend(spendOf(held, 1));
+        const short = await rival.spend(spendOf(held, { credits: 2 }));
+        const own = await rival.spend(spendOf(held, { credits: 1 }));
 
         expect(nameOf(reversed)).toBe("UNKNOWN_GRANT");
         expect(nameOf(short)).toBe("INSUFFICIENT_CREDIT");
@@ -322,12 +263,15 @@ export function describeCreditLedgerAdversarialCases(
       "append exactly as many spends as the balance covers, each leaving a balance of its own",
       async () => {
         for (let round = 0; round < ROUNDS; round += 1) {
-          const account = await grantTo(newAccount(), 3);
+          const account = await granted(3);
 
           const outcomes = await Promise.all(
             Array.from({ length: WRITERS }, (_unused, index) =>
               storeOf(database()).spend(
-                spendOf(account, 1, spendKeyOf("pass", `w-${String(index)}`)),
+                spendOf(account, {
+                  credits: 1,
+                  idempotencyKey: spendKeyOf("pass", `w-${String(index)}`),
+                }),
               ),
             ),
           );
@@ -350,12 +294,12 @@ export function describeCreditLedgerAdversarialCases(
       async (credits) => {
         const counter = { sends: 0 };
         for (let round = 0; round < ROUNDS; round += 1) {
-          const account = await grantTo(newAccount(), credits);
+          const account = await granted(credits);
 
           const outcomes = await Promise.all(
             Array.from({ length: WRITERS }, () =>
               storeOf(database(), "a", counting(counter)).spend(
-                spendOf(account, 1),
+                spendOf(account, { credits: 1 }),
               ),
             ),
           );
@@ -379,13 +323,16 @@ export function describeCreditLedgerAdversarialCases(
       "never let a spend leave a balance below zero while the grant is being reversed",
       async () => {
         for (let round = 0; round < ROUNDS; round += 1) {
-          const account = await grantTo(newAccount(), 5);
+          const account = await granted(5);
 
           const [reversed, ...spends] = await Promise.all([
             storeOf(database()).reverse(reversalOf(account, 5)),
             ...Array.from({ length: 8 }, (_unused, index) =>
               storeOf(database()).spend(
-                spendOf(account, 1, spendKeyOf("pass", `r-${String(index)}`)),
+                spendOf(account, {
+                  credits: 1,
+                  idempotencyKey: spendKeyOf("pass", `r-${String(index)}`),
+                }),
               ),
             ),
           ]);
@@ -411,11 +358,11 @@ export function describeCreditLedgerAdversarialCases(
       "under one key, one amount never covered, append the covered one alone and claim nothing for the other",
       async () => {
         for (let round = 0; round < ROUNDS * 2; round += 1) {
-          const account = await grantTo(newAccount(), 5);
+          const account = await granted(5);
 
           const [covered, never] = await Promise.all([
-            storeOf(database()).spend(spendOf(account, 4)),
-            storeOf(database()).spend(spendOf(account, 6)),
+            storeOf(database()).spend(spendOf(account, { credits: 4 })),
+            storeOf(database()).spend(spendOf(account, { credits: 6 })),
           ]);
 
           expect(nameOf(covered)).toBe("appended");
@@ -435,13 +382,13 @@ export function describeCreditLedgerAdversarialCases(
     it(
       "reads, spends and reverses exactly at the highest storable balance",
       async () => {
-        const account = await grantTo(newAccount(), 5);
+        const account = await granted(5);
         const balance = Number.MAX_SAFE_INTEGER;
         await plantCreditBalance(database().ownerUrl, { ...account, balance });
         const store = storeOf(database());
 
         const read = await store.readBalance(account.accountId);
-        const spent = await store.spend(spendOf(account, 1));
+        const spent = await store.spend(spendOf(account, { credits: 1 }));
         const reversed = await store.reverse(reversalOf(account, 5));
 
         expect(read).toBe(balance);
@@ -459,12 +406,18 @@ export function describeCreditLedgerAdversarialCases(
     it.each(["spend", "reversal"] as const)(
       "throws for a %s whose reply was lost after the commit, and replays it when the caller sends it again",
       async (write) => {
-        const account = await grantTo(newAccount(), 5);
+        const account = await granted(5);
         const counter = { sends: 0 };
-        const store = storeOf(database(), "a", failingAfterTheCommit(counter));
+        // The executor does not repeat this failure.
+        const cut = new TypeError("terminated");
+        const store = storeOf(
+          database(),
+          "a",
+          failingAfterTheFirstCommit(counter, cut),
+        );
         const send = (): Promise<Outcome> =>
           write === "spend"
-            ? store.spend(spendOf(account, 5))
+            ? store.spend(spendOf(account, { credits: 5 }))
             : store.reverse(reversalOf(account, 5));
 
         await expect(send()).rejects.toThrow(CreditLedgerStoreError);

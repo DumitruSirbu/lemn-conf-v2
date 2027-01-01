@@ -1,4 +1,4 @@
-// M22's ledger falsifiers (plan section 12.4) over separate executors, so each call is its own HTTP transaction. It
+// The ledger falsifiers over separate executors, so each call is its own HTTP transaction. It
 // connects as the owner; the application-role file beside it runs the same cases as the application role.
 import { afterAll, beforeAll, describe } from "vitest";
 

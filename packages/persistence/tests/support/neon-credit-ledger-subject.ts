@@ -55,7 +55,7 @@ export function storeOf(
   return new NeonCreditLedgerStore(executorOf(database, organization, around));
 }
 
-/** The W2-A contract's subject over Neon. `database` is read in each case, after the file's `beforeAll` made it. */
+/** The store contract's subject over Neon. `database` is read in each case, after the file's `beforeAll` made it. */
 export function neonCreditLedgerSubject(
   database: () => CreditLedgerDatabase,
 ): CreditLedgerStoreContractSubject {

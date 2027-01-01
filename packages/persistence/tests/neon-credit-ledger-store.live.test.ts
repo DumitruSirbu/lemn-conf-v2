@@ -1,4 +1,4 @@
-// The W2-A contract on `NeonCreditLedgerStore`, over two organizations this file creates. It connects as the owner,
+// The store contract on `NeonCreditLedgerStore`, over two organizations this file creates. It connects as the owner,
 // which bypasses row security, so it shows the statements' behaviour and not isolation: that is the application-role
 // file beside it.
 import { afterAll, beforeAll, describe } from "vitest";

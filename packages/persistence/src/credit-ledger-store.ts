@@ -130,6 +130,15 @@ export function refusedWrite(code: CreditLedgerRefusalCode): {
   return { kind: "refused", code };
 }
 
+/** The entry a reversal request writes. */
+export function reversalEntryOf({
+  idempotencyKey,
+  credits,
+  reversesKey,
+}: CreditReversalRequest): CreditReversal {
+  return { kind: "reversal", idempotencyKey, credits, reversesKey };
+}
+
 /** What a write under a key the ledger already holds answers: nothing is appended. */
 export function answerForHeldEntry<
   Entry extends StoredCreditSpend | CreditReversal,
