@@ -566,6 +566,16 @@ describe("the balance's range check", () => {
     expect(reversed).toEqual(refused("BALANCE_OUT_OF_RANGE"));
   });
 
+  it("is not claimed for its name under another code", async () => {
+    const violation = thrown(
+      driverError("23505", "credit_balances_balance_is_safe"),
+    );
+
+    const spending = storeAnswering(violation).store.spend(spendRequest);
+
+    await expect(spending).rejects.toThrow(CreditLedgerStoreError);
+  });
+
   it("is not claimed for another check's violation", async () => {
     const violation = thrown(
       driverError("23514", "credit_ledger_entries_credits_in_range"),

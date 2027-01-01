@@ -1,5 +1,5 @@
-// Adversarial QA of M22 W2-E as the application role under forced row security: the same counterexamples, matrix and
-// seeded sequences. The owner plants balances and reads which organization holds an event.
+// Adversarial QA of intents, events and settlement as the application role under forced row security: the same
+// counterexamples, matrix and seeded sequences. The owner plants balances and reads which organization holds an event.
 import { afterAll, beforeAll, describe } from "vitest";
 
 import type { CreditLedgerDatabase } from "./support/neon-credit-ledger-subject.js";

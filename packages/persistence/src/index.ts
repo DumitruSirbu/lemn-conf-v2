@@ -190,6 +190,8 @@ export type {
 export { FakeBillingTables } from "./fake-billing-tables.js";
 export type {
   FakeBillingAccount,
+  FakeEventKey,
+  FakeIntentKey,
   FakeLedgerAppend,
 } from "./fake-billing-tables.js";
 export { FakeCreditLedgerStore } from "./fake-credit-ledger-store.js";
@@ -211,7 +213,6 @@ export type {
   StoredPaymentIntent,
   UnledgeredStatus,
 } from "./payment-intent-store.js";
-export { settlementStatements } from "./payment-intent-statements.js";
 export { NeonPaymentIntentStore } from "./neon-payment-intent-store.js";
 export { FakePaymentIntentStore } from "./fake-payment-intent-store.js";
 // The expiry of an account's premium pass.

@@ -8,6 +8,7 @@ import type {
   ProviderEvent,
 } from "@lemnaria/configurator-domain";
 
+import { isBalanceOutOfRange } from "./balance-range-violation.js";
 import { readInt8Text } from "./credit-ledger-store.js";
 import type { Row } from "./neon-row-guards.js";
 import {
@@ -53,10 +54,6 @@ import type {
   StatementListBuilder,
 } from "./scoped-executor.js";
 
-/** The check a balance past the safe-integer range fails (`0065`). */
-const BALANCE_RANGE_CONSTRAINT = "credit_balances_balance_is_safe";
-/** SQLSTATE class 23's check violation. */
-const CHECK_VIOLATION = "23514";
 /** The global key of `0066`: one provider payment is one intent, whichever organization holds it. */
 const PAYMENT_ID_CONSTRAINT = "payment_intents_provider_payment_id_is_unique";
 
@@ -216,11 +213,6 @@ function refusedSettlement(failure: unknown): SettlementOutcome {
     return { kind: "refused", code: "BALANCE_OUT_OF_RANGE" };
   }
   throw storeFailureFrom("settle a provider event", failure);
-}
-
-function isBalanceOutOfRange(failure: unknown): boolean {
-  const { code, constraint } = failureFactsOf(failure);
-  return code === CHECK_VIOLATION && constraint === BALANCE_RANGE_CONSTRAINT;
 }
 
 /** The replies are the dedupe insert's, the transition's, the ledger statement's where there is one, and the read's. */

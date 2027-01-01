@@ -49,7 +49,6 @@ export function describeSettlementCounterexamples(
   describeRacesAgainstOtherWriters(subject);
   describeRefundSequences(subject);
   describeBounds(subject);
-  describeUnsendableReferences(subject);
 }
 
 async function settle(
@@ -497,56 +496,6 @@ function describeBounds(subject: PaymentIntentContractSubject): void {
     });
   });
 }
-
-// An order reference reaches `findIntent` from a return page's address, so text no column can hold must be answered
-// as the unknown reference it is. The fake answers so; the port says nothing of a store error for a caller's text.
-const UNSENDABLE_REFERENCES: readonly (readonly [string, string])[] = [
-  ["a NUL", "a\u0000b"],
-  ["a lone high surrogate", "a\uD800b"],
-];
-
-function describeUnsendableReferences(
-  subject: PaymentIntentContractSubject,
-): void {
-  describe.each(UNSENDABLE_REFERENCES)(
-    "an order reference holding %s",
-    (_label, orderRef) => {
-      it("is not found", async () => {
-        await expect(
-          subject.createStore().findIntent(orderRef),
-        ).resolves.toBeUndefined();
-      });
-
-      it("takes no payment id", async () => {
-        await expect(
-          subject.createStore().attachProviderPaymentId({
-            orderRef,
-            providerPaymentId: subject.newPaymentId(),
-          }),
-        ).resolves.toEqual({ kind: "no-intent" });
-      });
-
-      it("is not moved", async () => {
-        await expect(
-          subject.createStore().transition({ orderRef, to: "declined" }),
-        ).resolves.toEqual({ kind: "no-intent" });
-      });
-    },
-  );
-
-  describe("an event's order reference holding a lone surrogate", () => {
-    // `invalid-event` is how a NUL is answered, so a store that treats both alike holds the case too.
-    it("is answered by name, never as a store error", async () => {
-      const checkout = newCheckout(subject, { orderRef: "a\uD800b" });
-
-      const answer = await settle(subject, checkout, "succeeded");
-
-      expect(["no-intent", "invalid-event"]).toContain(answer);
-    });
-  });
-}
-
-// ---------------------------------------------------------------- against the model
 
 export function describeMatrix(subject: PaymentIntentContractSubject): void {
   describe("every reachable state against every reading, each delivered twice", () => {

@@ -6,6 +6,7 @@ import {
 import type { CreditReversal } from "@lemnaria/configurator-domain";
 
 import { requireAccountIdShape } from "./account-id-shape.js";
+import { isBalanceOutOfRange } from "./balance-range-violation.js";
 import {
   creditBalanceStatement,
   creditEntryStatement,
@@ -43,9 +44,6 @@ import type {
   ScopedExecutor,
   StatementBuilder,
 } from "./scoped-executor.js";
-
-/** The check a balance past the safe-integer range fails (`0065`). */
-const BALANCE_RANGE_CONSTRAINT = "credit_balances_balance_is_safe";
 
 // A stricter level raises on a concurrent conflict, and each read again relies on the newest-version lock of this one.
 // Every write keeps the default repeat policy: each is keyed, so a re-sent committed write answers `existing`.
@@ -230,7 +228,7 @@ export class NeonCreditLedgerStore implements CreditLedgerStore {
     try {
       rows = await this.executor.queryOne(build, READ_COMMITTED);
     } catch (failure) {
-      if (failureFactsOf(failure).constraint === BALANCE_RANGE_CONSTRAINT) {
+      if (isBalanceOutOfRange(failure)) {
         return { outcome: "out_of_range" };
       }
       throw storeFailureFrom(operation, failure);

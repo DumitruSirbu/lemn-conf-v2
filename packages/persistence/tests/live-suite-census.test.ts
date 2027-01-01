@@ -914,7 +914,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "M22 W2-E: races settlements of one payment against each other and against reverse() over separate executors for two organizations it creates under the marker m22-settle-live- (ids from 3, never organizations 1 or 2), holds one of their balance rows locked in a transaction of its own while a call waits, plants intent statuses as the owner, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+      "M22 W2-E: races settlements of one payment against each other and against reverse() over separate executors for two organizations it creates under the marker m22-settle-live- (ids from 3, never organizations 1 or 2), holds one of their balance rows, or one of their intent rows under an uncommitted settlement's writes, in a transaction of its own while a call waits, plants intent statuses as the owner, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
   },
   "payment-intent-store.application-role.test.ts": {
     gate: "DATABASE_URL",

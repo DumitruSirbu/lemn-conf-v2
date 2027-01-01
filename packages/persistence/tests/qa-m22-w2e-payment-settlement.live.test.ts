@@ -1,6 +1,7 @@
-// Adversarial QA of M22 W2-E on a real database: the shared counterexamples on `NeonPaymentIntentStore`, and the same
-// matrix and seeded sequences the fake answers, held to the same model. It connects as the owner, so it shows the
-// statements' behaviour and not isolation: that is the application-role file beside it.
+// Adversarial QA of intents, events and settlement on a real database: the shared counterexamples on
+// `NeonPaymentIntentStore`, and the same matrix and seeded sequences the fake answers, held to the same model. It
+// connects as the owner, so it shows the statements' behaviour and not isolation: that is the application-role file
+// beside it.
 import { afterAll, beforeAll, describe } from "vitest";
 
 import {

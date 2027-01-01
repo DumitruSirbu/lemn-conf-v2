@@ -74,8 +74,9 @@ export interface MoveOutcome {
 
 /**
  * `recorded`: a `pending` or `declined` reading, or a `refunded` one of a payment nothing was granted for.
- * `already-settled`: the intent already holds what the reading reports. `partial-reversal-held`: the payment is
- * refunded and the ledger holds a smaller reversal of its grant, so credits of it remain.
+ * `already-settled`: the intent already holds what the reading reports, or this call moved it to `refunded` and its
+ * grant had already been reversed in full through `reverse()`. `partial-reversal-held`: the payment is refunded and the
+ * ledger holds a smaller reversal of its grant, so credits of it remain.
  */
 export type SettlementKind =
   | "granted"

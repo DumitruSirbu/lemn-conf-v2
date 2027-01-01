@@ -1,29 +1,18 @@
-// Adversarial QA of M22 W2-E with no database: the shared counterexamples on the fake, the fake against a model of the
-// plan, the Neon store's naming of failures and reading of rows over a scripted driver, and the code's shapes against
-// the columns' checks.
+// Adversarial QA of intents, events and settlement with no database: the shared counterexamples on the fake, the fake
+// against a model of the plan, the Neon store's naming of failures and reading of rows over a scripted driver, and the
+// code's shapes against the columns' checks.
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { fc } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
-import { FakeBillingTables } from "../src/fake-billing-tables.js";
-import { FakeCreditLedgerStore } from "../src/fake-credit-ledger-store.js";
-import { FakePaymentIntentStore } from "../src/fake-payment-intent-store.js";
-import { generateAccountId } from "../src/generate-account-id.js";
 import {
   PaymentIntentStoreError,
   isSettleableEvent,
   requireIntentRequest,
 } from "../src/payment-intent-store.js";
-import {
-  FAKE_ORGANIZATION_A,
-  FAKE_ORGANIZATION_B,
-} from "./support/fake-organizations.js";
-import type {
-  PaymentHolder,
-  PaymentIntentContractSubject,
-} from "./support/payment-intent-fixtures.js";
+import { fakePaymentIntentSubject } from "./support/fake-payment-intent-subject.js";
 import {
   describeMatrix,
   describeSequences,
@@ -44,42 +33,9 @@ import {
 } from "./support/scripted-payment-intents.js";
 
 const SEED = 20270101;
-const ORGANIZATION_OF: Record<PaymentHolder, typeof FAKE_ORGANIZATION_A> = {
-  own: FAKE_ORGANIZATION_A,
-  rival: FAKE_ORGANIZATION_B,
-};
-
-function fakeSubject(): PaymentIntentContractSubject {
-  const tables = new FakeBillingTables();
-  return {
-    createStore: () => new FakePaymentIntentStore(FAKE_ORGANIZATION_A, tables),
-    createRivalStore: () =>
-      new FakePaymentIntentStore(FAKE_ORGANIZATION_B, tables),
-    createLedger: (holder) =>
-      new FakeCreditLedgerStore(ORGANIZATION_OF[holder], tables),
-    newAccountId: generateAccountId,
-    newOrderRef: generateAccountId,
-    newPaymentId: () => `pay_${generateAccountId()}`,
-    plantBalance: (accountId, balance) => {
-      tables.plantBalance(
-        { organizationId: FAKE_ORGANIZATION_A, accountId },
-        balance,
-      );
-      return Promise.resolve();
-    },
-    eventHolderOf: (event) => {
-      const organizationId = tables.eventHolderOf(event);
-      return Promise.resolve(
-        (["own", "rival"] as const).find(
-          (side) => ORGANIZATION_OF[side] === organizationId,
-        ),
-      );
-    },
-  };
-}
 
 describe("FakePaymentIntentStore, counterexamples", () => {
-  const subject = fakeSubject();
+  const subject = fakePaymentIntentSubject();
 
   describeSettlementCounterexamples(subject);
   describeMatrix(subject);
@@ -115,8 +71,6 @@ describe("the sequences above are not vacuous", () => {
     ]);
   });
 });
-
-// ---------------------------------------------------------------- the names of failures
 
 const PAYMENT_ID_KEY = "payment_intents_provider_payment_id_is_unique";
 const BALANCE_CHECK = "credit_balances_balance_is_safe";
@@ -189,8 +143,6 @@ describe("the Neon store names a failure by its own constraint only", () => {
   });
 });
 
-// ---------------------------------------------------------------- rows read back
-
 const DECIMAL_OF_A_SAFE_INTEGER = /^[1-9][0-9]*$/;
 
 async function readOf(change: Record<string, unknown>) {
@@ -252,8 +204,6 @@ describe("an intent row read back", () => {
     expect(await readOf(change)).toBeInstanceOf(PaymentIntentStoreError);
   });
 });
-
-// ---------------------------------------------------------------- the code's shapes and the columns'
 
 const MIGRATIONS = resolve(import.meta.dirname, "../src/migrations");
 

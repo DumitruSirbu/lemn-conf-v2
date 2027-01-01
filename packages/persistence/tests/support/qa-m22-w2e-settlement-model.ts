@@ -1,6 +1,6 @@
-// Adversarial QA: a second, independent statement of what M22 §12.2 D11/D12 and §12.12/§12.13 say a payment does, and a
-// runner that plays one script on a store and on this model. It imports no rule from the code under test: not
-// `judgeSettlement`, not `isAllowedIntentTransition`. The two stores share both, so their agreeing proves neither.
+// Adversarial QA: a second, independent statement of what the plan says a payment does, and a runner that plays one
+// script on a store and on this model. It imports no rule from the code under test: not `judgeSettlement`, not
+// `isAllowedIntentTransition`. The two stores share both, so their agreeing proves neither.
 import { grantKeyOf, reversalKeyOf } from "@lemnaria/configurator-domain";
 import type {
   IntentStatus,
@@ -109,8 +109,6 @@ function moneyOf(
 function slotOf(org: PaymentHolder, ref: Reference): Slot | undefined {
   return SLOTS.find((slot) => slot.org === org && slot.ref === ref);
 }
-
-// ---------------------------------------------------------------- the model
 
 interface ModelIntent {
   readonly slot: Slot;
@@ -297,8 +295,6 @@ class Model {
   }
 }
 
-// ---------------------------------------------------------------- the store
-
 export interface Observation {
   readonly intents: readonly {
     readonly status: IntentStatus | undefined;
@@ -466,8 +462,6 @@ async function observe(
   );
   return { intents, ledgers, events };
 }
-
-// ---------------------------------------------------------------- the matrix
 
 const settleFirst = (
   status: PaymentStatus,
