@@ -1252,13 +1252,17 @@ pairs).
   `provider-mismatch`, with a contract case. This adds to D11's conditions and to its list of outcomes.
 - **Nothing is gated on the dedupe insert.** Neither the transition nor the grant waits for statement (1) to return a
   row. The event key is global (`provider_events_pkey` on `(provider, dedupe_key)`), and an event is recorded even when
-  it moves nothing, so a recorded key says only that the key was seen. This narrows D11's *"the store tells what this
-  call did from the rows of (1) and (3)"*: the outcome is never read from (1). Two cases hold it:
+  it moves nothing, so a recorded key says only that the key was seen, not that the event settled. This narrows D11's
+  *"the store tells what this call did from the rows of (1) and (3)"*: row (1) alone never answers `already-settled`.
+  Two cases hold it:
   - the same event settled under organization B (which answers `no-intent` and records it) and then under A still
     grants A;
   - an event that was refused and is delivered again is judged again.
 - **A repeat of a refusal is the same refusal.** A repeated `no-intent` or `money-mismatch` answers that again, never
   `already-settled`. W2-16's *"every call but one answers `already-settled`"* is about an event that did settle.
+- **Not ruled yet:** what a repeated `declined` answers, or a repeated `refunded` of an intent that went
+  `pending → refunded`. No ledger entry shows that either was handled, and the transition alone would answer
+  `transition-refused`. The coordinator rules on it before W2-E writes its contract cases.
 - **The payment id is guarded in the statement.** Every `UPDATE` that touches `provider_payment_id` carries
   `provider_payment_id is null or provider_payment_id = <id>` in its own `where`, so the database decides and no earlier
   read does. The column grant lets a stored id be changed, so nothing else stops it. Two cases hold it: two concurrent
