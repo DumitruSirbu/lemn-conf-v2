@@ -171,14 +171,18 @@ export async function ownerRowsOf(
 
 /** What another writer commits while a call waits for the account's balance row. */
 export type CommittedBehindTheLock =
-  | { readonly grant: PlantedEntry }
-  | { readonly spend: PlantedEntry }
-  | { readonly reversal: PlantedReversalEntry };
+  | { readonly kind: "grant" | "spend"; readonly entry: PlantedEntry }
+  | { readonly kind: "reversal"; readonly entry: PlantedReversalEntry };
 
 function writesBehindTheLock(committed: CommittedBehindTheLock): Write[] {
-  if ("grant" in committed) return grantWrites(committed.grant);
-  if ("spend" in committed) return spendWrites(committed.spend);
-  return reversalWrites(committed.reversal);
+  switch (committed.kind) {
+    case "grant":
+      return grantWrites(committed.entry);
+    case "spend":
+      return spendWrites(committed.entry);
+    case "reversal":
+      return reversalWrites(committed.entry);
+  }
 }
 
 /**
@@ -191,8 +195,7 @@ export async function sentBehindTheLock<Outcome>(
   committed: CommittedBehindTheLock,
   call: () => Promise<Outcome>,
 ): Promise<Outcome> {
-  const [account] = Object.values(committed) as PlantedAccount[];
-  if (account === undefined) throw new Error("nothing to commit was named");
+  const account = committed.entry;
   assertPlantableOrganization(account.organizationId);
   const holder = new Client(ownerUrl);
   await holder.connect();

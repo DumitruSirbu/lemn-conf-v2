@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { spendCreditsStatement } from "../../src/credit-ledger-statements.js";
 import type {
+  CreditLedgerStore,
   CreditReversalOutcome,
   CreditSpendOutcome,
 } from "../../src/credit-ledger-store.js";
@@ -34,7 +35,7 @@ const SEED = 20270101;
 const SWEEP_PAIRS = 100;
 const RACE_TIMEOUT_MS = 300_000;
 const CASE_TIMEOUT_MS = 90_000;
-/** Two below the lowest storable balance, less the one the reversal may still take. */
+/** One above the lowest storable balance, so a reversal of 2 passes it (W2-10). */
 const NEAR_LOWEST_BALANCE = -Number.MAX_SAFE_INTEGER + 1;
 
 const GRANT = grantKeyOf("mock", "pay_1");
@@ -191,39 +192,28 @@ export function describeCreditLedgerFalsifiers(
       RACE_TIMEOUT_MS,
     );
 
-    it.each([
-      ["the balance covers both", 5, 3],
-      ["the balance covers only the winner", 1, -1],
-    ])(
-      "under one key for different amounts, where %s, are one append and one conflict",
-      async (_label, credits) => {
-        const differing = await roundsThatDiffer(
-          SHORT_RACE_ROUNDS,
-          {
-            outcomes: ["IDEMPOTENCY_CONFLICT", "appended"],
-            balance: 0,
-            entries: 2,
-          },
-          async () => {
-            const account = await granted(credits);
-            const amounts = [credits, credits === 1 ? 2 : credits - 1];
-            const outcomes = await Promise.all(
-              amounts.map((amount) =>
-                storeOf(database()).spend(
-                  spendOf(account, { credits: amount }),
-                ),
-              ),
-            );
-            const rows = await rowsOf(account);
-            // Whichever won, the balance is the grant less its one spend.
-            const spent = rows.entries.find(({ kind }) => kind === "spend");
-            const balance =
-              (rows.balance ?? 0) - credits + (spent?.credits ?? 0);
-            return summaryOf(outcomes, { ...rows, balance });
-          },
-        );
+    // Either amount alone is covered, so whichever locks first appends and the other meets its entry. An amount the
+    // balance never covers has no fixed answer in a race: it is in the held case below.
+    it(
+      "under one key for different amounts are one append and one conflict",
+      async () => {
+        for (let round = 0; round < SHORT_RACE_ROUNDS; round += 1) {
+          const account = await granted(5);
+          const outcomes = await Promise.all(
+            [5, 4].map((credits) =>
+              storeOf(database()).spend(spendOf(account, { credits })),
+            ),
+          );
 
-        expect(differing).toEqual([]);
+          const rows = await rowsOf(account);
+          const stored = rows.entries.find(({ kind }) => kind === "spend");
+          expect(outcomes.map(nameOf).sort()).toEqual([
+            "IDEMPOTENCY_CONFLICT",
+            "appended",
+          ]);
+          expect(rows.entries).toHaveLength(2);
+          expect(rows.balance).toBe(5 - (stored?.credits ?? 0));
+        }
       },
       RACE_TIMEOUT_MS,
     );
@@ -251,24 +241,26 @@ export function describeCreditLedgerFalsifiers(
     );
 
     it.each([
-      ["the balance is then short", 1],
-      ["the balance still covers it", 2],
+      ["replays it, where the balance is then short", 1, 1, "replayed"],
+      ["replays it, where the balance still covers it", 2, 1, "replayed"],
+      ["conflicts with it, for another amount", 1, 2, "IDEMPOTENCY_CONFLICT"],
     ])(
-      "replays a spend committed after its snapshot, where %s",
-      async (_label, credits) => {
+      "meets a spend committed after its snapshot and %s",
+      async (_label, credits, asked, expected) => {
         const account = await granted(credits);
         const counter = { sends: 0 };
+        const entry = { ...account, idempotencyKey: SPEND, credits: 1 };
 
         const outcome = await sentBehindTheLock(
           database().ownerUrl,
-          { spend: { ...account, idempotencyKey: SPEND, credits: 1 } },
+          { kind: "spend", entry },
           () =>
             storeOf(database(), "a", counting(counter)).spend(
-              spendOf(account, {}),
+              spendOf(account, { credits: asked }),
             ),
         );
 
-        expect(nameOf(outcome)).toBe("replayed");
+        expect(nameOf(outcome)).toBe(expected);
         expect(counter.sends).toBe(2);
         expect((await rowsOf(account)).balance).toBe(credits - 1);
       },
@@ -312,7 +304,8 @@ export function describeCreditLedgerFalsifiers(
         const outcome = await sentBehindTheLock(
           database().ownerUrl,
           {
-            reversal: {
+            kind: "reversal",
+            entry: {
               ...account,
               idempotencyKey: STRAY_REVERSAL,
               credits: 2,
@@ -345,7 +338,10 @@ export function describeCreditLedgerFalsifiers(
 
         const outcome = await sentBehindTheLock(
           database().ownerUrl,
-          { grant: { ...account, idempotencyKey: GRANT, credits: 4 } },
+          {
+            kind: "grant",
+            entry: { ...account, idempotencyKey: GRANT, credits: 4 },
+          },
           () =>
             storeOf(database(), "a", counting(counter)).reverse(
               reversalOf(account, 4),
@@ -489,6 +485,25 @@ const pairs: fc.Arbitrary<readonly [Operation, Operation]> = fc.oneof(
   },
 );
 
+/** A drawn spend or reversal, sent by a store of its own. */
+async function writeThrough(
+  store: CreditLedgerStore,
+  accountId: string,
+  operation: Exclude<Operation, { kind: "grant" }>,
+): Promise<{ idempotencyKey: string; outcome: Outcome }> {
+  const { credits } = operation;
+  if (operation.kind === "spend") {
+    const idempotencyKey = spendKeyOf("pass", String(operation.key));
+    const request = { accountId, idempotencyKey, credits };
+    return { idempotencyKey, outcome: await store.spend(request) };
+  }
+  const payment = `pay_${String(operation.grant)}`;
+  const idempotencyKey = reversalKeyOf("mock", payment);
+  const reversesKey = grantKeyOf("mock", payment);
+  const request = { accountId, idempotencyKey, credits, reversesKey };
+  return { idempotencyKey, outcome: await store.reverse(request) };
+}
+
 function describeConcurrentSweep(database: () => CreditLedgerDatabase): void {
   describe("any sequence of grants, spends and reversals, concurrent pairs included (W2-6)", () => {
     it(
@@ -520,24 +535,11 @@ function describeConcurrentSweep(database: () => CreditLedgerDatabase): void {
             });
             return;
           }
-          const store = storeOf(database());
-          const { credits } = operation;
-          const idempotencyKey =
-            operation.kind === "spend"
-              ? spendKeyOf("pass", String(operation.key))
-              : reversalKeyOf("mock", `pay_${String(operation.grant)}`);
-          const outcome =
-            operation.kind === "spend"
-              ? await store.spend({ accountId, idempotencyKey, credits })
-              : await store.reverse({
-                  accountId,
-                  idempotencyKey,
-                  credits,
-                  reversesKey: grantKeyOf(
-                    "mock",
-                    `pay_${String(operation.grant)}`,
-                  ),
-                });
+          const { idempotencyKey, outcome } = await writeThrough(
+            storeOf(database()),
+            accountId,
+            operation,
+          );
           answers.add(`${operation.kind} ${nameOf(outcome)}`);
           if (outcome.kind === "appended") {
             appended.push(`${accountId} ${idempotencyKey}`);
