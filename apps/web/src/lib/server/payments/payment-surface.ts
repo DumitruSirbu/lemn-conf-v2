@@ -13,6 +13,7 @@ import {
   OrganizationSuspendedError,
   resolveRequestOrganization,
 } from "@/lib/server/organization/request-organization";
+import { unplacedKindFailure } from "@/lib/server/organization/unplaced-kind-failure";
 import {
   getPaymentConfiguration,
   type PaymentsOn,
@@ -86,12 +87,22 @@ export function emptyPaymentAnswer(status: number): NextResponse {
   });
 }
 
-// The kind is judged before the configuration is read, so a manufacturer never meets a payment error.
+// The kind is placed before the configuration is read, so a manufacturer never meets a payment error.
 function standingOf(
   organization: OrganizationId,
   organizationKind: OrganizationKind,
 ): PaymentStanding {
-  if (organizationKind !== "consumer") return ABSENT;
+  switch (organizationKind) {
+    case "manufacturer":
+      return ABSENT;
+    case "consumer":
+      return consumerStanding(organization);
+    default:
+      throw unplacedKindFailure("The payment gate", organizationKind);
+  }
+}
+
+function consumerStanding(organization: OrganizationId): PaymentStanding {
   try {
     const payments = getPaymentConfiguration();
     if (payments.kind !== "on") return ABSENT;
