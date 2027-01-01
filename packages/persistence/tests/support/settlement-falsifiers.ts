@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   moveIntentStatement,
   settleTransitionStatement,
+  settlementStatements,
 } from "../../src/payment-intent-statements.js";
 import {
   CASE_TIMEOUT_MS,
@@ -34,12 +35,16 @@ import {
 } from "./payment-intent-fixtures.js";
 import type { Checkout } from "./payment-intent-fixtures.js";
 import {
+  grantWrites,
   ownerRowsOf,
   sentBehindTheLock,
   writtenWhileWaiting,
 } from "./plant-credit-grant.js";
 import type { CommittedBehindTheLock } from "./plant-credit-grant.js";
-import { plantIntentStatus } from "./plant-payment-intent.js";
+import {
+  plantIntentStatus,
+  sentBehindAnOpenSettlement,
+} from "./plant-payment-intent.js";
 
 const RACE_ROUNDS = 20;
 const SAME_EVENT_CALLS = 10;
@@ -138,6 +143,108 @@ export function describeSettlementFalsifiers(
         }
       },
       RACE_TIMEOUT_MS,
+    );
+  });
+
+  // Events under one key queue on the dedupe row, so the guards behind it are only reached under different keys.
+  describe("one payment settled at once with no shared event row", () => {
+    const grantedOnce = { balance: CREDITS, entries: 1 };
+    const heldBy = async (checkout: Checkout) => {
+      const { balance, entries } = await rowsOf(checkout);
+      return { balance, entries: entries.length };
+    };
+
+    it(
+      "grants once for ten events under ten keys, round after round",
+      async () => {
+        for (let round = 0; round < RACE_ROUNDS; round += 1) {
+          const checkout = await openCheckout(subject);
+
+          const outcomes = await Promise.all(
+            Array.from({ length: SAME_EVENT_CALLS }, (_, call) =>
+              intentStoreOf(database()).settleProviderEvent(
+                eventOf(checkout, "succeeded", {
+                  dedupeKey: `${checkout.paymentId}:${String(call)}`,
+                }),
+              ),
+            ),
+          );
+
+          expect(outcomes.map(nameOf).sort()).toEqual([
+            ...Array<string>(SAME_EVENT_CALLS - 1).fill("already-settled"),
+            "granted",
+          ]);
+          expect(await heldBy(checkout)).toEqual(grantedOnce);
+        }
+      },
+      RACE_TIMEOUT_MS,
+    );
+
+    it(
+      "grants once when a reading with no event row races the event",
+      async () => {
+        for (let round = 0; round < RACE_ROUNDS; round += 1) {
+          const checkout = await openCheckout(subject);
+          const reading = eventOf(checkout, "succeeded");
+
+          const [, outcome] = await Promise.all([
+            executorOf(database(), "a").queryAll(
+              (scope) => settlementStatements(scope, reading),
+              { isolation: "ReadCommitted" },
+            ),
+            settle(checkout, "succeeded"),
+          ]);
+
+          expect(["granted", "already-settled"]).toContain(nameOf(outcome));
+          expect(await heldBy(checkout)).toEqual(grantedOnce);
+        }
+      },
+      RACE_TIMEOUT_MS,
+    );
+  });
+
+  describe("a settlement that waits for another's open transaction", () => {
+    const openSettlement = (
+      checkout: Checkout,
+      status: "succeeded" | "refunded",
+    ) => ({
+      organizationId: database().organizations.a,
+      orderRef: checkout.request.orderRef,
+      status,
+      providerPaymentId: checkout.paymentId,
+      ledgerWrites:
+        status === "succeeded"
+          ? grantWrites({
+              ...accountOf(checkout),
+              idempotencyKey: grantEntryOf(checkout).idempotencyKey,
+              credits: CREDITS,
+            })
+          : [],
+    });
+
+    it.each([
+      ["a refund", "succeeded", "refunded", "reversed", 2],
+      ["a success", "refunded", "succeeded", "transition-refused", 0],
+      ["a second success", "succeeded", "succeeded", "already-settled", 1],
+    ] as const)(
+      "judges %s against what the open one commits",
+      async (_label, open, waiting, expected, entries) => {
+        const checkout = await openCheckout(subject);
+        const counter = { sends: 0 };
+
+        const outcome = await sentBehindAnOpenSettlement(
+          database().ownerUrl,
+          openSettlement(checkout, open),
+          () => settle(checkout, waiting, counting(counter)),
+        );
+
+        expect(nameOf(outcome)).toBe(expected);
+        expect(counter.sends).toBe(1);
+        const rows = await rowsOf(checkout);
+        expect(rows.entries).toHaveLength(entries);
+        expect(rows.balance ?? 0).toBe(waiting === open ? CREDITS : 0);
+      },
+      CASE_TIMEOUT_MS,
     );
   });
 

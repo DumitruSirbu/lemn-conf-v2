@@ -312,12 +312,11 @@ function filesUnderSource(): string[] {
   }).filter((file) => file.endsWith(".ts"));
 }
 
-/** Each insert into the ledger, from its first word to its conflict clause. */
+/** Each insert into the ledger, from its first word to the end of its template, with or without a conflict clause. */
 function ledgerInsertsIn(source: string): string[] {
   return (
-    source.match(
-      /insert\s+into\s+credit_ledger_entries[\s\S]*?on conflict/gi,
-    ) ?? []
+    source.match(/insert\s+into\s+(?:public\.)?credit_ledger_entries[^`]*/gi) ??
+    []
   );
 }
 
