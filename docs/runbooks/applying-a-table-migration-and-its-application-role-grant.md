@@ -3708,10 +3708,21 @@ command, never a URL. Set `MIGRATION_DATABASE_URL` in your shell, and never prin
 
 **0. Preconditions. Stop unless every line holds.**
 
+- **The bytes were tested.** The coordinator names `<tested commit>`, the commit whose migration files were applied and
+  tested on the test database (M22 plan, D17), and quotes those results. This command prints nothing:
+
+  ```bash
+  git diff <tested commit> <named commit> -- :/packages/persistence/src/migrations
+  ```
+
+  Stop on any output. The `:/` matters: it reads the path from the top of the repository. Without it, the command prints
+  nothing from any other folder, whatever changed.
 - The checkout is the named commit with nothing edited: `git rev-parse HEAD` prints it and `git status --porcelain`
   prints nothing. `migrate` applies the files on disk, not the commit.
-- The ledger is at 63, so the `0063` section above is complete, grant included. The runner has no "up to" flag: a pending
-  earlier file would be applied in the same run, without its own section's preflight.
+- The ledger is at 63. The runner has no "up to" flag: a pending earlier file would be applied in the same run, without
+  its own section's preflight. **If the ledger is at 62, stop.** `0063` is pending. Run the `0063` section above from its
+  own merge commit, `8cd53f3e`, never from this checkout: a run from here would apply this section's files too. Then come
+  back to the named commit and start step 0 again.
 
   ```bash
   pnpm --filter @lemnaria/persistence run migrate:status preview
@@ -3726,6 +3737,18 @@ command, never a URL. Set `MIGRATION_DATABASE_URL` in your shell, and never prin
   ```
 
   Expect exit 1, naming the same files.
+
+- **`0063`'s grant is issued.** The ledger shows that `0063` was applied, not that its grant was made. As the owner:
+
+  ```sql
+  -- Expect exactly six rows: default_locale, display_name, locales, notification_address, revision, shop_phone_e164.
+  select attname from pg_attribute
+  where attrelid = 'public.organization_settings'::regclass and attnum > 0 and not attisdropped
+    and has_column_privilege('app_designs', attrelid, attnum, 'UPDATE')
+  order by attname;
+  ```
+
+  **Stop** on any other answer, and finish steps 3 and 4 of the `0063` section first.
 
 **1. Preflight, as the owner role.** First the identity row:
 
@@ -3758,8 +3781,19 @@ Expect exit 0, naming the files of step 0 as applied. Then `migrate:status previ
 `migrate:attended-pending-check preview` must exit 0. Quote all three outputs. Each file is in its own transaction with
 its ledger row, so each is applied and recorded, or neither.
 
-**3. Read `pg_default_acl`** before any grant, with the query of step 3 of the M21 section below. **Stop** if a row for
-tables names `app_designs` or `PUBLIC`.
+**3. Read the default privileges for tables,** before any grant. A default privilege grants without anyone issuing it.
+
+```sql
+select d.defaclrole::regrole as creator, d.defaclnamespace::regnamespace as schema,
+  case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end as grantee, a.privilege_type, a.is_grantable
+from pg_default_acl d
+cross join lateral aclexplode(d.defaclacl) as a
+where d.defaclobjtype = 'r'
+order by 1, 2, 3, 4;
+```
+
+No row is expected, except Neon's known rows, whose `creator` is `cloud_admin` and whose `grantee` is `neon_superuser`.
+**Stop** on any other row, whoever it names.
 
 **4. Run the privilege test before the grants.** From `packages/persistence`, after `pnpm run build:deps`, with
 `DATABASE_URL` set to the environment's **application-role** URL for that one invocation:
@@ -3782,6 +3816,26 @@ with nothing held:
 *gives the provisioning role no privilege, table or column, on public.credit_ledger_entries or public.credit_balances,
 where the role exists* is green, or skips where `app_provisioning` does not exist. The e-mail-change case is red for the
 known reason stated in the M21 section. **Stop** if any other case is red, or an exact-grant case shows anything held.
+
+**4b. Read row security and the policy, as the owner, directly before the grants.** A grant on a table whose row
+security is off, or whose policy is wider, reaches every organization's rows. Repeat this step before any grant that is
+issued again. **Added by W2-D:** the same for the two payment tables.
+
+```sql
+select relname, relrowsecurity, relforcerowsecurity from pg_class
+where oid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass) order by relname;
+select tablename, policyname, permissive, roles, cmd, qual, with_check from pg_policies
+where schemaname = 'public' and tablename in ('credit_ledger_entries', 'credit_balances') order by tablename, policyname;
+```
+
+Expect `t` / `t` for both tables, and exactly two policy rows, one for each table: `organization_isolation`,
+`PERMISSIVE`, roles `{public}`, cmd `ALL`, and in both `qual` and `with_check` exactly this text:
+
+```text
+(organization_id = ( SELECT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::bigint AS "nullif"))
+```
+
+**Stop, and do not grant,** on any other answer.
 
 **5. The grants, as the owner role, exactly these statements.** A `GRANT` of a privilege already held changes nothing.
 
@@ -3819,9 +3873,9 @@ select to_regclass('public.credit_ledger_entries') is not null as ledger_table, 
 select relname, relrowsecurity, relforcerowsecurity from pg_class
 where oid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass) order by relname;
 
--- Policy: expect exactly two rows, one for each table, both named organization_isolation.
-select tablename, policyname, cmd, roles from pg_policies
-where schemaname = 'public' and tablename in ('credit_ledger_entries', 'credit_balances') order by tablename;
+-- Policy: expect the two rows of step 4b, with the same permissive, roles, cmd, qual and with_check.
+select tablename, policyname, permissive, roles, cmd, qual, with_check from pg_policies
+where schemaname = 'public' and tablename in ('credit_ledger_entries', 'credit_balances') order by tablename, policyname;
 
 -- Indexes: expect exactly three, credit_balances_pkey, credit_ledger_entries_one_reversal_per_grant (unique, on
 -- (organization_id, account_id, reverses_key), where kind = 'reversal') and credit_ledger_entries_pkey.
@@ -3898,21 +3952,33 @@ where a.attrelid in ('public.credit_ledger_entries'::regclass, 'public.credit_ba
 order by c.relname, p.privilege, a.attname;
 ```
 
-Nothing to `PUBLIC` and nothing with the right to grant it on, by column and by table. Expect **no rows** from either:
+Every grantee the two tables hold, by table and by column. Neither query filters a grantee out, so a role that nobody
+meant to grant to shows up. The only grantees are the table's owner and `app_designs`, and no row of either query has
+`is_grantable` true.
+
+By table. The owner's rows have `is_owner` true, and their number depends on the server version. Besides them expect
+exactly **two** rows: `app_designs`, `SELECT`, on each table.
 
 ```sql
-select a.attrelid::regclass as table_name, a.attname as column_name, entry.grantee, entry.privilege_type, entry.is_grantable
-from pg_attribute a
-cross join lateral aclexplode(a.attacl) as entry
-where a.attrelid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass)
-  and a.attnum > 0 and not a.attisdropped and (entry.grantee = 0 or entry.is_grantable);
+select c.relname, case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end as grantee,
+  a.grantee = c.relowner as is_owner, a.privilege_type, a.is_grantable
+from pg_class c
+cross join lateral aclexplode(c.relacl) as a
+where c.oid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass)
+order by c.relname, grantee, a.privilege_type;
 ```
 
+By column. Expect exactly **twelve** rows, the columns and privileges that the `has_column_privilege` query lists, each
+with the grantee `app_designs`.
+
 ```sql
-select c.relname, a.privilege_type, a.is_grantable
-from pg_class c, lateral aclexplode(c.relacl) a
-where c.oid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass)
-  and (a.grantee = 0 or a.is_grantable);
+select c.relname, att.attname, case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end as grantee,
+  a.privilege_type, a.is_grantable
+from pg_attribute att
+join pg_class c on c.oid = att.attrelid
+cross join lateral aclexplode(att.attacl) as a
+where att.attrelid in ('public.credit_ledger_entries'::regclass, 'public.credit_balances'::regclass)
+order by c.relname, grantee, a.privilege_type, att.attname;
 ```
 
 `app_provisioning` holds nothing. Expect **no row** where the role does not exist, and two rows with `holds_something`
@@ -3933,10 +3999,18 @@ answers, and load a Lemnaria page.
 
 ### If a step fails
 
-Nothing is rolled back and nothing is dropped: **add-only**. Write down what you saw, stop and tell the coordinator. A
-failed apply records nothing and is safe to run again. A missed or mistyped grant is re-issued exactly as written, never
-widened to make a test pass. A privilege that should not be there is revoked only by the owner, deliberately. While a
-read-back disagrees, no caller of these tables merges.
+Nothing is rolled back by hand and nothing is dropped: **add-only**. Write down what you saw, stop and tell the
+coordinator. A missed or mistyped grant is re-issued exactly as written, never widened to make a test pass, and only
+after step 4b has been repeated and matches. A privilege that should not be there is revoked only by the owner,
+deliberately. While a read-back disagrees, no caller of these tables merges.
+
+**A failed apply.** Each file commits alone, with its own ledger row. The file that failed leaves nothing. The files
+applied before it in the same run **stay applied and recorded**. To resume, once the cause is understood:
+
+1. Run `migrate:status` from the same named commit. It names only the files still pending.
+2. Run steps 0 and 1 again with that answer: the ledger is at the last recorded version, each recorded file's table
+   exists, and no table of a pending file does. **Stop** on anything else.
+3. Run `migrate` again, from the same named commit. Issue no grant until the status reads **level**.
 
 ### Not in the nightly export
 

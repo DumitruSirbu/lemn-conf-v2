@@ -18,6 +18,7 @@ import {
   unmodelledConstructsOf,
 } from "../src/migration-safety.js";
 import { laterMigrationIsolationFindings } from "./support/later-migration-isolation.js";
+import { MEASURED_POLICY_TEXT } from "./support/row-security-catalogue.js";
 
 /**
  * Migrations `0064` and `0065` read as text, with no database (M22 W2-B, D16): the credit ledger and the balance
@@ -296,5 +297,53 @@ describe("the grants runbook's section for W2's four tables (D15)", () => {
 
     expect(named.length).toBeGreaterThanOrEqual(10);
     for (const name of named) expect(section).toContain(name);
+  });
+
+  it("reads row security and the whole policy directly before the grants, and stops there on a difference", () => {
+    const read = section.indexOf("**4b. Read row security and the policy");
+    const grants = section.indexOf("**5. The grants");
+    const step = section.slice(read, grants);
+
+    expect(read).toBeGreaterThan(-1);
+    expect(grants).toBeGreaterThan(read);
+    expect(section.indexOf("\nGRANT ")).toBeGreaterThan(grants);
+    expect(step).toContain(
+      "select tablename, policyname, permissive, roles, cmd, qual, with_check from pg_policies",
+    );
+    expect(step).toContain(MEASURED_POLICY_TEXT);
+    expect(step).toContain("**Stop, and do not grant,**");
+    expect(section.slice(section.indexOf("### If a step fails"))).toContain(
+      "after step 4b has been repeated",
+    );
+  });
+
+  it("lists every grantee of both tables, by table and by column, filtering none out", () => {
+    const aclReads = section
+      .split(";")
+      .filter((statement) =>
+        /aclexplode\((c\.relacl|att\.attacl)\)/.test(statement),
+      );
+
+    expect(aclReads).toHaveLength(2);
+    for (const statement of aclReads) {
+      const filter = statement.slice(statement.indexOf("\nwhere "));
+
+      expect(filter).not.toMatch(/grantee\s*(=|<>|!=|in\b)|is_grantable/);
+    }
+  });
+
+  it("names the 0063 commit for a ledger at 62, reads its grant, and compares the applied files with the tested ones", () => {
+    const preconditions = section.slice(
+      section.indexOf("**0. Preconditions"),
+      section.indexOf("**1. Preflight"),
+    );
+
+    expect(preconditions).toContain("`8cd53f3e`, never from this checkout");
+    expect(preconditions).toContain(
+      "has_column_privilege('app_designs', attrelid, attnum, 'UPDATE')",
+    );
+    expect(preconditions).toContain(
+      "git diff <tested commit> <named commit> -- :/packages/persistence/src/migrations",
+    );
   });
 });
