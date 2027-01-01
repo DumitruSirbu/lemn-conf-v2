@@ -922,6 +922,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M22 W2-E: as the application role, the payment intent contract and the settlement races for two organizations it creates under the marker m22-intent-role- (ids from 3, never organizations 1 or 2), with balances and statuses planted and rows read by the owner through MIGRATION_DATABASE_URL; commits only those organizations' rows and removes them when it finishes",
   },
+  "qa-m22-w2e-payment-settlement.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M22 W2-E QA: plays payment settlement counterexamples, a state matrix and seeded sequences over the scoped executor for two organizations it creates under the marker m22-qa-w2e-live- (ids from 3, never organizations 1 or 2), plants balances and reads which of the two holds an event as the owner, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "qa-m22-w2e-payment-settlement.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M22 W2-E QA: as the application role, the same counterexamples, matrix and sequences for two organizations it creates under the marker m22-qa-w2e-role- (ids from 3, never organizations 1 or 2), with balances planted and event rows read by the owner through MIGRATION_DATABASE_URL; commits only those organizations' rows and removes them when it finishes",
+  },
   "migration-0057.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",
@@ -1049,6 +1061,8 @@ const READS_A_URL_WITHOUT_THE_GUARD: Readonly<Record<string, string>> = {
     "reads DATABASE_URL only to compare its database name with the test URL's; its connections use liveTestDatabaseUrl",
   "no-default.application-role.test.ts":
     "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections, which refuses unless the server's current_database() is allowlisted, before anything is written",
+  "qa-m22-w2e-payment-settlement.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
   "payment-intent-store.application-role.test.ts":
     "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
   "credit-ledger-store.application-role.test.ts":
