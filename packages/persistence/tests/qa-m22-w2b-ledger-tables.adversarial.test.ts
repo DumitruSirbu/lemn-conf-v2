@@ -4,8 +4,7 @@
 //   names, not that they list exactly them.
 // - `application-role-privileges.test.ts` writes D15 and the table names out again, which no offline test reads, and
 //   its cases skip where the named table is absent, so a mistyped name would skip for ever.
-// - The offline arms of `test-organization-cleanup.live.test.ts` and of the application-role foreign-key file sit in
-//   files that are run only beside a database.
+// - No other offline test holds the sign-up e2e's list of an organization's tables to the cleanup list.
 // - `qa-m21-w3-s2-every-list-knows-the-tables` looks for the entitlement plant helper alone.
 // Nothing here reads a catalogue: what a database holds after `0064` and `0065` is not shown by this file.
 import { readFileSync, readdirSync } from "node:fs";
@@ -19,26 +18,19 @@ import { readMigrationFiles } from "../src/migration-files.js";
 import { executableStatementsOf } from "../src/migration-safety.js";
 import { billingPlantStatements } from "./support/billing-table-plants.js";
 import {
-  INSERT_STATEMENTS,
-  TABLES_THE_ROLE_CANNOT_INSERT_INTO,
-} from "./support/tenant-insert-probes.js";
-import { TENANT_TABLES } from "./support/tenant-tables.js";
+  collapseWhitespace,
+  readRepositoryFile,
+  sorted,
+} from "./support/m18-runbook-text.js";
+import { topLevelParts } from "./support/provisioning-migration-text.js";
+import { INSERT_STATEMENTS } from "./support/tenant-insert-probes.js";
 import { ORGANIZATION_CLEANUP_TABLES } from "./support/test-organizations.js";
-import {
-  SURVIVOR_SLUG_PREFIX,
-  survivorStatements,
-} from "./support/w9-survivor.js";
 
 const LEDGER = "credit_ledger_entries";
 const BALANCES = "credit_balances";
 const W2B_TABLES = [LEDGER, BALANCES] as const;
 
-const REPOSITORY_ROOT = new URL("../../../", import.meta.url);
 const TESTS_DIRECTORY = new URL("./", import.meta.url);
-
-function repositoryText(path: string): string {
-  return readFileSync(new URL(path, REPOSITORY_ROOT), "utf8");
-}
 
 const migrations = readMigrationFiles();
 
@@ -50,15 +42,6 @@ function migrationCreating(table: string): string {
   return found.sql;
 }
 
-function collapsed(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
-
-function sortedCopy(values: readonly string[]): string[] {
-  return [...values].sort();
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
 // The literals of 0064 and 0065, in the case the database will compare them.
 
 const STRING_LITERAL = /'(?:[^']|'')*'/g;
@@ -125,7 +108,6 @@ describe("the string literals of 0064 and 0065, case included", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // D15: the runbook's grants against the files' columns, the privilege test's constants and the probe inserts.
 
 interface Column {
@@ -133,22 +115,6 @@ interface Column {
   readonly type: string;
   readonly isNotNull: boolean;
   readonly defaultValue: string | undefined;
-}
-
-/** The parts of `text` between its top-level commas: commas inside parentheses do not separate. */
-function topLevelParts(text: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let part = "";
-  for (const character of text) {
-    if (character === "(") depth += 1;
-    if (character === ")") depth -= 1;
-    if (character === "," && depth === 0) {
-      parts.push(part.trim());
-      part = "";
-    } else part += character;
-  }
-  return [...parts, part.trim()];
 }
 
 function columnsOf(table: string): Column[] {
@@ -176,7 +142,7 @@ const RUNBOOK_PATH =
   "docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md";
 
 function runbookSection(): string {
-  const runbook = repositoryText(RUNBOOK_PATH);
+  const runbook = readRepositoryFile(RUNBOOK_PATH);
   const start = runbook.indexOf(
     "## For `0064_create_credit_ledger_entries.sql`",
   );
@@ -190,7 +156,7 @@ const section = runbookSection();
 function privilegeStatementsOf(markdown: string): string[] {
   return [...markdown.matchAll(/```sql\n([\s\S]*?)```/g)]
     .flatMap(([, block = ""]) =>
-      block.replace(/--.*$/gm, "").split(";").map(collapsed),
+      block.replace(/--.*$/gm, "").split(";").map(collapseWhitespace),
     )
     .filter((statement) => /^(grant|revoke|alter)\b/i.test(statement));
 }
@@ -213,7 +179,7 @@ function grantsIn(markdown: string, table: string): Grants {
   return { onTable, onColumns };
 }
 
-const PRIVILEGE_TEST = repositoryText(
+const PRIVILEGE_TEST = readRepositoryFile(
   "packages/persistence/tests/application-role-privileges.test.ts",
 );
 
@@ -307,7 +273,7 @@ describe("the runbook's grant step for 0064 and 0065 (D15)", () => {
       )
       .replace(/\*\*[^*]+\*\*/g, "");
     const quoted = [...step.matchAll(/\*([^*]+)\*/g)]
-      .map((match) => collapsed(match[1] ?? ""))
+      .map((match) => collapseWhitespace(match[1] ?? ""))
       .filter((title) => title.includes("public.credit_"));
     const titles = [
       ...PRIVILEGE_TEST.matchAll(/guardedTest\(\s*"([^"]+)"/g),
@@ -332,7 +298,6 @@ describe("the runbook's grant step for 0064 and 0065 (D15)", () => {
   );
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The runbook's read-backs: the expected answers follow from the files and the grants, so a wrong one stops the owner.
 
 const PRIVILEGES = [
@@ -367,12 +332,14 @@ describe("the expected answers of the runbook's read-backs", () => {
         .filter((probe) => probe.table === table)
         .map((probe) => probe.privilege);
 
-      expect(sortedCopy([...new Set(probed)])).toEqual(sortedCopy(PRIVILEGES));
+      expect(sorted([...new Set(probed)])).toEqual(sorted(PRIVILEGES));
     }
-    expect(collapsed(section)).toContain(
+    expect(collapseWhitespace(section)).toContain(
       "on exactly **five** rows (ledger select",
     );
-    expect(collapsed(section)).toContain("and false on the other twelve");
+    expect(collapseWhitespace(section)).toContain(
+      "and false on the other twelve",
+    );
   });
 
   it("expects as many column-grant rows as D15 grants columns", () => {
@@ -399,11 +366,11 @@ describe("the expected answers of the runbook's read-backs", () => {
     const named = listed.match(/\bcredit_\w+/g) ?? [];
 
     expect(made).toHaveLength(14);
-    expect(sortedCopy(named)).toEqual(sortedCopy(made));
+    expect(sorted(named)).toEqual(sorted(made));
   });
 
   it("lists every column of both files, in order, with its type and default", () => {
-    const text = collapsed(
+    const text = collapseWhitespace(
       section
         .slice(
           section.indexOf("-- Columns: expect twelve rows."),
@@ -437,7 +404,6 @@ describe("the expected answers of the runbook's read-backs", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The checks against the shapes the stores refuse by, over generated strings.
 
 function patternOfColumn(table: string, column: string): RegExp {
@@ -512,7 +478,6 @@ describe("the shape checks against the stores' own (swept)", () => {
   );
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Registry arms that otherwise run only beside a database.
 
 function insertedTableOf(statement: string): string {
@@ -520,30 +485,8 @@ function insertedTableOf(statement: string): string {
 }
 
 describe("the registries' offline arms", () => {
-  it("gives the W9 survivor a row in every cleanup table and in no other", () => {
-    const statements = survivorStatements(
-      1234,
-      `${SURVIVOR_SLUG_PREFIX}0123456789`,
-    );
-
-    expect(sortedCopy([...new Set(statements.map(insertedTableOf))])).toEqual(
-      sortedCopy(ORGANIZATION_CLEANUP_TABLES),
-    );
-  });
-
-  it("splits the tenant tables into 25 the role inserts into, in list order, and 7 it does not", () => {
-    const reachable = TENANT_TABLES.filter(
-      (table) => !TABLES_THE_ROLE_CANNOT_INSERT_INTO.includes(table),
-    );
-
-    expect(INSERT_STATEMENTS.map(({ table }) => table)).toEqual(reachable);
-    expect(reachable).toHaveLength(25);
-    expect(TABLES_THE_ROLE_CANNOT_INSERT_INTO).toHaveLength(7);
-    expect(reachable.slice(-2)).toEqual([...W2B_TABLES]);
-  });
-
   it("keeps the sign-up e2e's list of an organization's tables the same as the cleanup list", () => {
-    const source = repositoryText(
+    const source = readRepositoryFile(
       "apps/web/tests/e2e-signup/support/owner-database.ts",
     );
     const body =

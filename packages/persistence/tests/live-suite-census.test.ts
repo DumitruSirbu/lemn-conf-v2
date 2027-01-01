@@ -719,7 +719,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "none",
     lock: "none",
     reason:
-      "M22 W2-B adversarial: reads 0064, 0065, the runbook and test sources as text, and builds the survivor's and the billing plants' statement strings from support modules that can open a connection: no database is reachable",
+      "M22 W2-B adversarial: reads 0064, 0065, the runbook and test sources as text, and builds the billing plants' and the role probes' statement strings from support modules that can open a connection: no database is reachable",
     constructsWithoutConnecting:
       "the statement builders return strings that are never sent, and no connection URL is read",
   },

@@ -1,4 +1,4 @@
-// Live, as the database owner, after migration 0054 (M18 W8b adversarial QA): 0054's drift guard against the four policy drifts the shipped file proves nothing about (restrictive, role-scoped, `using` only, `for select`), the break-glass generator and the deploy-order catalogue query run as written against a planted extra table, a listed table that lost its row security and a table that is enabled but not forced, and the whole disable followed by the re-enable of 0054's text and, for each later table the database holds (0057's, 0061's, 0062's, 0064's and 0065's), of that file's text. The generator is also run with each later table absent and with the two M21 and the two M22 tables absent together (dropped inside the rolled-back transaction), which is a database at 0054 to 0056 and one at 0057 to 0060. The owner holds BYPASSRLS, so nothing here shows the policy working on rows: it shows what the catalogue says and what the runbooks' SQL does with it. Every write is in a transaction that is always rolled back, and the last test shows the catalogue as it was found.
+// Live, as the database owner, after migration 0054 (M18 W8b adversarial QA): 0054's drift guard against the four policy drifts the shipped file proves nothing about (restrictive, role-scoped, `using` only, `for select`), the break-glass generator and the deploy-order catalogue query run as written against a planted extra table, a listed table that lost its row security and a table that is enabled but not forced, and the whole disable followed by the re-enable of 0054's text and, for each later table the database holds (0057's, 0061's, 0062's, 0064's and 0065's), of that file's text. The generator is also run with the later tables absent that an earlier ledger level lacks (dropped inside the rolled-back transaction): all five at 54 to 56, the four of M21 and M22 at 57 to 60, three at 61, the two billing tables at 62 and 63, and credit_balances at 64. The owner holds BYPASSRLS, so nothing here shows the policy working on rows: it shows what the catalogue says and what the runbooks' SQL does with it. Every write is in a transaction that is always rolled back, and the last test shows the catalogue as it was found.
 import type { Client } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -89,16 +89,23 @@ const LATER_TABLE_NAMES: readonly string[] = LATER_TABLES.map(
   ({ table }) => table,
 );
 
-/** The later tables a database can lack, by ledger level: 54 to 56 holds none, 57 to 60 only the settings table, 61 to 63 no billing table. */
+/** The later tables a database lacks, by ledger level. Each file commits alone, so every level between is real. */
 const ABSENT_SETS: readonly (readonly string[])[] = [
-  ["organization_settings"],
-  ["daily_allowance_usage"],
-  ["account_premium_passes"],
-  ["daily_allowance_usage", "account_premium_passes"],
-  ["credit_ledger_entries"],
-  ["credit_balances"],
-  ["credit_ledger_entries", "credit_balances"],
+  // 54 to 56: before `0057`.
   LATER_TABLE_NAMES,
+  // 57 to 60: before `0061`.
+  [
+    "daily_allowance_usage",
+    "account_premium_passes",
+    "credit_ledger_entries",
+    "credit_balances",
+  ],
+  // 61: before `0062`.
+  ["account_premium_passes", "credit_ledger_entries", "credit_balances"],
+  // 62 and 63: before `0064`; `0063` adds no table.
+  ["credit_ledger_entries", "credit_balances"],
+  // 64: before `0065`.
+  ["credit_balances"],
 ];
 const POLICY_EXPRESSION =
   "(organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint))";
