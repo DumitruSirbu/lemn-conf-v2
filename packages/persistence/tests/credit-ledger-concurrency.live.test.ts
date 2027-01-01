@@ -9,6 +9,7 @@ import {
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import type { CreditLedgerDatabase } from "./support/neon-credit-ledger-subject.js";
+import { describeCreditLedgerAdversarialCases } from "./support/qa-m22-w2c-credit-ledger-cases.js";
 import {
   createTestOrganizations,
   removeMarkedOrganizations,
@@ -42,4 +43,5 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   }, SETUP_TIMEOUT_MS);
 
   describeCreditLedgerFalsifiers(() => database);
+  describeCreditLedgerAdversarialCases(() => database);
 });

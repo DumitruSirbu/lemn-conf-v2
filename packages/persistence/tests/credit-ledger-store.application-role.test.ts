@@ -7,6 +7,7 @@ import { describeCreditLedgerStoreContract } from "./support/credit-ledger-contr
 import { describeCreditLedgerFalsifiers } from "./support/credit-ledger-falsifiers.js";
 import { neonCreditLedgerSubject } from "./support/neon-credit-ledger-subject.js";
 import type { CreditLedgerDatabase } from "./support/neon-credit-ledger-subject.js";
+import { describeCreditLedgerAdversarialCases } from "./support/qa-m22-w2c-credit-ledger-cases.js";
 import {
   createTestOrganizations,
   removeMarkedOrganizations,
@@ -50,5 +51,6 @@ describe.skipIf(!hasLiveDatabase)(
 
     describeCreditLedgerStoreContract(neonCreditLedgerSubject(() => database));
     describeCreditLedgerFalsifiers(() => database);
+    describeCreditLedgerAdversarialCases(() => database);
   },
 );
