@@ -18,7 +18,9 @@ import {
   type Buyer,
   type PlantedHost,
 } from "./support/consumer-world";
+import { expectTheConsumerHostServed } from "./support/hosts";
 import { signingSecretOfThisRun } from "./support/run-environment";
+import { JOURNEY_PORT } from "./support/servers";
 import { signedEventOf } from "./support/signed-event";
 
 type Locale = "ro" | "ru";
@@ -40,6 +42,7 @@ let buyer: Buyer;
 
 test.beforeAll(async () => {
   host = await plantConsumerHost();
+  await expectTheConsumerHostServed(JOURNEY_PORT);
   buyer = await plantBuyer();
 });
 

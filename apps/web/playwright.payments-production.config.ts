@@ -43,6 +43,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
+  // The hooks wait for each server to read the planted host row.
+  timeout: 150_000,
   reporter: [["list"]],
   webServer: [
     serverOn(OFF_PORT, {}),

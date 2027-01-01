@@ -65,6 +65,7 @@ const PERMITTED_USES: readonly string[] = [
   "lib/server/payments/payment-log.ts: AttachOutcome",
   "lib/server/payments/payment-log.ts: IntentStatus",
   "lib/server/payments/payment-log.ts: SettlementOutcome",
+  "lib/server/payments/read-order-of-page.ts: IntentStatus",
   "lib/server/payments/read-own-payment-intent.ts: StoredPaymentIntent",
 ];
 

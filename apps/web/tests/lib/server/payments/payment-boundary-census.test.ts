@@ -265,6 +265,34 @@ describe("which payment modules touch the environment (reads source)", () => {
   });
 });
 
+// M22 §13.4 W3b-13, D29: no page links to the checkout yet.
+describe("who names the checkout or a payment page by its address (reads source)", () => {
+  const ADDRESS = /api\/payments\/checkout|account\/(credits|test-payment)/;
+  const namers = (files: typeof sources): string[] =>
+    files
+      .filter(({ text }) => ADDRESS.test(text))
+      .map(({ path }) => path)
+      .sort();
+
+  it("is the files of the checkout itself, so nothing leads there", () => {
+    expect(namers(sources)).toEqual([
+      "account/payments/test-payment-screen.tsx",
+      INSTANCE,
+      `${PAYMENTS}start-pack-checkout.ts`,
+    ]);
+  });
+
+  it.each([
+    ["<a href={`/${locale}/account/credits`} />"],
+    ['await fetch("/api/payments/checkout", init);'],
+    ['router.push("account/test-payment");'],
+  ])("sees a planted %s (control)", (text) => {
+    const planted = { path: "app/planted.tsx", text };
+
+    expect(namers([planted])).toEqual([planted.path]);
+  });
+});
+
 describe("the example environment file", () => {
   it.each(["PAYMENT_PROVIDER", "MOCK_PAYMENT_SIGNING_SECRET"])(
     "names %s once, commented and without a value",

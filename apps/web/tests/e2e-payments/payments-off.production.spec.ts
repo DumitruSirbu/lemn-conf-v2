@@ -1,7 +1,6 @@
 // M22 §13.4 W3b-12, the production half: off is a `404` everywhere, and a mock selected in production is refused for
 // the consumer organization alone. See `playwright.payments-production.config.ts` for what the run needs.
 import { readFileSync } from "node:fs";
-import { request } from "node:http";
 
 import { expect, test } from "@playwright/test";
 
@@ -12,14 +11,16 @@ import {
   removeConsumerHost,
   type PlantedHost,
 } from "./support/consumer-world";
+import {
+  ask,
+  expectTheConsumerHostServed,
+  MANUFACTURER_HOST,
+} from "./support/hosts";
 import { OFF_PORT, REFUSED_PORT } from "./support/servers";
 
 const ro = JSON.parse(
   readFileSync(new URL("../../src/messages/ro.json", import.meta.url), "utf8"),
 ) as typeof RomanianCatalogue;
-
-/** Unmapped, so it resolves to the fallback organization, Lemnaria. */
-const MANUFACTURER_HOST = "localhost";
 
 const PAGES = [
   "/ro/account/credits",
@@ -40,51 +41,8 @@ const ROUTE_METHODS = [
   "DELETE",
   "OPTIONS",
 ];
-const OTHER_PAGES = ["/ro", "/ro/account/login"];
-
-interface Asked {
-  readonly port: number;
-  readonly host: string;
-  readonly method: string;
-  readonly path: string;
-}
-
-interface Answered {
-  readonly status: number;
-  readonly markup: string;
-}
-
-/** The markup without its scripts: the page data holds the whole catalogue, so a sentence is looked for outside it. */
-function ask({ port, host, method, path }: Asked): Promise<Answered> {
-  return new Promise((resolve, reject) => {
-    const sent = request(
-      {
-        host: "localhost",
-        port,
-        method,
-        path,
-        headers: {
-          host: `${host}:${String(port)}`,
-          "content-type": "application/json",
-          "sec-fetch-site": "same-origin",
-        },
-      },
-      (response) => {
-        let text = "";
-        response.setEncoding("utf8");
-        response.on("data", (chunk: string) => (text += chunk));
-        response.on("end", () => {
-          resolve({
-            status: response.statusCode ?? 0,
-            markup: text.replace(/<script[\s\S]*?<\/script>/g, ""),
-          });
-        });
-      },
-    );
-    sent.on("error", reject);
-    sent.end(method === "POST" ? "{}" : undefined);
-  });
-}
+// `/ro` itself is the resume route, which redirects.
+const OTHER_PAGES = ["/ro/configurator/room", "/ro/account/login"];
 
 async function statusesOf(
   port: number,
@@ -114,8 +72,11 @@ const answeringAll = (
 
 let planted: PlantedHost;
 
+// Without this a consumer host still read as Lemnaria would pass every `404` below.
 test.beforeAll(async () => {
   planted = await plantConsumerHost();
+  await expectTheConsumerHostServed(OFF_PORT);
+  await expectTheConsumerHostServed(REFUSED_PORT);
 });
 
 test.afterAll(async () => {

@@ -11,6 +11,7 @@ import {
   settlePaymentRunEnvironment,
   signingSecretOfThisRun,
 } from "./tests/e2e-payments/support/run-environment";
+import { JOURNEY_PORT } from "./tests/e2e-payments/support/servers";
 
 // **The payment journey** (M22 plan D31, W3b-12): `next dev` with the mock provider selected under a secret made for the
 // run, `TRUSTED_HOST_SOURCE=host` and a planted `platform.localhost` row for organization 1. It writes a host row, a test
@@ -22,8 +23,7 @@ import {
 const databaseUrl = settlePaymentRunEnvironment();
 const runSecret = secretOfThisRun();
 
-const PORT = Number(process.env.E2E_PAYMENTS_PORT ?? 4360);
-const LOCALHOST_ORIGIN = `http://localhost:${String(PORT)}`;
+const LOCALHOST_ORIGIN = `http://localhost:${String(JOURNEY_PORT)}`;
 
 export default defineConfig({
   testDir: "./tests/e2e-payments",
@@ -35,7 +35,7 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     // Chromium resolves `*.localhost` to this machine and treats it as secure, so the `__Host-` session cookie holds.
-    baseURL: `http://platform.localhost:${String(PORT)}`,
+    baseURL: `http://platform.localhost:${String(JOURNEY_PORT)}`,
     trace: "off",
     screenshot: "only-on-failure",
   },
@@ -60,7 +60,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec next dev --port ${String(PORT)}`,
+    command: `pnpm exec next dev --port ${String(JOURNEY_PORT)}`,
     url: `${LOCALHOST_ORIGIN}/ro/account/login`,
     reuseExistingServer: false,
     timeout: 120_000,
