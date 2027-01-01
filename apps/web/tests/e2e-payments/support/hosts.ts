@@ -1,4 +1,4 @@
-import { request } from "node:http";
+import { request, type IncomingHttpHeaders } from "node:http";
 
 import { expect } from "@playwright/test";
 
@@ -24,6 +24,7 @@ export interface Asked {
 
 export interface Answered {
   readonly status: number;
+  readonly headers: IncomingHttpHeaders;
   readonly markup: string;
 }
 
@@ -49,6 +50,7 @@ export function ask({ port, host, method, path }: Asked): Promise<Answered> {
         response.on("end", () => {
           resolve({
             status: response.statusCode ?? 0,
+            headers: response.headers,
             markup: text.replace(/<script[\s\S]*?<\/script>/g, ""),
           });
         });

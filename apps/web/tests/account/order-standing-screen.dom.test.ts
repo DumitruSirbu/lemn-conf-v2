@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   OrderStandingScreen,
+  PaymentsUnavailableScreen,
   type OrderStanding,
 } from "@/account/payments/order-standing-screen";
 
@@ -81,3 +82,31 @@ describe.each(CATALOGUES)("the return page in %s", (locale, messages) => {
     expect(screen.querySelectorAll("button")).toHaveLength(0);
   });
 });
+
+describe.each(CATALOGUES)(
+  "a payment page that cannot be served, in %s",
+  (locale, messages) => {
+    it("says a read failed, asks for no second attempt and leads back", () => {
+      mounted = mountInCatalogue(
+        createElement(PaymentsUnavailableScreen, { locale }),
+        locale,
+      );
+      const screen = mounted.container;
+
+      expect(screen.querySelector("h1")?.textContent).toBe(
+        messages.accountForm.unavailableTitle,
+      );
+      expect(screen.querySelector("section p")?.textContent).toBe(
+        messages.accountCredits.unavailableBody,
+      );
+      expect(screen.textContent).not.toContain(
+        messages.accountForm.requestFailedTitle,
+      );
+      expect(screen.textContent).not.toContain(
+        messages.accountForm.unavailableBody,
+      );
+      expect(screen.querySelectorAll("button")).toHaveLength(0);
+      expect(screen.querySelector(`a[href="/${locale}"]`)).not.toBeNull();
+    });
+  },
+);

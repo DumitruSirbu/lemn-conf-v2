@@ -1695,4 +1695,17 @@ W3b-D is `2d56e67a` (census fix `4f9771b9`), QA `5a1ca547`, `330099a9`. Logic an
 - **`payment-completion succeeded`** means the request was answered 200, not that credits were granted. The ledger is the
   evidence of a grant. W3b-E adds that sentence to the comment at `outcomeOf`.
 - **W3b-E:** a client branches on the status of a `503`, never on its body (two shapes).
-- **Before a real provider (adds to 13.7):** the completion route answers 404 unless the mock itself is selected.
+- **Before a real provider (adds to 13.7):** the completion route and the test-payment page answer 404 unless the mock
+  itself is selected.
+
+### 13.11 W3b-E as built and the rulings its reviews add (2027-01-01)
+
+Logic and security found no blocker. The browser journey and the production-build check are written and **not yet run**.
+
+- **D20 is narrower than written.** A payment page that is off carries the account headers (`private, no-store`,
+  `noindex`), set by path, and an unknown account address does not (D27 requires the listing), so the two can be told
+  apart. What holds: an off address does not show whether payments are on.
+- **Developer additions:** `read-order-of-page.ts` (both pages' reads), the `payment-order-read` account event (a store
+  failure, one line each) and `.secondary:disabled`. The unavailable screen of both pages says that a read failed.
+- **Review:** the return page had no mini-review before the mock page was built.
+- **Q16** also covers the refunded text, which does not mention the credits, and the unavailable sentence.

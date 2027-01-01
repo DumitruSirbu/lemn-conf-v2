@@ -1477,6 +1477,7 @@ export function resolveAccountCreditsCopy(translate: ContentTranslator) {
     notCompletedBody: translate("accountCredits.notCompletedBody"),
     refundedTitle: translate("accountCredits.refundedTitle"),
     refundedBody: translate("accountCredits.refundedBody"),
+    unavailableBody: translate("accountCredits.unavailableBody"),
   };
 }
 

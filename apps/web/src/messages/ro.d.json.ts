@@ -1203,7 +1203,8 @@ declare const messages: {
     "notCompletedTitle": "Plata nu a fost finalizată",
     "notCompletedBody": "Nu s-au adăugat credite.",
     "refundedTitle": "Plata a fost rambursată",
-    "refundedBody": "Ai primit înapoi banii pentru această comandă."
+    "refundedBody": "Ai primit înapoi banii pentru această comandă.",
+    "unavailableBody": "Nu am putut citi starea comenzii. Revino la această pagină peste puțin timp."
   },
   "accountTestPayment": {
     "metaTitle": "Plată de test — {brand}",

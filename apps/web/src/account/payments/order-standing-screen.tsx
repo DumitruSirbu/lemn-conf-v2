@@ -1,10 +1,13 @@
 "use client";
 
 import type { AppLocale } from "@/i18n/routing";
-import { useAccountCreditsCopy, useAccountShellCopy } from "@/i18n/use-content";
+import {
+  useAccountCreditsCopy,
+  useAccountKitCopy,
+  useAccountShellCopy,
+} from "@/i18n/use-content";
 
 import { OutcomeHero, type OutcomeHeroProps } from "../account-form-parts";
-import { RequestFailedScreen } from "../account-outcome-screens";
 import {
   AccountActions,
   AccountPane,
@@ -37,8 +40,34 @@ export function OrderStandingScreen({
   readonly standing: OrderStanding;
 }) {
   const copy = useAccountCreditsCopy();
+  return <PaymentOutcome locale={locale} {...wordsOf(standing, copy)} />;
+}
+
+// Nothing was sent and the buyer may already have paid, so it says that a read failed and offers no second attempt.
+export function PaymentsUnavailableScreen({
+  locale,
+}: {
+  readonly locale: AppLocale;
+}) {
+  const copy = useAccountCreditsCopy();
+  const kit = useAccountKitCopy();
+  return (
+    <PaymentOutcome
+      locale={locale}
+      tone="neutral"
+      title={kit.unavailable.title}
+      body={copy.unavailableBody}
+    />
+  );
+}
+
+function PaymentOutcome({
+  locale,
+  tone,
+  title,
+  body,
+}: StandingWords & { readonly locale: AppLocale }) {
   const shell = useAccountShellCopy();
-  const { tone, title, body } = wordsOf(standing, copy);
   return (
     <AccountShell locale={locale}>
       <AccountPane>
@@ -51,18 +80,6 @@ export function OrderStandingScreen({
           {shell.backToConfigurator}
         </PrimaryLink>
       </AccountActions>
-    </AccountShell>
-  );
-}
-
-export function PaymentsUnavailableScreen({
-  locale,
-}: {
-  readonly locale: AppLocale;
-}) {
-  return (
-    <AccountShell locale={locale}>
-      <RequestFailedScreen locale={locale} />
     </AccountShell>
   );
 }

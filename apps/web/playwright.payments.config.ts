@@ -10,15 +10,16 @@ import { publicOriginEnvironmentOf } from "./tests/e2e/support/public-origin-env
 import {
   settlePaymentRunEnvironment,
   signingSecretOfThisRun,
+  WITHOUT_PRIVILEGED_CONNECTIONS,
 } from "./tests/e2e-payments/support/run-environment";
 import { JOURNEY_PORT } from "./tests/e2e-payments/support/servers";
 
 // **The payment journey** (M22 plan D31, W3b-12): `next dev` with the mock provider selected under a secret made for the
 // run, `TRUSTED_HOST_SOURCE=host` and a planted `platform.localhost` row for organization 1. It writes a host row, a test
 // account and payments to the test database, so it is **not** part of `pnpm test:e2e` and CI never runs it: run it on
-// purpose, with `pnpm test:e2e:payments`, from a shell that holds `TEST_DATABASE_URL` (the owner) and, when the server is
-// to run as the application role, `E2E_SERVER_DATABASE_URL`. `PAYMENT_CAPTURE_DIR`, a directory outside the repository,
-// also keeps pictures of each state.
+// purpose, with `pnpm test:e2e:payments`, from a shell that holds `TEST_DATABASE_URL` (the owner, for the run's own
+// rows) and `E2E_SERVER_DATABASE_URL` (the application role, for the server). `PAYMENT_CAPTURE_DIR`, a directory outside
+// the repository, also keeps pictures of each state.
 
 const databaseUrl = settlePaymentRunEnvironment();
 const runSecret = secretOfThisRun();
@@ -60,11 +61,12 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec next dev --port ${String(JOURNEY_PORT)}`,
+    command: `pnpm exec next dev --hostname localhost --port ${String(JOURNEY_PORT)}`,
     url: `${LOCALHOST_ORIGIN}/ro/account/login`,
     reuseExistingServer: false,
     timeout: 120_000,
     env: {
+      ...WITHOUT_PRIVILEGED_CONNECTIONS,
       DATABASE_URL: databaseUrl,
       DIGEST_SECRET: runSecret,
       TRUSTED_HOST_SOURCE: "host",

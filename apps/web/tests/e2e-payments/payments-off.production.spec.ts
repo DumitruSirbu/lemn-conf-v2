@@ -112,7 +112,7 @@ test("with the mock refused, the consumer's three routes answer a POST with 503"
   );
 });
 
-test("with the mock refused, the consumer's two pages show the unavailable screen", async () => {
+test("with the mock refused, the consumer's two pages show the unavailable screen, unstored and unindexed", async () => {
   for (const path of PAGES) {
     const answer = await ask({
       port: REFUSED_PORT,
@@ -122,7 +122,10 @@ test("with the mock refused, the consumer's two pages show the unavailable scree
     });
 
     expect(answer.status, path).toBe(200);
-    expect(answer.markup, path).toContain(ro.accountForm.requestFailedTitle);
+    expect(answer.markup, path).toContain(ro.accountForm.unavailableTitle);
+    expect(answer.headers["cache-control"], path).toContain("private");
+    expect(answer.headers["cache-control"], path).toContain("no-store");
+    expect(answer.headers["x-robots-tag"], path).toContain("noindex");
   }
 });
 

@@ -24,8 +24,8 @@ import {
 } from "@/lib/server/payments/payment-log";
 
 // The one gate of every payment route and page (M22 plan D20): the organization by host, then its kind, then the
-// payment configuration. Nothing of a request is read before it admits, so that an address that is off cannot be told
-// from one that does not exist.
+// payment configuration. Nothing of a request is read before it admits, so that an address that is off does not show
+// whether payments are on.
 
 export interface AdmittedPayments {
   readonly kind: "admitted";

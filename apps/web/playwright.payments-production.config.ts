@@ -5,6 +5,7 @@ import { OFF_PORT, REFUSED_PORT } from "./tests/e2e-payments/support/servers";
 import {
   settlePaymentRunEnvironment,
   signingSecretOfThisRun,
+  WITHOUT_PRIVILEGED_CONNECTIONS,
 } from "./tests/e2e-payments/support/run-environment";
 
 // **The production-build check** (M22 §13.4 W3b-12): the built application with `VERCEL_ENV=production`, twice over one
@@ -16,6 +17,7 @@ import {
 const databaseUrl = settlePaymentRunEnvironment();
 
 const SERVER_ENVIRONMENT = {
+  ...WITHOUT_PRIVILEGED_CONNECTIONS,
   DATABASE_URL: databaseUrl,
   DIGEST_SECRET: secretOfThisRun(),
   NEXT_TELEMETRY_DISABLED: "1",

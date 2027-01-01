@@ -37,18 +37,24 @@ function catalogueOf(locale: Locale): typeof RomanianCatalogue {
 const ro = catalogueOf("ro");
 const ru = catalogueOf("ru");
 
-let host: PlantedHost;
+// What there is to take away: a `beforeAll` that failed partway has not planted everything.
+const planted: { host?: PlantedHost; buyer?: Buyer } = {};
 let buyer: Buyer;
 
 test.beforeAll(async () => {
-  host = await plantConsumerHost();
+  planted.host = await plantConsumerHost();
   await expectTheConsumerHostServed(JOURNEY_PORT);
   buyer = await plantBuyer();
+  planted.buyer = buyer;
 });
 
+// The host row goes whatever the buyer's removal does.
 test.afterAll(async () => {
-  await removeBuyer(buyer);
-  await removeConsumerHost(host);
+  try {
+    if (planted.buyer) await removeBuyer(planted.buyer);
+  } finally {
+    if (planted.host) await removeConsumerHost(planted.host);
+  }
 });
 
 test.beforeEach(async ({ context, page, baseURL }) => {

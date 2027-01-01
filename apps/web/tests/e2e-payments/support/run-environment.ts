@@ -10,6 +10,8 @@ import {
   requireNoMailVariable,
   withholdMailVariables,
 } from "../../e2e/support/fake-mail-environment";
+import { PROVISIONING_URL_VARIABLE } from "../../e2e-signup/support/run-environment";
+import { WITHOUT_OWNER_CONNECTIONS } from "../../e2e-signup-journey/support/command-target";
 
 // What both payment runs settle before a server starts: the test database's two connections and the mock's signing
 // secret, made for the run and handed to the server by the config alone. No env file is read.
@@ -27,6 +29,12 @@ const INHERITED_PAYMENT_VARIABLES = [
   "CLIENT_NETWORK_SOURCE",
 ] as const;
 
+/** Spread into a server's environment: Playwright hands it the runner's own, owner connections included. */
+export const WITHOUT_PRIVILEGED_CONNECTIONS = {
+  ...WITHOUT_OWNER_CONNECTIONS,
+  [PROVISIONING_URL_VARIABLE]: "",
+};
+
 /** The application role's connection to the test database, once no real mail and no payment setting can leak in. */
 export function settlePaymentRunEnvironment(): string {
   withholdMailVariables(process.env, console.log);
@@ -34,10 +42,18 @@ export function settlePaymentRunEnvironment(): string {
   for (const name of INHERITED_PAYMENT_VARIABLES) {
     Reflect.deleteProperty(process.env, name);
   }
-  return serverDatabaseUrlOf(
-    testDatabaseUrl(),
-    process.env[E2E_SERVER_DATABASE_URL_VARIABLE],
-  );
+  return serverDatabaseUrlOf(testDatabaseUrl(), applicationRoleUrl());
+}
+
+// Without it the server would connect as the owner, and the run would say nothing about the application role's grants.
+function applicationRoleUrl(): string {
+  const url = process.env[E2E_SERVER_DATABASE_URL_VARIABLE]?.trim();
+  if (!url) {
+    throw new Error(
+      `${E2E_SERVER_DATABASE_URL_VARIABLE} is not set. A payment run's server connects as the application role, never as the owner.`,
+    );
+  }
+  return url;
 }
 
 export function signingSecretOfThisRun(): string {

@@ -1200,7 +1200,8 @@
     "notCompletedTitle": "Платёж не завершён",
     "notCompletedBody": "Кредиты не зачислены.",
     "refundedTitle": "Платёж возвращён",
-    "refundedBody": "Деньги за этот заказ возвращены."
+    "refundedBody": "Деньги за этот заказ возвращены.",
+    "unavailableBody": "Не удалось прочитать состояние заказа. Вернись на эту страницу чуть позже."
   },
   "accountTestPayment": {
     "metaTitle": "Тестовый платёж — {brand}",
