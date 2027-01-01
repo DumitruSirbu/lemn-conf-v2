@@ -2,11 +2,13 @@
 // provider's and the store's real refusals (plan D21, D28, D30, W3b-6, W3b-13).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { InvalidPaymentConfigurationError } from "@/lib/server/payments/payment-configuration";
 import type { PaymentsOn } from "@/lib/server/payments/payment-gateway-instance";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 import { DIGEST_SECRET_VARIABLE } from "@/lib/server/digest/digest-secret";
 
 import { CONSUMER } from "../../../lib/server/organization/directory-for-tests";
+import { forgetThePaymentProcess } from "../../../lib/server/payments/payment-callback-world";
 import {
   currentAccountWorld,
   seedSession,
@@ -503,5 +505,60 @@ describe("no amount, currency or id reaches an answer or a line (D28, W3b-13)", 
     const wires = await Promise.all(answers.map(wireOf));
     const answered = wires.join() + world.printed();
     for (const value of forbidden()) expect(answered).not.toContain(value);
+  });
+});
+
+// W3b-10 on this route: each error name writes its line once for the life of the process, so each is asked for by one
+// test of this file alone.
+describe("a configuration that cannot be used (W3b-10)", () => {
+  function unavailableLine(error: string): unknown[] {
+    const line = { organizationId: CONSUMER.id, error };
+    return ["[payments]", { ...line, event: "payments-unavailable" }];
+  }
+
+  async function expectUnavailableWithNothingRead(times: number) {
+    const counted = vi.spyOn(limiter(), "recordHits");
+    for (let sent = 0; sent < times; sent += 1) {
+      const request = checkoutRequest(PLAIN_BODY, {
+        cookie: world.client.cookie,
+      });
+
+      const response = await route.POST(request);
+
+      expect(await wireOf(response)).toBe(
+        JSON.stringify([503, [["cache-control", "no-store"]], ""]),
+      );
+      expect(request.bodyUsed).toBe(false);
+    }
+    expect(counted).not.toHaveBeenCalled();
+    expect(currentAccountWorld().calls).toEqual([]);
+    expect(doubles.getPaymentIntentStore).not.toHaveBeenCalled();
+  }
+
+  it("is an empty 503 for a missing or unusable signing secret, one line that holds no value", async () => {
+    const canary = "SECRET-CANARY-not-hexadecimal";
+
+    for (const secret of [undefined, canary]) {
+      forgetThePaymentProcess();
+      vi.stubEnv("MOCK_PAYMENT_SIGNING_SECRET", secret);
+      await expectUnavailableWithNothingRead(3);
+    }
+
+    expect(world.lines()).toEqual([
+      unavailableLine("MockSigningSecretUnavailableError"),
+    ]);
+    expect(world.printed()).not.toContain(canary);
+  });
+
+  it("is an empty 503 for an invalid offer, one line", async () => {
+    configured.rewire = () => {
+      throw new InvalidPaymentConfigurationError([{ code: "INVALID_TABLE" }]);
+    };
+
+    await expectUnavailableWithNothingRead(3);
+
+    expect(world.lines()).toEqual([
+      unavailableLine("InvalidPaymentConfigurationError"),
+    ]);
   });
 });
