@@ -25,7 +25,7 @@ here. It is apply, then grant, then merge.
 
 **Sent here by `migrate:attended-pending-check` for `0064` to `0067`? (2027-01-01)** Their order is in the same runbook,
 section *For `0064_create_credit_ledger_entries.sql`, `0065_create_credit_balances.sql` and the two payment tables (M22
-wave W2)*, not here. It is merge, then apply, then grant, and that section is not ready to run until wave W2-E.
+wave W2)*, not here. It is merge, then apply, then grant.
 
 ## How to read this runbook
 
