@@ -1682,3 +1682,17 @@ W3b-A is `0170ba05`, QA `73b5db4c`. QA, logic and security found no production d
   `pending`, `unknown`, wrong case, a non-string and a missing value each answer 400 with nothing signed or settled
   (`signCompletion` signs whatever it is told). Add a concurrent complete-and-decline case: at most one grant, both 200.
 - **W4:** judge again the module-state entry saying nothing reads the mock's records back, once `fetchPayment` is called.
+
+### 13.10 W3b-D result and the rulings its reviews add (2027-01-01)
+
+W3b-D is `2d56e67a` (census fix `4f9771b9`), QA `5a1ca547`, `330099a9`. Logic and security found no defect that needs code.
+
+- **Order of checks on the completion route** amends D27: guarded body, `result`, session, ownership.
+- **Accepted for the life of the mock, on the completion route:** unlimited `refused` lines for anonymous posts, and
+  unlimited reads and lines for a signed-in client repeating an unknown or settled order. D30's reason ("moves that
+  intent once") holds only for the path that settles.
+- **Accepted:** a client racing its own decline and complete raises `payment-event-alert` lines; mock alerts page nobody.
+- **`payment-completion succeeded`** means the request was answered 200, not that credits were granted. The ledger is the
+  evidence of a grant. W3b-E adds that sentence to the comment at `outcomeOf`.
+- **W3b-E:** a client branches on the status of a `503`, never on its body (two shapes).
+- **Before a real provider (adds to 13.7):** the completion route answers 404 unless the mock itself is selected.
