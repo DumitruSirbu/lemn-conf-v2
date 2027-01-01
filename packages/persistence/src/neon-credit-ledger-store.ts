@@ -118,6 +118,10 @@ export class NeonCreditLedgerStore implements CreditLedgerStore {
       case "appended":
         return { kind: "appended", balanceAfter: answer.balanceAfter };
       case "existing":
+        requireAtMostOwnEntry([answer.held], {
+          operation: "spend credits",
+          idempotencyKey: spend.idempotencyKey,
+        });
         return answerForHeldEntry(answer.held, spendEntryOf(spend));
       case "out_of_range":
         return refusedWrite("BALANCE_OUT_OF_RANGE");
@@ -149,6 +153,10 @@ export class NeonCreditLedgerStore implements CreditLedgerStore {
     const held = await this.entriesOf("spend credits", (scope) =>
       creditEntryStatement(scope, spend),
     );
+    requireAtMostOwnEntry(held, {
+      operation: "spend credits",
+      idempotencyKey: spend.idempotencyKey,
+    });
     const [entry] = held;
     if (entry) return answerForHeldEntry(entry, spendEntryOf(spend));
     if (outcome === "insufficient") return refusedWrite("INSUFFICIENT_CREDIT");
@@ -176,6 +184,10 @@ export class NeonCreditLedgerStore implements CreditLedgerStore {
       case "appended":
         return { kind: "appended", balanceAfter: answer.balanceAfter };
       case "existing":
+        requireAtMostOwnEntry([answer.held], {
+          operation: "reverse a grant",
+          idempotencyKey: reversal.idempotencyKey,
+        });
         return answerForHeldEntry(answer.held, reversalEntryOf(reversal));
       case "out_of_range":
         return refusedWrite("BALANCE_OUT_OF_RANGE");
@@ -343,14 +355,36 @@ function entryOfKind(
     : undefined;
 }
 
+/** An entry's identity leaves the key out, so a replay is judged only on one entry, under the write's own key. */
+function requireAtMostOwnEntry(
+  entries: readonly StoredCreditEntry[],
+  {
+    operation,
+    idempotencyKey,
+  }: {
+    readonly operation: CreditLedgerOperation;
+    readonly idempotencyKey: string;
+  },
+): void {
+  const isOwnAlone =
+    entries.length <= 1 &&
+    entries.every((entry) => entry.idempotencyKey === idempotencyKey);
+  if (!isOwnAlone) throw new CreditLedgerStoreError(operation);
+}
+
 /** What the re-read rows decide: the reversal's own key first, then another reversal of the same grant. */
 function settledByStanding(
   standing: readonly StoredCreditEntry[],
   reversal: CreditReversalRequest,
 ): CreditReversalOutcome | undefined {
-  const held = standing.find(
+  const own = standing.filter(
     (entry) => entry.idempotencyKey === reversal.idempotencyKey,
   );
+  requireAtMostOwnEntry(own, {
+    operation: "reverse a grant",
+    idempotencyKey: reversal.idempotencyKey,
+  });
+  const [held] = own;
   if (held) return answerForHeldEntry(held, reversalEntryOf(reversal));
   const isGrantReversed = standing.some(
     (entry) =>

@@ -470,6 +470,21 @@ describe("a reversal the statement left unsettled", () => {
     },
   );
 
+  it.each(["raced", "unknown_grant"])(
+    "after %s, takes a second read holding two rows under its key as no answer",
+    async (outcome) => {
+      const { store } = storeAnswering(answered(outcome), [
+        GRANT_ROW,
+        REVERSAL_ROW,
+        { ...REVERSAL_ROW, credits: 1 },
+      ]);
+
+      await expect(store.reverse(reversalRequest)).rejects.toThrow(
+        CreditLedgerStoreError,
+      );
+    },
+  );
+
   it("after raced with neither, throws", async () => {
     const { store } = storeAnswering(answered("raced"), [GRANT_ROW]);
 
