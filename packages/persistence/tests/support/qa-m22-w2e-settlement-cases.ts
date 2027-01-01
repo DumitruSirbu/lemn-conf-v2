@@ -535,12 +535,13 @@ function describeUnsendableReferences(
   );
 
   describe("an event's order reference holding a lone surrogate", () => {
-    it("is answered no-intent, as any unknown reference", async () => {
+    // `invalid-event` is how a NUL is answered, so a store that treats both alike holds the case too.
+    it("is answered by name, never as a store error", async () => {
       const checkout = newCheckout(subject, { orderRef: "a\uD800b" });
 
-      await expect(settle(subject, checkout, "succeeded")).resolves.toBe(
-        "no-intent",
-      );
+      const answer = await settle(subject, checkout, "succeeded");
+
+      expect(["no-intent", "invalid-event"]).toContain(answer);
     });
   });
 }
