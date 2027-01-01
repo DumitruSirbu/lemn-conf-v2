@@ -715,6 +715,14 @@ const EXPECTED_CLASSIFICATION: Readonly<
     constructsWithoutConnecting:
       "the driver module is replaced by one that throws and the value names an unreachable host",
   },
+  "qa-m22-w2b-ledger-tables.adversarial.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "M22 W2-B adversarial: reads 0064, 0065, the runbook and test sources as text, and builds the survivor's and the billing plants' statement strings from support modules that can open a connection: no database is reachable",
+    constructsWithoutConnecting:
+      "the statement builders return strings that are never sent, and no connection URL is read",
+  },
   "read-database-url.test.ts": {
     gate: "none",
     lock: "none",
@@ -1030,6 +1038,7 @@ const EXPECTED_CONSTRUCTS_WITHOUT_CONNECTING: readonly string[] = [
   "qa-8b-connection-leaks.adversarial.test.ts",
   "qa-8b-query-through.adversarial.test.ts",
   "qa-8b-thrown-cause.adversarial.test.ts",
+  "qa-m22-w2b-ledger-tables.adversarial.test.ts",
   "test-database-connection-errors.test.ts",
 ];
 

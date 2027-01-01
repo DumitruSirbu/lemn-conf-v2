@@ -668,7 +668,7 @@ describe("organizationDefaultFindings", () => {
     ]);
   });
 
-  it("reports a tenant table the catalogue lacks, so a wrong schema reads as 30 missing rather than 30 clean", () => {
+  it("reports a tenant table the catalogue lacks, so a wrong schema reads as 32 missing rather than 32 clean", () => {
     expect(organizationDefaultFindings([])).toHaveLength(32);
     expect(
       organizationDefaultFindings(

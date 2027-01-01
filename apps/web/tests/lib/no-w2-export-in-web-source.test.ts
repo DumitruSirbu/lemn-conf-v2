@@ -41,13 +41,32 @@ const W2_MODULE_NAMES = W2_MODULES_BY_INDEX.flatMap(({ modules }) => modules);
 
 const EXPORT_FROM_BLOCK =
   /export\s+(?:type\s+)?\{([^}]*)\}\s*from\s*"\.\/([\w-]+)\.js"/g;
+const COMMENT = /\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm;
+
+/** The tables of §12.2 D16. Source that names one would reach it without importing anything of W2. */
+const W2_TABLE_NAMES: readonly string[] = [
+  "credit_ledger_entries",
+  "credit_balances",
+  "payment_intents",
+  "provider_events",
+];
+const W2_TABLE_NAME = new RegExp(`\\b(?:${W2_TABLE_NAMES.join("|")})\\b`);
+const PERSISTENCE_SOURCE_DIR = join(
+  REPOSITORY_ROOT,
+  "packages/persistence/src",
+);
+
+/** A comment inside an export block would otherwise become part of the next name, which then matches nothing. */
+function withoutComments(source: string): string {
+  return source.replace(COMMENT, " ");
+}
 
 /** The names `indexText` publishes from any of `modules`, as an importer would write them. */
 function namesExportedFrom(
   indexText: string,
   modules: readonly string[],
 ): string[] {
-  return [...indexText.matchAll(EXPORT_FROM_BLOCK)]
+  return [...withoutComments(indexText).matchAll(EXPORT_FROM_BLOCK)]
     .filter(([, , moduleName]) => modules.includes(moduleName ?? ""))
     .flatMap(([, specifiers]) => (specifiers ?? "").split(","))
     .map((specifier) =>
@@ -81,6 +100,15 @@ function w2ReachedBy(source: string): string[] {
     ),
   );
   return [...names, ...deepImports];
+}
+
+/** Whether a persistence module is part of what W2 adds: its code names a W2 table or imports a W2 module. */
+function belongsToW2(source: string): boolean {
+  const code = withoutComments(source);
+  return (
+    W2_TABLE_NAME.test(code) ||
+    W2_MODULE_NAMES.some((name) => code.includes(`"./${name}.js"`))
+  );
 }
 
 describe("nothing under apps/web/src reaches W2's exports (a scan of the source text)", () => {
@@ -143,6 +171,53 @@ describe("nothing under apps/web/src reaches W2's exports (a scan of the source 
     ],
   ])("is flagged as a control: %s", (_shape, source) => {
     expect(w2ReachedBy(source)).not.toEqual([]);
+  });
+
+  it("reads every name of an export block that holds comments", () => {
+    const index = [
+      "export {",
+      "  // composes a spend key",
+      "  spendKeyOf,",
+      "  /* and a grant's */ grantKeyOf,",
+      '} from "./credit-keys.js";',
+    ].join("\n");
+
+    expect(namesExportedFrom(index, ["credit-keys"])).toEqual([
+      "spendKeyOf",
+      "grantKeyOf",
+    ]);
+  });
+
+  it("names no W2 table, which raw SQL would reach with no W2 import", () => {
+    const offenders = files
+      .filter(({ source }) => W2_TABLE_NAME.test(source))
+      .map(({ relativePath }) => relativePath);
+
+    expect(offenders).toEqual([]);
+    expect(W2_TABLE_NAME.test("select balance from credit_balances")).toBe(
+      true,
+    );
+  });
+
+  // The module list above is written by hand. A persistence module outside it that reaches the tables would be
+  // published under names this census never reads.
+  it("lists every persistence module that names a W2 table or imports a W2 module", () => {
+    const unlisted = filesUnder(PERSISTENCE_SOURCE_DIR, SOURCE_FILE)
+      .map((path) => relative(PERSISTENCE_SOURCE_DIR, path))
+      .filter((path) => path !== "index.ts")
+      .filter((path) =>
+        belongsToW2(readFileSync(join(PERSISTENCE_SOURCE_DIR, path), "utf8")),
+      )
+      .filter((path) => !W2_MODULE_NAMES.includes(path.replace(/\.ts$/, "")));
+
+    expect(unlisted).toEqual([]);
+    expect(belongsToW2('import { x } from "./fake-billing-tables.js";')).toBe(
+      true,
+    );
+    expect(belongsToW2("insert into provider_events default values")).toBe(
+      true,
+    );
+    expect(belongsToW2("// reads credit_balances one day")).toBe(false);
   });
 
   it("passes as a control what W1 and W3a publish, which the application may use", () => {
