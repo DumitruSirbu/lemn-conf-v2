@@ -242,7 +242,7 @@ describe("what the payment path writes out", () => {
       await configuration.mock.gateway.startCheckout({
         orderRef: "order-1",
         money: { amountMinor: 500, currency: "USD" },
-        returnUrl: "https://shop.example/return",
+        returnUrl: "/ro/account/credits?order=order-1",
       });
 
     const callback = configuration.mock.completeCheckout(
@@ -265,7 +265,7 @@ describe("a forged callback against the real signer", () => {
     const { providerPaymentId } = await mock.gateway.startCheckout({
       orderRef,
       money: { amountMinor: 500, currency: "USD" },
-      returnUrl: "https://shop.example/return",
+      returnUrl: `/ro/account/credits?order=${orderRef}`,
     });
     return {
       verifier: mock.verifier,

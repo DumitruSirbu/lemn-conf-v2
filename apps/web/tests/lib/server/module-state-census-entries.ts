@@ -124,6 +124,12 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     STORE_GETTER_TEST,
   ),
   storeMapOf(
+    "payments/payment-intent-store-instance.ts",
+    "storesByOrganization",
+    "lib/server/payments/payment-intent-store-instance.test.ts",
+    STORE_GETTER_TEST,
+  ),
+  storeMapOf(
     "entitlement/premium-pass-store-instance.ts",
     "storesByOrganization",
     "lib/server/entitlement/premium-pass-store-instance.test.ts",
@@ -579,7 +585,7 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     "globalThis",
     NO_VIA,
     noTenantData(
-      "The one payment stand-in of the process, which plays an external provider that the whole platform shares, and the flag of its one configuration line. Its records are that provider's play payments, found by a random id and refused in production; nothing calls it until the checkout routes (M22 W3b), which must judge this entry again.",
+      "The one payment stand-in of the process, which plays an external provider that the whole platform shares, and the flag of its one configuration line. Its records are that provider's play payments, refused in production; nothing under src reads them back, and a completion is signed only from what its caller hands over.",
     ),
   ),
 

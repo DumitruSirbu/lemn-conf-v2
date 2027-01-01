@@ -215,6 +215,7 @@ export type {
 } from "./payment-intent-store.js";
 export { NeonPaymentIntentStore } from "./neon-payment-intent-store.js";
 export { FakePaymentIntentStore } from "./fake-payment-intent-store.js";
+export { generateOrderRef } from "./generate-order-ref.js";
 // The expiry of an account's premium pass.
 export {
   NO_PREMIUM_PASS,

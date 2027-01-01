@@ -22,6 +22,8 @@ const MOCK_BUILDERS: ReadonlySet<string> = new Set([
   "createMockVerifier",
   "signCallback",
 ]);
+/** Signs a completion as a provider would; no file under src may name it yet. */
+const COMPLETION_SIGNERS: readonly string[] = [];
 const ENVIRONMENT_NAMES: ReadonlySet<string> = new Set([
   "NODE_ENV",
   "VERCEL_ENV",
@@ -83,6 +85,12 @@ function namesAMockBuilder(path: string, text: string): boolean {
   return namesIn(path, text).some((name) => MOCK_BUILDERS.has(name));
 }
 
+function namersOfCompletionSigning(files: typeof sources): string[] {
+  return files
+    .filter(({ path, text }) => namesIn(path, text).includes("signCompletion"))
+    .map(({ path }) => path);
+}
+
 const paymentSources = sources.filter(({ path }) => path.startsWith(PAYMENTS));
 
 describe("nothing outside the payments folder uses it (reads source)", () => {
@@ -141,13 +149,29 @@ describe("only the instance takes the mock's builders from the domain (reads sou
   });
 });
 
+describe("who may have the mock sign a completion (reads source)", () => {
+  it("finds signCompletion named in no file under src but those listed", () => {
+    expect(namersOfCompletionSigning(sources)).toEqual(COMPLETION_SIGNERS);
+  });
+
+  it.each([
+    ["configuration.mock.signCompletion(payment, result);"],
+    ['mock["signCompletion"](payment, result);'],
+    ["const { signCompletion } = configuration.mock;"],
+  ])("sees a planted %s (control)", (text) => {
+    const planted = { path: "lib/server/account/planted.ts", text };
+
+    expect(namersOfCompletionSigning([planted])).toEqual([planted.path]);
+  });
+});
+
 describe("which payment modules touch the environment (reads source)", () => {
   it("leaves process to the instance alone", () => {
     const readers = paymentSources
       .filter(({ path, text }) => namesIn(path, text).includes("process"))
       .map(({ path }) => path);
 
-    expect(paymentSources).toHaveLength(4);
+    expect(paymentSources).toHaveLength(5);
     expect(readers).toEqual([INSTANCE]);
   });
 
