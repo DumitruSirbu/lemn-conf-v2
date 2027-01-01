@@ -1383,7 +1383,7 @@ read and no variable was set for this section.
 
 **Goal.** In a consumer organization, a signed-in client starts a checkout for a pack; the mock's page completes it; a
 signed callback settles it; the credits are granted once. While payments are off, which is everywhere today, every
-address of W3b answers `404`.
+address of W3b answers `404`, whatever the method.
 
 ### 13.1 What was stale, or missing
 
@@ -1425,8 +1425,9 @@ of 2026-12-27 (kept; D28 applies it), ADR 0146 and 0155 (kept), ADR 0172 (its cl
   same `404`. A throw (refused mock, missing secret, invalid offer) is `503` on a route and the unavailable screen on a
   page, with one log line per organization and error name for the process. (4) Only then the body, the session, the
   limiter and the stores. *Alternative:* the account routes' order, body before organization (rejected: an address that
-  is off would answer `403` or `415` and so show that it exists). The other methods keep the framework's `405`, as every
-  named route does. Of W3a's modules, W3b's code takes only `getPaymentConfiguration` (§11.8).
+  is off would answer `403` or `415` and so show that it exists). **Every other method** of the three routes answers what
+  `api/[...unmatched]` answers, always, by re-exporting its handlers as the sign-up routes do (`api/signup/submit/route.ts`):
+  a named route would otherwise answer `405`. Of W3a's modules, W3b's code takes only `getPaymentConfiguration` (§11.8).
 - **D21. Checkout [rec].** `POST /api/payments/checkout`, body `{ packId, locale }`, through `readGuardedBody` (same
   site, JSON, bounded). The session must hold `design.edit.own`, as the mint's does: a confirmed client; staff get `403`.
   Account from the session, credits and money from the configured pack, provider from the route; **any other body member
@@ -1446,8 +1447,8 @@ of 2026-12-27 (kept; D28 applies it), ADR 0146 and 0155 (kept), ADR 0172 (its cl
 - **D24. The mock is completed from the stored intent, not from memory [rec].** `MockPaymentProvider` gains
   `signCompletion(payment, result)`: stateless, it signs the body `completeCheckout` signs, for a payment id, order
   reference and money it is handed. `MockPaymentDependencies` gains an optional `hostedPageUrlOf(request)`; absent, the
-  address stays today's. The instance supplies D27's mock page, its locale and order read from the return address it is
-  handed. Nothing in `apps/web` calls `completeCheckout` or
+  address stays today's. The instance supplies D27's mock page, with the request's own `orderRef` and the locale
+  of its return address; a return address that is not in D23's form throws, so that checkout is a `503`. Nothing in `apps/web` calls `completeCheckout` or
   `scriptNextCharge` (§11.8's rule, met by not calling them). *Alternative:* a table for the mock's payments
   (rejected: a migration for a stand-in, and the intent already holds every field).
 - **D25. Callback [rec].** `POST /api/payments/callback/[provider]`. After D20's gate, a `[provider]` other than the
@@ -1517,8 +1518,8 @@ endpoint, customer data); W3b-E also gets a **visual** reviewer. **Forbidden in 
 
 | Slice | Items | Production files | Reading | Depends |
 | --- | --- | --- | --- | --- |
-| **W3b-A Foundations** | (1) `signCompletion` (D24); (2) the optional `hostedPageUrlOf`; (3) `generateOrderRef()`; (4) `getPaymentIntentStore(organization)`, one per organization; (5) the instance supplies the mock page's address, and the censuses change as §13.4 W3b-11 says | `packages/configurator-domain/src/billing/mock-payment-gateway.ts`; `packages/persistence/src/generate-order-ref.ts` (new), `index.ts`; `apps/web/src/lib/server/payments/payment-intent-store-instance.ts` (new), `payment-gateway-instance.ts` | §13.1 U3, U4, U8; D23, D24; W3b-1, W3b-11; §11.2 D2 to D4, D7, D8; §11.8; `mock-callback.ts`, `mock-payment-store.ts`; `generate-account-id.ts`; `daily-allowance-store-instance.ts`, `store-per-organization.ts`; the two payment censuses; `module-state-census-entries.ts:576-592`; ADR 0200 d6 and its notes | W2 (built) |
-| **W3b-B Callback** | (1) the gate (D20), for routes and pages; (2) `handleProviderEvent` and D26's table; (3) the payment log; (4) the callback route | `lib/server/payments/payment-surface.ts`, `handle-provider-event.ts`, `payment-log.ts`, `app/api/payments/callback/[provider]/route.ts` (all new) | D20, D25, D26; W3b-2 to W3b-5, W3b-10; §5.4; §12.12 *For W3b*, §12.13, §12.14; `payment-intent-store.ts` (the outcomes); `read-organization-or-refuse.ts`; `read-body-with-limit.ts`; `first-line-claim.ts`, `log-organization.ts`; `app/api/[...unmatched]/route.ts`; ADR 0146 B2, B3; ADR 0197 d6; ADR 0200 d2 to d4 | W3b-A |
+| **W3b-A Foundations** | (1) `signCompletion` (D24); (2) the optional `hostedPageUrlOf`; (3) `generateOrderRef()`; (4) `getPaymentIntentStore(organization)`, one per organization; (5) the instance supplies the mock page's address (the four `startCheckout` calls in `payment-gateway-instance.test.ts` and `mock-signer.adversarial.test.ts` take a D23 address, no assertion weakened), and the censuses change as §13.4 W3b-11 says | `packages/configurator-domain/src/billing/mock-payment-gateway.ts`; `packages/persistence/src/generate-order-ref.ts` (new), `index.ts`; `apps/web/src/lib/server/payments/payment-intent-store-instance.ts` (new), `payment-gateway-instance.ts` | §13.1 U3, U4, U8; D23, D24; W3b-1, W3b-11; §11.2 D2 to D4, D7, D8; §11.8; `mock-callback.ts`, `mock-payment-store.ts`; `generate-account-id.ts`; `daily-allowance-store-instance.ts`, `store-per-organization.ts`; the two payment censuses; `module-state-census-entries.ts:576-592`; ADR 0200 d6 and its notes | W2 (built) |
+| **W3b-B Callback** | (1) the gate (D20), for routes and pages; (2) `handleProviderEvent` and D26's table; (3) the payment log; (4) the callback route | `lib/server/payments/payment-surface.ts`, `handle-provider-event.ts`, `payment-log.ts`, `app/api/payments/callback/[provider]/route.ts` (all new) | D20, D25, D26; W3b-2 to W3b-5, W3b-10; §5.4; §12.12 *For W3b*, §12.13, §12.14; `payment-intent-store.ts` (the outcomes); `read-organization-or-refuse.ts`; `read-body-with-limit.ts`; `first-line-claim.ts`, `log-organization.ts`; `app/api/[...unmatched]/route.ts`, `app/api/signup/submit/route.ts` (the other methods); `tests/app/organization-census-allowlist.ts`; ADR 0146 B2, B3; ADR 0197 d6; ADR 0200 d2 to d4 | W3b-A |
 | **W3b-C Checkout** | (1) `startPackCheckout` in D21's order; (2) its route; (3) the limiter policy and purpose (D30); (4) the events `payment-checkout` and `payment-completion` in the account log | `lib/server/payments/start-pack-checkout.ts`, `app/api/payments/checkout/route.ts` (new); `rate-limit/limit-policy.ts`, `rate-limit/judge-account-request.ts`, `account/account-log.ts` | D20 to D23, D28, D30; W3b-6, W3b-7, W3b-9, W3b-10; `app/api/account/kitchens/[id]/duplicate/route.ts` and `kitchen-mutations.ts` (the order to follow after the gate); `own-kitchen-session.ts`; `account-request.ts`; `register-account.ts` and `organization-presentation-of-request.ts` (the two locale judgements); `route-payment.ts`; ADR 0155 d5, d6; ADR 0172 d8 | W3b-B |
 | **W3b-D Completion and the ownership rule** | (1) `readOwnPaymentIntent`, the one ownership rule; (2) `completeMockPayment`; (3) its route | `lib/server/payments/read-own-payment-intent.ts`, `complete-mock-payment.ts`, `app/api/payments/mock/completion/route.ts` (all new) | D20, D24, D27; W3b-5, W3b-8 to W3b-10; §12.14 *For W3b and W4*; W3b-A's, W3b-B's and W3b-C's files; `own-kitchen-session.ts` | W3b-C |
 | **W3b-E Pages and proof** | (1) the return page and its screen; (2) the mock's page and its screen; (3) their copy, Romanian and Russian; (4) `ACCOUNT_SIGNED_IN_PAGES`; (5) the journey (D31) and the production-build check | `app/[locale]/account/credits/page.tsx`, `account/test-payment/page.tsx`, two screens under `src/account/`, `i18n/content.ts`, `proxy.ts`, plus `ro.json` and `ru.json`. **Six code files, declared:** the pages are two thin shells over W3b-D's reader, and the coordinator does a mini-review of (1) before (2) | D20, D27 to D29, D31; W3b-8, W3b-9, W3b-12, W3b-13; `app/[locale]/account/kitchens/page.tsx`, `signed-in-page.ts`, `account/forbidden-screen.tsx` (the look to reuse: no new layout); `proxy.ts` `isAccountPageIn`; `tests/support/price-words.ts`; `playwright.w5-captures.config.ts`, `consumer-pdf.capture.ts:1-20`, `playwright.signup.config.ts`; `tests/e2e/support/staff-session.ts`; `best-practices/browser-and-visual-qa.md`; `engineering-conventions.md` on user-visible strings | W3b-D |
@@ -1565,8 +1566,8 @@ Handlers are tested over `FakePaymentIntentStore` and a real mock provider with 
   gateway that throws, and each attach outcome but `attached`, answer `503` with no address in the body, and the intent
   is still there, `pending`. A create that fails never reaches the gateway.
 - **W3b-7 (nothing of the client's choosing).** A body that also names credits, money, an account, a provider, a
-  reference or a country yields the intent that the plain body yields. An unknown or placeholder-like pack id, a missing
-  member and an unoffered locale are `400`, with no intent. Anonymous is `401`; a staff account and an unconfirmed client
+  reference or a country yields the intent that the plain body yields. A pack id that is not in the configured list
+  (`placeholder-11` and `Placeholder-10` included), a missing member and an unoffered locale are `400`, with no intent. Anonymous is `401`; a staff account and an unconfirmed client
   are `403`; the 11th checkout in an hour is `429`; a limiter that cannot judge is `503`; in none is there an intent or a
   gateway call. With an exact `MD` row beside `*`, the checkout takes `*`.
 - **W3b-8 (ownership).** For both pages and the completion route, another account's order, an unknown one, a malformed
@@ -1575,8 +1576,8 @@ Handlers are tested over `FakePaymentIntentStore` and a real mock provider with 
 - **W3b-9 (pages change nothing; completion once).** Loading either page 1 or 50 times calls no write, and no gateway
   method at all. *Complete* grants once and *decline* grants nothing; after either, both answer `200` and send nothing.
   Completion works when the process that started the checkout is gone (a fresh provider instance).
-- **W3b-10 (off, refused, and organization 2).** With payments off, every W3b route and page answers `404` for an
-  anonymous caller, a client and a cross-site request alike, and no store, limiter, session or body is read. In the
+- **W3b-10 (off, refused, and organization 2).** With payments off, every W3b route and page answers `404`, for every
+  method, for an anonymous caller, a client and a cross-site request alike, and no store, limiter, session or body is read. In the
   manufacturer organization the same holds **with the mock selected, and with it refused**: `getPaymentConfiguration` is
   not called. In the consumer organization a refused mock, a missing secret and an invalid offer are `503` on routes and
   the unavailable screen on pages, one line each, no variable's value in it.
@@ -1586,12 +1587,14 @@ Handlers are tested over `FakePaymentIntentStore` and a real mock provider with 
   `lib/server/payments/` that need a W2 name, listed one by one; the ban on table names stays whole. The module-state
   entry for the instance is **judged again**, as it asks: nothing in `apps/web` reads the mock's memory back; the store
   map and the log's first-line set get entries of their own. The
-  organization, log-organization, request-locale and route-order censuses and the policy tests list the new files.
+  organization, log-organization, request-locale and route-order censuses and the policy tests list the new files, and
+  `METHOD_ALLOWLIST` the methods that always answer `404`.
 - **W3b-12 (live, run on purpose).** On D31's server: sign in, start a checkout by `fetch`, complete it, land on the
   return page. The database then holds one intent `succeeded`, one event, one grant and a balance equal to the pack's
   credits. Ten more copies of that signed event, sent together, are `200` and change nothing. On a **production build**
   with `VERCEL_ENV=production`: with no payment variable, every W3b address is `404` on both organizations' hosts; with
-  `PAYMENT_PROVIDER=mock`, organization 1's are `503`, Lemnaria's `404`, and other pages of both still serve.
+  `PAYMENT_PROVIDER=mock`, organization 1's three routes are `503` to a `POST` and its two pages show the unavailable
+  screen, all of Lemnaria's stay `404`, and the other pages of both still serve.
 - **W3b-13 (no price, no way in).** `priceWordsIn` finds nothing in any new key, in both languages; no W3b response, page
   or page data contains `amountMinor`, a currency code or a pack's figure other than its credits (QA plants an amount
   that appears nowhere else and searches for it). No file outside W3b names the checkout's address. Both pages carry
