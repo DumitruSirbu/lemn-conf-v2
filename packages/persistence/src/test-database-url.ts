@@ -35,6 +35,8 @@ export const ALLOWED_TEST_DATABASE_NAMES: readonly string[] = [
   "lemn_conf_ci_shard_3",
   "lemn_conf_ci_shard_4",
   "lemn_conf_ci_shard_5",
+  // M22 W2 live cases only (plan D17). Removed before this branch is pushed.
+  "lemn_conf_m21_test",
 ];
 
 /** The name a test URL derives to when none is supplied. Allowlisted by construction. */
