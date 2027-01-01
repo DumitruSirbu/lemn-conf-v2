@@ -346,6 +346,19 @@ describe("the body's bound (W3b-4)", () => {
     expect(lines()).toEqual([]);
   });
 
+  it("answers 400 to a body somebody else holds, and does not throw", async () => {
+    selectTheMock();
+    const delivery = { body: "{}", headers: {} };
+    const request = requestOf(delivery);
+    request.body?.getReader();
+
+    const response = await deliver(delivery, request);
+
+    expect(response.status).toBe(400);
+    expect(doubles.getPaymentIntentStore).not.toHaveBeenCalled();
+    expect(lines()).toEqual([]);
+  });
+
   it("answers 400 to a stream that breaks", async () => {
     selectTheMock();
     const broken = new ReadableStream<Uint8Array>({
@@ -530,6 +543,7 @@ describe("the route while it cannot be served (W3b-10)", () => {
       {
         organizationId: "unresolved",
         event: "payments-organization-unresolved",
+        error: "HostSourceMisconfiguredError",
       },
     ]);
   });

@@ -36,7 +36,7 @@ describe("the payment lines", () => {
     log.reportRejectedEvent({ organizationId: SECOND, provider: "mock" });
     log.reportUnverifiableEvent({ organizationId: SECOND, provider: "mock" });
     log.reportUnavailablePayments({ organizationId: SECOND, failure: 1 });
-    log.reportUnresolvedPaymentOrganization();
+    log.reportUnresolvedPaymentOrganization(1);
 
     expect(organizationsOf(warn.mock.calls)).toEqual([FIRST, SECOND]);
     expect(organizationsOf(error.mock.calls)).toEqual([
@@ -68,6 +68,28 @@ describe("the payment lines", () => {
       expect.objectContaining({ error: "Error" }),
       expect.objectContaining({ error: "OtherError" }),
     ]);
+  });
+
+  it("writes an unresolved organization once for each cause, by its name alone", () => {
+    class LaterError extends Error {
+      override name = "LaterError";
+    }
+
+    for (const failure of [
+      new Error("a-value"),
+      new Error("another-value"),
+      new LaterError("a-value"),
+    ]) {
+      log.reportUnresolvedPaymentOrganization(failure);
+    }
+
+    expect(error.mock.calls.map(([, line]): unknown => line)).toEqual(
+      ["Error", "LaterError"].map((name) => ({
+        organizationId: "unresolved",
+        event: "payments-organization-unresolved",
+        error: name,
+      })),
+    );
   });
 
   it("names neither an error's message nor a name that is not one word", () => {

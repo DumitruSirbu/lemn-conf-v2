@@ -17,6 +17,11 @@ export type SignedBodyOutcome =
       readonly failure: BoundedBodyFailure | "not-exact-text";
     };
 
+const STREAM_FAILED = Object.freeze({
+  ok: false,
+  failure: "stream-failed",
+} as const);
+
 /** Keeps a byte-order mark as a character and refuses what is not UTF-8. */
 const EXACT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -24,6 +29,8 @@ export async function readSignedBody(
   body: ReadableStream<Uint8Array> | null,
   maxBytes: number,
 ): Promise<SignedBodyOutcome> {
+  // A stream somebody else holds cannot be piped, which would throw where every other failure is answered.
+  if (body?.locked) return STREAM_FAILED;
   const received: Uint8Array[] = [];
   // The shared reader holds the bound and the stream's failures; only its text is not used.
   const bounded = await readUtf8BodyWithLimit(

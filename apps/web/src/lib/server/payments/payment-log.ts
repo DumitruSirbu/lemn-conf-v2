@@ -84,10 +84,14 @@ export function reportUnavailablePayments({
   writeAlert({ organizationId, event: "payments-unavailable", error });
 }
 
-export function reportUnresolvedPaymentOrganization(): void {
+/** Once for each cause, so that a later, different one is not silent. */
+export function reportUnresolvedPaymentOrganization(failure: unknown): void {
   const organizationId = UNRESOLVED_ORGANIZATION;
-  if (!claimFirstLine(writtenFirstLines, organizationId, "unresolved")) return;
-  writeAlert({ organizationId, event: "payments-organization-unresolved" });
+  const error = errorNameOf(failure);
+  const key = `unresolved:${error}`;
+  if (!claimFirstLine(writtenFirstLines, organizationId, key)) return;
+  const event = "payments-organization-unresolved";
+  writeAlert({ organizationId, event, error });
 }
 
 function providerEventLine(

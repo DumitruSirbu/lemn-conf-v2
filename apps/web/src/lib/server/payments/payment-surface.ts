@@ -120,7 +120,7 @@ async function organizationOfPage(): Promise<Organization | undefined> {
   } catch (failure) {
     unstable_rethrow(failure);
     if (failure instanceof OrganizationSuspendedError) throw failure;
-    reportUnresolvedPaymentOrganization();
+    reportUnresolvedPaymentOrganization(failure);
     return undefined;
   }
 }

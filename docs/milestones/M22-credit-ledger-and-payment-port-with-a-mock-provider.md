@@ -1463,7 +1463,9 @@ of 2026-12-27 (kept; D28 applies it), ADR 0146 and 0155 (kept), ADR 0172 (its cl
 
   | `settleProviderEvent` | Status | Line |
   | --- | --- | --- |
-  | `granted`, `reversed`, `recorded`, `already-settled` | 200 | none |
+  | `already-settled` | 200 | none |
+  | `granted` | 200 | none; **alert** when the event is `refunded` |
+  | `reversed`, `recorded` | 200 | none; **alert** when the event is `succeeded` |
   | `no-intent`, the three mismatches, `transition-refused`, `partial-reversal-held`, `invalid-event` | 200 | alert or warning, below |
   | `payment-id-taken`, `BALANCE_OUT_OF_RANGE` | 503 | alert |
   | a thrown `PaymentIntentStoreError`, or any other throw | 503 | alert |
@@ -1645,7 +1647,9 @@ Each step is complete before the next starts. Steps 1 to 3 are W2's and W3b cann
 - **To W5.** The entry: a pack list showing credits only (D28), a client that posts to the checkout and follows
   `redirectUrl`, and the balance, which may share `/account/credits`; without `order` that page is a `404` until then.
 - **Before a real provider** (beside §12.12 and §12.14): an absolute return address (D23); a country (D22); a
-  timing-safe signature check over the body as received; alerts that reach a person; the amount (Q14).
+  timing-safe signature check over the body as received; alerts that reach a person; the amount (Q14); a count or a
+  time window for the `rejected` line and the `unverifiable` line, each written once for the life of a process; a read
+  deadline or a `maxDuration` for a body that stalls on the callback.
 - **To the scribe at close:** STATUS's M22 row; ADR 0200's status if the owner rules; the record of W2's merge order that
   D18 owes; U1 in `environments-and-resources.md`'s payment entry.
 
