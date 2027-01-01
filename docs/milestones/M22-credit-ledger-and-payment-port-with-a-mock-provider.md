@@ -1663,7 +1663,7 @@ Each step is complete before the next starts. Steps 1 to 3 are W2's and W3b cann
 merges. Q11's second half is closed by D28; its first half (balances may be shown) stands. D20 to D31 are open to
 overturn, and ADR 0200 is still Proposed.
 
-### 13.x W3b-A result and the rules its reviews add (2027-01-01)
+### 13.9 W3b-A result and the rules its reviews add (2027-01-01)
 
 W3b-A is `0170ba05`, QA `73b5db4c`. QA, logic and security found no production defect.
 
