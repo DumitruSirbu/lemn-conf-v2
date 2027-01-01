@@ -3,6 +3,9 @@ import {
   DIGEST_STOPPING_STATUSES,
   DIGEST_WINDOW_MS,
   KITCHEN_L_DESIGN,
+  grantKeyOf,
+  reversalKeyOf,
+  spendKeyOf,
 } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
@@ -29,6 +32,14 @@ import {
   usedOnStatement,
 } from "../src/daily-allowance-statements.js";
 import { expiryOfStatement } from "../src/premium-pass-statements.js";
+import {
+  creditBalanceStatement,
+  creditEntryStatement,
+  creditLedgerStatement,
+  reversalStandingStatement,
+  reverseGrantStatement,
+  spendCreditsStatement,
+} from "../src/credit-ledger-statements.js";
 import {
   changePasswordStatements,
   completeResetStatements,
@@ -2289,6 +2300,41 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       await expectNothingHeldWithGrantOption(sql, CREDIT_BALANCES, known);
       expect(await grantsToPublicOn(sql, CREDIT_BALANCES)).toBe(0);
       expect(await columnsGrantedToPublic(sql, CREDIT_BALANCES)).toEqual([]);
+    },
+  );
+
+  // The credit ledger's statements, each built by its own builder and planned as the role with plain `explain`, which
+  // writes nothing. The two writes lock the balance row, which needs an `UPDATE` privilege on a column of it.
+  guardedTest(
+    "can have the credit ledger's spend, reversal and four reads planned, once both tables exist",
+    async (context) => {
+      await skipUnlessTheTableExists(context, CREDIT_LEDGER_ENTRIES);
+      await skipUnlessTheTableExists(context, CREDIT_BALANCES);
+      const accountId = "a".repeat(21);
+      const spend = {
+        accountId,
+        idempotencyKey: spendKeyOf("mint", "plan-probe"),
+        credits: 1,
+      };
+      const reversal = {
+        accountId,
+        idempotencyKey: reversalKeyOf("mock", "plan-probe"),
+        credits: 1,
+        reversesKey: grantKeyOf("mock", "plan-probe"),
+      };
+
+      await expectPlannedUnderProbeOrganization({
+        spendCreditsStatement: (scope) => spendCreditsStatement(scope, spend),
+        reverseGrantStatement: (scope) =>
+          reverseGrantStatement(scope, reversal),
+        creditBalanceStatement: (scope) =>
+          creditBalanceStatement(scope, accountId),
+        creditLedgerStatement: (scope) =>
+          creditLedgerStatement(scope, accountId),
+        creditEntryStatement: (scope) => creditEntryStatement(scope, spend),
+        reversalStandingStatement: (scope) =>
+          reversalStandingStatement(scope, reversal),
+      });
     },
   );
 

@@ -1,5 +1,6 @@
 import {
   isReversalKeyFor,
+  isSameCreditEntry,
   isSpendKey,
   isValidCreditAmount,
   isValidIdempotencyKey,
@@ -120,6 +121,24 @@ export function refusalOfMalformedReversal({
     return "INVALID_IDEMPOTENCY_KEY";
   }
   return isValidCreditAmount(credits) ? undefined : "INVALID_CREDITS";
+}
+
+export function refusedWrite(code: CreditLedgerRefusalCode): {
+  readonly kind: "refused";
+  readonly code: CreditLedgerRefusalCode;
+} {
+  return { kind: "refused", code };
+}
+
+/** What a write under a key the ledger already holds answers: nothing is appended. */
+export function answerForHeldEntry<
+  Entry extends StoredCreditSpend | CreditReversal,
+>(held: StoredCreditEntry, candidate: Entry): CreditWriteOutcome<Entry> {
+  if (!isSameCreditEntry(held, candidate)) {
+    return refusedWrite("IDEMPOTENCY_CONFLICT");
+  }
+  // The same entry is of the same kind, so the stored one has the candidate's type.
+  return { kind: "replayed", entry: held as Entry };
 }
 
 // No `-0`, no sign or zero padding, no exponent: the one text an `int8` is printed as.

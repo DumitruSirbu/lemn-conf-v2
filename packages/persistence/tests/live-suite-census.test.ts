@@ -880,6 +880,24 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M21 W3 (W3-5 role upsert, W3-7 row security): as the application role, spends, reads and prunes the allowance and reads the pass under row security for two organizations it creates under the marker m21-allowance-role- (ids from 3, never organizations 1 or 2), shows each isolation claim against the owner's reading of the same rows, commits only those organizations' rows and removes them when it finishes",
   },
+  "neon-credit-ledger-store.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M22 W2-C: runs the credit ledger contract over the scoped executor for two organizations it creates under the marker m22-ledger-store-live- (ids from 3, never organizations 1 or 2), plants their grants and balances as the owner, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "credit-ledger-concurrency.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M22 W2-C: races spends and reversals of one account over separate executors for two organizations it creates under the marker m22-ledger-race-live- (ids from 3, never organizations 1 or 2), holds one of their balance rows locked in a transaction of its own while a call waits, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "credit-ledger-store.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M22 W2-C: as the application role, the credit ledger contract and its races for two organizations it creates under the marker m22-ledger-role- (ids from 3, never organizations 1 or 2), with grants planted and rows read by the owner through MIGRATION_DATABASE_URL; commits only those organizations' rows and removes them when it finishes",
+  },
   "migration-0057.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",
@@ -1007,6 +1025,8 @@ const READS_A_URL_WITHOUT_THE_GUARD: Readonly<Record<string, string>> = {
     "reads DATABASE_URL only to compare its database name with the test URL's; its connections use liveTestDatabaseUrl",
   "no-default.application-role.test.ts":
     "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections, which refuses unless the server's current_database() is allowlisted, before anything is written",
+  "credit-ledger-store.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
   "daily-allowance-store.application-role.test.ts":
     "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
   "qa-m18-w8b-on-conflict-do-nothing.application-role.test.ts":

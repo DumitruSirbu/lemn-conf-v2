@@ -193,6 +193,7 @@ export type {
   FakeLedgerAppend,
 } from "./fake-billing-tables.js";
 export { FakeCreditLedgerStore } from "./fake-credit-ledger-store.js";
+export { NeonCreditLedgerStore } from "./neon-credit-ledger-store.js";
 // The expiry of an account's premium pass.
 export {
   NO_PREMIUM_PASS,

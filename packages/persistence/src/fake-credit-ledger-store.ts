@@ -1,13 +1,12 @@
-import {
-  isSameCreditEntry,
-  judgeCreditEntry,
-} from "@lemnaria/configurator-domain";
+import { judgeCreditEntry } from "@lemnaria/configurator-domain";
 import type { CreditReversal } from "@lemnaria/configurator-domain";
 
 import { requireAccountIdShape } from "./account-id-shape.js";
 import {
+  answerForHeldEntry,
   refusalOfMalformedReversal,
   refusalOfMalformedSpend,
+  refusedWrite,
   requireSpendRequest,
 } from "./credit-ledger-store.js";
 import type {
@@ -59,7 +58,7 @@ export class FakeCreditLedgerStore implements CreditLedgerStore {
   async spend(request: CreditSpendRequest): Promise<CreditSpendOutcome> {
     requireSpendRequest(request);
     const malformed = refusalOfMalformedSpend(request);
-    if (malformed) return refused(malformed);
+    if (malformed) return refusedWrite(malformed);
     return this.write(request.accountId, spendEntryOf(request));
   }
 
@@ -69,7 +68,7 @@ export class FakeCreditLedgerStore implements CreditLedgerStore {
   ): Promise<CreditReversalOutcome> {
     requireAccountIdShape(request.accountId, "reverse a grant");
     const malformed = refusalOfMalformedReversal(request);
-    if (malformed) return refused(malformed);
+    if (malformed) return refusedWrite(malformed);
     return this.write(request.accountId, reversalEntryOf(request));
   }
 
@@ -82,12 +81,12 @@ export class FakeCreditLedgerStore implements CreditLedgerStore {
     const held = entries.find(
       (entry) => entry.idempotencyKey === candidate.idempotencyKey,
     );
-    if (held) return answerHeld(held, candidate);
+    if (held) return answerForHeldEntry(held, candidate);
     const refusal = this.refusalOfNew(account, entries, candidate);
-    if (refusal) return refused(refusal);
+    if (refusal) return refusedWrite(refusal);
     const appended = this.tables.append(account, candidate);
     if (appended.kind === "out-of-range") {
-      return refused("BALANCE_OUT_OF_RANGE");
+      return refusedWrite("BALANCE_OUT_OF_RANGE");
     }
     return { kind: "appended", balanceAfter: appended.balanceAfter };
   }
@@ -109,25 +108,6 @@ export class FakeCreditLedgerStore implements CreditLedgerStore {
   private accountOf(accountId: string): FakeBillingAccount {
     return { organizationId: this.organizationId, accountId };
   }
-}
-
-/** What a write under a key the ledger already holds answers: nothing is appended. */
-function answerHeld<Entry extends StoredCreditSpend | CreditReversal>(
-  held: StoredCreditEntry,
-  candidate: Entry,
-): CreditWriteOutcome<Entry> {
-  if (!isSameCreditEntry(held, candidate)) {
-    return refused("IDEMPOTENCY_CONFLICT");
-  }
-  // The same entry is of the same kind, so the stored one has the candidate's type.
-  return { kind: "replayed", entry: held as Entry };
-}
-
-function refused(code: CreditLedgerRefusalCode): {
-  readonly kind: "refused";
-  readonly code: CreditLedgerRefusalCode;
-} {
-  return { kind: "refused", code };
 }
 
 function spendEntryOf({
