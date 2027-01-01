@@ -1176,3 +1176,24 @@ Reviews done: logic, security and clean-code, no blocker; the findings were fixe
 implementer and coordinator (not re-run here): domain billing 488 tests, and the W2-A persistence files 161 tests.
 **Not run:** the full persistence suite and the live (database) suites. Deviations: §12.8's rulings and the §12.5
 note above.
+
+### 12.10 W2-B result (2027-01-01)
+
+**Q9 is answered.** The owner, 2027-01-01: *"just continue based on recomendations of the advisor, dont' block on my
+decissions"*, after Q9 had been put to them with its scope. Read by the coordinator as a yes for `lemn_conf_m21_test`
+within D17, and not for a push, a merge, preview, production, a delete or an environment variable.
+
+W2-B is built on `claude/m22-w2b-ledger-tables`, not pushed. Adversarial QA was green; the logic, security and clean-code
+reviews found no blocker and their findings were fixed. The SQL of `0064` and `0065` did not change after the reviews.
+
+**Run by the coordinator on `lemn_conf_m21_test`:** `0063` to `0065` applied by the runner (ledger 62 to 65); D15's grants
+for the two tables given to `app_m18` and read back. As the owner, six live files: 146 passed. As `app_m18`, the
+privilege, row-isolation and foreign-key application-role files: 253 passed, 1 failed. The failure is `0063`'s own column
+grant, which was not given to `app_m18` there (outside D17's scope).
+
+**Not run:** the full persistence suite (§12.5 asks for it per slice; it is left to the pull request's CI), and the
+runbook's SQL.
+
+**Not added:** the security review's optional check tying a key's prefix to its kind. The contract suite plants rows it
+would refuse, and `0064` is frozen now that it has been applied.
+
