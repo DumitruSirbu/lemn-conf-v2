@@ -84,6 +84,7 @@ describe("the lists", () => {
       "breach-check",
       "turnstile",
       "mail",
+      "payment-checkout",
     ]);
     expect(new Set(ACCOUNT_EVENTS).size).toBe(ACCOUNT_EVENTS.length);
   });

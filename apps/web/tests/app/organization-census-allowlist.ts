@@ -153,6 +153,7 @@ const HEAD_REFUSALS = headRefusals([
 export const METHOD_ALLOWLIST: readonly MethodAllowlistEntry[] = [
   ...HEAD_REFUSALS,
   ...unmatchedMethods("api/payments/callback/[provider]/route.ts"),
+  ...unmatchedMethods("api/payments/checkout/route.ts"),
 ];
 
 /**

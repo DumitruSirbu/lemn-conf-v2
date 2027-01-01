@@ -16,12 +16,14 @@ import {
 const PAYMENTS = "lib/server/payments/";
 const PAYMENT_ENTRY_FILES: readonly string[] = [
   "app/api/payments/callback/[provider]/route.ts",
+  "app/api/payments/checkout/route.ts",
 ];
 const INSTANCE = `${PAYMENTS}payment-gateway-instance.ts`;
 /** Asks for the intent store; only the consumer organization the payment gate admitted may be asked for. */
 const INTENT_STORE_USERS: readonly string[] = [
   `${PAYMENTS}handle-provider-event.ts`,
   `${PAYMENTS}payment-intent-store-instance.ts`,
+  `${PAYMENTS}start-pack-checkout.ts`,
 ];
 const SELECTION = `${PAYMENTS}payment-selection.ts`;
 /** What builds or signs for the mock; only the instance may take these, so only it can make one. */
@@ -106,7 +108,8 @@ describe("who outside the payments folder uses it (reads source)", () => {
     const importers = sources
       .filter(({ path }) => !path.startsWith(PAYMENTS))
       .filter(({ path, text }) => importsPayments(path, text))
-      .map(({ path }) => path);
+      .map(({ path }) => path)
+      .sort();
 
     expect(sources.length).toBeGreaterThan(300);
     expect(importers).toEqual(PAYMENT_ENTRY_FILES);
@@ -235,7 +238,7 @@ describe("which payment modules touch the environment (reads source)", () => {
       .filter(({ path, text }) => namesIn(path, text).includes("process"))
       .map(({ path }) => path);
 
-    expect(paymentSources).toHaveLength(9);
+    expect(paymentSources).toHaveLength(10);
     expect(readers).toEqual([INSTANCE]);
   });
 

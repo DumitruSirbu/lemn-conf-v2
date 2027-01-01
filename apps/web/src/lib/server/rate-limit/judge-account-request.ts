@@ -63,8 +63,8 @@ export interface AccountBlockAsk {
 }
 
 /** The purposes an account's own id is counted for: its claims, its password checks, its profile saves, the mail its
- *  e-mail changes ask for, its data exports and the changes it makes to a kitchen. A rename, a hide and a delete are
- *  counted in the saves' bucket (`save-by-account`); a copy has a bucket of its own. */
+ *  e-mail changes ask for, its data exports, the changes it makes to a kitchen and the checkouts it starts. A rename, a
+ *  hide and a delete are counted in the saves' bucket (`save-by-account`); a copy has a bucket of its own. */
 export type AccountKeyedPurpose =
   | "claim"
   | "password-check"
@@ -75,6 +75,7 @@ export type AccountKeyedPurpose =
   | "kitchen-duplicate"
   | "kitchen-hide"
   | "kitchen-delete"
+  | "payment-checkout"
   | "staff-kitchens-list"
   | "staff-kitchen-open"
   | "staff-audit-page"
@@ -197,6 +198,10 @@ const SUBJECT_PLAN_OF_PURPOSE: Readonly<
   },
   "kitchen-hide": { event: "kitchen-hide", buckets: ["save-by-account"] },
   "kitchen-delete": { event: "kitchen-delete", buckets: ["save-by-account"] },
+  "payment-checkout": {
+    event: "payment-checkout",
+    buckets: ["payment-checkout-by-account"],
+  },
   "staff-kitchens-list": {
     event: "staff-kitchens",
     buckets: ["staff-kitchens-list-by-account"],

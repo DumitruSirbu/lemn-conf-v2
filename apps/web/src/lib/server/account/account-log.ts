@@ -63,6 +63,7 @@ export const ACCOUNT_EVENTS = [
   "breach-check",
   "turnstile",
   "mail",
+  "payment-checkout",
 ] as const;
 
 export type AccountEvent = (typeof ACCOUNT_EVENTS)[number];

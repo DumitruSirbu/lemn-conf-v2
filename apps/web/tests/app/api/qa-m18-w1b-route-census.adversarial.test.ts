@@ -545,6 +545,7 @@ const UNMATCHED_CATCH_ALLS: ReadonlySet<string> = new Set([
 /** The payment routes, whose every method but `POST` is the catch-all's handler (M22 plan D20). */
 const ROUTES_ANSWERING_POST_ALONE: ReadonlySet<string> = new Set([
   "api/payments/callback/[provider]",
+  "api/payments/checkout",
 ]);
 const METHOD_NOT_ALLOWED = 405;
 const NOT_FOUND = 404;

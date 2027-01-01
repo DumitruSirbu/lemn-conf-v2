@@ -25,6 +25,7 @@ import {
   ACCOUNT_RESET_REQUEST_BY_BLOCK_POLICY,
   ACCOUNT_TOKEN_COMPLETE_BY_BLOCK_POLICY,
   DESIGN_DUPLICATE_BY_ACCOUNT_POLICY,
+  PAYMENT_CHECKOUT_BY_ACCOUNT_POLICY,
   E2E_RATE_LIMIT_POLICY_FLAG,
   MINT_POLICY,
   SAVE_BY_ACCOUNT_POLICY,
@@ -336,6 +337,15 @@ describe("the subject stage: an address's or an account's own buckets", () => {
           accountId: ACCOUNT_ID,
         },
         [DESIGN_DUPLICATE_BY_ACCOUNT_POLICY],
+      ],
+      [
+        {
+          purpose: "payment-checkout",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
+        [PAYMENT_CHECKOUT_BY_ACCOUNT_POLICY],
       ],
       [
         {
@@ -663,6 +673,7 @@ describe("what a judgement writes down", () => {
     ["kitchen-hide", "kitchen-hide"],
     ["kitchen-delete", "kitchen-delete"],
     ["kitchen-duplicate", "kitchen-duplicate"],
+    ["payment-checkout", "payment-checkout"],
     ["email-change", "email-change"],
     ["profile", "profile"],
     ["staff-kitchens-list", "staff-kitchens"],
@@ -692,6 +703,7 @@ describe("what a judgement writes down", () => {
         "kitchen-hide": SAVE_BY_ACCOUNT_POLICY,
         "kitchen-delete": SAVE_BY_ACCOUNT_POLICY,
         "kitchen-duplicate": DESIGN_DUPLICATE_BY_ACCOUNT_POLICY,
+        "payment-checkout": PAYMENT_CHECKOUT_BY_ACCOUNT_POLICY,
         "email-change": ACCOUNT_EMAIL_CHANGE_BY_ACCOUNT_POLICY,
         profile: ACCOUNT_PROFILE_BY_ACCOUNT_POLICY,
         "staff-kitchens-list": STAFF_KITCHENS_LIST_BY_ACCOUNT_POLICY,
