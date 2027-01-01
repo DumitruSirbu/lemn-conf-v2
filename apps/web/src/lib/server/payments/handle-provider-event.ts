@@ -97,14 +97,17 @@ export async function handleProviderEvent({
   return settleVerifiedEvent(organization, { subject, event });
 }
 
+/** A callback that is not the provider's: no store is asked, and the organization's one line is written. */
+export function rejectCallback(subject: ProviderSubject): CallbackStatus {
+  reportRejectedEvent(subject);
+  return 401;
+}
+
 function answerForUnverified(
   subject: ProviderSubject,
   failure: unknown,
 ): CallbackStatus {
-  if (isRejection(failure)) {
-    reportRejectedEvent(subject);
-    return 401;
-  }
+  if (isRejection(failure)) return rejectCallback(subject);
   reportUnverifiableEvent(subject);
   return 503;
 }

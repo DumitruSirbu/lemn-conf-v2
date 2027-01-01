@@ -4,12 +4,16 @@ import { POST as answerUnmatched } from "@/app/api/[...unmatched]/route";
 import {
   configuredProviderOf,
   handleProviderEvent,
+  rejectCallback,
 } from "@/lib/server/payments/handle-provider-event";
 import {
   admitPaymentRoute,
   emptyPaymentAnswer,
 } from "@/lib/server/payments/payment-surface";
-import { readUtf8BodyWithLimit } from "@/lib/server/read-body-with-limit";
+import {
+  readSignedBody,
+  type SignedBodyOutcome,
+} from "@/lib/server/payments/read-signed-body";
 
 // Every other method answers as `api/[...unmatched]` does: a named route would otherwise answer `405`, and show that
 // it exists.
@@ -45,15 +49,30 @@ export async function POST(
   const provider = configuredProviderOf(admission.payments);
   if ((await params).provider !== provider.name) return answerUnmatched();
 
-  const body = await readUtf8BodyWithLimit(request.body, MAX_CALLBACK_BYTES);
+  const body = await readSignedBody(request.body, MAX_CALLBACK_BYTES);
   if (!body.ok) {
-    return emptyPaymentAnswer(body.failure === "too-large" ? 413 : 400);
+    const { organization } = admission;
+    return emptyPaymentAnswer(
+      statusOfUnread(body.failure, {
+        organizationId: organization,
+        provider: provider.name,
+      }),
+    );
   }
   const status = await handleProviderEvent({
     organization: admission.organization,
     provider,
     // The signature covers the body as received, so it is passed on unparsed.
-    raw: { body: body.value, headers: Object.fromEntries(request.headers) },
+    raw: { body: body.text, headers: Object.fromEntries(request.headers) },
   });
   return emptyPaymentAnswer(status);
+}
+
+// Bytes no text can say were signed by nobody, so they are answered as a wrong signature is.
+function statusOfUnread(
+  failure: Extract<SignedBodyOutcome, { ok: false }>["failure"],
+  subject: Parameters<typeof rejectCallback>[0],
+): number {
+  if (failure === "not-exact-text") return rejectCallback(subject);
+  return failure === "too-large" ? 413 : 400;
 }

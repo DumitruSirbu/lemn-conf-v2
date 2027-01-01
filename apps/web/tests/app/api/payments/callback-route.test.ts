@@ -237,6 +237,14 @@ describe("an event that is not the provider's (W3b-4)", () => {
           body: unreadable,
           headers: { "x-mock-signature": createMockSigner(secret)(unreadable) },
         },
+        "a byte-order mark before the body": {
+          body: new Uint8Array([0xef, 0xbb, 0xbf, ...Buffer.from(body)]),
+          headers,
+        },
+        "a byte that is no UTF-8": {
+          body: new Uint8Array([...Buffer.from(body), 0xff]),
+          headers,
+        },
       },
       secret,
     };
@@ -248,6 +256,8 @@ describe("an event that is not the provider's (W3b-4)", () => {
     "a body changed by one byte",
     "a signature under another secret",
     "an unreadable signed body",
+    "a byte-order mark before the body",
+    "a byte that is no UTF-8",
   ] as const)(
     "answers an empty 401 to %s, with no store asked",
     async (name) => {
@@ -275,6 +285,21 @@ describe("an event that is not the provider's (W3b-4)", () => {
       ]);
     },
   );
+
+  it("settles a signed body that holds U+FFFD of its own", async () => {
+    const secret = selectTheMock();
+    const payment = await heldPayment();
+    const signed = signedEvent(secret, payment).body;
+    const body = `${signed.slice(0, -1)},"note":"\uFFFD"}`;
+
+    const response = await deliver({
+      body,
+      headers: { "x-mock-signature": createMockSigner(secret)(body) },
+    });
+
+    expect(response.status).toBe(200);
+    expect(ledgerOf(payment)).toHaveLength(1);
+  });
 
   it("writes one line for a thousand rejections", async () => {
     selectTheMock();

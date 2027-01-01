@@ -600,6 +600,15 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
   ),
 
   // Constants built by a call or a constructor.
+  binding(
+    "payments/read-signed-body.ts",
+    "EXACT_UTF8",
+    "new",
+    "TextDecoder",
+    noTenantData(
+      "A UTF-8 decoder that is never given part of a character to keep, since every call decodes a whole body. It holds no request's bytes between calls.",
+    ),
+  ),
   everyBuiltBy(
     "payments/payment-configuration.ts",
     "call",

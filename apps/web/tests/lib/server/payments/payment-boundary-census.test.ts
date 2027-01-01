@@ -235,7 +235,7 @@ describe("which payment modules touch the environment (reads source)", () => {
       .filter(({ path, text }) => namesIn(path, text).includes("process"))
       .map(({ path }) => path);
 
-    expect(paymentSources).toHaveLength(8);
+    expect(paymentSources).toHaveLength(9);
     expect(readers).toEqual([INSTANCE]);
   });
 
