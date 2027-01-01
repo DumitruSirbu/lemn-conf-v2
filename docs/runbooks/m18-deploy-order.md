@@ -23,6 +23,10 @@ of M23*, not here.
 section *For `0061_create_daily_allowance_usage.sql` and `0062_create_account_premium_passes.sql` (M21 wave W3)*, not
 here. It is apply, then grant, then merge.
 
+**Sent here by `migrate:attended-pending-check` for `0064` or `0065`? (2027-01-01)** Their order is in the same runbook,
+section *For `0064_create_credit_ledger_entries.sql`, `0065_create_credit_balances.sql` and the two payment tables (M22
+wave W2)*, not here. It is merge, then apply, then grant, and that section is not ready to run until wave W2-D.
+
 ## How to read this runbook
 
 - Every refusal is a sentence that begins **Stop**. Where one applies and its condition is not met, do not run the next
