@@ -29,7 +29,7 @@ const SPEND = spendKeyOf("mint", "attempt-1");
 const ANOTHER_SPEND = spendKeyOf("mint", "attempt-2");
 const CREDITS = 3;
 const SEED = 20270101;
-const RUNS = 3_000;
+const RUNS = 6_000;
 
 const spendRequest = {
   accountId: ACCOUNT_ID,
@@ -235,28 +235,47 @@ describe("the reversal sent again for a grant the second read found", () => {
 // W2-2: a reply of two rows is a store error, and no method answers a replay when no identical entry exists under the
 // key. An entry's identity (`isSameCreditEntry`) leaves the key out, so the store's own reading of a row is the only
 // guard behind the statement's key predicate.
-describe("a spend replays only the one entry held under its own key (W2-2)", () => {
+describe("a write replays only the one entry held under its own key (W2-2)", () => {
   const foreign = entryRow(ANOTHER_SPEND, "spend", CREDITS);
+  const foreignReversal = entryRow(
+    reversalKeyOf("mock", "dispute_1"),
+    "reversal",
+    CREDITS,
+    GRANT,
+  );
+  const existing = (row: Row) =>
+    rows({ ...row, outcome: "existing", balance: "0" });
 
   it.each([
     [
-      "the second read answers an entry under another key",
+      "a spend's second read answers an entry under another key",
+      "spend",
       [answered("insufficient"), rows(foreign)],
     ],
     [
-      "the second read answers two rows",
+      "a spend's second read answers two rows",
+      "spend",
       [answered("raced"), rows(SPEND_ROW, foreign)],
     ],
     [
-      "the write answers an existing entry under another key",
-      [rows({ ...foreign, outcome: "existing", balance: "0" })],
+      "a spend answers an existing entry under another key",
+      "spend",
+      [existing(foreign)],
     ],
-  ])("is a store error when %s", async (_label, replies) => {
+    [
+      "a reversal answers an existing entry under another key",
+      "reverse",
+      [existing(foreignReversal)],
+    ],
+  ])("is a store error when %s", async (_label, write, replies) => {
     const { store } = storeAnswering(...replies);
 
-    await expect(store.spend(spendRequest)).rejects.toThrow(
-      CreditLedgerStoreError,
-    );
+    const writing =
+      write === "spend"
+        ? store.spend(spendRequest)
+        : store.reverse(reversalRequest);
+
+    await expect(writing).rejects.toThrow(CreditLedgerStoreError);
   });
 });
 
@@ -290,7 +309,13 @@ const balances = fc.constantFrom<unknown>(
   null,
   undefined,
 );
-// Keys are the two a request names, so a replay here is never one of another key's entry: that is the block above.
+const STRAY_ROW = entryRow(
+  reversalKeyOf("mock", "dispute_1"),
+  "reversal",
+  1,
+  GRANT,
+);
+// No row here is the identical entry under another key: that is the block above. The stray reversal is another amount.
 const entryColumns = fc.constantFrom<Row>(
   NO_ENTRY,
   GRANT_ROW,
@@ -301,6 +326,7 @@ const entryColumns = fc.constantFrom<Row>(
   { ...SPEND_ROW, kind: "grant" },
   { ...REVERSAL_ROW, credits: 1 },
   { ...REVERSAL_ROW, reverses_key: null },
+  STRAY_ROW,
   {},
 );
 const anyRow: fc.Arbitrary<Row> = fc
@@ -308,9 +334,16 @@ const anyRow: fc.Arbitrary<Row> = fc
   .map(({ entry, outcome, balance }) => ({ ...entry, outcome, balance }));
 const anyReply: fc.Arbitrary<Reply> = fc.oneof(
   { weight: 8, arbitrary: anyRow.map((row) => rows(row)) },
-  { weight: 1, arbitrary: fc.constant(rows()) },
+  // A second read that finds nothing is what a short spend and an unknown grant are answered from.
+  { weight: 3, arbitrary: fc.constant(rows()) },
   { weight: 1, arbitrary: anyRow.map((row) => rows(row, row)) },
   { weight: 1, arbitrary: fc.constant(thrown(new TypeError("terminated"))) },
+  {
+    weight: 1,
+    arbitrary: fc.constant(
+      thrown(driverError("23514", "credit_balances_balance_is_safe")),
+    ),
+  },
 );
 const anyScript = fc.array(anyReply, { minLength: 1, maxLength: 4 });
 
@@ -322,32 +355,91 @@ interface Claim {
   readonly sent: number;
 }
 
-/** The rows of the sends that were made. */
-function rowsSeen({ script, sent }: Claim): Row[] {
-  return script
-    .slice(0, sent)
-    .flatMap((reply) => ("rows" in reply ? [...reply.rows] : []));
+/** The sends alternate: a write, its second read, the write again, its second read. */
+function repliesSent({ script, sent }: Claim) {
+  const made = script.slice(0, sent);
+  return {
+    lastWrite: made[sent >= 3 ? 2 : 0],
+    reads: made.filter((_reply, index) => index % 2 === 1),
+    all: made,
+  };
 }
 
-/** A success is claimed only from a reply that states it. */
+function rowsIn(replies: readonly (Reply | undefined)[]): Row[] {
+  return replies.flatMap((reply) =>
+    reply !== undefined && "rows" in reply ? [...reply.rows] : [],
+  );
+}
+
+/** The outcome each refusal is read from, where one write reply alone states it. */
+const STATED_BY: Readonly<Record<string, string>> = {
+  INSUFFICIENT_CREDIT: "insufficient",
+  UNKNOWN_GRANT: "unknown_grant",
+  REVERSAL_EXCEEDS_GRANT: "exceeds_grant",
+};
+
+function expectTheRefusalToBeStated(code: string, claim: Claim): void {
+  const { lastWrite, reads, all } = repliesSent(claim);
+  const written = rowsIn([lastWrite]);
+  if (code === "ALREADY_REVERSED") {
+    const isStated = written.some(
+      (row) => row["outcome"] === "already_reversed",
+    );
+    const isRead = rowsIn(reads).some(
+      (row) => row["idempotency_key"] === STRAY_ROW["idempotency_key"],
+    );
+    expect(isStated || isRead).toBe(true);
+  } else if (code === "IDEMPOTENCY_CONFLICT") {
+    expect(
+      rowsIn(all).some((row) => typeof row["idempotency_key"] === "string"),
+    ).toBe(true);
+  } else if (code === "BALANCE_OUT_OF_RANGE") {
+    expect(lastWrite).toHaveProperty(
+      "thrown.constraint",
+      "credit_balances_balance_is_safe",
+    );
+  } else {
+    expect(written.map((row) => row["outcome"])).toContain(STATED_BY[code]);
+  }
+}
+
+/** A success or a refusal is claimed only from a reply that states it. */
 function expectTheRepliesToState(
-  outcome: { kind: string; balanceAfter?: number },
+  outcome: { kind: string; code?: string; balanceAfter?: number },
   claim: Claim,
 ): void {
-  const seen = rowsSeen(claim);
+  const { lastWrite, all } = repliesSent(claim);
   if (outcome.kind === "appended") {
     const balance = String(outcome.balanceAfter);
     expect(balance).toMatch(CANONICAL_INTEGER);
     expect(Number.isSafeInteger(outcome.balanceAfter)).toBe(true);
-    expect(seen).toContainEqual(
+    expect(rowsIn([lastWrite])).toContainEqual(
       expect.objectContaining({ outcome: "appended", balance }),
     );
-  }
-  if (outcome.kind === "replayed") {
+  } else if (outcome.kind === "replayed") {
     const held = claim.write === "spend" ? SPEND_ROW : REVERSAL_ROW;
-    expect(seen).toContainEqual(expect.objectContaining(held));
+    expect(rowsIn(all)).toContainEqual(expect.objectContaining(held));
+  } else {
+    expectTheRefusalToBeStated(String(outcome.code), claim);
   }
 }
+
+const SWEPT_ARMS = [
+  "spend appended",
+  "spend replayed",
+  "spend INSUFFICIENT_CREDIT",
+  "spend IDEMPOTENCY_CONFLICT",
+  "spend store error",
+  "reverse appended",
+  "reverse replayed",
+  "reverse UNKNOWN_GRANT",
+  "reverse ALREADY_REVERSED",
+  "reverse REVERSAL_EXCEEDS_GRANT",
+  "reverse IDEMPOTENCY_CONFLICT",
+  "reverse BALANCE_OUT_OF_RANGE",
+  "reverse store error",
+];
+const FLOOR_PER_ARM = 10;
 
 describe("any replies at all", () => {
   it("end in a store error or an outcome the replies state, and never in a fifth send", async () => {
@@ -371,30 +463,16 @@ describe("any replies at all", () => {
           name = "store error";
         }
         expect(transactions.length).toBeLessThanOrEqual(4);
-        reached.set(
-          `${write} ${name}`,
-          (reached.get(`${write} ${name}`) ?? 0) + 1,
-        );
+        const arm = `${write} ${name}`;
+        reached.set(arm, (reached.get(arm) ?? 0) + 1);
       }),
       { seed: SEED, numRuns: RUNS },
     );
 
-    expect([...reached.keys()]).toEqual(
-      expect.arrayContaining([
-        "spend appended",
-        "spend replayed",
-        "spend INSUFFICIENT_CREDIT",
-        "spend IDEMPOTENCY_CONFLICT",
-        "spend store error",
-        "reverse appended",
-        "reverse replayed",
-        "reverse UNKNOWN_GRANT",
-        "reverse ALREADY_REVERSED",
-        "reverse REVERSAL_EXCEEDS_GRANT",
-        "reverse IDEMPOTENCY_CONFLICT",
-        "reverse store error",
-      ]),
-    );
+    const thin = SWEPT_ARMS.filter(
+      (arm) => (reached.get(arm) ?? 0) < FLOOR_PER_ARM,
+    ).map((arm) => `${arm}: ${String(reached.get(arm) ?? 0)}`);
+    expect(thin).toEqual([]);
   });
 });
 
@@ -457,10 +535,13 @@ const anySpend = fc.record({
 
 describe("any spend request at all", () => {
   it("is sent, by the store and by the exported builder, exactly when it is well formed", async () => {
+    const drawnCount = { sendable: 0, refused: 0 };
+
     await fc.assert(
       fc.asyncProperty(anySpend, async (drawn) => {
         const request = drawn as CreditSpendRequest;
         const sendable = isSendableSpend(drawn);
+        drawnCount[sendable ? "sendable" : "refused"] += 1;
         const { store, transactions } = storeAnswering(answered("appended"));
         const { executor } = newRecordingExecutor(ORGANIZATION);
         let isBuilt = false;
@@ -479,5 +560,8 @@ describe("any spend request at all", () => {
       }),
       { seed: SEED, numRuns: RUNS },
     );
+
+    expect(drawnCount.sendable).toBeGreaterThan(RUNS / 10);
+    expect(drawnCount.refused).toBeGreaterThan(RUNS / 10);
   });
 });
