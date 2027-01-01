@@ -65,6 +65,7 @@ const PERMITTED_USES: readonly string[] = [
   "lib/server/payments/payment-log.ts: AttachOutcome",
   "lib/server/payments/payment-log.ts: IntentStatus",
   "lib/server/payments/payment-log.ts: SettlementOutcome",
+  "lib/server/payments/read-own-payment-intent.ts: StoredPaymentIntent",
 ];
 
 /** A comment inside an export block would otherwise become part of the next name, which then matches nothing. */

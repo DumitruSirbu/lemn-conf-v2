@@ -546,6 +546,7 @@ const UNMATCHED_CATCH_ALLS: ReadonlySet<string> = new Set([
 const ROUTES_ANSWERING_POST_ALONE: ReadonlySet<string> = new Set([
   "api/payments/callback/[provider]",
   "api/payments/checkout",
+  "api/payments/mock/completion",
 ]);
 const METHOD_NOT_ALLOWED = 405;
 const NOT_FOUND = 404;

@@ -17,12 +17,14 @@ const PAYMENTS = "lib/server/payments/";
 const PAYMENT_ENTRY_FILES: readonly string[] = [
   "app/api/payments/callback/[provider]/route.ts",
   "app/api/payments/checkout/route.ts",
+  "app/api/payments/mock/completion/route.ts",
 ];
 const INSTANCE = `${PAYMENTS}payment-gateway-instance.ts`;
 /** Asks for the intent store; only the consumer organization the payment gate admitted may be asked for. */
 const INTENT_STORE_USERS: readonly string[] = [
   `${PAYMENTS}handle-provider-event.ts`,
   `${PAYMENTS}payment-intent-store-instance.ts`,
+  `${PAYMENTS}read-own-payment-intent.ts`,
   `${PAYMENTS}start-pack-checkout.ts`,
 ];
 const SELECTION = `${PAYMENTS}payment-selection.ts`;
@@ -32,8 +34,10 @@ const MOCK_BUILDERS: ReadonlySet<string> = new Set([
   "createMockVerifier",
   "signCallback",
 ]);
-/** Signs a completion as a provider would; no file under src may name it yet. */
-const COMPLETION_SIGNERS: readonly string[] = [];
+/** Signs a completion as a provider would; only these files under src may name it. */
+const COMPLETION_SIGNERS: readonly string[] = [
+  `${PAYMENTS}complete-mock-payment.ts`,
+];
 const ENVIRONMENT_NAMES: ReadonlySet<string> = new Set([
   "NODE_ENV",
   "VERCEL_ENV",
@@ -238,7 +242,7 @@ describe("which payment modules touch the environment (reads source)", () => {
       .filter(({ path, text }) => namesIn(path, text).includes("process"))
       .map(({ path }) => path);
 
-    expect(paymentSources).toHaveLength(10);
+    expect(paymentSources).toHaveLength(12);
     expect(readers).toEqual([INSTANCE]);
   });
 

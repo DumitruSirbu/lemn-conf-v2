@@ -154,6 +154,7 @@ export const METHOD_ALLOWLIST: readonly MethodAllowlistEntry[] = [
   ...HEAD_REFUSALS,
   ...unmatchedMethods("api/payments/callback/[provider]/route.ts"),
   ...unmatchedMethods("api/payments/checkout/route.ts"),
+  ...unmatchedMethods("api/payments/mock/completion/route.ts"),
 ];
 
 /**
