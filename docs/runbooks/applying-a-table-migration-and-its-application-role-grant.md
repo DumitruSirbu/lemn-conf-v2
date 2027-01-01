@@ -3666,9 +3666,7 @@ either one until the settings editor ships.
 
 ## For `0064_create_credit_ledger_entries.sql`, `0065_create_credit_balances.sql` and the two payment tables (M22 wave W2, added 2027-01-01)
 
-**Not ready to run.** Step 4 does not yet name the planning cases of the intent and event statements, which wave W2-E
-writes and completes that step with. Until then, and until all four files are on `main`, do not run this section. Nothing
-here has been run on any database.
+**Do not run this section until all four files are on `main`.** Nothing in it has been run on preview or on production.
 
 Four tables, one grant step each, and one apply. The owner runs these statements, in one session for each environment,
 **preview first, then production**.
@@ -3818,7 +3816,9 @@ with nothing held:
   exists*;
 - *effectively holds exactly select and insert of four columns on public.provider_events, and no update, delete,
   truncate, references, column privilege to PUBLIC or grant option, once it exists*;
-- the planning cases of W2's statements, refused `42501` (the ledger's from W2-C; the intent's and event's from W2-E).
+- *can have the credit ledger's spend, reversal and four reads planned, once both tables exist*, refused `42501`;
+- *can have the payment intent's, the event's and a settlement's statements planned, once the four billing tables exist*,
+  refused `42501`.
 
 *gives the provisioning role no privilege, table or column, on public.credit_ledger_entries or public.credit_balances,
 where the role exists* and *gives the provisioning role no privilege, table or column, on public.payment_intents or
