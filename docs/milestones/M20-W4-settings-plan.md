@@ -15,6 +15,13 @@
 > (26 of 26 passed; commit `223ccc55` on `claude/m20-w4-s1-schema` records it), so the table checks and a repeated apply of
 > the SQL are shown there. The grant and the row security are still unproven (the application-role and privilege tests
 > have not run), and the runner's forget-the-ledger path was not run.
+>
+> **Update, 2027-01-01.** S1 is merged: PR #49, merge `8cd53f3e` on `main`, mergedAt 2027-01-01T09:27:21Z; its checks were
+> 26 passed, 6 skipped (read with `gh`). It was pushed with `--no-verify` on the owner's yes (e2e gates lacked
+> `TEST_DATABASE_URL` locally). `0063` has not been applied by hand to preview or production and the column grant is made
+> nowhere, so E8 is still open and the grant and row security stay unproven. `main` is merged into `claude/m20-w3-w4`. The
+> next new migration number is now `0064` (M22 W2 provisionally numbers from `0064` on its own branch; not a reservation).
+> `main`'s push run 53119264746 for the merge was still in progress when last read: staging is not claimed to hold `0063`.
 
 **Evidence.** **[src]** read in this tree at `1318013f` (or `origin/main` `7a67280d`), with file:line. **[doc]** a dated
 record. **[inf]** the architect's reasoning, with what would falsify it.
