@@ -167,6 +167,11 @@ const EXPECTED_CONFLICT_CLAUSES: readonly string[] = [
   "kitchen-change-statements.ts: design_id",
   "kitchen-change-statements.ts: organization_id, day_key",
   "kitchen-change-statements.ts: organization_id, day_key, design_id",
+  "payment-intent-statements.ts: (none)",
+  "payment-intent-statements.ts: (none)",
+  "payment-intent-statements.ts: (none)",
+  "payment-intent-statements.ts: (none)",
+  "payment-intent-statements.ts: organization_id, account_id",
   "platform-rate-limit-statements.ts: bucket_key, window_start",
   "preset-statements.ts: (none)",
   "price-notice-statements.ts: (none)",
@@ -181,7 +186,7 @@ const EXPECTED_CONFLICT_CLAUSES: readonly string[] = [
   "staff-preset-statements.ts: (none)",
 ];
 
-describe("no targetless `on conflict` beyond the ten written out above", () => {
+describe("no targetless `on conflict` beyond the fourteen written out above", () => {
   it("reads a targetless and a targeted clause apart, and skips one in prose (control)", () => {
     expect(
       /\bon conflict\b\s*(\(([^)]*)\))?/i.exec(
@@ -201,10 +206,10 @@ describe("no targetless `on conflict` beyond the ten written out above", () => {
     expect(found).toEqual([...EXPECTED_CONFLICT_CLAUSES].sort());
   });
 
-  it("writes out exactly ten targetless clauses, so an eleventh cannot be added to the source and the list together", () => {
+  it("writes out exactly fourteen targetless clauses, so a fifteenth cannot be added to the source and the list together", () => {
     expect(
       EXPECTED_CONFLICT_CLAUSES.filter((clause) => clause.endsWith("(none)")),
-    ).toHaveLength(10);
+    ).toHaveLength(14);
   });
 });
 
