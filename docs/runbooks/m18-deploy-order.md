@@ -375,7 +375,7 @@ transaction. Quote its output and its duration. Do not run it twice in parts.
    `policy_count` 1. Any other row is a table that has row security or a policy and is not in `0054`'s list.
    On a database that also holds a later file, the query returns one more row for each later table it holds, each with
    `is_listed` false: `organization_settings` (`0057`, M23), `daily_allowance_usage` (`0061`, M21) and
-   `account_premium_passes` (`0062`, M21). At ledger 60 that is one more row, and at ledger 62 it is three more. Each
+   `account_premium_passes` (`0062`, M21; `0063` adds no table, so 62 or later reads the same). At ledger 60 that is one more row, and at ledger 62 it is three more. Each
    such table is forced by its own file and is judged by that file's own post-check
    (`docs/runbooks/m18-break-glass.md`, the later-tables section), not by this list.
 

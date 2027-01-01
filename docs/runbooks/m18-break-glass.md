@@ -118,7 +118,7 @@ that exists. Each row gives the lines of the form its ledger uses:
 | 62 (M21 applied), after-`0055` form | all three | 30 | 87 |
 
 At ledger 60 neither M21 table exists, so the generator emits for 28 tables and mentions neither. At ledger 62 it
-emits for 30. A statement is never emitted for a table that does not exist, so the disable cannot fail on a missing one.
+emits for 30, and so it does at 62 or later (`0063` adds no table). The table above stops at 62 for that reason. A statement is never emitted for a table that does not exist, so the disable cannot fail on a missing one.
 Nothing is emitted at all while any `STOP:` line exists, so a table left without row security by an earlier re-enable
 blocks the whole disable until it is put right.
 
@@ -130,7 +130,10 @@ re-enable stopped after its first transaction. Until that table's own transactio
 row security is off on it, so a session that row security would bind, the application role among them, sees **every**
 organization's rows of it. What the role can do beyond reading depends on the table:
 
-- `organization_settings`: it holds `select` only, so it changes nothing, but notification addresses can be read.
+- `organization_settings`: notification addresses can be read. Before the `0063` grant is applied the role holds
+  `select` only, so it changes nothing. Once that grant is applied it also holds `update` of `locales`,
+  `default_locale`, `display_name`, `notification_address`, `shop_phone_e164` and `revision`, so it could change those
+  for **every** organization. Check which state the database is in before relying on either.
 - `account_premium_passes`: it holds `select` only, so it changes nothing.
 - `daily_allowance_usage`: it holds `select`, `delete`, `insert` and `update` of `used`. Every statement the application
   sends names its organization, so only a bug or a leaked credential could reach another organization's rows. Treat it
@@ -405,7 +408,7 @@ ledger holds, in this order, and for no other file (read `migrate:status` first)
 | 55 or 56 | none |
 | 57 to 60 (M23 without M21) | `0057` |
 | 61 | `0057`, then `0061` |
-| 62 (M21 applied) | `0057`, then `0061`, then `0062` |
+| 62 or later (M21 applied; `0063` adds no table, nothing to run for it) | `0057`, then `0061`, then `0062` |
 
 **Never run a file the ledger does not hold.** The file would then create its table, and that first apply is the
 migration runner's (attended), never this. A table that does not exist has nothing to re-enable, and the generator
@@ -528,7 +531,7 @@ The guard behaves as above. Never insert into `schema_migrations`, and never run
 Run the W8-2 post-check: the catalogue query in the **After** section of `docs/runbooks/m18-deploy-order.md`. Expect 27
 rows, all `is_as_expected` true. **Stop** and tell the owner if any table is left unforced. The query returns one more
 row for each later table the database holds, each with `is_listed` false: a 28th for `organization_settings` (ledger 57
-or later), a 29th for `daily_allowance_usage` (61 or later) and a 30th for `account_premium_passes` (62). At ledger 60
+or later), a 29th for `daily_allowance_usage` (61 or later) and a 30th for `account_premium_passes` (62 or later; `0063` adds no table). At ledger 60
 that is 28 rows, and at ledger 62 it is 30. By that query's own rule an unlisted table with row security is not as
 expected, so each of these rows reads `is_as_expected` false whether its table is protected or open: that column says
 nothing about them. **The re-enable is not finished until the post-check of every later table the ledger holds has

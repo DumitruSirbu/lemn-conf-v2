@@ -400,7 +400,7 @@ describe("the break-glass re-enable of organization_settings, when the ledger ho
     );
   });
 
-  it("says that, while the second transaction has not run, a bound session reads every organization's settings and the application role changes nothing", () => {
+  it("says that, while the second transaction has not run, a bound session reads every organization's settings, and that once the 0063 grant is applied the application role can change six columns of every organization", () => {
     const text = collapseWhitespace(BREAK_GLASS);
 
     expect(text).not.toContain(
@@ -410,7 +410,7 @@ describe("the break-glass re-enable of organization_settings, when the ledger ho
       "so a session that row security would bind, the application role among them, sees **every** organization's rows of it",
     );
     expect(text).toContain(
-      "`organization_settings`: it holds `select` only, so it changes nothing, but notification addresses can be read.",
+      "- `organization_settings`: notification addresses can be read. Before the `0063` grant is applied the role holds `select` only, so it changes nothing. Once that grant is applied it also holds `update` of `locales`, `default_locale`, `display_name`, `notification_address`, `shop_phone_e164` and `revision`, so it could change those for **every** organization. Check which state the database is in before relying on either.",
     );
   });
 
