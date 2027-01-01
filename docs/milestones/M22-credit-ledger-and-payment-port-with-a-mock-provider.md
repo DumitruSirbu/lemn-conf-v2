@@ -1233,3 +1233,68 @@ that read settles nothing. A second `unknown_grant` is still a store error.
 database* (ADR 0155), conflicts with §12.5's live sabotage pairs. W2-C had already run its live pairs against
 `lemn_conf_m21_test` as `app_m18`, on test organizations, when the conflict was raised; some of them changed statements
 that update rows. **W2-E runs such mutants offline only**, against a driver double.
+
+### 12.12 W2-D result and rules for W2-E (2027-01-01)
+
+W2-D (`payment_intents`, `provider_events`, their grants and registries, and D12's status type) is built on
+`claude/m22-w2b-ledger-tables`, not pushed. Adversarial QA is committed with it. The reviews found no blocker (reported
+by the coordinator), and `0066` and `0067` do not change after them.
+
+**Not run by the implementer:** any live or application-role suite, and the runbook's SQL. The implementer applied
+`0066` and `0067` to no database and granted nothing. The runbook section stays **Not ready to run** until W2-E names
+its planning cases in step 4. **Still owed:** W2-15's live half (the transition changes a row for exactly the allowed
+pairs).
+
+**Rules for W2-E.** They add to D11 and D16 and, where named, correct them. None of this is built yet.
+
+- **The provider is compared.** The transition **and** the grant require the event's provider to equal the intent's, as
+  they do the money and the payment id. A difference changes nothing and has its own named outcome,
+  `provider-mismatch`, with a contract case. This adds to D11's conditions and to its list of outcomes.
+- **Nothing is gated on the dedupe insert.** Neither the transition nor the grant waits for statement (1) to return a
+  row. The event key is global (`provider_events_pkey` on `(provider, dedupe_key)`), and an event is recorded even when
+  it moves nothing, so a recorded key says only that the key was seen. This narrows D11's *"the store tells what this
+  call did from the rows of (1) and (3)"*: the outcome is never read from (1). Two cases hold it:
+  - the same event settled under organization B (which answers `no-intent` and records it) and then under A still
+    grants A;
+  - an event that was refused and is delivered again is judged again.
+- **A repeat of a refusal is the same refusal.** A repeated `no-intent` or `money-mismatch` answers that again, never
+  `already-settled`. W2-16's *"every call but one answers `already-settled`"* is about an event that did settle.
+- **The payment id is guarded in the statement.** Every `UPDATE` that touches `provider_payment_id` carries
+  `provider_payment_id is null or provider_payment_id = <id>` in its own `where`, so the database decides and no earlier
+  read does. The column grant lets a stored id be changed, so nothing else stops it. Two cases hold it: two concurrent
+  attaches of different ids, and an attach of a second id on a `succeeded` intent.
+- **A payment id another intent holds** raises `23505` on `payment_intents_provider_payment_id_is_unique`; that name is
+  what maps to `payment-id-taken` (D11).
+- **The refund reversal selects from the ledger's grant entry**, so its account and credits are what was granted, and
+  with no grant entry nothing is reversed. It still locks the balance row first (§12.11).
+- **Shapes are checked before sending.** The event's `dedupeKey` and `providerPaymentId` are validated against the
+  column shapes of D16 (`^[!-~]{1,255}$` and `^[A-Za-z0-9:_-]{1,150}$`) before the batch. A check violation inside the
+  batch would roll all of it back and reach the caller as a store error.
+- **Statuses.** The source states in the SQL transition are derived from `isAllowedIntentTransition`, or all 25 pairs
+  are tested against the statement. A row's `status` is narrowed to `IntentStatus` when it is read; any other text is a
+  store error.
+
+**For W3b** (beside §12.6):
+
+- Draw **21-character** order references: the column requires that shape, while the domain's `assertValidOrderRef` only
+  requires a non-empty string.
+- Rate-limit the checkout.
+- Take `accountId` from the session, never from the request.
+- Settle only after the event's signature has been verified.
+- Do not log the message of `UnknownPaymentError` or `DuplicatePaymentIdError` raw: it carries the payment id as it
+  was given.
+
+**For W4** (beside §5.5):
+
+- Give abandoned `pending` intents an age limit or a back-off, so that the job does not read them forever.
+- Give old intents that hold no payment id a rule of their own: `fetchPayment` cannot read them.
+- Add no index yet for the scan of pending intents.
+
+**Before a real provider takes money:**
+
+- The two global keys, `(provider, provider_payment_id)` and `(provider, dedupe_key)`, assume **one platform-held
+  merchant account per provider name**. Accounts held by organizations could repeat an id between them.
+- `provider_events` stores no `order_ref` and no payment id, so a row alone does not say which payment it was about.
+
+**Decided, not added:** a check forbidding a `succeeded` or `refunded` intent with a null `provider_payment_id`. The
+database accepts such a row; the code is what keeps it from being written.
