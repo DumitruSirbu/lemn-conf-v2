@@ -391,7 +391,7 @@ describe("the survivor's rows, offline", () => {
     (statement) => /^\s*insert into (\w+)/.exec(statement)?.[1],
   );
 
-  it("inserts into each of the 32 tenant tables, the host map and the sign-up table, and into nothing else", () => {
+  it("inserts into each of the 34 tenant tables, the host map and the sign-up table, and into nothing else", () => {
     expect(insertedTables).not.toContain(undefined);
     expect(
       listDisagreements(
@@ -620,9 +620,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   /**
-   * `plantOneOrganization` fills 22 of the 34 listed tables. The other twelve are reached here, so none is left unplanted:
+   * `plantOneOrganization` fills 22 of the 36 listed tables. The other fourteen are reached here, so none is left unplanted:
    * the five singletons and `organization_settings` are copies of organization 2's seeded row with the organization
-   * changed, the two entitlement and two billing tables get a row each, the platform host map gets a host of its own, and the sign-up
+   * changed, the two entitlement and four billing tables get a row each, the platform host map gets a host of its own, and the sign-up
    * table a consumed row naming the organization.
    * No listed table is unreachable.
    */
@@ -710,7 +710,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SURVIVOR_SUITE_NAME, () => {
     }
   }, STEP_TIMEOUT_MS);
 
-  it("holds a row of its own in each of the 32 tenant tables, the host map and the sign-up table, and is not a test organization", async () => {
+  it("holds a row of its own in each of the 34 tenant tables, the host map and the sign-up table, and is not a test organization", async () => {
     const counts = await ownerRowCounts(client, ORGANIZATION_CLEANUP_TABLES, [
       survivor.id,
     ]);

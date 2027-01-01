@@ -467,6 +467,8 @@ describe("no per-organization table is left unseeded", () => {
         "credit_balances",
         "credit_ledger_entries",
         "daily_allowance_usage",
+        "payment_intents",
+        "provider_events",
       ].sort(),
     );
     for (const table of excepted) {
@@ -480,7 +482,7 @@ describe("no per-organization table is left unseeded", () => {
     }
   });
 
-  it("is red for a table that is not named an exception, even one beside the four that are", async () => {
+  it("is red for a table that is not named an exception, even one beside the six that are", async () => {
     const written = insertsOf(await theBatch()).map(({ table }) => table);
     const required = tablesTheBatchMustSeed(
       shippedWith(`

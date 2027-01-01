@@ -25,4 +25,6 @@ export const ATTENDED_MIGRATIONS: readonly string[] = [
   "0063_organization_settings_revision_and_shop_phone.sql",
   "0064_create_credit_ledger_entries.sql",
   "0065_create_credit_balances.sql",
+  "0066_create_payment_intents.sql",
+  "0067_create_provider_events.sql",
 ];

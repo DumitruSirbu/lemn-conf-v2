@@ -559,7 +559,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 34 listed tables (the 32 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
+      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 36 listed tables (the 34 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
   },
   "migration-0051-0052-foreign-keys.live.test.ts": {
     gate: "live test database",
@@ -571,7 +571,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "DATABASE_URL",
     lock: "none",
     reason:
-      "M18 W8a S2b, QA1.1: as the application role, one insert into each of the 25 tenant tables it can insert into, naming an organization that does not exist, is refused 23503 on its organization key, and six inserts stamped organization 2 naming a parent that does not exist are refused 23503 on their composite; every statement is refused and sent in one transaction forced to fail after it, so nothing is written even if a key regressed, and the file reads the role's INSERT grants, the organizations table and four parent keys, and nothing else",
+      "M18 W8a S2b, QA1.1: as the application role, one insert into each of the 27 tenant tables it can insert into, naming an organization that does not exist, is refused 23503 on its organization key, and six inserts stamped organization 2 naming a parent that does not exist are refused 23503 on their composite; every statement is refused and sent in one transaction forced to fail after it, so nothing is written even if a key regressed, and the file reads the role's INSERT grants, the organizations table and four parent keys, and nothing else",
   },
   "qa-m18-w8a-digest-job-counts.live.test.ts": {
     gate: "live test database",
@@ -595,7 +595,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 32 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 32 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
+      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 34 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 34 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
   },
   "no-default.application-role.test.ts": {
     gate: "DATABASE_URL",
@@ -719,7 +719,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "none",
     lock: "none",
     reason:
-      "M22 W2-B adversarial: reads 0064, 0065, the runbook and test sources as text, and builds the billing plants' and the role probes' statement strings from support modules that can open a connection: no database is reachable",
+      "M22 W2-B and W2-D adversarial: reads 0064 to 0067, the runbook and test sources as text, and builds the billing plants' and the role probes' statement strings from support modules that can open a connection: no database is reachable",
     constructsWithoutConnecting:
       "the statement builders return strings that are never sent, and no connection URL is read",
   },
@@ -843,6 +843,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "exclusive",
     reason:
       "M22 W2-B (D16, W2-1): applies 0036, 0064 and 0065 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of the scratch schema, shows each named check and the one-reversal index refusing their rows by constraint name, a second run changing no row and a policy of another name stopping each file; calls no runner and writes nothing in public",
+  },
+  "migration-0066-0067.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M22 W2-D (D16, W2-1): applies 0036, 0066 and 0067 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of the scratch schema, shows each named check and the two global keys refusing their rows by constraint name, a second run changing no row and a policy of another name stopping each file; calls no runner and writes nothing in public",
   },
   "migration-0063.live.test.ts": {
     gate: "live test database",

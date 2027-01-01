@@ -400,6 +400,32 @@ const CREDIT_BALANCE_INSERTABLE_COLUMNS = [
   "balance",
 ];
 const CREDIT_BALANCE_UPDATABLE_COLUMNS = ["balance", "updated_at"];
+const PAYMENT_INTENTS = "public.payment_intents";
+const PROVIDER_EVENTS = "public.provider_events";
+/** D15 of the M22 plan. `provider_payment_id` is set by an update once the provider names the payment, never by the
+ *  insert; no column of a primary key may move, and no event row changes at all. */
+const PAYMENT_INTENT_INSERTABLE_COLUMNS = [
+  "organization_id",
+  "account_id",
+  "order_ref",
+  "provider",
+  "pack_id",
+  "credits",
+  "amount_minor",
+  "currency",
+  "status",
+];
+const PAYMENT_INTENT_UPDATABLE_COLUMNS = [
+  "status",
+  "provider_payment_id",
+  "updated_at",
+];
+const PROVIDER_EVENT_INSERTABLE_COLUMNS = [
+  "organization_id",
+  "provider",
+  "dedupe_key",
+  "event_status",
+];
 /** ADR 0201 decision 6, with the notes that remove `password_hash` and `consent_version`: what a sign-up form may write, written out here and
  *  not read from the repository. `consumed_at`, `organization_id` and `created_at` are not among them. */
 const SIGN_UP_INSERTABLE_COLUMNS = [
@@ -2300,6 +2326,88 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       await expectNothingHeldWithGrantOption(sql, CREDIT_BALANCES, known);
       expect(await grantsToPublicOn(sql, CREDIT_BALANCES)).toBe(0);
       expect(await columnsGrantedToPublic(sql, CREDIT_BALANCES)).toEqual([]);
+    },
+  );
+
+  // `0066`'s intents: written once per checkout, then only the status, the payment id and `updated_at` move (D15).
+  guardedTest(
+    "effectively holds exactly select, insert of nine columns and update of status, provider_payment_id and updated_at on public.payment_intents, and no delete, truncate, references, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, PAYMENT_INTENTS);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(await privilegesHeldOn(sql, PAYMENT_INTENTS, known)).toEqual([
+        "SELECT",
+      ]);
+      expect(
+        sorted(await columnsHolding(sql, PAYMENT_INTENTS, "INSERT")),
+      ).toEqual(sorted(PAYMENT_INTENT_INSERTABLE_COLUMNS));
+      expect(
+        sorted(await columnsHolding(sql, PAYMENT_INTENTS, "UPDATE")),
+      ).toEqual(sorted(PAYMENT_INTENT_UPDATABLE_COLUMNS));
+      expect(await columnsHolding(sql, PAYMENT_INTENTS, "REFERENCES")).toEqual(
+        [],
+      );
+      await expectNothingHeldWithGrantOption(sql, PAYMENT_INTENTS, known);
+      expect(await grantsToPublicOn(sql, PAYMENT_INTENTS)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, PAYMENT_INTENTS)).toEqual([]);
+    },
+  );
+
+  // `0067`'s events are added and read, never changed or pruned (D15, D19).
+  guardedTest(
+    "effectively holds exactly select and insert of four columns on public.provider_events, and no update, delete, truncate, references, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, PROVIDER_EVENTS);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(await privilegesHeldOn(sql, PROVIDER_EVENTS, known)).toEqual([
+        "SELECT",
+      ]);
+      expect(
+        sorted(await columnsHolding(sql, PROVIDER_EVENTS, "INSERT")),
+      ).toEqual(sorted(PROVIDER_EVENT_INSERTABLE_COLUMNS));
+      for (const privilege of ["UPDATE", "REFERENCES"]) {
+        expect(
+          await columnsHolding(sql, PROVIDER_EVENTS, privilege),
+          privilege,
+        ).toEqual([]);
+      }
+      await expectNothingHeldWithGrantOption(sql, PROVIDER_EVENTS, known);
+      expect(await grantsToPublicOn(sql, PROVIDER_EVENTS)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, PROVIDER_EVENTS)).toEqual([]);
+    },
+  );
+
+  // A new organization has no checkout and has received no event, so the role that creates one needs neither table.
+  guardedTest(
+    "gives the provisioning role no privilege, table or column, on public.payment_intents or public.provider_events, where the role exists",
+    async (context) => {
+      await skipUnlessTheRoleExists(context, PROVISIONING_ROLE);
+      await skipUnlessTheTableExists(context, PAYMENT_INTENTS);
+      await skipUnlessTheTableExists(context, PROVIDER_EVENTS);
+      const sql = neon(readDatabaseUrl());
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      for (const table of [PAYMENT_INTENTS, PROVIDER_EVENTS]) {
+        expect(
+          await privilegesHeldByRoleOn(sql, PROVISIONING_ROLE, table, known),
+          table,
+        ).toEqual([]);
+      }
     },
   );
 

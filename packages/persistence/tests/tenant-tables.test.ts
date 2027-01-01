@@ -42,7 +42,7 @@ describe("the frozen M18 lists", () => {
 });
 
 describe("the live lists", () => {
-  it("are M18's 27 tenant tables, then organization_settings, then daily_allowance_usage and account_premium_passes, then the two billing tables, last", () => {
+  it("are M18's 27 tenant tables, then organization_settings, then daily_allowance_usage and account_premium_passes, then the four billing tables, last", () => {
     expect(TENANT_TABLES).toEqual([
       ...M18_TENANT_TABLES,
       "organization_settings",
@@ -50,14 +50,18 @@ describe("the live lists", () => {
       "account_premium_passes",
       "credit_ledger_entries",
       "credit_balances",
+      "payment_intents",
+      "provider_events",
     ]);
-    expect(TENANT_TABLES).toHaveLength(32);
+    expect(TENANT_TABLES).toHaveLength(34);
     expect(TENANT_TABLES_ADDED_AFTER_M18).toEqual([
       "organization_settings",
       "daily_allowance_usage",
       "account_premium_passes",
       "credit_ledger_entries",
       "credit_balances",
+      "payment_intents",
+      "provider_events",
     ]);
   });
 

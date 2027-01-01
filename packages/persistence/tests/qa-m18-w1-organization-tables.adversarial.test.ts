@@ -77,6 +77,8 @@ const INDEXES_OF_0064: readonly string[] = [
   "credit_ledger_entries_pkey",
 ];
 const INDEXES_OF_0065: readonly string[] = ["credit_balances_pkey"];
+/** 0066's primary key; its other key and 0067's only key hold no `organization_id` (ADR 0200 d3). */
+const INDEXES_OF_0066: readonly string[] = ["payment_intents_pkey"];
 
 /** The expand indexes of 0043 to 0047, written out and not read from the files, so that a renamed or dropped one fails here. */
 const INDEXES_OF_THE_0043_TO_0047_EXPANDS: readonly string[] = [
@@ -256,6 +258,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           ...INDEXES_OF_0062,
           ...INDEXES_OF_0064,
           ...INDEXES_OF_0065,
+          ...INDEXES_OF_0066,
         ].sort(),
       );
     });

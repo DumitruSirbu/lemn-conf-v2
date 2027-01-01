@@ -1,12 +1,12 @@
-// M22 W2-B, adversarial (no database). Each group names what the other tests leave open.
-// - `migration-0064-0065-text.test.ts` compares statements after lower-casing them, so the case of a string literal is
-//   not pinned; it reads a `GRANT` only at the start of a line; it asks that the read-backs mention the constraint
-//   names, not that they list exactly them.
+// M22 W2-B and W2-D, adversarial (no database). Each group names what the other tests leave open.
+// - The two migration text tests compare statements after lower-casing them, so the case of a string literal is
+//   not pinned. The `0064` one reads a `GRANT` only at the start of a line, and both ask that the read-backs mention
+//   the constraint names, not that they list exactly them.
 // - `application-role-privileges.test.ts` writes D15 and the table names out again, which no offline test reads, and
 //   its cases skip where the named table is absent, so a mistyped name would skip for ever.
 // - No other offline test holds the sign-up e2e's list of an organization's tables to the cleanup list.
 // - `qa-m21-w3-s2-every-list-knows-the-tables` looks for the entitlement plant helper alone.
-// Nothing here reads a catalogue: what a database holds after `0064` and `0065` is not shown by this file.
+// Nothing here reads a catalogue: what a database holds after `0064` to `0067` is not shown by this file.
 import { readFileSync, readdirSync } from "node:fs";
 
 import { isValidIdempotencyKey } from "@lemnaria/configurator-domain";
@@ -28,7 +28,10 @@ import { ORGANIZATION_CLEANUP_TABLES } from "./support/test-organizations.js";
 
 const LEDGER = "credit_ledger_entries";
 const BALANCES = "credit_balances";
-const W2B_TABLES = [LEDGER, BALANCES] as const;
+const INTENTS = "payment_intents";
+const EVENTS = "provider_events";
+const W2_TABLES = [LEDGER, BALANCES, INTENTS, EVENTS] as const;
+const TABLES_WITH_AN_ACCOUNT = [LEDGER, BALANCES, INTENTS] as const;
 
 const TESTS_DIRECTORY = new URL("./", import.meta.url);
 
@@ -42,7 +45,7 @@ function migrationCreating(table: string): string {
   return found.sql;
 }
 
-// The literals of 0064 and 0065, in the case the database will compare them.
+// The literals of 0064 to 0067, in the case the database will compare them.
 
 const STRING_LITERAL = /'(?:[^']|'')*'/g;
 const ACCOUNT_ID = "'^[A-Za-z0-9_-]{21}$'";
@@ -80,7 +83,34 @@ const LEDGER_LITERALS: readonly string[] = [
   ...policyGuardLiterals("0064", LEDGER),
 ];
 
-describe("the string literals of 0064 and 0065, case included", () => {
+const PROVIDER = "'^[a-z][a-z0-9-]{0,39}$'";
+
+const INTENT_LITERALS: readonly string[] = [
+  ACCOUNT_ID,
+  ACCOUNT_ID,
+  PROVIDER,
+  "'^[a-z0-9-]{1,40}$'",
+  "'^[A-Z]{3}$'",
+  "'pending'",
+  "'succeeded'",
+  "'declined'",
+  "'unknown'",
+  "'refunded'",
+  "'^[A-Za-z0-9:_-]{1,150}$'",
+  ...policyGuardLiterals("0066", INTENTS),
+];
+
+const EVENT_LITERALS: readonly string[] = [
+  PROVIDER,
+  "'^[!-~]{1,255}$'",
+  "'pending'",
+  "'succeeded'",
+  "'declined'",
+  "'refunded'",
+  ...policyGuardLiterals("0067", EVENTS),
+];
+
+describe("the string literals of 0064 to 0067, case included", () => {
   it("are these in 0064, in order", () => {
     expect(literalsOf(migrationCreating(LEDGER))).toEqual(LEDGER_LITERALS);
   });
@@ -90,6 +120,14 @@ describe("the string literals of 0064 and 0065, case included", () => {
       ACCOUNT_ID,
       ...policyGuardLiterals("0065", BALANCES),
     ]);
+  });
+
+  it("are these in 0066, in order", () => {
+    expect(literalsOf(migrationCreating(INTENTS))).toEqual(INTENT_LITERALS);
+  });
+
+  it("are these in 0067, in order", () => {
+    expect(literalsOf(migrationCreating(EVENTS))).toEqual(EVENT_LITERALS);
   });
 
   // `where kind = 'Reversal'` would index no row, so a grant could be reversed any number of times.
@@ -199,7 +237,7 @@ function constantTextOf(name: string): string {
   return value;
 }
 
-describe("the runbook's grant step for 0064 and 0065 (D15)", () => {
+describe("the runbook's grant step for W2's four tables (D15)", () => {
   it("changes privileges with the eight D15 statements and no other, in any case or layout", () => {
     const statements = privilegeStatementsOf(section);
 
@@ -216,7 +254,7 @@ describe("the runbook's grant step for 0064 and 0065 (D15)", () => {
     ).toEqual(["grant delete on public.credit_balances to app_designs"]);
   });
 
-  it.each(W2B_TABLES)(
+  it.each(W2_TABLES)(
     "grants only columns %s has, every column an insert must supply, and none the database defaults",
     (table) => {
       const columns = columnsOf(table);
@@ -255,17 +293,32 @@ describe("the runbook's grant step for 0064 and 0065 (D15)", () => {
         UPDATE: constantListOf("CREDIT_BALANCE_UPDATABLE_COLUMNS"),
       },
     });
+    expect(grantsIn(section, INTENTS)).toEqual({
+      onTable: ["SELECT"],
+      onColumns: {
+        INSERT: constantListOf("PAYMENT_INTENT_INSERTABLE_COLUMNS"),
+        UPDATE: constantListOf("PAYMENT_INTENT_UPDATABLE_COLUMNS"),
+      },
+    });
+    expect(grantsIn(section, EVENTS)).toEqual({
+      onTable: ["SELECT"],
+      onColumns: {
+        INSERT: constantListOf("PROVIDER_EVENT_INSERTABLE_COLUMNS"),
+      },
+    });
   });
 
-  it("names, in the privilege test, the tables the two files create, so no case can skip for a mistyped name", () => {
+  it("names, in the privilege test, the tables the four files create, so no case can skip for a mistyped name", () => {
     expect(constantTextOf("CREDIT_LEDGER_ENTRIES")).toBe(`public.${LEDGER}`);
     expect(constantTextOf("CREDIT_BALANCES")).toBe(`public.${BALANCES}`);
-    for (const table of W2B_TABLES) {
+    expect(constantTextOf("PAYMENT_INTENTS")).toBe(`public.${INTENTS}`);
+    expect(constantTextOf("PROVIDER_EVENTS")).toBe(`public.${EVENTS}`);
+    for (const table of W2_TABLES) {
       expect(columnsOf(table).length).toBeGreaterThan(0);
     }
   });
 
-  it("quotes, in step 4, three case titles that the privilege test holds", () => {
+  it("quotes, in step 4, six case titles that the privilege test holds", () => {
     const step = section
       .slice(
         section.indexOf("**4. Run the privilege test"),
@@ -274,16 +327,18 @@ describe("the runbook's grant step for 0064 and 0065 (D15)", () => {
       .replace(/\*\*[^*]+\*\*/g, "");
     const quoted = [...step.matchAll(/\*([^*]+)\*/g)]
       .map((match) => collapseWhitespace(match[1] ?? ""))
-      .filter((title) => title.includes("public.credit_"));
+      .filter((title) =>
+        W2_TABLES.some((table) => title.includes(`public.${table}`)),
+      );
     const titles = [
       ...PRIVILEGE_TEST.matchAll(/guardedTest\(\s*"([^"]+)"/g),
     ].map((match) => match[1]);
 
-    expect(quoted).toHaveLength(3);
+    expect(quoted).toHaveLength(6);
     for (const title of quoted) expect(titles).toContain(title);
   });
 
-  it.each(W2B_TABLES)(
+  it.each(W2_TABLES)(
     "lets the role's probe insert into %s name only granted columns",
     (table) => {
       const probe = INSERT_STATEMENTS.find((entry) => entry.table === table);
@@ -314,7 +369,7 @@ const PROBE =
   /has_(table|any_column)_privilege\('app_designs', 'public\.(\w+)', '(\w+)'\)/g;
 
 describe("the expected answers of the runbook's read-backs", () => {
-  it("probes all seven privileges of both tables, five held and twelve not", () => {
+  it("probes all seven privileges of the four tables, ten held and twenty-four not", () => {
     const probes = [...section.matchAll(PROBE)].map(
       ([, scope, table = "", privilege = ""]) => {
         const grants = grantsIn(section, table);
@@ -325,9 +380,9 @@ describe("the expected answers of the runbook's read-backs", () => {
       },
     );
 
-    expect(probes.filter((probe) => probe.held)).toHaveLength(5);
-    expect(probes.filter((probe) => !probe.held)).toHaveLength(12);
-    for (const table of W2B_TABLES) {
+    expect(probes.filter((probe) => probe.held)).toHaveLength(10);
+    expect(probes.filter((probe) => !probe.held)).toHaveLength(24);
+    for (const table of W2_TABLES) {
       const probed = probes
         .filter((probe) => probe.table === table)
         .map((probe) => probe.privilege);
@@ -335,24 +390,24 @@ describe("the expected answers of the runbook's read-backs", () => {
       expect(sorted([...new Set(probed)])).toEqual(sorted(PRIVILEGES));
     }
     expect(collapseWhitespace(section)).toContain(
-      "on exactly **five** rows (ledger select",
+      "on exactly **ten** rows (ledger select",
     );
     expect(collapseWhitespace(section)).toContain(
-      "and false on the other twelve",
+      "and false on the other twenty-four",
     );
   });
 
   it("expects as many column-grant rows as D15 grants columns", () => {
-    const rows = W2B_TABLES.flatMap((table) =>
+    const rows = W2_TABLES.flatMap((table) =>
       Object.values(grantsIn(section, table).onColumns).flat(),
     );
 
-    expect(rows).toHaveLength(12);
-    expect(section).toContain("Expect exactly **twelve rows**");
+    expect(rows).toHaveLength(28);
+    expect(section).toContain("Expect exactly **twenty-eight rows**");
   });
 
-  it("lists exactly the constraints the two files make, the keys Postgres names included", () => {
-    const made = W2B_TABLES.flatMap((table) => [
+  it("lists exactly the constraints the four files make, the keys Postgres names included", () => {
+    const made = W2_TABLES.flatMap((table) => [
       ...[...migrationCreating(table).matchAll(/\bconstraint (\w+)/g)].map(
         (match) => match[1] ?? "",
       ),
@@ -360,20 +415,20 @@ describe("the expected answers of the runbook's read-backs", () => {
       `${table}_organization_id_fkey`,
     ]);
     const listed = section.slice(
-      section.indexOf("expect exactly these fourteen names"),
+      section.indexOf("expect exactly these thirty-one names"),
       section.indexOf("select conrelid::regclass as table_name"),
     );
-    const named = listed.match(/\bcredit_\w+/g) ?? [];
+    const named = listed.match(/\b(?:credit|payment|provider)_\w+/g) ?? [];
 
-    expect(made).toHaveLength(14);
+    expect(made).toHaveLength(31);
     expect(sorted(named)).toEqual(sorted(made));
   });
 
-  it("lists every column of both files, in order, with its type and default", () => {
+  it("lists every column of the four files, in order, with its type and default", () => {
     const text = collapseWhitespace(
       section
         .slice(
-          section.indexOf("-- Columns: expect twelve rows."),
+          section.indexOf("-- Columns: expect twenty-nine rows."),
           section.indexOf("select c.relname as table_name, a.attname"),
         )
         .replace(/^-- ?/gm, ""),
@@ -382,7 +437,7 @@ describe("the expected answers of the runbook's read-backs", () => {
       timestamptz: "timestamp with time zone",
     };
 
-    for (const table of W2B_TABLES) {
+    for (const table of W2_TABLES) {
       const listed = columnsOf(table)
         .map(({ name, type, defaultValue }) => {
           const suffix =
@@ -394,12 +449,12 @@ describe("the expected answers of the runbook's read-backs", () => {
       expect(text).toContain(`${table}: ${listed}.`);
     }
     expect(
-      W2B_TABLES.flatMap(columnsOf)
+      W2_TABLES.flatMap(columnsOf)
         .filter((column) => !column.isNotNull)
         .map((column) => column.name),
-    ).toEqual(["reverses_key", "effect_ref"]);
+    ).toEqual(["reverses_key", "effect_ref", "provider_payment_id"]);
     expect(text).toContain(
-      "not_null is false on reverses_key and effect_ref alone",
+      "not_null is false on reverses_key, effect_ref and provider_payment_id alone",
     );
   });
 });
@@ -456,9 +511,9 @@ function textAround(length: number): fc.Arbitrary<string> {
 
 describe("the shape checks against the stores' own (swept)", () => {
   propertyTest.prop([textAround(21)], { numRuns: 500 })(
-    "both tables accept exactly the account ids the ledger store accepts",
+    "every table that holds an account id accepts exactly the ids the ledger store accepts",
     (accountId) => {
-      for (const table of W2B_TABLES) {
+      for (const table of TABLES_WITH_AN_ACCOUNT) {
         expect(patternOfColumn(table, "account_id").test(accountId)).toBe(
           storeAccepts(accountId),
         );
@@ -521,7 +576,7 @@ describe("the registries' offline arms", () => {
         .map(({ path }) => path),
     ).toEqual([]);
     expect(billingPlantStatements(3).map(insertedTableOf)).toEqual([
-      ...W2B_TABLES,
+      ...W2_TABLES,
     ]);
   });
 });

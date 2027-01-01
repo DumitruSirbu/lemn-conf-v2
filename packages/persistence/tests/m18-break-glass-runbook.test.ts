@@ -636,6 +636,8 @@ const LATER_TABLES_BY_FILE = [
   ["0062", "account_premium_passes"],
   ["0064", "credit_ledger_entries"],
   ["0065", "credit_balances"],
+  ["0066", "payment_intents"],
+  ["0067", "provider_events"],
 ] as const;
 const LATER_FILES_DIRECTORY = "packages/persistence/src/migrations";
 const REPOSITORY_ROOT = new URL("../../../", import.meta.url);
@@ -700,6 +702,8 @@ describe("the later tables: what the generator expects, and the one transaction 
     expect(section.indexOf("`0061`")).toBeLessThan(section.indexOf("`0062`"));
     expect(section.indexOf("`0062`")).toBeLessThan(section.indexOf("`0064`"));
     expect(section.indexOf("`0064`")).toBeLessThan(section.indexOf("`0065`"));
+    expect(section.indexOf("`0065`")).toBeLessThan(section.indexOf("`0066`"));
+    expect(section.indexOf("`0066`")).toBeLessThan(section.indexOf("`0067`"));
   });
 
   it("names each later file by path, and never runs one the ledger does not hold", () => {
@@ -722,7 +726,7 @@ describe("the later tables: what the generator expects, and the one transaction 
     );
   });
 
-  it("says how the generator behaves at ledger 60, 62, 64 and 65", () => {
+  it("says how the generator behaves at ledger 60, 62 and 64 to 67", () => {
     const generatorSection = collapseWhitespace(
       textBetween(
         runbook,
@@ -744,7 +748,13 @@ describe("the later tables: what the generator expects, and the one transaction 
       "| 64 (a failed apply of `0065`), after-`0055` form | and `credit_ledger_entries` | 31 | 89 |",
     );
     expect(generatorSection).toContain(
-      "| 65 or later (M22 W2-B applied), after-`0055` form | all five | 32 | 91 |",
+      "| 65 (a failed apply of `0066`), after-`0055` form | and `credit_balances` | 32 | 91 |",
+    );
+    expect(generatorSection).toContain(
+      "| 66 (a failed apply of `0067`), after-`0055` form | and `payment_intents` | 33 | 93 |",
+    );
+    expect(generatorSection).toContain(
+      "| 67 or later (M22 W2-D applied), after-`0055` form | all seven | 34 | 95 |",
     );
   });
 });

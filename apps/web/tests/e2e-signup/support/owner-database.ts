@@ -82,6 +82,8 @@ export const TABLES_OF_AN_ORGANIZATION: readonly string[] = [
   "account_premium_passes",
   "credit_ledger_entries",
   "credit_balances",
+  "payment_intents",
+  "provider_events",
   "organization_settings",
   "organization_signups",
   "organization_domains",

@@ -76,7 +76,7 @@ function staffId(label: string): string {
 const PASSWORD_HASH =
   "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
 
-/** One insert per tenant table, every one naming the organization: the 22 plantable tables, the 2 entitlement and 2 billing tables, the host map, the consumed sign-up row, then the 6 clones. */
+/** One insert per tenant table, every one naming the organization: the 22 plantable tables, the 2 entitlement and 4 billing tables, the host map, the consumed sign-up row, then the 6 clones. */
 export function survivorStatements(
   organizationId: number,
   slug: string,
