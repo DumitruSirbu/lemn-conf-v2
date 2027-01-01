@@ -1315,3 +1315,20 @@ already holds the status the event reports (`succeeded`, `declined` or `refunded
 nothing is written to the intent or the ledger. A `pending` reading of a `pending` intent stays `recorded`. Any other
 pair that `isAllowedIntentTransition` refuses stays `transition-refused`.
 
+### 12.14 W2-E after adversarial QA (2027-01-01)
+
+**Rulings (coordinator).**
+
+- **A `declined` repeat on an intent with no stored payment id is `already-settled`.** There is no id to compare, and a
+  `declined` reading grants nothing. A stored id that differs is still `payment-id-mismatch`.
+- **Text that cannot be sent is an unknown order reference.** An order reference holding a NUL or a surrogate without its
+  pair is answered `undefined` by `findIntent` and `no-intent` by `attachProviderPaymentId`, `transition` and
+  `settleProviderEvent`, before any SQL, so no event is recorded. Before this, the settlement answered a NUL
+  `invalid-event`. The other caller-supplied strings are refused by their column shapes.
+
+**For W3b and W4** (beside §12.6):
+
+- `declined` and `unknown` have no allowed moves (D12), so a later `succeeded` event on such an intent answers
+  `transition-refused` and grants nothing. Recovery for `unknown` is the manual step of §5.5.
+- **W3b** alerts on a `succeeded` event that ends in anything but `granted` or `already-settled`.
+- **W4** adds a store method that settles a reading. It does not copy `judgeSettlement`.
