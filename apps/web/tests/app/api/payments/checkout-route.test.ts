@@ -45,6 +45,7 @@ import {
 } from "../../../support/consumer-mint-world";
 import {
   LEMNARIA_SETTINGS,
+  probeSettingsStore,
   seedSettings,
 } from "../../../support/organization-settings-world";
 import {
@@ -355,6 +356,50 @@ describe("a checkout that cannot be opened (W3b-6)", () => {
   });
 });
 
+describe("why a checkout was not opened", () => {
+  function paymentLines(): unknown[] {
+    const written = JSON.parse(lines.everything()) as unknown[][];
+    return written
+      .filter(([label]) => label === "[payments]")
+      .map(([, line]) => line);
+  }
+
+  function notOpened(reason: string) {
+    return {
+      organizationId: CONSUMER.id,
+      event: "payment-checkout-not-opened",
+      reason,
+    };
+  }
+
+  it("writes a taken payment id and a routing failure as different lines, with no id", async () => {
+    attach.mockResolvedValue({ kind: "payment-id-taken" });
+    await checkout();
+    const { orderRef } = onlyCreatedIntent();
+
+    doubles.rewire = (on) => ({
+      ...on,
+      routing: { ...on.routing, table: [] },
+    });
+    await checkout();
+
+    expect(paymentLines()).toEqual([
+      notOpened("payment-id-taken"),
+      notOpened("NO_ROUTE"),
+    ]);
+    const written = lines.everything();
+    for (const id of [orderRef, "mock_", client.account.id]) {
+      expect(written).not.toContain(id);
+    }
+  });
+
+  it("writes none for a checkout that opens", async () => {
+    await checkout();
+
+    expect(paymentLines()).toEqual([]);
+  });
+});
+
 describe("what a client cannot choose (W3b-7)", () => {
   it("makes the same intent whatever else the body names", async () => {
     await checkout();
@@ -412,6 +457,19 @@ describe("what a client cannot choose (W3b-7)", () => {
     ["a list", [PLAIN_BODY]],
   ])("answers 400 to %s", async (_name, body) => {
     await expectRefusedWithNothingMade(await checkout(body));
+  });
+
+  it("enforces no offer while the settings cannot be read, and still only the platform's languages", async () => {
+    const settings = probeSettingsStore(CONSUMER.id, () =>
+      Promise.reject(new Error("settings are down")),
+    );
+
+    const unoffered = await checkout({ ...PLAIN_BODY, locale: "ru" });
+    const unserved = await checkout({ ...PLAIN_BODY, locale: "en" });
+
+    expect(settings.reads()).toBeGreaterThan(0);
+    expect(unoffered.status).toBe(201);
+    expect(unserved.status).toBe(400);
   });
 
   it("answers 400 to a language the organization does not offer", async () => {

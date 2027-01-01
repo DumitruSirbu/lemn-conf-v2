@@ -62,6 +62,7 @@ const PERMITTED_USES: readonly string[] = [
   "lib/server/payments/handle-provider-event.ts: SettlementOutcome",
   "lib/server/payments/payment-intent-store-instance.ts: NeonPaymentIntentStore",
   "lib/server/payments/payment-intent-store-instance.ts: PaymentIntentStore",
+  "lib/server/payments/payment-log.ts: AttachOutcome",
   "lib/server/payments/payment-log.ts: IntentStatus",
   "lib/server/payments/payment-log.ts: SettlementOutcome",
 ];

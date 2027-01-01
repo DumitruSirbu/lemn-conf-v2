@@ -26,6 +26,10 @@ import {
 } from "@/lib/server/organization/organization-presentation-of-request";
 import type { PaymentsOn } from "@/lib/server/payments/payment-gateway-instance";
 import { getPaymentIntentStore } from "@/lib/server/payments/payment-intent-store-instance";
+import {
+  reportCheckoutNotOpened,
+  type CheckoutNotOpenedReason,
+} from "@/lib/server/payments/payment-log";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 
@@ -59,9 +63,12 @@ interface OrderedPack extends ChosenPack {
 
 /** Holds no reference, payment id or amount. */
 class CheckoutNotOpenedError extends Error {
-  constructor(reason: string) {
+  readonly reason: CheckoutNotOpenedReason;
+
+  constructor(reason: CheckoutNotOpenedReason) {
     super(`A checkout was not opened: ${reason}`);
     this.name = "CheckoutNotOpenedError";
+    this.reason = reason;
   }
 }
 
@@ -80,15 +87,15 @@ export async function startPackCheckout(
     }),
   );
   if (limited !== undefined) return limited;
-  const redirectUrl = await openCheckout(checkout, {
-    ...chosen,
-    gateway: routedGateway(checkout.payments),
-    orderRef: generateOrderRef(),
-  });
+  const redirectUrl = await openRoutedCheckout(checkout, chosen);
   return checkoutStarted(checkout.organization, redirectUrl);
 }
 
-/** The language is one the platform serves and then one the organization offers, as registration judges it. */
+/**
+ * The language is one the platform serves and one the organization offers, both judged before the limiter (D21). This
+ * is not registration's rule: it judges the offer after its limiter and answers `503` while the settings cannot be
+ * read, and here unreadable settings enforce nothing.
+ */
 async function chosenPackOf({
   organization,
   payments,
@@ -104,6 +111,26 @@ async function chosenPackOf({
   }
   const reading = await presentationOfOrganization(organization);
   return isLocaleRefused(reading, locale) ? undefined : { pack, locale };
+}
+
+/** A refusal's code is written down here, since the route drops what was thrown. */
+async function openRoutedCheckout(
+  checkout: PackCheckout,
+  chosen: ChosenPack,
+): Promise<string> {
+  try {
+    return await openCheckout(checkout, {
+      ...chosen,
+      gateway: routedGateway(checkout.payments),
+      orderRef: generateOrderRef(),
+    });
+  } catch (failure) {
+    if (failure instanceof CheckoutNotOpenedError) {
+      const { organization: organizationId } = checkout;
+      reportCheckoutNotOpened({ organizationId, reason: failure.reason });
+    }
+    throw failure;
+  }
 }
 
 function routedGateway({ routing }: PaymentsOn): PaymentGateway {

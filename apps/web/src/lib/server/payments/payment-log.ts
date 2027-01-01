@@ -3,8 +3,9 @@ import "server-only";
 import type {
   IntentStatus,
   PaymentStatus,
+  RouteRefusalCode,
 } from "@lemnaria/configurator-domain";
-import type { SettlementOutcome } from "@lemnaria/persistence";
+import type { AttachOutcome, SettlementOutcome } from "@lemnaria/persistence";
 
 import {
   claimFirstLine,
@@ -31,6 +32,16 @@ export interface ProviderEventReport extends ProviderSubject {
   readonly intentStatus?: IntentStatus;
 }
 
+/** Why a checkout was not opened: the routing table's refusal, or a create or an attach that did not take. */
+export type CheckoutNotOpenedReason =
+  | RouteRefusalCode
+  | "order-ref-conflict"
+  | Exclude<AttachOutcome["kind"], "attached">;
+
+export interface CheckoutNotOpenedReport extends LineOrganization {
+  readonly reason: CheckoutNotOpenedReason;
+}
+
 export interface UnavailablePaymentsReport extends LineOrganization {
   readonly failure: unknown;
 }
@@ -42,6 +53,20 @@ const OTHER_VALUE = "other";
 const ORDER_REF_SHAPE = /^[A-Za-z0-9_-]{21}$/;
 const ERROR_NAME_SHAPE = /^[A-Za-z]{1,64}$/;
 
+// Keyed by every reason, so that a new one does not compile until it is listed.
+const CHECKOUT_REASONS: Readonly<Record<CheckoutNotOpenedReason, true>> = {
+  INVALID_REQUEST: true,
+  NO_ROUTE: true,
+  UNKNOWN_PROVIDER: true,
+  MERCHANT_OF_RECORD_FORBIDDEN: true,
+  LINE_NOT_ALLOWED: true,
+  "order-ref-conflict": true,
+  "no-intent": true,
+  "payment-id-mismatch": true,
+  "payment-id-taken": true,
+  "invalid-payment-id": true,
+};
+
 /** The lines a caller could repeat at will are written once for the life of the process. */
 const writtenFirstLines = new Set<string>();
 
@@ -51,6 +76,19 @@ interface PaymentLine
     Partial<Omit<ProviderEventReport, "organizationId">> {
   readonly event: string;
   readonly error?: string;
+  readonly reason?: string;
+}
+
+/** Written for each one: a checkout needs a session and is counted by its limiter before it can fail so. */
+export function reportCheckoutNotOpened({
+  organizationId,
+  reason,
+}: CheckoutNotOpenedReport): void {
+  writeAlert({
+    organizationId,
+    event: "payment-checkout-not-opened",
+    reason: Object.hasOwn(CHECKOUT_REASONS, reason) ? reason : OTHER_VALUE,
+  });
 }
 
 export function reportProviderEventAlert(report: ProviderEventReport): void {

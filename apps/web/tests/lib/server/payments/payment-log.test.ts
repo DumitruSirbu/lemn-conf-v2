@@ -47,6 +47,22 @@ describe("the payment lines", () => {
     ]);
   });
 
+  it("writes each checkout that was not opened, and a reason outside the list as other", () => {
+    const reasons = ["NO_ROUTE", "NO_ROUTE", "mock_an-id"] as never[];
+
+    for (const reason of reasons) {
+      log.reportCheckoutNotOpened({ organizationId: FIRST, reason });
+    }
+
+    expect(error.mock.calls.map(([, line]): unknown => line)).toEqual(
+      ["NO_ROUTE", "NO_ROUTE", "other"].map((reason) => ({
+        organizationId: FIRST,
+        event: "payment-checkout-not-opened",
+        reason,
+      })),
+    );
+  });
+
   it("writes a rejection once for each organization", () => {
     for (const organizationId of [FIRST, FIRST, SECOND, SECOND, FIRST]) {
       log.reportRejectedEvent({ organizationId, provider: "mock" });
