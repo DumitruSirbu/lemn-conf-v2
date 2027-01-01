@@ -10,6 +10,7 @@ import {
   readDesignRouteOrganization,
   readPresetRouteOrganization,
 } from "@/lib/server/design-route-organization";
+import { admitPaymentRoute } from "@/lib/server/payments/payment-surface";
 import { absorbStoreFailure } from "@/lib/server/price-dashboard/admitted-failure";
 import { readOrganizationOrRefuse } from "@/lib/server/organization/read-organization-or-refuse";
 import {
@@ -121,6 +122,13 @@ const ROUTE_READERS: Readonly<Record<string, () => Promise<unknown>>> = {
   readDesignRouteOrganization: () => readDesignRouteOrganization("load"),
   readPresetRouteOrganization: () =>
     readPresetRouteOrganization("preset-list", unavailable),
+  // The payment gate names its refusal `unavailable`.
+  admitPaymentRoute: async () => {
+    const admission = await admitPaymentRoute();
+    return admission.kind === "unavailable"
+      ? { ...admission, kind: "refused" }
+      : admission;
+  },
 };
 
 let consoleLines: unknown[][];
