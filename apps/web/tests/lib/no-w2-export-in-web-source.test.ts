@@ -142,6 +142,21 @@ describe("nothing under apps/web/src reaches W2's exports (a scan of the source 
     );
   });
 
+  // `import { X } …; export { X }`, a single-quoted specifier and `export *` all publish a module this census would
+  // read no name from.
+  it("reads a name from every W2 module that an index mentions", () => {
+    const silent = W2_MODULES_BY_INDEX.flatMap(({ index, modules }) => {
+      const indexText = readRepositoryText(index);
+      return modules.filter(
+        (moduleName) =>
+          withoutComments(indexText).includes(`./${moduleName}.js`) &&
+          namesExportedFrom(indexText, [moduleName]).length === 0,
+      );
+    });
+
+    expect(silent).toEqual([]);
+  });
+
   it("reads no index that hides names behind `export *`", () => {
     for (const { index } of W2_MODULES_BY_INDEX) {
       expect(readRepositoryText(index), index).not.toMatch(/^export \*/m);
