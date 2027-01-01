@@ -41,6 +41,17 @@ import {
   spendCreditsStatement,
 } from "../src/credit-ledger-statements.js";
 import {
+  attachPaymentIdStatement,
+  createIntentStatement,
+  grantFromIntentStatement,
+  intentStatement,
+  moveIntentStatement,
+  recordEventStatement,
+  reverseGrantOfIntentStatement,
+  settleTransitionStatement,
+  settlementStandingStatement,
+} from "../src/payment-intent-statements.js";
+import {
   changePasswordStatements,
   completeResetStatements,
   confirmEmailStatement,
@@ -2442,6 +2453,57 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         creditEntryStatement: (scope) => creditEntryStatement(scope, spend),
         reversalStandingStatement: (scope) =>
           reversalStandingStatement(scope, reversal),
+      });
+    },
+  );
+
+  // The intent and event statements, as above. A settlement writes all four tables.
+  guardedTest(
+    "can have the payment intent's, the event's and a settlement's statements planned, once the four billing tables exist",
+    async (context) => {
+      for (const table of [
+        CREDIT_LEDGER_ENTRIES,
+        CREDIT_BALANCES,
+        PAYMENT_INTENTS,
+        PROVIDER_EVENTS,
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const orderRef = "a".repeat(21);
+      const event = {
+        provider: "mock",
+        dedupeKey: "plan-probe:succeeded",
+        providerPaymentId: "plan-probe",
+        orderRef,
+        status: "succeeded" as const,
+        money: { amountMinor: 1, currency: "MDL" },
+      };
+      const request = {
+        accountId: "a".repeat(21),
+        orderRef,
+        provider: "mock",
+        packId: "plan-probe",
+        credits: 1,
+        money: event.money,
+      };
+      const attachment = { orderRef, providerPaymentId: "plan-probe" };
+
+      await expectPlannedUnderProbeOrganization({
+        createIntentStatement: (scope) => createIntentStatement(scope, request),
+        intentStatement: (scope) => intentStatement(scope, orderRef),
+        attachPaymentIdStatement: (scope) =>
+          attachPaymentIdStatement(scope, attachment),
+        moveIntentStatement: (scope) =>
+          moveIntentStatement(scope, { orderRef, to: "declined" }),
+        recordEventStatement: (scope) => recordEventStatement(scope, event),
+        settleTransitionStatement: (scope) =>
+          settleTransitionStatement(scope, event),
+        grantFromIntentStatement: (scope) =>
+          grantFromIntentStatement(scope, event),
+        reverseGrantOfIntentStatement: (scope) =>
+          reverseGrantOfIntentStatement(scope, event),
+        settlementStandingStatement: (scope) =>
+          settlementStandingStatement(scope, event),
       });
     },
   );

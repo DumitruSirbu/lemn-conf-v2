@@ -904,6 +904,24 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M22 W2-C: as the application role, the credit ledger contract and its races for two organizations it creates under the marker m22-ledger-role- (ids from 3, never organizations 1 or 2), with grants planted and rows read by the owner through MIGRATION_DATABASE_URL; commits only those organizations' rows and removes them when it finishes",
   },
+  "neon-payment-intent-store.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M22 W2-E: runs the payment intent contract over the scoped executor for two organizations it creates under the marker m22-intent-store-live- (ids from 3, never organizations 1 or 2), plants a balance and reads which of the two holds an event as the owner, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "settle-provider-event.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M22 W2-E: races settlements of one payment against each other and against reverse() over separate executors for two organizations it creates under the marker m22-settle-live- (ids from 3, never organizations 1 or 2), holds one of their balance rows locked in a transaction of its own while a call waits, plants intent statuses as the owner, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "payment-intent-store.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M22 W2-E: as the application role, the payment intent contract and the settlement races for two organizations it creates under the marker m22-intent-role- (ids from 3, never organizations 1 or 2), with balances and statuses planted and rows read by the owner through MIGRATION_DATABASE_URL; commits only those organizations' rows and removes them when it finishes",
+  },
   "migration-0057.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",
@@ -1031,6 +1049,8 @@ const READS_A_URL_WITHOUT_THE_GUARD: Readonly<Record<string, string>> = {
     "reads DATABASE_URL only to compare its database name with the test URL's; its connections use liveTestDatabaseUrl",
   "no-default.application-role.test.ts":
     "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections, which refuses unless the server's current_database() is allowlisted, before anything is written",
+  "payment-intent-store.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
   "credit-ledger-store.application-role.test.ts":
     "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
   "daily-allowance-store.application-role.test.ts":

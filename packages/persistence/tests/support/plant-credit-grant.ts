@@ -185,35 +185,76 @@ function writesBehindTheLock(committed: CommittedBehindTheLock): Write[] {
   }
 }
 
+/** What the holder of the balance row writes, before the call starts and once the call is waiting for it. */
+interface HeldWrites {
+  readonly account: PlantedAccount;
+  readonly before: readonly Write[];
+  readonly after: readonly Write[];
+}
+
 /**
- * Locks the account's balance row in an open transaction, writes `committed` there, starts `call`, and commits only
- * once the database shows the call waiting on this transaction. So the call's statement took its snapshot before the
- * write was committed and reads the balance after it, on every run.
+ * Locks the account's balance row in an open transaction, starts `call` once `before` is written, and commits only
+ * after the database shows the call waiting on this transaction and `after` is written.
  */
-export async function sentBehindTheLock<Outcome>(
+async function sentWhileHolding<Outcome>(
   ownerUrl: string,
-  committed: CommittedBehindTheLock,
+  { account, before, after }: HeldWrites,
   call: () => Promise<Outcome>,
 ): Promise<Outcome> {
-  const account = committed.entry;
   assertPlantableOrganization(account.organizationId);
   const holder = new Client(ownerUrl);
   await holder.connect();
   try {
     const pid = await openTransactionHoldingBalance(holder, account);
-    for (const { text, values } of writesBehindTheLock(committed)) {
-      await holder.query(text, values);
-    }
+    await writeOn(holder, before);
     const answer = call();
     // Observed by the await below; this keeps an early failure from being reported as unhandled meanwhile.
     answer.catch(() => undefined);
     await untilBlockedBy(ownerUrl, pid);
+    await writeOn(holder, after);
     await holder.query("commit");
     return await answer;
   } finally {
     // Ends any transaction still open, so a failed case leaves no lock behind.
     await holder.end();
   }
+}
+
+async function writeOn(
+  holder: Client,
+  writes: readonly Write[],
+): Promise<void> {
+  for (const { text, values } of writes) {
+    await holder.query(text, values);
+  }
+}
+
+/**
+ * `committed` is written while the row is held and before `call` starts. So the call's statement took its snapshot
+ * before the write was committed and reads the balance after it, on every run.
+ */
+export function sentBehindTheLock<Outcome>(
+  ownerUrl: string,
+  committed: CommittedBehindTheLock,
+  call: () => Promise<Outcome>,
+): Promise<Outcome> {
+  const before = writesBehindTheLock(committed);
+  const held = { account: committed.entry, before, after: [] };
+  return sentWhileHolding(ownerUrl, held, call);
+}
+
+/**
+ * `committed` is written only once `call` is waiting for the row. A call that had already inserted under the same key
+ * would hold what this write needs, and the database would end one of the two as a deadlock.
+ */
+export function writtenWhileWaiting<Outcome>(
+  ownerUrl: string,
+  committed: CommittedBehindTheLock,
+  call: () => Promise<Outcome>,
+): Promise<Outcome> {
+  const after = writesBehindTheLock(committed);
+  const held = { account: committed.entry, before: [], after };
+  return sentWhileHolding(ownerUrl, held, call);
 }
 
 async function openTransactionHoldingBalance(
