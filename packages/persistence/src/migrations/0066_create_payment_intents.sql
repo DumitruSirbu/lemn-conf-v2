@@ -1,6 +1,6 @@
--- ADR 0200; M22 plan section 12.2, D11 to D13, D15 and D16. One row per checkout, written before the provider is called:
--- which pack an account buys in its organization, for how many credits and what money. A grant takes its credits and
--- its account from this row and never from a provider's event. `order_ref` is the platform's own reference.
+-- ADR 0200; M22 plan section 12.2, D11 to D13, D15 and D16. One row per checkout, written before the provider is
+-- called: which pack an account buys in its organization, for how many credits and what money. A grant takes its
+-- credits and its account from this row and never from a provider's event. `order_ref` is the platform's own reference.
 -- `provider_payment_id` is null until the provider names the payment. The key on `(provider, provider_payment_id)`
 -- leads with no organization, because one provider payment is one intent whichever organization holds it: an id held
 -- by another organization's row is refused although that row is invisible. `status` is one of the domain's intent
