@@ -1,7 +1,7 @@
 ---
 role: qa-engineer
 mode: tests-only
-model: gpt-5.6-sol
+model: gpt-5.6-terra
 reasoning_effort: high
 ---
 

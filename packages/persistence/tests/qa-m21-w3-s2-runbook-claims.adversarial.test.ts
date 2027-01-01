@@ -43,7 +43,9 @@ const grantsRunbook = readRepositoryFile(GRANTS_PATH);
 const m21Section = grantsRunbook.slice(grantsRunbook.indexOf(M21_HEADING));
 const flatSection = collapseWhitespace(m21Section);
 const breakGlass = readRepositoryFile(BREAK_GLASS_PATH);
-const files = readMigrationFiles();
+const allFiles = readMigrationFiles();
+// The section speaks of the ledger M21 left, so a later migration is not part of what it claims.
+const files = allFiles.filter(({ version }) => version <= 62);
 
 describe("the grants runbook's section is one section and nothing after it belongs to another", () => {
   it("starts once and runs to the end of the file, so every extraction below reads only M21's text", () => {
@@ -319,7 +321,8 @@ describe("the break-glass runbook agrees with the migrations about which tables 
       /c\.relname not in \(([^)]*)\)/.exec(postCheck ?? "")?.[1] ?? "",
       /'([^']+)'/g,
     );
-    const createdAfter0055WithTheColumn = files
+    // Every later file, not only M21's: the post-check must not report a table any of them added.
+    const createdAfter0055WithTheColumn = allFiles
       .filter(({ version }) => version > 55)
       .flatMap((file) => tablesWithOrganizationIdColumn(file));
 

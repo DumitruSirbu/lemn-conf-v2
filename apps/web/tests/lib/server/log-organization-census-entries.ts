@@ -159,6 +159,11 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       reason:
         "One constant warning that the fake sender is in use: the process.",
     },
+    "lib/server/payments/payment-gateway-instance.ts": {
+      kind: "allowlisted",
+      reason:
+        "One constant line when the payment selector holds an unrecognised value: the process's configuration, with no organization and no value.",
+    },
     "lib/server/signup/signup-log.ts": {
       kind: "allowlisted",
       reason:

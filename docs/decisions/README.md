@@ -226,6 +226,7 @@ when a record you rely on is marked superseded below, or when planning (architec
 | [0206](0206-the-provisioning-guard-admits-an-invited-account-only-for-its-mailed-token.md) | How the provisioning guard admits an invited staff account | Proposed (the owner's to accept; blocks M20 W6) |
 | [0207](0207-a-consumer-organizations-review-needs-no-price-book-and-its-pdf-is-made-in-the-browser-from-a-price-free-catalogue.md) | A consumer organization's review needs no price book, and its PDF is made in the browser from a price-free catalogue | **Mixed** (2026-12-28; M21 W7, merged as `b5eaa554`). The owner answered Q0, Q1 and Q2 on 2026-12-27 (typed in the M21 session, relayed); the rest is the plan's defaults and the architect's design, **not ruled**; the PDF's look and its Romanian are **not approved**. Narrows ADR 0148 and ADR 0150 for consumer organizations; dated notes on ADR 0132 A2 |
 | [0208](0208-each-ci-persistence-job-has-its-own-test-database.md) | Each CI persistence job has its own test database | Accepted (2026-12-29). Amends ADR 0006: eight more names a destructive suite may target |
+| [0209](0209-an-organizations-settings-editor-writes-by-one-compare-and-set-statement-and-the-settings-name-is-authoritative.md) | An organization's settings editor writes by one compare-and-set statement, and the settings name is authoritative | Proposed (2026-12-31). Owner rulings Q1, Q2 of 2026-12-30; the rest is the architect's |
 
 ## Adding the next one
 

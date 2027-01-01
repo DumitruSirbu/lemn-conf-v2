@@ -34,3 +34,6 @@ cost-oriented option and is not a direct Sonnet equivalent; reserve it for tight
 low-risk tasks where speed matters more than depth. The `model` and `reasoning_effort` frontmatter
 in each profile is the coordinator's dispatch instruction. When spawning a Codex subagent, pass
 those exact values to the agent call.
+
+Since 2026-12-30 (owner) the developer and QA run on `gpt-5.6-terra` (Claude Code: `sonnet`). The
+architect and the security reviewer stay on `gpt-5.6-sol` (`opus`).

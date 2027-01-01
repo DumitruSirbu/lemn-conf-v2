@@ -1,7 +1,7 @@
 /**
  * The migrations the pipeline must never apply, because each needs an operator (ADR 0096 decision 5): every one drops
- * a key, rewrites a constraint, changes row security, drops a column default or creates a function or a trigger, which
- * the unattended screen refuses.
+ * a key, rewrites a constraint, changes row security, drops a column default, creates a function or a trigger, or adds
+ * a column with an inline check, which the unattended screen refuses.
  * The owner applies them by hand (`docs/runbooks/m18-deploy-order.md`).
  *
  * Written out by hand and never derived from the screen's output, which would agree with itself. Two checks hold the
@@ -22,4 +22,5 @@ export const ATTENDED_MIGRATIONS: readonly string[] = [
   "0060_guard_provisioning_inserts.sql",
   "0061_create_daily_allowance_usage.sql",
   "0062_create_account_premium_passes.sql",
+  "0063_organization_settings_revision_and_shop_phone.sql",
 ];

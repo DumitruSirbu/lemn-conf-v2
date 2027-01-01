@@ -1,5 +1,10 @@
 # M22 — Credit ledger and payment port, with a mock provider (roadmap §0, L5)
 
+> **Update 2026-12-31: W1 is on `main`** (`b5f2d9fc` is an ancestor of `origin/main` [git, run 2026-12-31]); the
+> "unmerged" below is history. **W3a was re-planned against HEAD `d009b81f`** (branch
+> `claude/m22-w3a-payment-routing`): read §11 before §2's bullet on the mock in production, §3's bullet on the
+> `price-stores.ts` precedent, §5.3, §6's W3a row or §7 W3a, which it supersedes where they disagree.
+>
 > **W1 update (2026-12-12): implemented, unmerged** on branch `claude/payments-premium-l4-l5-775efe`, commit
 > `b5f2d9fc` (this plan and ADR 0200 are `7964ca7f`) [git, coordinator]. Evidence: `docs/STATUS.md` §2, M22 row. The
 > sentence below about an untracked draft describes the moment of writing.
@@ -56,7 +61,10 @@ reconciliation (P2, backlog 342), the legal pages and gate G4 (backlog 369).
 - **A spend that takes the balance below zero, or a spend while in debt.** Only a reversal of a grant may make a
   balance negative.
 - **The mock selectable in production.** A startup check refuses it; no environment variable is removed or
-  overwritten to arrange that (`best-practices/environments-and-resources.md`).
+  overwritten to arrange that (`best-practices/environments-and-resources.md`). *Corrected 2026-12-31 (§11.2 D1 to
+  D3): payments are off unless `PAYMENT_PROVIDER` selects the mock; a selected mock is refused, on the payment path,
+  wherever the environment is not positively non-production; the rest of the application starts and serves as
+  before. No environment variable is set or changed by M22's agents.*
 - **A refusal reported as success.** A write that inserted no row answers which case it is; zero rows is never "ok".
 - **Any change for a manufacturer organization.** No table, route or screen of M22 is reachable under organization 2.
 - **I/O in the domain package.** The port and the mock live there because they are pure; signing, clocks and HTTP are
@@ -76,7 +84,8 @@ reconciliation (P2, backlog 342), the legal pages and gate G4 (backlog 369).
   retried committed scoped write left one row under a per-organization key with `do nothing` (S0.7).
 - **Precedent for refusing a fake in production.** `apps/web/src/lib/server/price-stores.ts:55-64`: the fake price
   stores are vetoed by the deployment environment variable, *"production is the choice that refuses to price"*. The
-  mock's startup refusal follows that shape (W3a).
+  mock's startup refusal follows that shape (W3a). *Corrected 2026-12-31 (§11.1 S3): that veto treats any
+  `VERCEL_ENV`, Preview's included, as production, so the mock does **not** follow its shape (§11.2 D2).*
 - **W1 draft [draft].** `src/billing/`: `credit-rules.ts` (`MAX_CREDITS_PER_ENTRY`, `isValidCreditAmount`,
   `isValidIdempotencyKey`), `credit-ledger.ts` (`CreditEntry`, `balanceOf`, `isInDebt`), `judge-credit-entry.ts`
   (`judgeCreditEntry`, `CreditEntryJudgement`, `CreditEntryRefusalCode`), `payment-gateway.ts` (`Money`,
@@ -198,9 +207,14 @@ hosted page and returns the signed callback; `scriptNextCharge` scripts `succeed
 no id for it, which is why reconciliation flags rather than fetches it); one refund per payment. A saved card is
 chargeable only if it was created by `registerCardForRecurring` and that registration succeeded: a pending or
 declined registration, or a plain checkout, answers `declined` to `chargeSavedCard`. An empty `orderRef` is refused
-with a named error, and a payment id the injected source repeats throws rather than overwriting a payment. On staging the signer is an HMAC over a staging-only secret, injected from `apps/web`.
+with a named error, and a payment id the injected source repeats throws rather than overwriting a payment. ~~On staging the signer is an HMAC over a staging-only secret, injected from `apps/web`.
 **Refused in production** by a startup check (W3a) in the shape of `price-stores.ts:55-64`; host-neutral wording is owed
-when hosting moves (roadmap OD-6) and is recorded in ADR 0200 d6.
+when hosting moves (roadmap OD-6) and is recorded in ADR 0200 d6.~~ *Corrected 2026-12-31 (§11): payments are off
+unless explicitly selected; the staging signing secret stays a variable, read only when the mock is selected and
+permitted, and set in no environment by this wave (D4); the mock is permitted only on
+positive evidence of a non-production environment, because `price-stores.ts`'s veto would refuse it on Preview too; the
+refusal is on the payment path, not the process. "During L5 every row routes to `mock`" above holds only while the mock
+is selected (§11.2 D1).*
 
 ### 5.4 Organization context of a callback [inf]
 
@@ -255,7 +269,7 @@ M21 is merged and live (`b5eaa554`). Its plans left these to W5, which writes th
 | --- | --- | --- | --- | --- | --- |
 | **W1 Ledger rules, port, mock** (dispatched 2026-12-12 from the coordinator's design, concurrently with this plan) | (1) credit amount and key rules; (2) `CreditEntry`, `balanceOf`, `isInDebt`; (3) `judgeCreditEntry` and its codes; (4) the port types and `ProviderEventVerifier`; (5) `createMockPaymentProvider` with its verifier | `src/billing/credit-rules.ts`, `credit-ledger.ts`, `judge-credit-entry.ts`, `payment-gateway.ts`, `mock-payment-gateway.ts` (+ the folder index) | This plan §2, §5.1, §5.3; the coordinator's design spec (M22 W1 section); ADR 0200; roadmap §3 *P3's payment port*; backlog 351, 355, 383 | Full | Nothing |
 | **W2 Ledger and payment tables** | (1) the four tables' migrations with their catalogue and privilege tests; (2) the spend, grant and reversal statements (§5.2) and the ledger store; (3) the intent and event stores; (4) fakes and contracts, two-organization case included; (5) the live falsifiers of §7 W2 on M18's test database | 4 migrations (excess, declared), `credit-ledger-statements.ts`, `neon-credit-ledger-store.ts`, `payment-intent-statements.ts`, `neon-payment-intent-store.ts`, the fake | §5.2; M18 §5.2 (statement rule), W8b, W9; ADR 0197 d2, d9–d12 and its W0 note (S0.4, S0.7); ADR 0006, 0145, 0146, 0151; `scoped-executor.ts`; `application-role-privileges.test.ts`; the grants runbook | Full (security reviewer added) | W1; M18 W3, W4b; M18's migrations through `0055` in the tree |
-| **W3a Routing, packs, refusal** | (1) the domain routing function and the merchant-of-record refusal; (2) the routing table and packs as validated configuration; (3) the startup refusal of `mock` in production; (4) the staging HMAC signer for the mock; (5) the gateway instance module that builds adapters from the table | `src/billing/route-payment.ts` (domain), `apps/web/src/lib/server/payments/payment-configuration.ts`, `payment-gateway-instance.ts`, `mock-signer.ts`, `refuse-mock-in-production.ts` | §5.3; ADR 0200 d5–d7; roadmap §3, OD-2 (c); `price-stores.ts:40-90`; `best-practices/environments-and-resources.md` | Full (security reviewer added) | W1 |
+| **W3a Routing, packs, refusal** — *superseded 2026-12-31 by §11.3 (two dispatches, corrected files and reading)* | (1) the domain routing function and the merchant-of-record refusal; (2) the routing table and packs as validated configuration; (3) the startup refusal of `mock` in production; (4) the staging HMAC signer for the mock; (5) the gateway instance module that builds adapters from the table | `src/billing/route-payment.ts` (domain), `apps/web/src/lib/server/payments/payment-configuration.ts`, `payment-gateway-instance.ts`, `mock-signer.ts`, `refuse-mock-in-production.ts` | §5.3; ADR 0200 d5–d7; roadmap §3, OD-2 (c); `price-stores.ts:40-90`; `best-practices/environments-and-resources.md` | Full (security reviewer added) | W1 |
 | **W3b Checkout and callback** | (1) `POST` checkout: signed-in organization-1 account, pack id, intent row first, then `startCheckout`; (2) the provider callback: raw body, verify, then one batch (dedupe, transition, grant); (3) the mock's hosted page, staging only; (4) the return page reads the intent, never grants; (5) responses and failure logs (ADR 0146) | 2 route handlers, the mock page, `lib/server/payments/handle-provider-event.ts`, `start-checkout.ts` | §5.2 *The callback batch*, §5.4; ADR 0200 d2–d4; ADR 0146, 0155, 0197 d6; M18 §7 W3 amendment (S6) and rulings; research 06 §7.4 | Full (security reviewer added) | W2, W3a, M18 W3, W4b |
 | **W4 Reconciliation** | (1) the job over pending and unknown intents through `fetchPayment`; (2) the shared transition and grant path; (3) the balance-versus-ledger report; (4) the cron route and its auth (`cron-auth.ts`); (5) failure on empty organization lists and context mismatch | `lib/server/payments/reconcile-payments.ts`, the cron route, the persistence read for stale intents | §5.5; ADR 0197 d11; M18 §7 W1b T-4 (job shape); roadmap §3 *Reconciliation job*; backlog 306 (crons on a new host) | Full | W3b |
 | **W5 Spends wired to M21** | (1) a mint past the free allowance spends one credit under `spend:mint:<attemptKey>`, one key authorising at most one design row (§5.6); (2) the premium pass bought with credits, its extension in the spend's own statement (§5.6); (3) the balance shown to the consumer in organization 1; (4) the refusal when credits are short or in debt; (5) the costs as configuration | `app/api/designs/route.ts`, `lib/server/account/kitchen-mutations.ts`, a pass-purchase route, the balance read, the editor's credit badge | M21 §6.2, §6.5, §8 W4; §5.2, §5.6; ADR 0114 (H1, rotate on mint); ADR 0147 (as amended at M21 W4); ADR 0200 d4 | Full (security reviewer added) | W4, M21 W3, W4 |
@@ -341,6 +355,9 @@ W3a, W3b, W5):** ADR 0200 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate)
 
 ### W3a Routing, packs, refusal
 
+*Superseded 2026-12-31 by §11.4.* As written, W3a-3 together with §5.3's all-`mock` table would have refused
+production on the next merge to `main`; QA and review test §11.4, not the three criteria below.
+
 - **W3a-1 (merchant-of-record rule).** Routing a `lead-fee` or `featured-placement` line to an adapter whose
   capabilities say `merchantOfRecord: true` is refused by the domain function, for every country (property).
 - **W3a-2 (configuration).** A pack with a non-integer credit count, a non-ISO currency or a non-positive amount fails
@@ -411,7 +428,9 @@ W3a, W3b, W5):** ADR 0200 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate)
 - **Placeholder packs could be read as prices.** Q2 keeps them labelled; production never shows them while the mock
   is refused.
 - **A Vercel-specific environment check** for the refusal (`price-stores.ts` precedent) conflicts with M18's
-  host-neutral criterion if copied verbatim; W3a must name a host-neutral form or record the debt.
+  host-neutral criterion if copied verbatim; W3a must name a host-neutral form or record the debt. *Answered
+  2026-12-31 (§11.2 D2): the check fails closed off Vercel, so the debt is that a new host's staging cannot run the
+  mock until it names a non-production marker, never that a new host's production can.*
 
 ## 10. Verification
 
@@ -422,3 +441,282 @@ only (ADR 0006). At the close: `pnpm ci:local`, the test audit, and the scribe's
 and backlog 351, 355 and 383. Each of the three already carries a dated note of 2026-12-12 pointing here, 355's saying
 that its `FOR UPDATE` premise is overtaken by ADR 0200 d4. At the close each is resolved or narrowed to what M22 left
 open.
+
+## 11. Amendment 2026-12-31 — W3a re-checked at HEAD
+
+Re-read against HEAD `d009b81f` on branch `claude/m22-w3a-payment-routing` (M18, M21 and M23 merged since `35c64aa5`).
+Nothing of W3a was built, so every item below is a **plan defect or contract gap**, not an implementation defect. Where
+a doubt would have gone to the owner, the architect decided on its recommendation under the owner's delegation of
+design doubts (relayed by the coordinator, 2026-12-31); each such ruling is marked **[rec]** and the owner may overturn
+it. ADR 0200 carries a dated note of the same day for D1 to D4.
+
+### 11.1 What was stale
+
+- **S1. W1 is merged.** `b5f2d9fc` is an ancestor of `origin/main` and of HEAD [git, run 2026-12-31]. Since then its
+  five source files changed by one line each (`git diff --stat b5f2d9fc HEAD`), nothing W3a depends on.
+- **S2. §3's W1 file list is incomplete.** `src/billing/` also holds `mock-callback.ts` (`MOCK_PROVIDER`,
+  `MOCK_SIGNATURE_HEADER`, `Signer = (body: string) => string`, the mock verifier, whose signature comparison is plain
+  `!==` on purpose) and `mock-payment-store.ts` (the mock's in-memory payment records). `payment-gateway.ts` also
+  exports `InvalidOrderRefError`, `DuplicatePaymentIdError`, `assertValidMoney`, `assertValidOrderRef` and
+  `isPaymentStatus` [src].
+- **S3. The `price-stores.ts` precedent refuses Preview.** At HEAD `selectPriceStores` answers `"production"` whenever
+  `VERCEL_ENV` is an own member of the environment, **whatever its value** (`price-stores.ts:66`, `isNamed` at
+  `:87-93`); it was the same at `35c64aa5`. Copied "in the shape of" it, as §5.3 and ADR 0200 d6 said, the refusal would
+  refuse the mock on the Vercel Preview deployment where M22 needs it. The cited lines also moved (the veto's comment is
+  `:57-62`, its code `:66`). The only other reader of `VERCEL_ENV` in `apps/web/src`, `translations/files-only-flag.ts:15-31`,
+  compares values but treats `preview` and `production` alike. **No module today tells Preview from production**
+  [src: `grep VERCEL_ENV` over `apps/web/src` finds those two files only].
+- **S4. As written, W3a would refuse production on the next merge.** §5.3 commits a table in which "every row routes to
+  `mock`", and W3a-3 stops startup when any row names `mock` in production. Merging to `main` deploys production, so the
+  first production deployment after W3a would refuse. Contract gap; fixed by D1.
+- **S5. "Startup" has no home.** `apps/web` has no `instrumentation` file [src: `find`, 2026-12-31]. The installed
+  Next.js (16.4.6) documents that `register` runs once per new server instance and must complete before it serves; it
+  does not say what a throw does, or whether `next build` runs it [doc:
+  `apps/web/node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/instrumentation.md`]. Fixed by D3.
+- **S6. The staging HMAC secret had no name, no format and no rule for when it is read.** §5.3 and ADR 0200 d7 have
+  the mock signed with "a staging-only secret, injected from `apps/web`". Coordinator's brief, 2026-12-31: the secret
+  is code and documentation only, and nobody sets or changes any environment variable. Read as: this wave writes the
+  code that reads it and the documentation that names it; no agent sets it anywhere. Fixed by D4, which keeps d7's
+  secret.
+- **S7. The file list was short by two and over the limit.** Adding allowed revenue lines to `ProviderCapabilities`
+  edits `payment-gateway.ts` and `mock-payment-gateway.ts` too, and `tests/billing/mock-payment-gateway.test.ts:50-56`
+  asserts the capabilities with an exact `toEqual`, so it goes red by design. Seven production files exceed WORKFLOW's
+  five: W3a is two dispatches (§11.3).
+- **S8. §4's waits.** W3a's only dependency, W1, is met (S1). For later waves: M18 W3 and W4b are live since 2026-12-24
+  and M21 is merged (`b5eaa554`) [doc: STATUS §1]. **The migration ledger is at `0062` [doc: STATUS §1; src: the last file in
+  `packages/persistence/src/migrations/`] and `0063` belongs to M20** [brief, 2026-12-31; M20's plan itself says only
+  "assigned at the branch cut"]; W2's
+  four migrations take the next free numbers at W2's branch cut, never a number fixed in this plan. W3a has no table and
+  no migration.
+
+### 11.2 Decisions
+
+- **D1. Off unless explicitly selected [rec].** A new variable, `PAYMENT_PROVIDER`, **set in no environment**, selects
+  payments. **Unset or empty: off.** Off means nothing is validated, nothing is built, no secret or key is used, nothing
+  is logged and nothing throws; production has no payment variable today, so production stays exactly as it is.
+  **Exactly `mock`: the mock is selected.** **Any other value** (`MOCK`, ` mock`, `maib`, `true`): off, with one log line
+  per process naming the variable and never its value. *Alternatives:* refuse an unrecognised value (rejected: only an
+  explicitly selected mock in production may be refused, and a typo would become an error path in production); turn
+  payments on wherever the environment is not production (rejected: not an explicit selection, and Preview would take
+  play payments the moment W3b merged). **This is not ADR 0200's rejected alternative 3** ("a payments-disabled flag
+  instead of a mock"): the mock stays the only payment path; "off" is the absence of configuration beside it.
+- **D2. How production is detected: the mock needs positive evidence of a non-production environment [rec].**
+
+  | Environment (own members only) | Mock selected | Nothing selected |
+  | --- | --- | --- |
+  | `VERCEL_ENV` exactly `production` (any `NODE_ENV`, any other variable) | **refused** | off |
+  | `VERCEL_ENV` exactly `preview` (Vercel Preview; `NODE_ENV` is normally `production` there) | on | off |
+  | `VERCEL_ENV` exactly `development` | on | off |
+  | `VERCEL_ENV` present with any other value (empty, `Production`, `staging`, `preview `) | **refused** | off |
+  | `VERCEL_ENV` absent, `NODE_ENV` exactly `development` or `test` | on | off |
+  | `VERCEL_ENV` absent, `NODE_ENV` anything else or absent (a local `next start`, the e2e server, any host after a move off Vercel) | **refused** | off |
+
+  **"Staging" in M22 means the Vercel Preview deployment.** The repository has no other staging deployment;
+  `lemn-conf-v2-staging` is the test database (`best-practices/environments-and-resources.md`, the `.env.test.local`
+  row). *Alternatives:* copy `price-stores.ts` (rejected, S3); refuse on `VERCEL_ENV === "production"` alone (rejected:
+  it fails open on any other host, the debt ADR 0200 d6 asked to be named); a new host-neutral deployment variable
+  (rejected: it would have to be set in production). **Recorded debt (host-neutral criterion, roadmap OD-6):** the rule
+  fails closed off Vercel, so after a move a new host's staging cannot run the mock until it names a non-production
+  marker; a new host's production can never run it. **Recorded cost:** a production build without `VERCEL_ENV` cannot
+  use the mock, so W3b adds a test-only opt-in if its browser tests need one, vetoed by `VERCEL_ENV=production` (§11.6).
+  *Evidence:* the values `preview`, `production` and `development` are what the repository already relies on
+  (`files-only-flag.ts:14-21`; `environments-and-resources.md`, *LEMNARIA_TRANSLATIONS_FILES_ONLY*); Vercel's own
+  documentation was not re-read for this amendment.
+- **D3. The refusal is on the payment path, not the process [rec].** The payment configuration is read lazily, on first
+  use in a process, never at import or build; in a refused environment the read throws `MockPaymentProviderRefusedError`
+  (named; its message names `PAYMENT_PROVIDER` and the rule, and no value of any variable). Every other page and route
+  is unaffected. **No `instrumentation` hook.** *Alternatives:* throw from `register` (rejected: the installed docs do
+  not say what a throw does, S5; if it stops the server instance, one stray variable takes every organization's editor
+  down); fail the build (rejected: it depends on the build evaluating a module nothing imports in W3a). This reads ADR
+  0200 d6's "startup check" as "before the process takes any payment"; the ADR's note records it.
+- **D4. The mock's signing secret is a variable that no agent sets [brief; name and format rec].**
+  `MOCK_PAYMENT_SIGNING_SECRET`, sixty-four lower-case hexadecimal characters (the owner makes it as `DIGEST_SECRET` is
+  made, `openssl rand -hex 32`, a value of its own, never `DIGEST_SECRET`'s). **It is read last:** selection (D1),
+  then the environment check (D2), then the secret, so it is never read when payments are off or the mock is refused.
+  Missing, empty or not sixty-four lower-case hexadecimal characters: `MockSigningSecretUnavailableError` on the
+  payment path, naming the variable and holding no value. **There is no built-in, fallback or padded key, and no
+  literal secret in the repository;** tests make a random one per run, as the e2e harness does for `DIGEST_SECRET`.
+  The signer is HMAC-SHA256 in hexadecimal through `node:crypto`'s synchronous `createHmac`, which fits W1's
+  synchronous `Signer`. W1's verifier compares signatures with plain `!==`, which stays acceptable because the mock is
+  refused in production. *Alternative:* a public constant in code (rejected: it reverses d7's "staging-only secret",
+  contradicts the repository's "no literal exists in the repository" rule for `DIGEST_SECRET`, and lets anyone who
+  reads the repository grant credits on a Preview deployment).
+- **D5. Routing [rec].** Revenue lines `consumer-credits`, `b2b-subscription`, `lead-fee`, `featured-placement`
+  (roadmap §3; OD-2 (a) to (c)). `ProviderCapabilities` gains `revenueLines`; the mock declares all four, `recurring:
+  true`, `merchantOfRecord: false`. A row is (revenue line, country) → provider; the country is `*` or two capital
+  letters (shape only, not the ISO 3166 list). An exact country row wins over `*`; with neither the answer is
+  `NO_ROUTE`, **never a default provider**. Refusals are returned, not thrown, as `judgeCreditEntry`'s are: `NO_ROUTE`,
+  `UNKNOWN_PROVIDER`, `LINE_NOT_ALLOWED`, `MERCHANT_OF_RECORD_FORBIDDEN`, `INVALID_REQUEST`; table validation adds
+  `DUPLICATE_ROW`, `INVALID_COUNTRY`, `INVALID_LINE`. **The merchant-of-record rule does not trust the adapter's own
+  list:** a lead fee or featured placement to a merchant of record is refused even if that adapter declares the line.
+  **A request names a real country:** `*` belongs to table rows only, so a request with country `*` is
+  `INVALID_REQUEST`. **Precedence, first match wins:** `INVALID_REQUEST`, then `NO_ROUTE`, then `UNKNOWN_PROVIDER`,
+  then `MERCHANT_OF_RECORD_FORBIDDEN`, then `LINE_NOT_ALLOWED`; so a lead fee to a merchant of record that does not
+  declare the line answers `MERCHANT_OF_RECORD_FORBIDDEN`. L5's table is one row, (`consumer-credits`, `*`) → `mock`.
+- **D6. Packs are placeholders, and the code knows it [rec].** Domain type `CreditPack { id, credits, money }`, validated
+  with W1's `isValidCreditAmount` and `isValidMoney` (the currency check is the shape `/^[A-Z]{3}$/`, not membership of
+  ISO 4217); ids are 1 to 40 of `[a-z0-9-]`, unique; at least one pack when payments are on. The shipped constant is
+  `PLACEHOLDER_CREDIT_PACKS`, every id starts `placeholder-`, and the figures are report 02's 10, 30 and 75 credits at
+  USD 500, 1,200 and 2,500 minor units (roadmap OD-7; Q2) — not prices. **A configuration that pairs placeholder packs
+  with a routing row naming any provider other than `mock` is refused** (`PLACEHOLDER_PACKS_WITH_REAL_PROVIDER`), so a
+  real adapter cannot go live on placeholder figures. *Alternative:* a `gate:launch-placeholders` check (rejected: that
+  gate is red by design, and it would tie M9's launch to OD-7 although production sells no pack during L5).
+- **D7. Mock payment ids are random [rec]:** `mock_` followed by `crypto.randomUUID()`, never a counter, because
+  `provider_events (provider, dedupe_key)` is global (§5.2) and a counter restarts with every process.
+- **D8. One instance per process [rec],** held on `globalThis` under a `Symbol.for` key as `price-stores.ts:126-154`
+  holds its stores, so a development server that loads the module twice has one mock payment store. That state does
+  not survive across serverless instances; that is W3b's problem (§11.6).
+
+### 11.3 Work items: two dispatches
+
+Both are tier **Full, security reviewer added** (the refusal guards money). W3a-ii starts after W3a-i is committed.
+**Forbidden in both:** any `vercel env` command; writing any `.env*` file except adding the commented name, with no
+value, to the tracked repo-root `.env.example`; any file under `packages/persistence`, any migration, any file under
+`apps/web/src/app`, `apps/web/src/components` or `apps/web/src/messages`.
+
+| Slice | Items | Production files | Reading | Tier | Depends |
+| --- | --- | --- | --- | --- | --- |
+| **W3a-i Domain: lines, routing, packs** | (1) `RevenueLine`, `REVENUE_LINES`, `ProviderCapabilities.revenueLines`, the mock's declaration; (2) `routePayment` and `findRoutingTableProblems` (D5); (3) `CreditPack` and `findCreditPackProblems` (D6, minus the placeholder rule, which is W3a-ii's); (4) the folder's exports | `packages/configurator-domain/src/billing/payment-gateway.ts`, `mock-payment-gateway.ts`, `route-payment.ts` (new), `credit-packs.ts` (new), `index.ts`. Paired: `tests/billing/route-payment.test.ts`, `credit-packs.test.ts` (new); `mock-payment-gateway.test.ts:50-56` updated, not weakened | §11.1 S2, S7; §11.2 D5, D6; §11.4 W3a-1 to W3a-2b; §5.3; ADR 0200 d5, d7, d8 and its note of 2026-12-31; roadmap §3 *P3's payment port* and the OD-2 row (a) to (c) only; `src/billing/payment-gateway.ts`, `mock-payment-gateway.ts`, `judge-credit-entry.ts` (the shape of a returned refusal), `credit-rules.ts`; `tests/billing/mock-payment-gateway.test.ts` | Full + security | W1 (met) |
+| **W3a-ii apps/web: selection, configuration, signer, instance** | (1) `selectPaymentProvider(environment)`: D1 and D2's table, pure, over a literal environment as `selectPriceStores` takes one; (2) the L5 routing table and `PLACEHOLDER_CREDIT_PACKS`, validated through W3a-i's functions only when the mock is selected, plus the placeholder rule (D6); (3) the signer over `MOCK_PAYMENT_SIGNING_SECRET`, read last and checked for format (D4); (4) `getPaymentConfiguration()`: lazy, one per process on `globalThis`, `{ kind: "off" }` or `{ kind: "on", … }` with the mock built from the signer and random ids (D7, D8), the named refusals (D3, D4), the one log line for an unrecognised value (D1); (5) documentation: entries for `PAYMENT_PROVIDER` and `MOCK_PAYMENT_SIGNING_SECRET` in `environments-and-resources.md` (proposed, set nowhere; only on Preview, by the owner, after W3b; never Production; the secret a value of its own, never `DIGEST_SECRET`'s) and both names, commented and without values, in `.env.example` | `apps/web/src/lib/server/payments/payment-selection.ts`, `payment-configuration.ts`, `mock-signer.ts`, `payment-gateway-instance.ts` (all new, each starting `import "server-only"`). Docs: `docs/best-practices/environments-and-resources.md`, `.env.example`. Paired tests under `apps/web/tests/lib/server/payments/` | §11 whole; ADR 0200 d5 to d7 and its note of 2026-12-31; `apps/web/src/lib/server/price-stores.ts:40-93` (what not to copy) and `:126-189` (lazy, `globalThis`); `translations/files-only-flag.ts`; `fake-price-book-flag.ts`; `digest/keyed-digest.ts` (the HMAC precedent); `environments-and-resources.md`, sections *DIGEST_SECRET*, *LEMNARIA_TRANSLATIONS_FILES_ONLY*, *CLIENT_NETWORK_SOURCE*; `.env.example` | Full + security | W3a-i committed |
+
+**Reading lines.**
+
+- **QA (each slice):** §2 *Must not happen*; §11.2 and the slice's §11.4 criteria; ADR 0200 and its note of 2026-12-31;
+  `best-practices/engineering-conventions.md`, *Coverage an adversarial pass owes*; for W3a-ii also
+  `price-stores.ts:40-93` and `files-only-flag.ts` (the precedents the rule departs from) and the D2 table, which QA
+  tests row by row.
+- **Logic reviewer:** §5.3; §11.1 and §11.2; ADR 0200 d5 to d7 and its note; roadmap §3 *P3's payment port* and the
+  OD-2 row; the slice's diff.
+- **Clean-code reviewer:** `best-practices/engineering-conventions.md`; the slice's diff.
+- **Security reviewer:** §11.2 D1 to D4 and D7; ADR 0200 d6 and its note; `best-practices/environments-and-resources.md`
+  (rule 1 and the *DIGEST_SECRET* section); `price-stores.ts:40-93`; `files-only-flag.ts`; the slice's diff. The
+  questions to answer: can any environment of D2's refused rows construct the mock; can any message or log carry a
+  variable's value; is the secret read before the selection and the environment check have both passed; does
+  anything read a variable other than `PAYMENT_PROVIDER`, `MOCK_PAYMENT_SIGNING_SECRET`, `VERCEL_ENV` and `NODE_ENV`.
+
+### 11.4 Acceptance criteria (replace §7 W3a)
+
+**W3a-i, domain.**
+
+- **W3a-1 (merchant of record).** For both `lead-fee` and `featured-placement`, and for every country (property over
+  `*` and generated two-capital-letter codes), a row to an adapter double with `merchantOfRecord: true` is refused
+  `MERCHANT_OF_RECORD_FORBIDDEN` by `routePayment` and reported by `findRoutingTableProblems`, **including when the
+  double declares that line in `revenueLines`**. The same row to a double with `merchantOfRecord: false` that declares
+  the line routes; `consumer-credits` and `b2b-subscription` to a merchant of record that declares them route.
+- **W3a-1b (resolution and refusals).** An exact country row wins over `*`; with neither, `NO_ROUTE` and no provider in
+  the answer; a row naming a provider outside the adapter set is `UNKNOWN_PROVIDER`; a line the adapter does not declare
+  is `LINE_NOT_ALLOWED`; two rows for one (line, country) are `DUPLICATE_ROW`; countries `md`, `MDA` and the empty
+  string are `INVALID_COUNTRY`; an unknown line is `INVALID_LINE` in a table and `INVALID_REQUEST` in a request; a
+  request with country `*` is `INVALID_REQUEST`. D5's precedence holds: a lead fee to a merchant of record that does
+  not declare the line answers `MERCHANT_OF_RECORD_FORBIDDEN`, not `LINE_NOT_ALLOWED`. Neither function throws for any
+  input (property over `fc.anything()` for the request and for a row).
+- **W1-7 / W3a-1c (I/O-free).** The package-wide scan
+  `packages/configurator-domain/tests/contact/qa-8h-package-purity.adversarial.test.ts` reads every `.ts` file under
+  `src/` recursively (`sourcesUnder(SOURCE_ROOT)`, `:195`), so it covers the two new files with no list to update; QA
+  confirms it reports them (a planted `Date.now()` in `route-payment.ts` turns it red) and reverts the plant.
+- **W3a-2 (packs).** `findCreditPackProblems` names the pack's id for credits `0`, `1.5`, `1000001`, `"10"`; amount `0`,
+  `-1`, `1.5`; currency `"usd"`, `"EU"`, `"EURO"`; an id that is empty, 41 characters, upper-case or repeated; an empty
+  list is `NO_PACKS`. A pack's credits and money are accepted exactly when `isValidCreditAmount` and `isValidMoney`
+  accept them (property: agreement with those two functions).
+- **W3a-2b (the mock's capabilities).** The mock declares `recurring: true`, `merchantOfRecord: false` and all four
+  revenue lines; the updated test asserts exactly that, and no other W1 assertion is changed.
+
+**W3a-ii, apps/web.**
+
+- **W3a-3 (off by default; production as it is).** For `{ NODE_ENV: "production", VERCEL_ENV: "production" }` with no
+  `PAYMENT_PROVIDER`, and for **every** environment that lacks `PAYMENT_PROVIDER` or holds it empty (property over
+  generated environments, D2's rows included), the configuration answers `{ kind: "off" }`, does not throw, logs
+  nothing, never calls `createMockPaymentProvider` or the signer (spies: zero calls), never reads
+  `MOCK_PAYMENT_SIGNING_SECRET` (an environment whose secret is a getter that counts reads: zero), and validates
+  nothing (an invalid pack table injected beside it is not reported).
+- **W3a-4 (refused in production).** `VERCEL_ENV: "production"` with `PAYMENT_PROVIDER: "mock"` throws
+  `MockPaymentProviderRefusedError` for `NODE_ENV` `production`, `development`, `test` and absent, and with
+  `LEMNARIA_E2E_FAKE_PRICE_BOOK=1` present; `createMockPaymentProvider` is never called and the secret is never read,
+  so with the secret absent the error is still the refusal, not the secret's. The message names `PAYMENT_PROVIDER` and
+  contains no value of the environment (QA plants a sentinel value in another variable and in the secret and asserts
+  both are absent). A later read in the same environment refuses again: a refusal is never cached as success.
+- **W3a-5 (D2's table, row by row).** Every row of D2's table is a named case, with `mock` and with nothing selected,
+  and answers what the table says. Preview with `NODE_ENV: "production"` is **on** — the case that `price-stores.ts`'s
+  rule would get wrong.
+- **W3a-6 (an unrecognised selection).** `MOCK`, ` mock`, `maib`, `true` answer off in every row of D2's table,
+  production included, never throw, and write one log line per process (two reads, one line) naming
+  `PAYMENT_PROVIDER` and not the value.
+- **W3a-7 (configuration when on).** In a permitted environment with the mock selected, an injected invalid pack or
+  routing row throws a named error naming the pack id or the row; the shipped L5 configuration has zero problems;
+  every shipped pack id starts `placeholder-`; placeholder packs beside a row naming a non-mock provider double are
+  refused `PLACEHOLDER_PACKS_WITH_REAL_PROVIDER`.
+- **W3a-8 (signer and its secret).** In a permitted environment with the mock selected: a secret that is absent,
+  empty, 63 or 65 characters, upper-case hexadecimal, or 64 characters with a trailing line break throws
+  `MockSigningSecretUnavailableError`, whose message names `MOCK_PAYMENT_SIGNING_SECRET` and holds no part of the
+  value; nothing falls back to a built-in key. With a valid secret the signature is the HMAC-SHA256 hexadecimal digest
+  of the body under it, checked against a vector computed independently in the test; one changed byte of the body, or
+  another secret, changes it; the mock built with it verifies `completeCheckout`'s callback and refuses a tampered
+  body. Tests make the secret at run time: no 64-character hexadecimal literal appears in the slice's files.
+- **W3a-9 (instance).** Importing the instance module reads no variable and builds nothing (spies); two reads in one
+  process return the same gateway; payment ids match `mock_` plus a version-4 UUID, and 1,000 checkouts give 1,000
+  distinct ids.
+- **W3a-10 (nothing visible, persisted or set).** A census test: no file under `apps/web/src` outside
+  `lib/server/payments/` imports from it, and inside it only `payment-gateway-instance.ts` and `payment-selection.ts`
+  touch the environment (`process.env` in the instance only). The coordinator checks the slice's diff
+  (`rtk proxy git diff --stat`) touches no path the §11.3 *Forbidden* line names, and no message key is added. The
+  census is W3a's state: W3b narrows it on purpose, naming the routes it lets import the instance, and nothing else.
+
+### 11.5 Verification
+
+Per slice: the paired suites, run by QA and re-run by the coordinator with `rtk proxy`; `pnpm typecheck`, `pnpm lint`,
+`pnpm format:check` and `pnpm gate:boundary`. **Sabotage pairs (R6),** each must turn its criterion red: replace D2's
+value comparison with `price-stores.ts`'s "named at all" (W3a-5, the Preview row); treat an unset selector as `mock`
+(W3a-3); skip the merchant-of-record rule when the adapter declares the line (W3a-1); put the selector's value in the
+refusal's message (W3a-4); read the secret before the environment check (W3a-3, W3a-4); fall back to a built-in key
+when the secret is missing (W3a-8); a counter as the id source (W3a-9); refuse an unrecognised value instead of
+answering off (W3a-6). **No production-build check in W3a:** nothing imports the modules yet, so a build would not load them; the
+check is carried to W3b (§11.6).
+
+### 11.6 Handed to W3b (none blocks W3a)
+
+- **A production-build check:** with `VERCEL_ENV=production` and no payment variable, a page and the checkout route
+  answer as with payments off; with the mock selected, the checkout route answers its refusal and pages still serve.
+- **A test-only opt-in** if the browser tests need the mock on a `next start` (D2's last row), vetoed by
+  `VERCEL_ENV=production`, in the shape of `fake-price-book-flag.ts`.
+- **The mock's payment store is in process memory** (`mock-payment-store.ts`). On Preview, a checkout and its
+  completion may reach different function instances and meet `UnknownPaymentError`; W3b's hosted page must not rely on
+  one process having seen the checkout.
+- **The hosted page address is fixed in the domain** (`mock-payment-gateway.ts:33`, `https://mock-payments.invalid/pay`);
+  W3b's page replaces where the buyer is sent.
+- **The refusal and the unrecognised-value line are logged by routes** (ADR 0146) once routes exist.
+- **W3a-10's census** is narrowed deliberately to the routes W3b adds, never dropped.
+
+### 11.7 For the owner (nothing here blocks W3a)
+
+- **Later, not now:** when W3b is merged, the mock runs on Preview only once the owner adds two variables to Vercel
+  **Preview**, add-only and never Production: `PAYMENT_PROVIDER=mock` and `MOCK_PAYMENT_SIGNING_SECRET` (made with
+  `openssl rand -hex 32`, a value of its own). Until then payments are off there too.
+- **To accept or overturn:** D1 to D8 (all [rec]; D4's "no agent sets it" is the coordinator's brief, its name and
+  format are [rec]); and ADR 0200, still Proposed. D3 also reads roadmap §0's "a startup check refuses it there" as a
+  refusal on the payment path rather than a process that will not start.
+
+### 11.8 Coordinator rulings during W3a
+
+- **2026-12-31:** errors name a bad pack by `packIndex`, not its id, because `packId` is unvalidated (supersedes W3a-7's wording).
+- **2026-12-31:** a routing table that is not an array reports the new code `INVALID_TABLE` (extends D5).
+- **2026-12-31, coordinator note:** W3a-2's agreement with `isValidMoney` excludes inherited money members: the pack
+  check reads own members only, so it fails closed.
+- **2026-12-31, coordinator note, for W3b:**
+  - Any real adapter path must call `assertUsablePaymentOffer`.
+  - Routes import only `getPaymentConfiguration`.
+  - The callback verifies the raw body text.
+  - Before the owner sets the two variables on Preview, confirm which database Preview uses.
+  - Never expose `completeCheckout` or `scriptNextCharge` without login and order ownership.
+
+### 11.9 Result of W3a (2026-12-31)
+
+W3a is implemented and committed on branch `claude/m22-w3a-payment-routing`; **not pushed, not merged**.
+Commits: `d4867935` (W3a-i, domain), `087b9710` (W3a-ii, web), `d4df3d60` and `0229e1a4` and `2ae84c0c` (review
+fixes); `25178c0e` is the plan amendment.
+
+- **Verified by the coordinator at `2ae84c0c`:** `format:check`, `gate:boundary`, lint, typecheck and build exit 0;
+  domain 16983 passed, 1 skipped; web 53008 passed, 2 skipped. Persistence and browser suites not run (nothing there changed).
+- **Reviews:** logic, clean-code and security, on both slices. No blocker, nothing exploitable; findings fixed.
+- **Not done:** test audit (owed at milestone close). W2 waits because migration 0063 belongs to M20; W3b, W4, W5 not started.
+- **Payments stay off everywhere.** After W3b, and after confirming which database Preview uses, the owner adds
+  `PAYMENT_PROVIDER` and `MOCK_PAYMENT_SIGNING_SECRET` on Preview only.

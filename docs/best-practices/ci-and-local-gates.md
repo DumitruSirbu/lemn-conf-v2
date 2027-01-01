@@ -446,7 +446,8 @@ census scanner, behind the package scripts `test:exclusive-lock` and `test:non-e
 `scripts/ci/use-test-database.mjs` swaps the database name into the `TEST_DATABASE_URL` secret, and
 the job runs `migrate test` before its tests. Between CI runs a repository-wide `concurrency` group
 per database (`queue: max`) makes a second run wait only for the job with the same number. A new
-shard or leg needs a new database and its name in `ALLOWED_TEST_DATABASE_NAMES`. The e2e jobs and
+shard or leg needs a new database, its name in `ALLOWED_TEST_DATABASE_NAMES`, and the hand-applied grants in
+`environments-and-resources.md`, "CI's test databases". The e2e jobs and
 local gates stay on `lemn-conf-v2-staging`; the e2e jobs migrate it first.
 
 The persistence leg needs the `TEST_DATABASE_URL` repository secret, pointing at the dedicated Neon test
