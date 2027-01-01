@@ -2,10 +2,22 @@ import { balanceOf } from "@lemnaria/configurator-domain";
 
 import type { StoredCreditEntry } from "./credit-ledger-store.js";
 import type { OrganizationId } from "./organization-directory.js";
+import type { StoredPaymentIntent } from "./payment-intent-store.js";
 
 export interface FakeBillingAccount {
   readonly organizationId: OrganizationId;
   readonly accountId: string;
+}
+
+export interface FakeIntentKey {
+  readonly organizationId: OrganizationId;
+  readonly orderRef: string;
+}
+
+/** A provider event's global key. */
+export interface FakeEventKey {
+  readonly provider: string;
+  readonly dedupeKey: string;
 }
 
 export type FakeLedgerAppend =
@@ -19,6 +31,8 @@ export type FakeLedgerAppend =
 export class FakeBillingTables {
   private readonly entriesByAccount = new Map<string, StoredCreditEntry[]>();
   private readonly balanceRowsByAccount = new Map<string, number>();
+  private readonly intentsByKey = new Map<string, StoredPaymentIntent>();
+  private readonly organizationsByEvent = new Map<string, OrganizationId>();
 
   entriesOf(account: FakeBillingAccount): readonly StoredCreditEntry[] {
     return [...(this.entriesByAccount.get(keyOf(account)) ?? [])];
@@ -62,6 +76,41 @@ export class FakeBillingTables {
     }
   }
 
+  intentOf(key: FakeIntentKey): StoredPaymentIntent | undefined {
+    return this.intentsByKey.get(intentKeyOf(key));
+  }
+
+  saveIntent(key: FakeIntentKey, intent: StoredPaymentIntent): void {
+    const money = Object.freeze({ ...intent.money });
+    this.intentsByKey.set(
+      intentKeyOf(key),
+      Object.freeze({ ...intent, money }),
+    );
+  }
+
+  /** Whether another intent, of any organization, holds the provider's payment id: the table's global key. */
+  isPaymentIdHeldElsewhere(
+    key: FakeIntentKey,
+    { provider, providerPaymentId }: StoredPaymentIntent,
+  ): boolean {
+    return [...this.intentsByKey].some(
+      ([held, intent]) =>
+        held !== intentKeyOf(key) &&
+        intent.provider === provider &&
+        intent.providerPaymentId === providerPaymentId,
+    );
+  }
+
+  /** The first organization to record an event's key keeps it; a repeat records nothing. */
+  recordEvent(organizationId: OrganizationId, event: FakeEventKey): void {
+    if (this.eventHolderOf(event) !== undefined) return;
+    this.organizationsByEvent.set(eventKeyOf(event), organizationId);
+  }
+
+  eventHolderOf(event: FakeEventKey): OrganizationId | undefined {
+    return this.organizationsByEvent.get(eventKeyOf(event));
+  }
+
   /** For tests: sets a balance no sequence of appends could reach. */
   plantBalance(account: FakeBillingAccount, balance: number): void {
     this.balanceRowsByAccount.set(keyOf(account), balance);
@@ -79,4 +128,12 @@ function isReversed(
 
 function keyOf({ organizationId, accountId }: FakeBillingAccount): string {
   return JSON.stringify([organizationId, accountId]);
+}
+
+function intentKeyOf({ organizationId, orderRef }: FakeIntentKey): string {
+  return JSON.stringify([organizationId, orderRef]);
+}
+
+function eventKeyOf({ provider, dedupeKey }: FakeEventKey): string {
+  return JSON.stringify([provider, dedupeKey]);
 }

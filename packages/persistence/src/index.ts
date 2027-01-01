@@ -194,6 +194,24 @@ export type {
 } from "./fake-billing-tables.js";
 export { FakeCreditLedgerStore } from "./fake-credit-ledger-store.js";
 export { NeonCreditLedgerStore } from "./neon-credit-ledger-store.js";
+// Payment intents and the provider events that settle them, the only source of a grant.
+export { PaymentIntentStoreError } from "./payment-intent-store.js";
+export type {
+  AttachOutcome,
+  CreateIntentOutcome,
+  IntentMove,
+  MoveOutcome,
+  PaymentAttachment,
+  PaymentIntentOperation,
+  PaymentIntentRequest,
+  PaymentIntentStore,
+  SettlementKind,
+  SettlementOutcome,
+  SettlementReading,
+  StoredPaymentIntent,
+  UnledgeredStatus,
+} from "./payment-intent-store.js";
+export { FakePaymentIntentStore } from "./fake-payment-intent-store.js";
 // The expiry of an account's premium pass.
 export {
   NO_PREMIUM_PASS,
