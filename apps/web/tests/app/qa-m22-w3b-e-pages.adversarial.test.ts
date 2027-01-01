@@ -15,6 +15,11 @@ import TestPaymentPage, {
   generateMetadata as testPaymentMetadata,
 } from "@/app/[locale]/account/test-payment/page";
 
+import {
+  L5_ROUTING_TABLE,
+  type PaymentOffer,
+} from "@/lib/server/payments/payment-configuration";
+
 import ro from "../../src/messages/ro.json";
 import ru from "../../src/messages/ru.json";
 import {
@@ -50,6 +55,8 @@ const asked = vi.hoisted(() => ({
   cookie: undefined as string | undefined,
   cookieReads: 0,
   configurationReads: 0,
+  /** An offer to compose the payments from in place of the shipped one. */
+  offer: undefined as PaymentOffer | undefined,
   /** Every set a once-per-process line was claimed in, emptied before each case so that each sees its own first line. */
   claimedLines: new Set<Set<string>>(),
 }));
@@ -97,7 +104,9 @@ vi.mock(
       ...actual,
       getPaymentConfiguration: () => {
         asked.configurationReads += 1;
-        return actual.getPaymentConfiguration();
+        return asked.offer === undefined
+          ? actual.getPaymentConfiguration()
+          : actual.composePaymentConfiguration(process.env, asked.offer);
       },
     };
   },
@@ -139,6 +148,7 @@ beforeEach(async () => {
   asked.cookie = world.client.cookie;
   asked.cookieReads = 0;
   asked.configurationReads = 0;
+  asked.offer = undefined;
   for (const written of asked.claimedLines) written.clear();
 });
 
@@ -243,7 +253,7 @@ describe.each(PAGES)("$page: an order that is not the caller's", ({ draw }) => {
     expectOnlyTheConsumersReads();
   });
 
-  it("is a 404 for the caller's own account id under another account or another organization", async () => {
+  it("is a 404 for another account's order and for the caller's own held under another organization", async () => {
     const stranger = await signedInClient("stranger@example.test");
     const ofStranger = await holdIntent(world, {
       intent: { accountId: stranger.account.id },
@@ -430,6 +440,21 @@ describe.each(PAGES)(
         },
       ],
       [
+        "the offer is invalid",
+        () => {
+          asked.offer = {
+            table: L5_ROUTING_TABLE,
+            packs: [
+              {
+                id: "qa-no-such-pack",
+                credits: 0,
+                money: { amountMinor: 1, currency: "XTS" },
+              },
+            ],
+          };
+        },
+      ],
+      [
         "the host source is not one",
         () => void vi.stubEnv("TRUSTED_HOST_SOURCE", "qa-no-such-source"),
       ],
@@ -448,7 +473,7 @@ describe.each(PAGES)(
         expect(world.storeCalls).toEqual([]);
         expect(world.lines).toHaveLength(1);
         expect(world.printed()).not.toContain(world.signingSecret);
-        expect(world.printed()).not.toMatch(/qa-not-a-usable|qa-no-such/);
+        expect(world.printed()).not.toMatch(/qa-not-a-usable|qa-no-such|XTS/);
       },
     );
   },
