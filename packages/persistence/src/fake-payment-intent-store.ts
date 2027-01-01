@@ -162,24 +162,37 @@ export class FakePaymentIntentStore implements PaymentIntentStore {
     reading: SettlementReading,
   ): LedgerEffect {
     if (intent === undefined || !isPaymentOf(intent, reading)) return "nothing";
-    const { provider, providerPaymentId } = reading;
-    const { grantedCredits, reversedCredits } = this.ledgerOf(intent, reading);
-    const account = this.accountOf(intent.accountId);
-    if (intent.status === "succeeded" && reading.status === "succeeded") {
-      if (grantedCredits !== undefined) return "nothing";
-      return this.tables.append(account, {
-        kind: "grant",
-        idempotencyKey: grantKeyOf(provider, providerPaymentId),
-        credits: intent.credits,
-      }).kind;
-    }
-    if (intent.status !== "refunded" || reading.status !== "refunded") {
+    if (intent.status !== reading.status) return "nothing";
+    if (reading.status === "succeeded") return this.grant(intent, reading);
+    if (reading.status === "refunded") return this.takeBack(intent, reading);
+    return "nothing";
+  }
+
+  private grant(
+    intent: StoredPaymentIntent,
+    reading: SettlementReading,
+  ): LedgerEffect {
+    if (this.ledgerOf(intent, reading).grantedCredits !== undefined) {
       return "nothing";
     }
+    const { provider, providerPaymentId } = reading;
+    return this.tables.append(this.accountOf(intent.accountId), {
+      kind: "grant",
+      idempotencyKey: grantKeyOf(provider, providerPaymentId),
+      credits: intent.credits,
+    }).kind;
+  }
+
+  private takeBack(
+    intent: StoredPaymentIntent,
+    reading: SettlementReading,
+  ): LedgerEffect {
+    const { grantedCredits, reversedCredits } = this.ledgerOf(intent, reading);
     if (grantedCredits === undefined || reversedCredits !== undefined) {
       return "nothing";
     }
-    return this.tables.append(account, {
+    const { provider, providerPaymentId } = reading;
+    return this.tables.append(this.accountOf(intent.accountId), {
       kind: "reversal",
       idempotencyKey: reversalKeyOf(provider, providerPaymentId),
       credits: grantedCredits,

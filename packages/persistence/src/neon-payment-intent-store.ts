@@ -103,30 +103,34 @@ export class NeonPaymentIntentStore implements PaymentIntentStore {
       return { kind: "invalid-payment-id" };
     }
     const attachment = { orderRef, providerPaymentId };
+    const replies = await this.sendAttach(attachment);
+    if (replies === "payment-id-taken") return { kind: replies };
     const operation = "attach a payment id";
-    let replies: Replies;
+    const [attached, held] = replies;
+    if (hasOneRow(attached, operation)) return { kind: "attached" };
+    const intent = intentIn(held, operation);
+    const unattached = answerForUnattached(intent, attachment);
+    if (unattached) return unattached;
+    throw new PaymentIntentStoreError(operation);
+  }
+
+  private async sendAttach(
+    attachment: PaymentAttachment,
+  ): Promise<Replies | "payment-id-taken"> {
     try {
-      replies = await this.executor.queryAll(
+      return await this.executor.queryAll(
         (scope) => [
           attachPaymentIdStatement(scope, attachment),
-          intentStatement(scope, orderRef),
+          intentStatement(scope, attachment.orderRef),
         ],
         READ_COMMITTED,
       );
     } catch (failure) {
       if (isUniqueViolationOf(failure, PAYMENT_ID_CONSTRAINT)) {
-        return { kind: "payment-id-taken" };
+        return "payment-id-taken";
       }
-      throw storeFailureFrom(operation, failure);
+      throw storeFailureFrom("attach a payment id", failure);
     }
-    const [attached, held] = replies;
-    if (hasOneRow(attached, operation)) return { kind: "attached" };
-    const unattached = answerForUnattached(
-      intentIn(held, operation),
-      attachment,
-    );
-    if (unattached) return unattached;
-    throw new PaymentIntentStoreError(operation);
   }
 
   async findIntent(orderRef: string): Promise<StoredPaymentIntent | undefined> {
