@@ -86,6 +86,7 @@ describe("the lists", () => {
       "mail",
       "payment-checkout",
       "payment-completion",
+      "payment-order-read",
     ]);
     expect(new Set(ACCOUNT_EVENTS).size).toBe(ACCOUNT_EVENTS.length);
   });

@@ -16,6 +16,7 @@ import {
 const PAYMENTS = "lib/server/payments/";
 const PAYMENT_ENTRY_FILES: readonly string[] = [
   "app/[locale]/account/credits/page.tsx",
+  "app/[locale]/account/test-payment/page.tsx",
   "app/api/payments/callback/[provider]/route.ts",
   "app/api/payments/checkout/route.ts",
   "app/api/payments/mock/completion/route.ts",

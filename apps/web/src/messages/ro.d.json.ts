@@ -1205,6 +1205,13 @@ declare const messages: {
     "refundedTitle": "Plata a fost rambursată",
     "refundedBody": "Ai primit înapoi banii pentru această comandă."
   },
+  "accountTestPayment": {
+    "metaTitle": "Plată de test — {brand}",
+    "title": "Plată de test",
+    "body": "Aceasta este o pagină de test. Nu se ia niciun ban.",
+    "complete": "Finalizează plata",
+    "decline": "Refuză plata"
+  },
   "privacyNotice": {
     "metaTitle": "Notă de confidențialitate — {brand}",
     "badge": "Pagină provizorie",
@@ -2416,6 +2423,7 @@ declare const messages: {
       "accountRevertEmail": "Anularea schimbării adresei",
       "accountExport": "Exportul datelor",
       "accountCredits": "Rezultatul plății",
+      "accountTestPayment": "Plata de test",
       "privacyNotice": "Nota de confidențialitate",
       "accountMail": "Mesajele trimise clienților",
       "leadNotice": "Notificarea pentru magazin",

@@ -1480,6 +1480,19 @@ export function resolveAccountCreditsCopy(translate: ContentTranslator) {
   };
 }
 
+/** The mock provider's own page: it says that it is a test, and offers its two ends. */
+export function resolveAccountTestPaymentCopy(translate: ContentTranslator) {
+  return {
+    metaTitle: translate("accountTestPayment.metaTitle", {
+      brand: translate("brand"),
+    }),
+    title: translate("accountTestPayment.title"),
+    body: translate("accountTestPayment.body"),
+    complete: translate("accountTestPayment.complete"),
+    decline: translate("accountTestPayment.decline"),
+  };
+}
+
 /** The account control in the configurator's top bar: the way in, the name of the signed-in menu, what it says and the
  *  two ways out of it. */
 export function resolveAccountControlCopy(translate: ContentTranslator) {

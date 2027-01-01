@@ -9,10 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CreditsPage, {
   generateMetadata as creditsMetadata,
 } from "@/app/[locale]/account/credits/page";
+import TestPaymentPage, {
+  generateMetadata as testPaymentMetadata,
+} from "@/app/[locale]/account/test-payment/page";
 
 import ro from "../../src/messages/ro.json";
 import {
   ACME_HOST,
+  CONSUMER,
   CONSUMER_HOST,
   directoryWithConsumer,
   directoryWithFallback,
@@ -71,6 +75,15 @@ const NOT_FOUND_DIGEST = "NEXT_HTTP_ERROR_FALLBACK;404";
 /** A figure and a currency that appear nowhere else, so that finding either in a page is the intent's own. */
 const PLANTED_MONEY = { amountMinor: 987_654_321, currency: "XTS" };
 
+const READ_FAILURE_LINE = [
+  "[account]",
+  {
+    organizationId: CONSUMER.id,
+    event: "payment-order-read",
+    outcome: "unavailable",
+  },
+];
+
 type Order = string | string[] | undefined;
 
 let world: CompletionWorld;
@@ -128,7 +141,13 @@ const propsOfPage = (order: Order, locale = "ro") => ({
 const openCredits = (order: Order, locale?: string) =>
   opened(() => CreditsPage(propsOfPage(order, locale)));
 
-const PAGES = [["the return page", openCredits]] as const;
+const openTestPayment = (order: Order, locale?: string) =>
+  opened(() => TestPaymentPage(propsOfPage(order, locale)));
+
+const PAGES = [
+  ["the return page", openCredits],
+  ["the mock's page", openTestPayment],
+] as const;
 
 function holdStatus(status: IntentStatus): void {
   const find = world.store.findIntent.bind(world.store);
@@ -177,6 +196,40 @@ describe("the return page says where the stored order stands", () => {
   });
 });
 
+describe("the mock's page", () => {
+  it("hands its screen the stored reference and nothing else of the intent", async () => {
+    const page = await openTestPayment(held.orderRef);
+
+    expect(page.name).toBe("TestPaymentScreen");
+    expect(page.element?.props).toEqual({
+      locale: "ro",
+      orderRef: held.orderRef,
+    });
+  });
+
+  it("is a 404 for the caller's own order with another provider or with no payment id, which the return page shows", async () => {
+    const ofAnother = { ...newIntent(), provider: "other" };
+    const unattached = newIntent();
+    for (const intent of [ofAnother, unattached]) {
+      await world.store.createPendingIntent({
+        ...intent,
+        accountId: world.client.account.id,
+      });
+    }
+    await world.store.attachProviderPaymentId({
+      orderRef: ofAnother.orderRef,
+      providerPaymentId: "other_payment",
+    });
+
+    for (const { orderRef } of [ofAnother, unattached]) {
+      expect(await openTestPayment(orderRef)).toEqual({
+        digest: NOT_FOUND_DIGEST,
+      });
+      expect((await openCredits(orderRef)).name).toBe("OrderStandingScreen");
+    }
+  });
+});
+
 describe.each(PAGES)("%s: whose order it is", (_name, open) => {
   it("answers every order that is not the caller's alike, and only ever reads", async () => {
     const other = await signedInClient("other@example.test");
@@ -214,7 +267,7 @@ describe.each(PAGES)("%s: whose order it is", (_name, open) => {
     expect(world.storeCalls).toEqual([]);
   });
 
-  it("draws the unavailable screen for a store that throws, in one line that names no order", async () => {
+  it("draws the unavailable screen for a store that throws, with a line for each that holds no order or message", async () => {
     vi.spyOn(world.store, "findIntent").mockRejectedValue(
       new Error(`driver failure over ${held.orderRef}`),
     );
@@ -223,8 +276,8 @@ describe.each(PAGES)("%s: whose order it is", (_name, open) => {
 
     expect(page.name).toBe("PaymentsUnavailableScreen");
     expect(page.element?.props).toEqual({ locale: "ro" });
-    expect(world.lines).toHaveLength(1);
-    expect(world.printed()).not.toContain(held.orderRef);
+    await open(held.orderRef);
+    expect(world.lines).toEqual([READ_FAILURE_LINE, READ_FAILURE_LINE]);
   });
 
   it("changes nothing however often it is loaded, and asks the gateway nothing", async () => {
@@ -298,6 +351,7 @@ describe.each(PAGES)("%s: an address that is off", (_name, open) => {
 describe("the payment pages' titles", () => {
   const titles = [
     ["the return page", creditsMetadata, ro.accountCredits.metaTitle],
+    ["the mock's page", testPaymentMetadata, ro.accountTestPayment.metaTitle],
   ] as const;
 
   it.each(titles)("%s names itself", async (_name, metadata, title) => {

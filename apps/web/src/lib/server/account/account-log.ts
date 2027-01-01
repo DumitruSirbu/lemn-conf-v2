@@ -65,6 +65,7 @@ export const ACCOUNT_EVENTS = [
   "mail",
   "payment-checkout",
   "payment-completion",
+  "payment-order-read",
 ] as const;
 
 export type AccountEvent = (typeof ACCOUNT_EVENTS)[number];

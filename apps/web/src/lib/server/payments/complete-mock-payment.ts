@@ -107,6 +107,7 @@ function answered(
   return emptyPaymentAnswer(status);
 }
 
+// `succeeded` says the request was answered 200, not that credits were granted: the ledger is the evidence of a grant.
 function outcomeOf(status: CompletionStatus): AccountOutcome {
   if (status === OK_STATUS) return "succeeded";
   return status === UNAVAILABLE_STATUS ? "unavailable" : "refused";

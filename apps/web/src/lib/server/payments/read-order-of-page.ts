@@ -5,10 +5,14 @@ import { notFound, unstable_rethrow } from "next/navigation";
 
 import type { OrderStanding } from "@/account/payments/order-standing-screen";
 import type { AppLocale } from "@/i18n/routing";
+import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { readSignedInPage } from "@/lib/server/account/signed-in-page";
-import { reportUnavailablePayments } from "@/lib/server/payments/payment-log";
 import type { AdmittedPayments } from "@/lib/server/payments/payment-surface";
-import { readOwnPaymentIntent } from "@/lib/server/payments/read-own-payment-intent";
+import { configuredProviderOf } from "@/lib/server/payments/handle-provider-event";
+import {
+  readOwnPaymentIntent,
+  readOwnProviderPaymentIntent,
+} from "@/lib/server/payments/read-own-payment-intent";
 
 // What a payment page is given of the order its address names (M22 plan D27). It reads and never writes. Only what the
 // screen draws leaves here: no intent, so no amount or currency can reach a page's data (D28).
@@ -40,6 +44,20 @@ export function readOrderStandingOfPage(
   });
 }
 
+/** The order reference the mock's page acts on: the stored intent's, never the address's own text. */
+export function readTestPaymentOfPage(
+  asked: OrderOfPageAsked,
+): Promise<OrderOfPageRead<string>> {
+  const { admission, order } = asked;
+  return readAsSignedIn(asked.locale, async (accountId) => {
+    const intent = await readOwnProviderPaymentIntent(
+      { organization: admission.organization, accountId, order },
+      configuredProviderOf(admission.payments).name,
+    );
+    return intent?.orderRef;
+  });
+}
+
 /**
  * The session, then the order. A person who is not signed in is redirected; an order that is not the caller's is the
  * framework's `404`, whatever the reason; a store that cannot be read is `unavailable`.
@@ -59,7 +77,11 @@ async function readAsSignedIn<Drawn>(
     drawn = await readOwn(gate.session.accountId);
   } catch (failure) {
     unstable_rethrow(failure);
-    reportUnavailablePayments({ organizationId: gate.organization, failure });
+    reportAccountEvent({
+      organizationId: gate.organization,
+      event: "payment-order-read",
+      outcome: "unavailable",
+    });
     return { kind: "unavailable" };
   }
   if (drawn === undefined) notFound();

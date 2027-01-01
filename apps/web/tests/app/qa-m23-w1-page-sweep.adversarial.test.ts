@@ -122,10 +122,10 @@ const UNDRIVEN: Readonly<Record<string, string>> = {};
  * that, so any other page that returns is red.
  */
 const NOTICE_PAGE =
-  /^\[locale\]\/(staff\/|account\/(credits|export|kitchens|password|profile)\/page\.tsx$)/;
+  /^\[locale\]\/(staff\/|account\/(credits|export|kitchens|password|profile|test-payment)\/page\.tsx$)/;
 
 /** A manufacturer has no payment page, and nobody has one while payments are off: on a mapped host these are a `404`. */
-const PAYMENT_PAGE = /^\[locale\]\/account\/credits\/page\.tsx$/;
+const PAYMENT_PAGE = /^\[locale\]\/account\/(credits|test-payment)\/page\.tsx$/;
 
 function directoryFailingWith(failure: OrganizationDirectoryError) {
   return {

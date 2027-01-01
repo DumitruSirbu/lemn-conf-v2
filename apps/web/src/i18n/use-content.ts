@@ -21,6 +21,7 @@ import {
   resolveAccountResetCopy,
   resolveAccountRevertEmailCopy,
   resolveAccountShellCopy,
+  resolveAccountTestPaymentCopy,
   resolveAccountVerifyCopy,
   resolveClaimDialogCopy,
   resolveContent,
@@ -93,6 +94,10 @@ export function useAccountForbiddenCopy() {
 
 export function useAccountCreditsCopy() {
   return useResolved(resolveAccountCreditsCopy);
+}
+
+export function useAccountTestPaymentCopy() {
+  return useResolved(resolveAccountTestPaymentCopy);
 }
 
 export function useAccountControlCopy() {

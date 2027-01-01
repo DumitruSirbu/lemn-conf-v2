@@ -1202,6 +1202,13 @@
     "refundedTitle": "Платёж возвращён",
     "refundedBody": "Деньги за этот заказ возвращены."
   },
+  "accountTestPayment": {
+    "metaTitle": "Тестовый платёж — {brand}",
+    "title": "Тестовый платёж",
+    "body": "Это тестовая страница. Деньги не списываются.",
+    "complete": "Завершить платёж",
+    "decline": "Отклонить платёж"
+  },
   "privacyNotice": {
     "metaTitle": "Уведомление о конфиденциальности — {brand}",
     "badge": "Временная страница",
@@ -2413,6 +2420,7 @@
       "accountRevertEmail": "Отмена смены адреса",
       "accountExport": "Экспорт данных",
       "accountCredits": "Результат платежа",
+      "accountTestPayment": "Тестовый платёж",
       "privacyNotice": "Уведомление о конфиденциальности",
       "accountMail": "Письма клиентам",
       "leadNotice": "Уведомление для магазина",
