@@ -310,6 +310,7 @@ describe("the grants runbook's section for W2's four tables (D15)", () => {
     expect(step).toContain(
       "select tablename, policyname, permissive, roles, cmd, qual, with_check from pg_policies",
     );
+    expect(step).toContain("`PERMISSIVE`, roles `{public}`, cmd `ALL`");
     expect(step).toContain(MEASURED_POLICY_TEXT);
     expect(step).toContain("**Stop, and do not grant,**");
     expect(section.slice(section.indexOf("### If a step fails"))).toContain(
@@ -330,6 +331,16 @@ describe("the grants runbook's section for W2's four tables (D15)", () => {
 
       expect(filter).not.toMatch(/grantee\s*(=|<>|!=|in\b)|is_grantable/);
     }
+  });
+
+  it("stops on any other table default privilege, and keeps the files applied before a failed one", () => {
+    const prose = section.replace(/\s+/g, " ");
+
+    expect(prose).toContain(
+      "`creator` is `cloud_admin` and whose `grantee` is `neon_superuser`. **Stop** on any other row",
+    );
+    expect(prose).toContain("**stay applied and recorded**");
+    expect(prose).toContain("Run `migrate` again, from the same named commit.");
   });
 
   it("names the 0063 commit for a ledger at 62, reads its grant, and compares the applied files with the tested ones", () => {
