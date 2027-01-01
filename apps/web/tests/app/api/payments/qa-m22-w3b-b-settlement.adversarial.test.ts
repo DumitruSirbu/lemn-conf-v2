@@ -192,6 +192,42 @@ describe("every order of up to four genuine events for one payment", () => {
   );
 });
 
+// The route reaches one consumer organization only (the directory allows no second), so this is asked one level down.
+describe("an event handled for the wrong organization first", () => {
+  it("does not stop the right one from granting it", async () => {
+    const { configuredProviderOf, handleProviderEvent } = await import(
+      "@/lib/server/payments/handle-provider-event"
+    );
+    const { getPaymentConfiguration } = await import(
+      "@/lib/server/payments/payment-gateway-instance"
+    );
+    const configuration = getPaymentConfiguration();
+    if (configuration.kind !== "on") throw new Error("payments are off");
+    const provider = configuredProviderOf(configuration);
+    const other = 7 as OrganizationId;
+    const payment = await heldPayment();
+    const raw = signedEvent(secret, payment);
+
+    for (const organization of [other, CONSUMER.id]) {
+      await expect(
+        handleProviderEvent({ organization, provider, raw }),
+      ).resolves.toBe(200);
+    }
+
+    expect(ledgerOf(payment, other)).toEqual([]);
+    expect(balanceOf(ledgerOf(payment))).toBe(payment.credits);
+    expect(printedCalls()).toEqual([
+      [
+        "[payments]",
+        expect.objectContaining({
+          organizationId: other,
+          outcome: "no-intent",
+        }),
+      ],
+    ]);
+  });
+});
+
 describe("a genuine signature over fields nothing can store", () => {
   function eventWith(payment: HeldPayment, changes: Record<string, unknown>) {
     const { body } = signedEvent(secret, payment);
@@ -390,6 +426,26 @@ describe("what no line and no answer holds, on every path that writes one", () =
     return { ...intent, providerPaymentId };
   }
 
+  function deliverToAFailingStore(delivery: Delivery): Promise<Response> {
+    doubles.getPaymentIntentStore.mockImplementationOnce(() => {
+      throw new Error(DRIVER_TEXT);
+    });
+    return deliver(delivery);
+  }
+
+  async function eventForAPaymentIdAlreadyHeld(holder: HeldPayment) {
+    const intent = {
+      ...newIntent(),
+      accountId: holder.accountId,
+      money: PRIVATE_MONEY,
+    };
+    await world.storeOf(CONSUMER.id).createPendingIntent(intent);
+    return signedEvent(secret, {
+      ...intent,
+      providerPaymentId: holder.providerPaymentId,
+    });
+  }
+
   it("is silent about all of them", async () => {
     const payment = await privatePayment();
     const success = signedEvent(secret, payment);
@@ -408,8 +464,18 @@ describe("what no line and no answer holds, on every path that writes one", () =
       expect(await response.text()).toBe("");
       expect([...response.headers]).toEqual([["cache-control", "no-store"]]);
     }
+    await expectBareAnswer(await deliverToAFailingStore(success), 503);
+    await expectBareAnswer(
+      await deliver(await eventForAPaymentIdAlreadyHeld(payment)),
+      503,
+    );
 
-    expect(printedCalls().length).toBeGreaterThanOrEqual(4);
+    expect(printedCalls().map(([, line]) => line)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ outcome: "settlement-failed" }),
+        expect.objectContaining({ outcome: "payment-id-taken" }),
+      ]),
+    );
     for (const held of [
       secret,
       payment.providerPaymentId,
@@ -419,6 +485,7 @@ describe("what no line and no answer holds, on every path that writes one", () =
       "918273645",
       "XTS",
       "amountMinor",
+      "hunter2",
       payment.packId,
     ]) {
       expect(printedText()).not.toContain(held);
