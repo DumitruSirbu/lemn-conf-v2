@@ -1330,5 +1330,38 @@ pair that `isAllowedIntentTransition` refuses stays `transition-refused`.
 
 - `declined` and `unknown` have no allowed moves (D12), so a later `succeeded` event on such an intent answers
   `transition-refused` and grants nothing. Recovery for `unknown` is the manual step of §5.5.
-- **W3b** alerts on a `succeeded` event that ends in anything but `granted` or `already-settled`.
-- **W4** adds a store method that settles a reading. It does not copy `judgeSettlement`.
+- **W3b** alerts on any `succeeded` event that ends in anything but `granted` or `already-settled`, and on any
+  `refunded` event that ends in anything but `reversed`, `recorded` or `already-settled`. It reads the intent's status
+  to tell a `succeeded` event redelivered after a refund from a paid payment nothing was granted for. A thrown store
+  error stays a non-2xx answer.
+- **W3b's** return page compares `intent.accountId` with the session's account and answers a mismatch exactly as an
+  unknown reference, with a test.
+- **W4** adds a store method that settles a reading, inside the persistence package. It does not copy `judgeSettlement`.
+- No production caller of `reverse()` may reverse part of a payment's grant: the one-reversal index leaves the rest
+  unrecoverable.
+
+**Change to D11.** The settlement builders are not exported from the package root. D11's *"W2 exports them"* for W4 is
+replaced by the store method above.
+
+**Outcome names beyond D11's list** (`provider-mismatch` is §12.12's): `invalid-event`, `invalid-payment-id`,
+`order-ref-conflict`, `partial-reversal-held`. Mismatches are judged in this order: provider, payment id, money.
+`partial-reversal-held` is an exception to §12.13: a repeated `refunded` reading over a partial reversal keeps that name
+instead of `already-settled`.
+
+**Open before a real adapter.**
+
+- Whether `ProviderEvent.money` on a refund is the original payment or the refunded amount.
+- `declined` and `unknown` being terminal.
+- A `pending` event's payment id is discarded (W4).
+
+**Application-role runs** on `lemn_conf_m21_test` as `app_m18`:
+
+| File | On `6132c772` | On `18877c62` |
+|---|---|---|
+| `qa-m22-w2e-payment-settlement.application-role.test.ts` | 42 passed | 35 passed |
+| `payment-intent-store.application-role.test.ts` | 92 passed | 92 passed |
+
+The QA file lost its block on unsendable order references, which repeated the contract's cases. Before it went, fourteen
+faults were planted one at a time in the fake (`findIntent`, attach, move, each with a NUL and a lone surrogate, and the
+settlement with a lone surrogate; each throwing or answering wrongly): every one turned a case of the block and a case of
+the contract red.
