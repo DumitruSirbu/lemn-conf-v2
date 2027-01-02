@@ -134,8 +134,8 @@ One line each; the pointer carries the detail. This list is not a to-do order.
   2026-12-12); acceptance of ADR 0200. **Owner approvals open:** the Romanian wording of W5's and W7's new messages (list: W7 plan §13.4) and the
   PDF's look. The owner answered W7's Q0, Q1 and Q2 (2026-12-27, typed in the M21 session); its other questions stay defaults (ADR 0207).
   A real iPhone check of the PDF is owed (backlog 453). M21's test database `lemn_conf_m21_test`
-  exists since 2026-12-25 (owner's approval). **A new migration starts at `0068`** (`0064` to `0067` are M22 W2's, on
-  `main` and applied on preview and production).
+  exists since 2026-12-25 (owner's approval); `0064` to `0067` are applied there. **A new migration starts at `0068`**
+  (`0064` to `0067` are M22 W2's, on `main` and applied on preview and production).
 - **Test hygiene:** the shared test database is used by parallel branches (backlog 320); M12's edited e2e specs were
   never recorded as run green (backlog 313); known e2e flakes (backlog 293, 332); unseeded property test (331).
 - **Unbuilt, planned:** login back-off, the `@lemnaria.md` mail sender, GDPR and retention waves (backlog 335); 8U S5
