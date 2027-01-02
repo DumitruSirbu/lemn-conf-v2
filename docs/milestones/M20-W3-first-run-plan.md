@@ -1,5 +1,21 @@
 # M20 W3 — First run: dispatch plan
 
+> **STATUS: CLOSED 2027-01-02 (the wave; M20 stays In progress).** PR #50 merged 2027-01-02T09:54:03Z (merge `9bf6512d`,
+> head `5f674354`) [`gh`, relayed by the coordinator]. The last open acceptance criterion of §7 S5, the default browser
+> suite passing, is met on CI: every e2e job on `5f674354` succeeded (desktop 13 shards, mobile 14 shards, shard budget)
+> [`gh`, relayed]. The other S5 criteria stand on the live passes recorded below (run 2 and the third pass, 2 tests each, 0
+> rows left). **Also read by the coordinator with `gh`/`git` (relayed):** every non-e2e check on `5f674354` succeeded (format,
+> lint, typecheck, unit test shards, build, boundary, lockfile, sca); `5f674354` changed only four files under
+> `apps/web/tests/e2e/support` (no spec, no app code); `main`'s push run 53281106026 for merge `9bf6512d` was still in
+> progress, so it is not claimed. **Still unverified:** `pnpm ci:local` as one command on the final head (the last local
+> run, on the merged-`main` tree before `5f674354`, passed every gate except e2e and e2e-shard-budget, which need
+> `TEST_DATABASE_URL`). **Flakes on the way:** mobile shard 13
+> failed on two staff-preset helpers (stale "saved" notice in `moveCard`; one early Continuă press at Step 1, also failed on
+> main run 52622728888, 2026-12-29), fixed test-only in `5f674354`; causes inferred, not reproduced. Mobile shard 5
+> (`qa-7e3b` owner-gate body check) failed once and passed on re-run, cause not investigated. Both in backlog 463.
+> **Deferred:** backlog 458, 459, 462, 463; Q3, Q4, Q6 (this plan §9) stay owner questions. Older "NOT closed" lines below
+> are superseded.
+
 > **STATUS: IN PROGRESS, 2026-12-30.** Built and committed: S1 and S2 `a24b01dc`, S4 page census `6a625f5e`, review fixes
 > `dab50618` (R1.1 to R1.3, R1.6, R1.7; hooks ran on every commit). QA on S1 and S2: web 2033 files, 52823 passed, 3 skipped;
 > domain 587 files, 16848 passed, 1 skipped. After the fixes: affected tests (196 files / 6982 passed; 5 files / 138 passed
