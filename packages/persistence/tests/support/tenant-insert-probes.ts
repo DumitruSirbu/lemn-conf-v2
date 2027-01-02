@@ -148,6 +148,28 @@ export const INSERT_STATEMENTS: readonly {
     statement: (org) =>
       `insert into daily_allowance_usage (account_id, day, used, organization_id) values ('${PROBE_ID}', '${PROBE_ENTRY_DAY}', 1, ${org})`,
   },
+  {
+    table: "credit_ledger_entries",
+    statement: (org) =>
+      `insert into credit_ledger_entries (account_id, idempotency_key, kind, credits, organization_id) values ('${PROBE_ID}', 'spend:mint:w8a-role-probe', 'spend', 1, ${org})`,
+  },
+  {
+    table: "credit_balances",
+    statement: (org) =>
+      `insert into credit_balances (account_id, balance, organization_id) values ('${PROBE_ID}', 0, ${org})`,
+  },
+  {
+    // Not `provider_payment_id`: the role holds no INSERT on that column (D15 of the M22 plan).
+    table: "payment_intents",
+    statement: (org) =>
+      `insert into payment_intents (account_id, order_ref, provider, pack_id, credits, amount_minor, currency, status, organization_id) values ('${PROBE_ID}', '${PROBE_ID}', 'mock', 'a-probe', 1, 1, 'MDL', 'pending', ${org})`,
+  },
+  {
+    // The key is global and holds no organization, so it is one no plant takes.
+    table: "provider_events",
+    statement: (org) =>
+      `insert into provider_events (provider, dedupe_key, event_status, organization_id) values ('mock', 'w8a-role-probe', 'pending', ${org})`,
+  },
 ];
 
 /**

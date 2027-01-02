@@ -589,3 +589,12 @@ Preserved here verbatim from that column so nothing is lost by the table's slimm
   permitted only on positive evidence of a non-production environment (M22 §11.2 D2). The rest of decision 6 stands,
   its "startup check" read as a refusal on the payment path (note item 3). Decision 7's staging secret is named and
   kept (note item 4).
+- **Annotated 2026-12-31, M22 W2 re-plan, one phrase withdrawn, nothing struck in place; a dated note appended.**
+  **ADR 0200** decision 4's *"the domain's `judgeCreditEntry` is the precheck"* → **withdrawn** by that record's note of
+  2026-12-31 (W2), item 1: under `ReadCommitted` a precheck cannot prevent the race it checks for, so the Neon store sends
+  one statement, re-reads the key before refusing a spend, and judges a held key with `isSameCreditEntry`;
+  `judgeCreditEntry` stays the fake's judge, held equal by one contract suite (M22 §12.2 D9; *corrected 2026-12-31,
+  coordinator, M22 W2-A: of new reversals only; the fake judges a held key with `isSameCreditEntry` and a spend on the
+  balance row, M22 §12.8*). The rest of decision 4
+  stands. The same phrase in **backlog 355**'s note of 2026-12-12 and in **M22** §5.1's coordinator ruling carries a
+  dated pointer. M22 §5.2's intent transitions gain `pending → refunded` (§12.2 D12), a plan correction, not a record's.

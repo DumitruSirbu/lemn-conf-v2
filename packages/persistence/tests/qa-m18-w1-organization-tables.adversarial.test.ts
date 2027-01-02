@@ -72,6 +72,13 @@ const INDEXES_OF_0061: readonly string[] = [
   "daily_allowance_usage_pkey",
 ];
 const INDEXES_OF_0062: readonly string[] = ["account_premium_passes_pkey"];
+const INDEXES_OF_0064: readonly string[] = [
+  "credit_ledger_entries_one_reversal_per_grant",
+  "credit_ledger_entries_pkey",
+];
+const INDEXES_OF_0065: readonly string[] = ["credit_balances_pkey"];
+/** 0066's primary key; its other key and 0067's only key hold no `organization_id` (ADR 0200 d3). */
+const INDEXES_OF_0066: readonly string[] = ["payment_intents_pkey"];
 
 /** The expand indexes of 0043 to 0047, written out and not read from the files, so that a renamed or dropped one fails here. */
 const INDEXES_OF_THE_0043_TO_0047_EXPANDS: readonly string[] = [
@@ -230,7 +237,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(stray).toEqual([]);
     });
 
-    it("has no index touching organization_id other than the two of 0042, the sixteen expand indexes of 0043 to 0047, the canonical host index of 0056, the settings key of 0057 and the indexes of 0061 and 0062 (rate_limit_counters in particular has none)", async () => {
+    it("has no index touching organization_id other than the two of 0042, the sixteen expand indexes of 0043 to 0047, the canonical host index of 0056, the settings key of 0057 and the indexes of 0061, 0062 and 0064 to 0066 (rate_limit_counters in particular has none)", async () => {
       const indexes = (await sql.query(
         `select i.indexrelid::regclass::text as name
          from pg_index i
@@ -249,6 +256,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           ...INDEXES_OF_0057,
           ...INDEXES_OF_0061,
           ...INDEXES_OF_0062,
+          ...INDEXES_OF_0064,
+          ...INDEXES_OF_0065,
+          ...INDEXES_OF_0066,
         ].sort(),
       );
     });

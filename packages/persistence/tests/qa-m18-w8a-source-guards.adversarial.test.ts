@@ -147,8 +147,9 @@ function conflictClausesOf(path: string): string[] {
 /**
  * Every `on conflict` in the persistence package's statements, written out by hand. A target names a key the contracted
  * catalogue still holds: a global key that stays (`token_hash`, `design_id`, the rate-limit window), or a per-organization
- * key `0049` to `0053` promoted. The eight targetless clauses are insert-or-skip statements, where a collision on any
- * unique key reads as "nothing written"; see ADR 0197 (targetless upsert rule).
+ * key `0049` to `0053` promoted. The ten targetless clauses are insert-or-skip statements, where a collision on any
+ * unique key reads as "nothing written"; see ADR 0197 (targetless upsert rule). The two ledger inserts absorb any conflict
+ * and read again; ADR 0200 records the reversal's.
  */
 const EXPECTED_CONFLICT_CLAUSES: readonly string[] = [
   "account-email-change-statements.ts: token_hash",
@@ -158,12 +159,19 @@ const EXPECTED_CONFLICT_CLAUSES: readonly string[] = [
   "configuration-statements.ts: (none)",
   "configuration-statements.ts: (none)",
   "contact-submission-statements.ts: organization_id, client_request_id",
+  "credit-ledger-statements.ts: (none)",
+  "credit-ledger-statements.ts: (none)",
   "csp-report-statements.ts: organization_id, slot",
   "daily-allowance-statements.ts: organization_id, account_id, day",
   "design-thumbnail-statements.ts: design_id",
   "kitchen-change-statements.ts: design_id",
   "kitchen-change-statements.ts: organization_id, day_key",
   "kitchen-change-statements.ts: organization_id, day_key, design_id",
+  "payment-intent-statements.ts: (none)",
+  "payment-intent-statements.ts: (none)",
+  "payment-intent-statements.ts: (none)",
+  "payment-intent-statements.ts: (none)",
+  "payment-intent-statements.ts: organization_id, account_id",
   "platform-rate-limit-statements.ts: bucket_key, window_start",
   "preset-statements.ts: (none)",
   "price-notice-statements.ts: (none)",
@@ -178,7 +186,7 @@ const EXPECTED_CONFLICT_CLAUSES: readonly string[] = [
   "staff-preset-statements.ts: (none)",
 ];
 
-describe("no targetless `on conflict` beyond the eight written out above", () => {
+describe("no targetless `on conflict` beyond the fourteen written out above", () => {
   it("reads a targetless and a targeted clause apart, and skips one in prose (control)", () => {
     expect(
       /\bon conflict\b\s*(\(([^)]*)\))?/i.exec(
@@ -198,10 +206,10 @@ describe("no targetless `on conflict` beyond the eight written out above", () =>
     expect(found).toEqual([...EXPECTED_CONFLICT_CLAUSES].sort());
   });
 
-  it("writes out exactly eight targetless clauses, so a ninth cannot be added to the source and the list together", () => {
+  it("writes out exactly fourteen targetless clauses, so a fifteenth cannot be added to the source and the list together", () => {
     expect(
       EXPECTED_CONFLICT_CLAUSES.filter((clause) => clause.endsWith("(none)")),
-    ).toHaveLength(8);
+    ).toHaveLength(14);
   });
 });
 

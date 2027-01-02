@@ -145,3 +145,43 @@ decision 6, in place of striking it.
    that holds no value; there is no built-in or fallback key and no literal secret in the repository. M22's agents
    write the code and the documentation only; the owner sets it, on Preview alone, when W3b is merged.
 5. **The roadmap's "startup check" (§0) is read the same way as item 3:** a refusal on the payment path.
+
+## Note 2026-12-31 (W2) — how decision 4's one-statement writes answer, and how the tables land (M22 W2 re-plan)
+
+Decided by the architect on the owner's delegation of design doubts (relayed by the coordinator, 2026-12-31); that W2's
+migration numbers are assigned after M20 W4's lands is the coordinator's brief. Full text, alternatives and criteria:
+[M22 §12](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md). **One phrase of decision 4 is
+withdrawn**, in place of striking it: *"the domain's `judgeCreditEntry` is the precheck"*; item 1 says what replaces
+it. The rest of decision 4 stands. Items 2 to 4 narrow how decision 4 is built, and item 5 records the order of its
+tables' arrival. Nothing was built or run for this note.
+
+1. **Every ledger statement answers one row naming its outcome, and a spend is re-read before it is refused.** Under
+   `ReadCommitted`, a spend that waited on the balance row's lock sees the newest balance but not the entry a concurrent
+   spend under the same key just wrote, so it can find the balance short where the truth is a replay. After
+   `insufficient`, and after an absorbed conflict, the store reads the key once more and judges it with
+   `isSameCreditEntry`. The Neon store sends no full-ledger precheck; the fake judges with `judgeCreditEntry`, and one
+   contract suite holds the two equal (M22 §12.2 D9). *Corrected 2026-12-31 (coordinator, M22 W2-A):* the fake does
+   not judge every write with `judgeCreditEntry`. It judges a held key first with `isSameCreditEntry`, then a spend on
+   the balance row, as the statement does; only a new reversal is judged with `judgeCreditEntry`. Both stores also
+   refuse a key that is not in its kind's form before either judgement (M22 §12.8).
+2. **Reversals answer their own refusals and absorb any conflict.** `unknown_grant`, `already_reversed` and
+   `exceeds_grant` are outcomes of the statement; its insert is a targetless `on conflict do nothing`, because a targeted
+   one raises on the "one reversal per grant" index instead of absorbing it. That index includes `account_id`. After an
+   absorbed conflict or an `unknown_grant`, the store re-reads both its own key and the grant's reversals, so the loser
+   of two reversals of one grant answers `already_reversed` (D10). *Corrected 2026-12-31 (coordinator, M22 W2-A):*
+   reversal keys are derived from the grant key, so a second reversal through the store is a replay of the same key
+   or an `IDEMPOTENCY_CONFLICT`, not `already_reversed`; that outcome only guards rows written another way (M22
+   §12.8).
+3. **A grant's credits and account come only from the intent, and one store method settles an event.** The dedupe
+   insert, the transition (which now also requires the event's money to equal the intent's, and sets the provider
+   payment id when the intent has none) and the grant or the refund's reversal are one transaction sent by one method;
+   the grant's entry and its balance change are one statement (D11). The intent's status is a domain type of five
+   values, beside the provider's four, and **`pending → refunded` is allowed with no ledger entry**, so a refund
+   reported before its success is never granted afterwards (D12).
+4. **Balances are `bigint` with a named check at the safe-integer bound, read back as text**, and a write that would
+   cross it is a named refusal, never success (D13). Every call names `ReadCommitted` and keeps the default retry,
+   which is safe because every write is keyed (D14).
+5. **The tables land on `main` before any code reads them**, in ADR 0203's order (merge, then the owner applies and
+   grants), extended to the persistence statements and stores with no `apps/web` importer; every later M22 merge that
+   carries a caller follows ADR 0204's invariant (tables and grants first) (D18). The scribe writes the order's own
+   record when that pull request is prepared, as 0203 and 0204 were.

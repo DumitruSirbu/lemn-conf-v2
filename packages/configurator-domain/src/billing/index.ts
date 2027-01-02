@@ -10,6 +10,16 @@ export {
   type CreditReversal,
 } from "./credit-ledger.js";
 export {
+  InvalidCreditKeyError,
+  SPEND_PURPOSES,
+  grantKeyOf,
+  isReversalKeyFor,
+  isSpendKey,
+  reversalKeyOf,
+  spendKeyOf,
+  type SpendPurpose,
+} from "./credit-keys.js";
+export {
   IDEMPOTENCY_KEY_MAX_LENGTH,
   MAX_CREDITS_PER_ENTRY,
   isValidCreditAmount,
@@ -50,6 +60,11 @@ export {
   type RevenueLine,
   type SavedCardCharge,
 } from "./payment-gateway.js";
+export {
+  INTENT_STATUSES,
+  isAllowedIntentTransition,
+  type IntentStatus,
+} from "./payment-intent-status.js";
 export {
   ANY_COUNTRY,
   findRoutingTableProblems,

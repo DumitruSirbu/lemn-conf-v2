@@ -4,9 +4,10 @@ import { readMigrationFiles } from "../../src/migration-files.js";
 import { liveTestDatabaseUrl } from "./live-test-database.js";
 
 /**
- * What the live files of migrations `0056`, `0057` and `0058` share: a migration's text by its number, a session whose
- * work happens in a private schema inside a transaction that is always rolled back, and how a statement is refused. A
- * refusal is read by its SQLSTATE and its constraint name, because several checks raise the same code.
+ * What the live files of the migrations share: a migration's text by its number, a session whose work happens in a
+ * private schema inside a transaction that is always rolled back, that session's organization context, and how a
+ * statement is refused. A refusal is read by its SQLSTATE and its constraint name, because several checks raise the
+ * same code.
  */
 export const CHECK_VIOLATION = "23514";
 export const UNIQUE_VIOLATION = "23505";
@@ -72,5 +73,31 @@ export async function refusalOf(
     return { code, constraint, column };
   } finally {
     await client.query("rollback to savepoint probe");
+  }
+}
+
+/** The organization the session's transaction writes and reads as, from here to its end or to a rolled back savepoint. */
+export async function setContext(
+  client: Client,
+  organization: number,
+): Promise<void> {
+  await client.query(
+    `select set_config('app.org_id', '${String(organization)}', true)`,
+  );
+}
+
+/** What a statement raises, or `undefined` when it is accepted; either way nothing is kept. */
+export async function messageRaisedBy(
+  client: Client,
+  statement: string,
+): Promise<string | undefined> {
+  await client.query("savepoint probe_message");
+  try {
+    await client.query(statement);
+    return undefined;
+  } catch (failure) {
+    return (failure as Error).message;
+  } finally {
+    await client.query("rollback to savepoint probe_message");
   }
 }

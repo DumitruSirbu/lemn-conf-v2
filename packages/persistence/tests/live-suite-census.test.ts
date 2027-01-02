@@ -559,7 +559,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 32 listed tables (the 30 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
+      "M18 W8a S2b, QA1.6, W9-6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 36 listed tables (the 34 tenant tables, the host map and the sign-up table; the five singletons copied from organization 2's seeded row, a host of its own in organization_domains, a consumed row of its own in organization_signups), and counts every organization's rows per table (organization 2's included), and W9-6 (D14) plants a non-test survivor organization (slug prefix w9-survivor-) with a row in each tenant table, runs the five src deleters and the shared test-organization cleanups with their callers' arguments, and counts organization 2's and the survivor's rows after each step; so another file's writes would move its counts",
   },
   "migration-0051-0052-foreign-keys.live.test.ts": {
     gate: "live test database",
@@ -571,7 +571,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "DATABASE_URL",
     lock: "none",
     reason:
-      "M18 W8a S2b, QA1.1: as the application role, one insert into each of the 22 tenant tables it can insert into, naming an organization that does not exist, is refused 23503 on its organization key, and six inserts stamped organization 2 naming a parent that does not exist are refused 23503 on their composite; every statement is refused and sent in one transaction forced to fail after it, so nothing is written even if a key regressed, and the file reads the role's INSERT grants, the organizations table and four parent keys, and nothing else",
+      "M18 W8a S2b, QA1.1: as the application role, one insert into each of the 27 tenant tables it can insert into, naming an organization that does not exist, is refused 23503 on its organization key, and six inserts stamped organization 2 naming a parent that does not exist are refused 23503 on their composite; every statement is refused and sent in one transaction forced to fail after it, so nothing is written even if a key regressed, and the file reads the role's INSERT grants, the organizations table and four parent keys, and nothing else",
   },
   "qa-m18-w8a-digest-job-counts.live.test.ts": {
     gate: "live test database",
@@ -595,7 +595,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 30 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 30 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
+      "M18 W9 S5, W9-2 (D1 a, b): as the owner, each of the 34 tenant tables' insert that omits organization_id fails 23502 on that column under no context and a test context, every insert in a transaction it always rolls back; reads the catalogue for 34 not-null defaultless organization_id columns; asserts no aggregate; calls no runner (ledger guard: 0054 applied)",
   },
   "no-default.application-role.test.ts": {
     gate: "DATABASE_URL",
@@ -715,6 +715,14 @@ const EXPECTED_CLASSIFICATION: Readonly<
     constructsWithoutConnecting:
       "the driver module is replaced by one that throws and the value names an unreachable host",
   },
+  "qa-m22-w2b-ledger-tables.adversarial.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "M22 W2-B and W2-D adversarial: reads 0064 to 0067, the runbook and test sources as text, and builds the billing plants' and the role probes' statement strings from support modules that can open a connection: no database is reachable",
+    constructsWithoutConnecting:
+      "the statement builders return strings that are never sent, and no connection URL is read",
+  },
   "read-database-url.test.ts": {
     gate: "none",
     lock: "none",
@@ -830,6 +838,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M21 W3 (W3-1b, W3-2): applies 0036, 0061 and 0062 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of the scratch schema, shows each named check refusing its row by constraint name and a second run changing nothing, calls no runner and writes nothing in public",
   },
+  "migration-0064-0065.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M22 W2-B (D16, W2-1): applies 0036, 0064 and 0065 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of the scratch schema, shows each named check and the one-reversal index refusing their rows by constraint name, a second run changing no row and a policy of another name stopping each file; calls no runner and writes nothing in public",
+  },
+  "migration-0066-0067.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M22 W2-D (D16, W2-1): applies 0036, 0066 and 0067 to private tables in a scratch schema inside one transaction it always rolls back, reads the catalogue of the scratch schema, shows each named check and the two global keys refusing their rows by constraint name, a second run changing no row and a policy of another name stopping each file; calls no runner and writes nothing in public",
+  },
   "migration-0063.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",
@@ -865,6 +885,54 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "none",
     reason:
       "M21 W3 (W3-5 role upsert, W3-7 row security): as the application role, spends, reads and prunes the allowance and reads the pass under row security for two organizations it creates under the marker m21-allowance-role- (ids from 3, never organizations 1 or 2), shows each isolation claim against the owner's reading of the same rows, commits only those organizations' rows and removes them when it finishes",
+  },
+  "neon-credit-ledger-store.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M22 W2-C: runs the credit ledger contract over the scoped executor for two organizations it creates under the marker m22-ledger-store-live- (ids from 3, never organizations 1 or 2), plants their grants and balances as the owner, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "credit-ledger-concurrency.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M22 W2-C: races spends and reversals of one account over separate executors for two organizations it creates under the marker m22-ledger-race-live- (ids from 3, never organizations 1 or 2), holds one of their balance rows locked in a transaction of its own while a call waits, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "credit-ledger-store.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M22 W2-C: as the application role, the credit ledger contract and its races for two organizations it creates under the marker m22-ledger-role- (ids from 3, never organizations 1 or 2), with grants planted and rows read by the owner through MIGRATION_DATABASE_URL; commits only those organizations' rows and removes them when it finishes",
+  },
+  "neon-payment-intent-store.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M22 W2-E: runs the payment intent contract over the scoped executor for two organizations it creates under the marker m22-intent-store-live- (ids from 3, never organizations 1 or 2), plants a balance and reads which of the two holds an event as the owner, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "settle-provider-event.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M22 W2-E: races settlements of one payment against each other and against reverse() over separate executors for two organizations it creates under the marker m22-settle-live- (ids from 3, never organizations 1 or 2), holds one of their balance rows, or one of their intent rows under an uncommitted settlement's writes, in a transaction of its own while a call waits, plants intent statuses as the owner, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "payment-intent-store.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M22 W2-E: as the application role, the payment intent contract and the settlement races for two organizations it creates under the marker m22-intent-role- (ids from 3, never organizations 1 or 2), with balances and statuses planted and rows read by the owner through MIGRATION_DATABASE_URL; commits only those organizations' rows and removes them when it finishes",
+  },
+  "qa-m22-w2e-payment-settlement.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M22 W2-E QA: plays payment settlement counterexamples, a state matrix and seeded sequences over the scoped executor for two organizations it creates under the marker m22-qa-w2e-live- (ids from 3, never organizations 1 or 2), plants balances and reads which of the two holds an event as the owner, removes their rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "qa-m22-w2e-payment-settlement.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M22 W2-E QA: as the application role, the same counterexamples, matrix and sequences for two organizations it creates under the marker m22-qa-w2e-role- (ids from 3, never organizations 1 or 2), with balances planted and event rows read by the owner through MIGRATION_DATABASE_URL; commits only those organizations' rows and removes them when it finishes",
   },
   "migration-0057.live.test.ts": {
     gate: "live test database",
@@ -993,6 +1061,12 @@ const READS_A_URL_WITHOUT_THE_GUARD: Readonly<Record<string, string>> = {
     "reads DATABASE_URL only to compare its database name with the test URL's; its connections use liveTestDatabaseUrl",
   "no-default.application-role.test.ts":
     "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections, which refuses unless the server's current_database() is allowlisted, before anything is written",
+  "qa-m22-w2e-payment-settlement.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "payment-intent-store.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
+  "credit-ledger-store.application-role.test.ts":
+    "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
   "daily-allowance-store.application-role.test.ts":
     "reads DATABASE_URL as its skip gate only; its connections come from requireTwoRoleConnections (see no-default.application-role.test.ts)",
   "qa-m18-w8b-on-conflict-do-nothing.application-role.test.ts":
@@ -1030,6 +1104,7 @@ const EXPECTED_CONSTRUCTS_WITHOUT_CONNECTING: readonly string[] = [
   "qa-8b-connection-leaks.adversarial.test.ts",
   "qa-8b-query-through.adversarial.test.ts",
   "qa-8b-thrown-cause.adversarial.test.ts",
+  "qa-m22-w2b-ledger-tables.adversarial.test.ts",
   "test-database-connection-errors.test.ts",
 ];
 

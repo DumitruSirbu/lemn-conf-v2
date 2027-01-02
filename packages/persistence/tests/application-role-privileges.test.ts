@@ -3,6 +3,9 @@ import {
   DIGEST_STOPPING_STATUSES,
   DIGEST_WINDOW_MS,
   KITCHEN_L_DESIGN,
+  grantKeyOf,
+  reversalKeyOf,
+  spendKeyOf,
 } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
@@ -29,6 +32,25 @@ import {
   usedOnStatement,
 } from "../src/daily-allowance-statements.js";
 import { expiryOfStatement } from "../src/premium-pass-statements.js";
+import {
+  creditBalanceStatement,
+  creditEntryStatement,
+  creditLedgerStatement,
+  reversalStandingStatement,
+  reverseGrantStatement,
+  spendCreditsStatement,
+} from "../src/credit-ledger-statements.js";
+import {
+  attachPaymentIdStatement,
+  createIntentStatement,
+  grantFromIntentStatement,
+  intentStatement,
+  moveIntentStatement,
+  recordEventStatement,
+  reverseGrantOfIntentStatement,
+  settleTransitionStatement,
+  settlementStandingStatement,
+} from "../src/payment-intent-statements.js";
 import {
   changePasswordStatements,
   completeResetStatements,
@@ -370,6 +392,51 @@ const DAILY_ALLOWANCE_INSERTABLE_COLUMNS = [
   "used",
 ];
 const DAILY_ALLOWANCE_UPDATABLE_COLUMNS = ["used"];
+const CREDIT_LEDGER_ENTRIES = "public.credit_ledger_entries";
+const CREDIT_BALANCES = "public.credit_balances";
+/** D15 of the M22 plan, written out here and not read from the repository. The ledger takes no `UPDATE`, so it is
+ *  append-only by privilege; `created_at` is the database's; no key column of a balance may move. */
+const CREDIT_LEDGER_INSERTABLE_COLUMNS = [
+  "organization_id",
+  "account_id",
+  "idempotency_key",
+  "kind",
+  "credits",
+  "reverses_key",
+  "effect_ref",
+];
+const CREDIT_BALANCE_INSERTABLE_COLUMNS = [
+  "organization_id",
+  "account_id",
+  "balance",
+];
+const CREDIT_BALANCE_UPDATABLE_COLUMNS = ["balance", "updated_at"];
+const PAYMENT_INTENTS = "public.payment_intents";
+const PROVIDER_EVENTS = "public.provider_events";
+/** D15 of the M22 plan. `provider_payment_id` is set by an update once the provider names the payment, never by the
+ *  insert; no column of a primary key may move, and no event row changes at all. */
+const PAYMENT_INTENT_INSERTABLE_COLUMNS = [
+  "organization_id",
+  "account_id",
+  "order_ref",
+  "provider",
+  "pack_id",
+  "credits",
+  "amount_minor",
+  "currency",
+  "status",
+];
+const PAYMENT_INTENT_UPDATABLE_COLUMNS = [
+  "status",
+  "provider_payment_id",
+  "updated_at",
+];
+const PROVIDER_EVENT_INSERTABLE_COLUMNS = [
+  "organization_id",
+  "provider",
+  "dedupe_key",
+  "event_status",
+];
 /** ADR 0201 decision 6, with the notes that remove `password_hash` and `consent_version`: what a sign-up form may write, written out here and
  *  not read from the repository. `consumed_at`, `organization_id` and `created_at` are not among them. */
 const SIGN_UP_INSERTABLE_COLUMNS = [
@@ -2202,6 +2269,259 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       );
 
       for (const table of [DAILY_ALLOWANCE_USAGE, ACCOUNT_PREMIUM_PASSES]) {
+        expect(
+          await privilegesHeldByRoleOn(sql, PROVISIONING_ROLE, table, known),
+          table,
+        ).toEqual([]);
+      }
+    },
+  );
+
+  // `0064`'s ledger is read and appended to, and never changed: no table-level `INSERT`, no `UPDATE` of any column and
+  // no `DELETE` (D15). A table-level `INSERT` stays false, because a column grant does not hold it.
+  guardedTest(
+    "effectively holds exactly select and insert of seven columns on public.credit_ledger_entries, and no update, delete, truncate, references, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, CREDIT_LEDGER_ENTRIES);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(await privilegesHeldOn(sql, CREDIT_LEDGER_ENTRIES, known)).toEqual(
+        ["SELECT"],
+      );
+      expect(
+        sorted(await columnsHolding(sql, CREDIT_LEDGER_ENTRIES, "INSERT")),
+      ).toEqual(sorted(CREDIT_LEDGER_INSERTABLE_COLUMNS));
+      for (const privilege of ["UPDATE", "REFERENCES"]) {
+        expect(
+          await columnsHolding(sql, CREDIT_LEDGER_ENTRIES, privilege),
+          privilege,
+        ).toEqual([]);
+      }
+      await expectNothingHeldWithGrantOption(sql, CREDIT_LEDGER_ENTRIES, known);
+      expect(await grantsToPublicOn(sql, CREDIT_LEDGER_ENTRIES)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, CREDIT_LEDGER_ENTRIES)).toEqual(
+        [],
+      );
+    },
+  );
+
+  // `0065`'s balances: inserted once per account, then only `balance` and `updated_at` move (D15).
+  guardedTest(
+    "effectively holds exactly select, insert of three columns and update of balance and updated_at on public.credit_balances, and no delete, truncate, references, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, CREDIT_BALANCES);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(await privilegesHeldOn(sql, CREDIT_BALANCES, known)).toEqual([
+        "SELECT",
+      ]);
+      expect(
+        sorted(await columnsHolding(sql, CREDIT_BALANCES, "INSERT")),
+      ).toEqual(sorted(CREDIT_BALANCE_INSERTABLE_COLUMNS));
+      expect(
+        sorted(await columnsHolding(sql, CREDIT_BALANCES, "UPDATE")),
+      ).toEqual(sorted(CREDIT_BALANCE_UPDATABLE_COLUMNS));
+      expect(await columnsHolding(sql, CREDIT_BALANCES, "REFERENCES")).toEqual(
+        [],
+      );
+      await expectNothingHeldWithGrantOption(sql, CREDIT_BALANCES, known);
+      expect(await grantsToPublicOn(sql, CREDIT_BALANCES)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, CREDIT_BALANCES)).toEqual([]);
+    },
+  );
+
+  // `0066`'s intents: written once per checkout, then only the status, the payment id and `updated_at` move (D15).
+  guardedTest(
+    "effectively holds exactly select, insert of nine columns and update of status, provider_payment_id and updated_at on public.payment_intents, and no delete, truncate, references, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, PAYMENT_INTENTS);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(await privilegesHeldOn(sql, PAYMENT_INTENTS, known)).toEqual([
+        "SELECT",
+      ]);
+      expect(
+        sorted(await columnsHolding(sql, PAYMENT_INTENTS, "INSERT")),
+      ).toEqual(sorted(PAYMENT_INTENT_INSERTABLE_COLUMNS));
+      expect(
+        sorted(await columnsHolding(sql, PAYMENT_INTENTS, "UPDATE")),
+      ).toEqual(sorted(PAYMENT_INTENT_UPDATABLE_COLUMNS));
+      expect(await columnsHolding(sql, PAYMENT_INTENTS, "REFERENCES")).toEqual(
+        [],
+      );
+      await expectNothingHeldWithGrantOption(sql, PAYMENT_INTENTS, known);
+      expect(await grantsToPublicOn(sql, PAYMENT_INTENTS)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, PAYMENT_INTENTS)).toEqual([]);
+    },
+  );
+
+  // `0067`'s events are added and read, never changed or pruned (D15, D19).
+  guardedTest(
+    "effectively holds exactly select and insert of four columns on public.provider_events, and no update, delete, truncate, references, column privilege to PUBLIC or grant option, once it exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, PROVIDER_EVENTS);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      expect(await privilegesHeldOn(sql, PROVIDER_EVENTS, known)).toEqual([
+        "SELECT",
+      ]);
+      expect(
+        sorted(await columnsHolding(sql, PROVIDER_EVENTS, "INSERT")),
+      ).toEqual(sorted(PROVIDER_EVENT_INSERTABLE_COLUMNS));
+      for (const privilege of ["UPDATE", "REFERENCES"]) {
+        expect(
+          await columnsHolding(sql, PROVIDER_EVENTS, privilege),
+          privilege,
+        ).toEqual([]);
+      }
+      await expectNothingHeldWithGrantOption(sql, PROVIDER_EVENTS, known);
+      expect(await grantsToPublicOn(sql, PROVIDER_EVENTS)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, PROVIDER_EVENTS)).toEqual([]);
+    },
+  );
+
+  // A new organization has no checkout and has received no event, so the role that creates one needs neither table.
+  guardedTest(
+    "gives the provisioning role no privilege, table or column, on public.payment_intents or public.provider_events, where the role exists",
+    async (context) => {
+      await skipUnlessTheRoleExists(context, PROVISIONING_ROLE);
+      await skipUnlessTheTableExists(context, PAYMENT_INTENTS);
+      await skipUnlessTheTableExists(context, PROVIDER_EVENTS);
+      const sql = neon(readDatabaseUrl());
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      for (const table of [PAYMENT_INTENTS, PROVIDER_EVENTS]) {
+        expect(
+          await privilegesHeldByRoleOn(sql, PROVISIONING_ROLE, table, known),
+          table,
+        ).toEqual([]);
+      }
+    },
+  );
+
+  // The credit ledger's statements, each built by its own builder and planned as the role with plain `explain`, which
+  // writes nothing. The two writes lock the balance row, which needs an `UPDATE` privilege on a column of it.
+  guardedTest(
+    "can have the credit ledger's spend, reversal and four reads planned, once both tables exist",
+    async (context) => {
+      await skipUnlessTheTableExists(context, CREDIT_LEDGER_ENTRIES);
+      await skipUnlessTheTableExists(context, CREDIT_BALANCES);
+      const accountId = "a".repeat(21);
+      const spend = {
+        accountId,
+        idempotencyKey: spendKeyOf("mint", "plan-probe"),
+        credits: 1,
+      };
+      const reversal = {
+        accountId,
+        idempotencyKey: reversalKeyOf("mock", "plan-probe"),
+        credits: 1,
+        reversesKey: grantKeyOf("mock", "plan-probe"),
+      };
+
+      await expectPlannedUnderProbeOrganization({
+        spendCreditsStatement: (scope) => spendCreditsStatement(scope, spend),
+        reverseGrantStatement: (scope) =>
+          reverseGrantStatement(scope, reversal),
+        creditBalanceStatement: (scope) =>
+          creditBalanceStatement(scope, accountId),
+        creditLedgerStatement: (scope) =>
+          creditLedgerStatement(scope, accountId),
+        creditEntryStatement: (scope) => creditEntryStatement(scope, spend),
+        reversalStandingStatement: (scope) =>
+          reversalStandingStatement(scope, reversal),
+      });
+    },
+  );
+
+  // The intent and event statements, as above. A settlement writes all four tables.
+  guardedTest(
+    "can have the payment intent's, the event's and a settlement's statements planned, once the four billing tables exist",
+    async (context) => {
+      for (const table of [
+        CREDIT_LEDGER_ENTRIES,
+        CREDIT_BALANCES,
+        PAYMENT_INTENTS,
+        PROVIDER_EVENTS,
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const orderRef = "a".repeat(21);
+      const event = {
+        provider: "mock",
+        dedupeKey: "plan-probe:succeeded",
+        providerPaymentId: "plan-probe",
+        orderRef,
+        status: "succeeded" as const,
+        money: { amountMinor: 1, currency: "MDL" },
+      };
+      const request = {
+        accountId: "a".repeat(21),
+        orderRef,
+        provider: "mock",
+        packId: "plan-probe",
+        credits: 1,
+        money: event.money,
+      };
+      const attachment = { orderRef, providerPaymentId: "plan-probe" };
+
+      await expectPlannedUnderProbeOrganization({
+        createIntentStatement: (scope) => createIntentStatement(scope, request),
+        intentStatement: (scope) => intentStatement(scope, orderRef),
+        attachPaymentIdStatement: (scope) =>
+          attachPaymentIdStatement(scope, attachment),
+        moveIntentStatement: (scope) =>
+          moveIntentStatement(scope, { orderRef, to: "declined" }),
+        recordEventStatement: (scope) => recordEventStatement(scope, event),
+        settleTransitionStatement: (scope) =>
+          settleTransitionStatement(scope, event),
+        grantFromIntentStatement: (scope) =>
+          grantFromIntentStatement(scope, event),
+        reverseGrantOfIntentStatement: (scope) =>
+          reverseGrantOfIntentStatement(scope, event),
+        settlementStandingStatement: (scope) =>
+          settlementStandingStatement(scope, event),
+      });
+    },
+  );
+
+  // A new organization holds no ledger entry and no balance, so the role that creates one needs nothing of either.
+  guardedTest(
+    "gives the provisioning role no privilege, table or column, on public.credit_ledger_entries or public.credit_balances, where the role exists",
+    async (context) => {
+      await skipUnlessTheRoleExists(context, PROVISIONING_ROLE);
+      await skipUnlessTheTableExists(context, CREDIT_LEDGER_ENTRIES);
+      await skipUnlessTheTableExists(context, CREDIT_BALANCES);
+      const sql = neon(readDatabaseUrl());
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(known).toEqual(
+        expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+      );
+
+      for (const table of [CREDIT_LEDGER_ENTRIES, CREDIT_BALANCES]) {
         expect(
           await privilegesHeldByRoleOn(sql, PROVISIONING_ROLE, table, known),
           table,
