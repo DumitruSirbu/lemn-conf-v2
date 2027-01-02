@@ -6,8 +6,10 @@
 > [`gh`, relayed]. The other S5 criteria stand on the live passes recorded below (run 2 and the third pass, 2 tests each, 0
 > rows left). **Also read by the coordinator with `gh`/`git` (relayed):** every non-e2e check on `5f674354` succeeded (format,
 > lint, typecheck, unit test shards, build, boundary, lockfile, sca); `5f674354` changed only four files under
-> `apps/web/tests/e2e/support` (no spec, no app code); `main`'s push run 53281106026 for merge `9bf6512d` was still in
-> progress, so it is not claimed. **Still unverified:** `pnpm ci:local` as one command on the final head (the last local
+> `apps/web/tests/e2e/support` (no spec, no app code); `main`'s push run 53281106026 for merge `9bf6512d` finished with
+> FAILURE (`gh`, 2027-01-02): one e2e test failed, mobile shard (6, 14), `qa-7e3b-s6-lock.adversarial.e2e.spec.ts` "release
+> timing, round 6: the second tab's POST carries the value the first tab's response set"; 91 other tests in the shard passed;
+> cause not investigated, a timing flake is only a suspicion (backlog 463). **Still unverified:** `pnpm ci:local` as one command on the final head (the last local
 > run, on the merged-`main` tree before `5f674354`, passed every gate except e2e and e2e-shard-budget, which need
 > `TEST_DATABASE_URL`). **Flakes on the way:** mobile shard 13
 > failed on two staff-preset helpers (stale "saved" notice in `moveCard`; one early Continuă press at Step 1, also failed on

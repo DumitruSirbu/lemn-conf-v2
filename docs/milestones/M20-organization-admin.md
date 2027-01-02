@@ -2,7 +2,7 @@
 
 > **STATUS: IN PROGRESS — written 2026-12-12, re-checked 2026-12-27, updated 2026-12-30.** W0 and W1 are merged into `main`
 > (PR #44, merge `f5b2503c`; PRs #45, #46 also merged). **W3 closed 2027-01-02:** PR #50 merged (`9bf6512d`, head `5f674354`)
-> and every check on the head succeeded, e2e included [`gh`, relayed]; `main`'s push run 53281106026 was still in progress and `pnpm ci:local` as one command on the head is unverified; caveats and flakes (backlog 463) in the
+> and every check on the head succeeded, e2e included [`gh`, relayed]; `main`'s push run 53281106026 finished with FAILURE (one e2e test, mobile shard (6, 14), `qa-7e3b-s6-lock`; cause not investigated, backlog 463) and `pnpm ci:local` as one command on the head is unverified; caveats and flakes (backlog 463) in the
 > [W3 plan](M20-W3-first-run-plan.md) banner. **W4 S2a onward may start; owner questions Q3 to Q10 are still open.** The
 > next paragraph is the state before the merge and is superseded where it says W3 is not closed.
 > **W3 was partly built** on `claude/m20-w3-w4` (pushed and its PR opened 2027-01-01, hook skipped on the owner's yes; `main` merged in): S1 to S4,
