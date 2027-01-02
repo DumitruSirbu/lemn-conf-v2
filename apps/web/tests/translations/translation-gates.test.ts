@@ -166,7 +166,8 @@ describe("N7 every deployed key fits an audit detail id", () => {
       ...catalogueLeaves(shopCatalogueOf(ro)).map(([key]) => key),
       ...catalogueLeaves(shopCatalogueOf(ru as typeof ro)).map(([key]) => key),
     ];
-    expect(keys).toHaveLength(4148);
+    // 4148 until 2026-12-30, when the getting-started panel added 13 keys in each language (M20 W3).
+    expect(keys).toHaveLength(4174);
     expect(keys.filter((key) => !shape.test(key))).toEqual([]);
   });
 

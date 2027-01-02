@@ -1107,7 +1107,7 @@ describe("readMailIdentity: the request's reader", () => {
 });
 
 describe("who takes the identity", () => {
-  it("is imported by the three mail paths' own modules, the e-mail preview (S8, D13) and the account challenge's host reader (W5-S1), and by nothing else in src", () => {
+  it("is imported by the three mail paths' own modules, the e-mail preview (S8, D13), the account challenge's host reader (W5-S1) and the getting-started panel's share link (M20 W3), and by nothing else in src", () => {
     const importers = sourceFilesMatching(
       /from "@\/lib\/server\/organization\/organization-mail-identity"/,
     );
@@ -1118,6 +1118,7 @@ describe("who takes the identity", () => {
       "lib/server/account/queue-account-mail.ts",
       "lib/server/contact/contact-mail-ports.ts",
       "lib/server/contact/contact-production-ports.ts",
+      "lib/server/staff/getting-started.ts",
       "lib/server/staff/run-staff-change-digest.ts",
       "lib/server/staff/staff-change-digest-identity.ts",
       "lib/server/translations/translation-handlers.ts",

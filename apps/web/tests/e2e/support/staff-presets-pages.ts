@@ -6,6 +6,7 @@ import {
   type Page,
 } from "@playwright/test";
 
+import { pressContinueUntilShown } from "./open-step-one";
 import { expectEditorReady } from "./qa-8d-review";
 import { press } from "./qa-m7c-c1-s3-back";
 import { PRESET_ROOM_PATH, designIdOfPage } from "./staff-presets-fixtures";
@@ -74,9 +75,9 @@ export async function openStepOneList(page: Page): Promise<void> {
     "data-room-substate",
     "1D",
   );
-  await page.getByTestId("room-continue").click();
+  const list = page.getByTestId("room-presets-list");
+  await pressContinueUntilShown(page, list);
   await expect(page.getByTestId("room-presets")).toBeVisible();
-  await expect(page.getByTestId("room-presets-list")).toBeVisible();
 }
 
 /** Which of `names` Step 1 lists, in the order it lists them. */

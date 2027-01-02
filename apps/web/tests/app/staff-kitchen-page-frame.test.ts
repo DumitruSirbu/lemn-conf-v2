@@ -18,6 +18,7 @@ import type { StaffPageRead } from "@/lib/server/staff/staff-page";
 import roMessages from "../../src/messages/ro.json";
 import { withoutPriceBook } from "../support/price-book-wrapper";
 import ruMessages from "../../src/messages/ru.json";
+import { GATE_SESSION } from "../support/staff-gate-session";
 
 const world = vi.hoisted(() => ({
   answer: undefined as StaffPageRead | undefined,
@@ -99,7 +100,12 @@ describe("the page for each answer of the staff gate", () => {
   });
 
   it("draws the kitchen for a staff member who may open it, handing the screen the id and the frame", async () => {
-    const page = await pageFor({ kind: "signed-in", shell: SHELL });
+    const page = await pageFor({
+      kind: "signed-in",
+      shell: SHELL,
+      organizationKind: "manufacturer",
+      ...GATE_SESSION,
+    });
 
     expect(page.type).toBe(StaffKitchenScreen);
     expect(page.props).toEqual({
@@ -110,7 +116,12 @@ describe("the page for each answer of the staff gate", () => {
   });
 
   it("mounts the screen keyed by the id, so two kitchens are two screens", async () => {
-    const page = await pageFor({ kind: "signed-in", shell: SHELL });
+    const page = await pageFor({
+      kind: "signed-in",
+      shell: SHELL,
+      organizationKind: "manufacturer",
+      ...GATE_SESSION,
+    });
 
     expect(page.key).toBe(KITCHEN_ID);
   });
@@ -146,7 +157,15 @@ describe("an id that cannot name a kitchen", () => {
     "is the framework's not-found for a staff member when it is %s",
     async (_, id) => {
       await expect(
-        pageFor({ kind: "signed-in", shell: SHELL }, id),
+        pageFor(
+          {
+            kind: "signed-in",
+            shell: SHELL,
+            organizationKind: "manufacturer",
+            ...GATE_SESSION,
+          },
+          id,
+        ),
       ).rejects.toThrow("NEXT_NOT_FOUND");
     },
   );

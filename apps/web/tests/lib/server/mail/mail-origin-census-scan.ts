@@ -87,6 +87,7 @@ const OUTSIDE_OF_SRC = [
   "vitest.launch.config.ts",
   "vitest.preview.config.ts",
   "playwright.config.ts",
+  "playwright.first-run.config.ts",
   "playwright.signup.config.ts",
   "playwright.signup-journey.config.ts",
   "playwright.translations-overrides.config.ts",

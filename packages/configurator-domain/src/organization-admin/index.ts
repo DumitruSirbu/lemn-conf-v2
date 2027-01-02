@@ -9,6 +9,7 @@ export {
 } from "./staff-pages.js";
 export {
   includesUnsentKitchens,
+  staffKitchenSegmentsOf,
   staffKitchenVisibilityOf,
   type StaffKitchenVisibility,
 } from "./staff-kitchen-visibility.js";
@@ -32,3 +33,13 @@ export {
   type LanguageSelection,
   type LanguageSelectionJudgement,
 } from "./language-selection.js";
+export {
+  gettingStartedStepsOf,
+  isEligibleForGettingStarted,
+  mayReadGettingStarted,
+  type DeploymentValueFlags,
+  type GettingStartedFacts,
+  type GettingStartedProgress,
+  type GettingStartedStep,
+  type GettingStartedViewer,
+} from "./getting-started.js";

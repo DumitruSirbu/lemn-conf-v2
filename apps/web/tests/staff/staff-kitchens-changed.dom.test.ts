@@ -3,6 +3,7 @@
 // The staff list of kitchens changed after staff saw them (frames D10A and D10C): the mark on a changed row in the cards and
 // in the table, "Doar modificate" and the count beside it, the request it makes, and the words of a filter that matched
 // nothing. The server is a stand-in for `fetch`; the catalogue is the shipped one.
+import { STAFF_KITCHEN_SEGMENTS } from "@lemnaria/configurator-domain";
 import { createTranslator } from "next-intl";
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -115,7 +116,11 @@ async function mount({
 }): Promise<void> {
   useWidth(width);
   screen = mountInCatalogue(
-    createElement(StaffKitchensScreen, { locale, context: CONTEXT }),
+    createElement(StaffKitchensScreen, {
+      locale,
+      context: CONTEXT,
+      segments: STAFF_KITCHEN_SEGMENTS,
+    }),
     locale,
   );
   await settle();

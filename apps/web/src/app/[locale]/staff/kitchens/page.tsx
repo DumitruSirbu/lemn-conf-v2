@@ -1,3 +1,7 @@
+import {
+  staffKitchenSegmentsOf,
+  staffKitchenVisibilityOf,
+} from "@lemnaria/configurator-domain";
 import { hasLocale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
@@ -6,6 +10,7 @@ import type { Metadata } from "next";
 
 import { ForbiddenScreen } from "@/account/forbidden-screen";
 import { routing } from "@/i18n/routing";
+import { readGettingStartedFacts } from "@/lib/server/staff/getting-started";
 import { readStaffPage } from "@/lib/server/staff/staff-page";
 import { StaffKitchensScreen } from "@/staff/staff-kitchens-list";
 import { StaffKitchensUnavailableScreen } from "@/staff/staff-kitchens-states";
@@ -43,7 +48,22 @@ export default async function StaffKitchensPage({
   const read = await readStaffPage({ locale, page: "kitchens" });
   switch (read.kind) {
     case "signed-in":
-      return <StaffKitchensScreen locale={locale} context={read.shell} />;
+      return (
+        <StaffKitchensScreen
+          locale={locale}
+          context={read.shell}
+          segments={staffKitchenSegmentsOf(
+            staffKitchenVisibilityOf(read.organizationKind),
+          )}
+          gettingStartedFacts={await readGettingStartedFacts({
+            viewer: {
+              kind: read.organizationKind,
+              capabilities: read.capabilities,
+            },
+            organization: read.organization,
+          })}
+        />
+      );
     case "staff-forbidden":
       return (
         <StaffForbiddenScreen

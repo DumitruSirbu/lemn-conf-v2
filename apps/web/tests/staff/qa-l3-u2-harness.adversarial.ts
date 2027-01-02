@@ -1,6 +1,7 @@
 // What the adversarial tests of the staff kitchens list (wave L3-U2) share: the whole screen mounted in the shipped
 // catalogue over a stand-in for `fetch`, fake timers that settle every request, and a `matchMedia` whose width the test
 // can change while the screen is mounted. Not a test file: the suites that use it are `qa-l3-u2-*.adversarial.dom.test.ts`.
+import { STAFF_KITCHEN_SEGMENTS } from "@lemnaria/configurator-domain";
 import { act, createElement } from "react";
 import { vi } from "vitest";
 
@@ -94,7 +95,11 @@ export function setUpListHarness(): ListHarness {
     mount: async ({ locale = "ro", width = "phone" } = {}) => {
       viewport.resizeTo(width);
       screen = mountInCatalogue(
-        createElement(StaffKitchensScreen, { locale, context: CONTEXT }),
+        createElement(StaffKitchensScreen, {
+          locale,
+          context: CONTEXT,
+          segments: STAFF_KITCHEN_SEGMENTS,
+        }),
         locale,
       );
       await settle();

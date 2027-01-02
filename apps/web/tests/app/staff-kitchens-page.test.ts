@@ -112,6 +112,7 @@ describe("a person who is signed in as staff", () => {
       expect(page.type).toBe(StaffKitchensScreen);
       expect(page.props).toEqual({
         locale: "ro",
+        segments: ["sent", "drafts", "all"],
         context: {
           role,
           email: `${role}@example.test`,

@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { STAFF_KITCHEN_SEGMENTS } from "@lemnaria/configurator-domain";
 import { createTranslator } from "next-intl";
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -148,7 +149,11 @@ async function mount({
 }: { locale?: TestLocale; width?: "desktop" | "phone" } = {}): Promise<void> {
   useWidth(width);
   screen = mountInCatalogue(
-    createElement(StaffKitchensScreen, { locale, context: CONTEXT }),
+    createElement(StaffKitchensScreen, {
+      locale,
+      context: CONTEXT,
+      segments: STAFF_KITCHEN_SEGMENTS,
+    }),
     locale,
   );
   await settle();

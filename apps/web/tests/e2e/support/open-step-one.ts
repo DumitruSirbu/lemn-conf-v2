@@ -6,6 +6,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 /** The room the bare route is replaced with: *În formă de L*, the corner on the left, no length typed yet. */
 export const DEFAULT_ROOM_QUERY = "shape=L&direction=left";
 
+const CONTINUE_PRESS_WAIT_MS = 5_000;
+const CONTINUE_PRESSES_WAIT_MS = 60_000;
+
 /** The marker the sub-state is read off. */
 export function stepOneScreen(page: Page): Locator {
   return page.locator("main[data-room-substate]");
@@ -32,6 +35,23 @@ export async function expectDefaultRoomOpen(
 ): Promise<void> {
   await expect(page).toHaveURL(`${roomPath}?${DEFAULT_ROOM_QUERY}`);
   await expect(stepOneScreen(page)).toHaveAttribute("data-room-substate", "1B");
+}
+
+/**
+ * *Continuă*, pressed until `next` is on screen. The server draws the button before the page can answer a press, so a
+ * press that came too early is made again: only while the button is still there, so none is made after Step 1 moved on.
+ */
+export async function pressContinueUntilShown(
+  page: Page,
+  next: Locator,
+): Promise<void> {
+  const control = continueControl(page);
+  await expect(async () => {
+    if (await control.isVisible()) {
+      await control.click({ timeout: CONTINUE_PRESS_WAIT_MS });
+    }
+    await expect(next).toBeVisible({ timeout: CONTINUE_PRESS_WAIT_MS });
+  }).toPass({ timeout: CONTINUE_PRESSES_WAIT_MS });
 }
 
 export async function expectContinueReady(page: Page): Promise<void> {
