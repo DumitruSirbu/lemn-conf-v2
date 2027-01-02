@@ -5,6 +5,7 @@
 // modal, that its link opens the sign-in in another tab, and that it asks the server once, on the person's word, whether
 // they are signed in again before the refused read is asked for once more. The server is the project's stand-in for
 // `fetch`; the words are the shipped catalogue's.
+import { STAFF_KITCHEN_SEGMENTS } from "@lemnaria/configurator-domain";
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -468,7 +469,11 @@ describe.each(LOCALES)(
 
     it("is drawn over the list with the plain body, and the list's own heading is still there", async () => {
       screen = mountInCatalogue(
-        createElement(StaffKitchensScreen, { locale, context: CONTEXT }),
+        createElement(StaffKitchensScreen, {
+          locale,
+          context: CONTEXT,
+          segments: STAFF_KITCHEN_SEGMENTS,
+        }),
         locale,
       );
       await settle();
@@ -482,7 +487,11 @@ describe.each(LOCALES)(
 
     it("asks for the same page once more, and draws it, when the person has signed in again", async () => {
       screen = mountInCatalogue(
-        createElement(StaffKitchensScreen, { locale, context: CONTEXT }),
+        createElement(StaffKitchensScreen, {
+          locale,
+          context: CONTEXT,
+          segments: STAFF_KITCHEN_SEGMENTS,
+        }),
         locale,
       );
       await settle();
@@ -501,7 +510,11 @@ describe.each(LOCALES)(
 
     it("asks for no page on behalf of a list that has gone when the person has signed in again", async () => {
       screen = mountInCatalogue(
-        createElement(StaffKitchensScreen, { locale, context: CONTEXT }),
+        createElement(StaffKitchensScreen, {
+          locale,
+          context: CONTEXT,
+          segments: STAFF_KITCHEN_SEGMENTS,
+        }),
         locale,
       );
       await settle();
@@ -519,7 +532,11 @@ describe.each(LOCALES)(
 
     it("does not ask again by itself while the sheet is up", async () => {
       screen = mountInCatalogue(
-        createElement(StaffKitchensScreen, { locale, context: CONTEXT }),
+        createElement(StaffKitchensScreen, {
+          locale,
+          context: CONTEXT,
+          segments: STAFF_KITCHEN_SEGMENTS,
+        }),
         locale,
       );
       await settle();

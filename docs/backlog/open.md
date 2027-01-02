@@ -26,6 +26,18 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 462. Smaller visual and copy findings from the S5 capture review, not verified — RECORDED 2026-12-30 (M20 W3 S5; checking agent)
+
+**Observed (a checking agent's report, NOT verified by the coordinator).** From screenshots of the freshly provisioned organization "Mobila Primul Pas SRL". *Layout:* the privacy-notice desktop card sits top-left with no header; the two-line hint pill touches the screen edges on a phone; the page title is truncated to "Co…" / "Конфи…" on the phone `d/[id]`, `s/[token]` and staff 3D pages. *Missing or wrong locale:* the `[...unmatched]` route shows the bare English Next.js 404 on a ru phone; Romanian cabinet names and "Versiunea 1" appear on ru staff pages; the staff translations `brand` row shows "Lemnaria" to another manufacturer. *Staff behaviour and copy:* the staff 3D view shows the "tap a cabinet to edit" hint though it is read-only; on the staff kitchens page (ru and ro, phone) the header says "all prices published" above the "review and publish prices" step; "cot la stânga" should read "colț la stânga". **Also not verifiable from captures:** the getting-started panel's third step and its copy button at 390 px. **Status.** None is decided as W3 scope; the owner has not chosen which to fix. Re-check each before acting. **Owner:** unassigned.
+
+## 459. The staff getting-started panel imports the copy hook from the done screen's folder — RECORDED 2026-12-31 (M20 W3 review R2.2)
+
+**Observed.** Review round 2 of W3: the staff panel imports the clipboard-copy hook from the done screen's folder, a dependency from staff code into a consumer screen. Deferred, not fixed. **Fix direction.** Move the hook to a shared folder; no behaviour change. **Owner:** unassigned.
+
+## 458. `qa-m23-w5-s4a-challenge-and-body` "never a 5xx, for any JSON value" failed once — RECORDED 2026-12-31 (M20 W3 final run); flaky
+
+**Observed.** In the full web run on the W3 branch: `tests/signup/qa-m23-w5-s4a-challenge-and-body.adversarial.test.ts`, fast-check seed -746678427, got a `429` where the list allows 202, 400 and 409. One failure in that run; the file alone then passed 85/85. W3 did not touch it. **Likely cause [inference]:** a rate-limit counter shared across generated cases; not investigated. **Fix direction.** Replay the seed; either allow `429` in the list or isolate the limiter per case. **Owner:** unassigned.
+
 ## 457. The first page after a deploy can miss the 300 ms host-lookup deadline — RECORDED 2026-12-28 (M21 go-live; coordinator)
 
 **Observed (coordinator's relay).** After the deploy of `b5eaa554`, the first `GET /ro` on the live site logged one `host-resolution-unavailable` warning with `ReadDeadlinePassedError`. Five later requests logged none. **What it means** [src: `apps/web/src/proxy.ts`]: looking up the organization took longer than `COUNTED_READ_DEADLINE_MS` (300 ms), so the proxy let that page read through without counting it against the page limit. The page is not refused. **The silence afterwards proves little:** the line is written once for each server process and error name (`claimFirstLine`), so a process that has logged it stays silent if it happens again. **Likely cause [inference]:** the first database connection of a cold process; module loading is outside the deadline. Not measured, and not shown to come from M21. **Fix direction.** Count the misses before changing the deadline. **Owner:** unassigned.

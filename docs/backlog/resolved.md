@@ -5,6 +5,24 @@ past decision. See `docs/BACKLOG.md` for the index and `docs/backlog/open.md` fo
 
 ---
 
+## 461. The header title breaks mid-word on ru account pages at 390 px — RECORDED 2026-12-30 (M20 W3 S5), FIXED 2026-12-31 (M20 W3 S5 fix, committed with this entry)
+
+**Was.** On the ru forgot-password page at 390 px the header title broke mid-word; register and verify-email were reported to do the same, not separately verified.
+
+**Fixed 2026-12-31** in `apps/web/src/account/account.module.css`; test `apps/web/tests/account/header-long-shop-name-style.test.ts`. Evidence: see 460 below (one change, one verification). **Accepted residual** (owner guidance relayed 2026-12-31 by the coordinating session: follow the advisor when in doubt): "Восстановление" still breaks mid-word at 320 px on forgot-password.
+
+## 460. The configurator's 1/4 step pill is crushed by a long organization name at 390 px — RECORDED 2026-12-30 (M20 W3 S5), FIXED 2026-12-31 (M20 W3 S5 fix, committed with this entry)
+
+**Was.** Configurator room step, ro, 390 px, organization "Mobila Primul Pas SRL": the 1/4 step pill was squeezed to a sliver by the long organization name.
+
+**Fixed 2026-12-31** in the header CSS of `apps/web/src/room/room.module.css` and `apps/web/src/account/account.module.css`; test `apps/web/tests/account/header-long-shop-name-style.test.ts`. The long name is now cut with an ellipsis on phones ("MOBILA PRI…"); Lemnaria's headers are unchanged.
+
+**Evidence [relayed by the coordinator, not re-run by the scribe].** QA passed the first version in a harness with real components and CSS and found one low regression (a very long word in an overridden account title widened the page). The developer fixed it and re-checked in their own harness (**not independently re-QA'd**). Developer's vitest set: 357 files, 12657 passed; typecheck and `format:check` pass. A third live pass on `lemn_conf_m23_test` passed (2 tests, 4.6 min, 0 rows left); the coordinator looked at the room ro phone, forgot-password ru phone and register ru phone captures. S5 fix budget: 2 more used, 3 of 5 in total.
+
+**Accepted residual** (same guidance as 461): at 320 px on the room step the step title is squeezed to a sliver for long or even 11-character names.
+
+**Not fixed, not tested:** the staff header wordmark cannot shrink; the WebGL-unavailable brand has no truncation. Safari and Firefox unverified.
+
 ## 441. Organization 1 has no price book, so its settings sheet offers no material or hardware and its review is refused — RECORDED 2026-12-27 (M21 W5 close; W5 plan F1, N1), FIXED 2026-12-28 BY M21 W7 (merged as `b5eaa554`)
 
 **What.** [doc: W5 plan §3.a F1, §10 N1] Every price-dashboard row belongs to organization 2 (`0040`), and no migration inserts a book for organization 1. In a consumer organization the review was `PRICING_FAILED` and the settings sheet showed `optionsUnavailable`.

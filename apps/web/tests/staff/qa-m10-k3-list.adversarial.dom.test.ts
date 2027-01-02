@@ -3,7 +3,10 @@
 // Adversarial QA of the staff list of changed kitchens: the line that says when a kitchen was seen and when it changed again
 // (a mark raised after the change, a mark with no instant, an instant with no mark) and the requests the three filters make
 // together, read back by the server's own query reader.
-import { readStaffKitchenQuery } from "@lemnaria/configurator-domain";
+import {
+  readStaffKitchenQuery,
+  STAFF_KITCHEN_SEGMENTS,
+} from "@lemnaria/configurator-domain";
 import { createTranslator } from "next-intl";
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -110,7 +113,11 @@ async function mount({
     removeEventListener: () => undefined,
   }));
   screen = mountInCatalogue(
-    createElement(StaffKitchensScreen, { locale, context: CONTEXT }),
+    createElement(StaffKitchensScreen, {
+      locale,
+      context: CONTEXT,
+      segments: STAFF_KITCHEN_SEGMENTS,
+    }),
     locale,
   );
   await settle();

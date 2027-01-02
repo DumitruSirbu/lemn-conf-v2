@@ -11,9 +11,9 @@ import {
 import {
   REQUEST_STATUSES,
   STAFF_KITCHEN_SEARCH_MAX_LENGTH,
-  STAFF_KITCHEN_SEGMENTS,
   isRequestStatus,
   isStaffKitchenSegment,
+  type StaffKitchenSegment,
 } from "@lemnaria/configurator-domain";
 
 import { useStaffChangesCopy, useStaffKitchensCopy } from "@/i18n/use-content";
@@ -33,8 +33,11 @@ export interface FilterFocusTargets {
   readonly changedRef: RefObject<HTMLInputElement | null>;
 }
 
-export type StaffKitchenFiltersProps = FilterFocusTargets &
-  Pick<
+export type StaffKitchenFiltersProps = FilterFocusTargets & {
+  /** The segments this organization's staff are offered, in the order they are drawn. One alone is no choice, so no
+   *  segment control is drawn for it. */
+  readonly segments: readonly StaffKitchenSegment[];
+} & Pick<
     StaffKitchens,
     | "filters"
     | "searchProblem"
@@ -55,10 +58,13 @@ export function StaffKitchenFilters(props: StaffKitchenFiltersProps) {
       // The stylesheet reserves room for the hint that `StatusChoice` shows exactly while the select is disabled.
       data-status-hint={isStatusEnabled ? undefined : "true"}
     >
-      <SegmentChoice
-        segment={props.filters.segment}
-        onChoose={props.chooseSegment}
-      />
+      {props.segments.length > 1 ? (
+        <SegmentChoice
+          segments={props.segments}
+          segment={props.filters.segment}
+          onChoose={props.chooseSegment}
+        />
+      ) : null}
       <SearchBox {...props} />
       <StatusChoice
         selectRef={props.statusRef}
@@ -118,9 +124,11 @@ function ChangedChoice({
 }
 
 function SegmentChoice({
+  segments,
   segment,
   onChoose,
 }: {
+  readonly segments: StaffKitchenFiltersProps["segments"];
   readonly segment: StaffKitchens["filters"]["segment"];
   readonly onChoose: StaffKitchens["chooseSegment"];
 }) {
@@ -130,7 +138,7 @@ function SegmentChoice({
     <fieldset className={styles.segments}>
       <legend className={styles.fieldLabel}>{copy.filters.segmentLabel}</legend>
       <div className={styles.segmentRow}>
-        {STAFF_KITCHEN_SEGMENTS.map((candidate) => (
+        {segments.map((candidate) => (
           <label key={candidate} className={styles.segment}>
             <input
               type="radio"

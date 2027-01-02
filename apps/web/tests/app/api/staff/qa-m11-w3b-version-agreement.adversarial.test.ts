@@ -24,6 +24,7 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { GATE_SESSION } from "../../../support/staff-gate-session";
 
 // W3b adversarial QA: the 3D page and the endpoint it feeds read `version` in two places, and must mean the same thing by
 // it. For any query string a person can type into the address, the request the screen makes from what the page kept is
@@ -74,6 +75,8 @@ vi.mock("@/lib/server/staff/staff-page", () => ({
     Promise.resolve({
       kind: "signed-in",
       shell: gate.shell as StaffShellContext,
+      organizationKind: "manufacturer",
+      ...GATE_SESSION,
     }),
 }));
 

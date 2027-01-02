@@ -114,6 +114,8 @@ export interface StaffKitchens {
   readonly state: StaffKitchensState;
   /** Every sent kitchen that reads as changed, whatever the filters: the last count the server gave. */
   readonly changedCount: number;
+  /** How many kitchens were sent, from the last answer no filter narrowed; `undefined` until one has come. */
+  readonly unfilteredSentTotal: number | undefined;
   readonly chooseSegment: (segment: StaffKitchenSegment) => void;
   readonly chooseStatus: (status: RequestStatus | null) => void;
   readonly chooseOnlyChanged: (onlyChanged: boolean) => void;
@@ -187,6 +189,7 @@ export function useStaffKitchens(): StaffKitchens {
   const [searchProblem, setSearchProblem] = useState<SearchProblem>();
   const [state, setState] = useState<StaffKitchensState>({ phase: "loading" });
   const [changedCount, setChangedCount] = useState(0);
+  const [unfilteredSentTotal, setUnfilteredSentTotal] = useState<number>();
   const filtersRef = useRef(INITIAL_FILTERS);
   const queryRef = useRef(INITIAL_QUERY);
   const flightRef = useRef<Flight>({
@@ -229,7 +232,10 @@ export function useStaffKitchens(): StaffKitchens {
         read({ ...query, page: lastPage }, "correct");
         return;
       }
-      if (step.kind === "page") setChangedCount(step.list.changedCount);
+      if (step.kind === "page") {
+        setChangedCount(step.list.changedCount);
+        if (isUnfilteredSent(query)) setUnfilteredSentTotal(step.list.total);
+      }
       const readAtMs = Date.now();
       setState((current) =>
         stateAfter({ current, step, query, mode, readAtMs }),
@@ -374,6 +380,7 @@ export function useStaffKitchens(): StaffKitchens {
     searchProblem,
     state,
     changedCount,
+    unfilteredSentTotal,
     chooseSegment,
     chooseStatus,
     chooseOnlyChanged,
@@ -391,6 +398,18 @@ function withMore(
 ): (current: StaffKitchensState) => StaffKitchensState {
   return (current) =>
     current.phase === "ready" ? { ...current, more } : current;
+}
+
+/** Whether the answer counts every sent kitchen, on whichever page it is. */
+function isUnfilteredSent({
+  segment,
+  status,
+  search,
+  onlyChanged,
+}: StaffListQuery): boolean {
+  return (
+    segment === "sent" && status === null && search === null && !onlyChanged
+  );
 }
 
 /** The state an answer leaves. A page that could not be had leaves the pages already shown where they are. */

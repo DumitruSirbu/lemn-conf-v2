@@ -17,6 +17,10 @@ describe("the organization-admin rules as the package publishes them", () => {
       "staffInvitationStateAt",
       "judgeMemberRemoval",
       "judgeLanguageSelection",
+      "staffKitchenSegmentsOf",
+      "mayReadGettingStarted",
+      "isEligibleForGettingStarted",
+      "gettingStartedStepsOf",
     ] as const) {
       expect(domain[name]).toBe(organizationAdmin[name]);
     }
