@@ -10,6 +10,7 @@ import {
   unmodelledConstructsOf,
 } from "../src/migration-safety.js";
 import { laterMigrationIsolationFindings } from "./support/later-migration-isolation.js";
+import { headerOf, rowSecurityStatements } from "./support/migration-text.js";
 
 /**
  * Migrations `0061` and `0062` read as text, with no database (M21 W3, criterion W3-1): the two tenant tables of the
@@ -19,8 +20,6 @@ import { laterMigrationIsolationFindings } from "./support/later-migration-isola
  * Statements are compared whole and written out by hand, so a dropped `force`, a dropped check, a default on
  * `organization_id` or a widened policy turns a test red.
  */
-const ORGANIZATION_EXPRESSION =
-  "(select nullif(current_setting('app.org_id', true), '')::bigint)";
 const ACCOUNT_ID_PATTERN = "'^[a-za-z0-9_-]{21}$'";
 
 interface TenantTableFile {
@@ -31,19 +30,6 @@ interface TenantTableFile {
   /** The statements after `create table`, in order, exactly as `executableStatementsOf` returns them. */
   readonly statementsAfterTheTable: readonly string[];
   readonly tableStatement: string;
-}
-
-function rowSecurityStatements(
-  fileNumber: string,
-  table: string,
-): readonly string[] {
-  return [
-    `do $$ begin if exists (select 1 from pg_policy where polrelid = '${table}'::regclass and polname <> 'organization_isolation') then raise exception '${fileNumber}: ${table} holds a policy other than organization_isolation'; end if; end $$`,
-    `alter table ${table} enable row level security`,
-    `alter table ${table} force row level security`,
-    `drop policy if exists organization_isolation on ${table}`,
-    `create policy organization_isolation on ${table} as permissive for all to public using (organization_id = ${ORGANIZATION_EXPRESSION}) with check (organization_id = ${ORGANIZATION_EXPRESSION})`,
-  ];
 }
 
 const USAGE_FILE: TenantTableFile = {
@@ -58,7 +44,7 @@ const USAGE_FILE: TenantTableFile = {
     "primary key (organization_id, account_id, day) )",
   statementsAfterTheTable: [
     "create index if not exists daily_allowance_usage_organization_day on daily_allowance_usage (organization_id, day)",
-    ...rowSecurityStatements("0061", "daily_allowance_usage"),
+    ...rowSecurityStatements(61, "daily_allowance_usage"),
   ],
 };
 
@@ -73,10 +59,7 @@ const PASS_FILE: TenantTableFile = {
     "expires_at timestamptz not null constraint account_premium_passes_expires_at_in_range " +
     "check (expires_at >= '2000-01-01 00:00:00+00' and expires_at < '10000-01-01 00:00:00+00'), " +
     "updated_at timestamptz not null default now(), primary key (organization_id, account_id) )",
-  statementsAfterTheTable: rowSecurityStatements(
-    "0062",
-    "account_premium_passes",
-  ),
+  statementsAfterTheTable: rowSecurityStatements(62, "account_premium_passes"),
 };
 
 const TENANT_TABLE_FILES: readonly TenantTableFile[] = [USAGE_FILE, PASS_FILE];
@@ -99,15 +82,6 @@ function migrationNamed(fileName: string): MigrationFile {
   const found = migrations.find((candidate) => candidate.fileName === fileName);
   if (found === undefined) throw new Error(`no migration named ${fileName}`);
   return found;
-}
-
-function headerOf(sql: string): string {
-  return sql
-    .split("\n")
-    .filter((line) => line.startsWith("--"))
-    .map((line) => line.replace(/^--\s?/, ""))
-    .join(" ")
-    .replace(/\s+/g, " ");
 }
 
 function withSqlOf(file: MigrationFile, sql: string): readonly MigrationFile[] {

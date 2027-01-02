@@ -13,6 +13,12 @@ export const TENANT_TABLES_BY_FAMILY = {
   ...M18_TENANT_TABLES_BY_FAMILY,
   settings: ["organization_settings"],
   entitlements: ["daily_allowance_usage", "account_premium_passes"],
+  billing: [
+    "credit_ledger_entries",
+    "credit_balances",
+    "payment_intents",
+    "provider_events",
+  ],
 } as const;
 
 export const TENANT_TABLES: readonly string[] = Object.values(

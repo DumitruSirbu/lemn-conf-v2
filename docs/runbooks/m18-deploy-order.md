@@ -23,6 +23,10 @@ of M23*, not here.
 section *For `0061_create_daily_allowance_usage.sql` and `0062_create_account_premium_passes.sql` (M21 wave W3)*, not
 here. It is apply, then grant, then merge.
 
+**Sent here by `migrate:attended-pending-check` for `0064` to `0067`? (2027-01-01)** Their order is in the same runbook,
+section *For `0064_create_credit_ledger_entries.sql`, `0065_create_credit_balances.sql` and the two payment tables (M22
+wave W2)*, not here. It is merge, then apply, then grant.
+
 ## How to read this runbook
 
 - Every refusal is a sentence that begins **Stop**. Where one applies and its condition is not met, do not run the next
@@ -132,7 +136,8 @@ was lost or moved**, except where the application itself deletes. New rows are e
 not one, and a soft delete such as `deleted_by_client_at` or `revoked_at` is not a row delete); else it is **exact** if
 it has a creation timestamp written once, else **weaker**. The table below is the classification, with the file and line
 of each delete. This table is M18's 27 and is frozen. A tenant table a later milestone adds (`organization_settings`,
-`0057`; `daily_allowance_usage`, `0061`; `account_premium_passes`, `0062`) is not classified here and no test fails for it; a new delete on one of the 27 is still read against this table.
+`0057`; `daily_allowance_usage`, `0061`; `account_premium_passes`, `0062`; `credit_ledger_entries`, `0064`;
+`credit_balances`, `0065`; `payment_intents`, `0066`; `provider_events`, `0067`) is not classified here and no test fails for it; a new delete on one of the 27 is still read against this table.
 
 <!-- begin m3-classes -->
 
@@ -375,7 +380,9 @@ transaction. Quote its output and its duration. Do not run it twice in parts.
    `policy_count` 1. Any other row is a table that has row security or a policy and is not in `0054`'s list.
    On a database that also holds a later file, the query returns one more row for each later table it holds, each with
    `is_listed` false: `organization_settings` (`0057`, M23), `daily_allowance_usage` (`0061`, M21) and
-   `account_premium_passes` (`0062`, M21; `0063` adds no table, so 62 or later reads the same). At ledger 60 that is one more row, and at ledger 62 it is three more. Each
+   `account_premium_passes` (`0062`, M21; `0063` adds no table), `credit_ledger_entries` (`0064`, M22),
+   `credit_balances` (`0065`, M22), `payment_intents` (`0066`, M22) and `provider_events` (`0067`, M22). At ledger 60
+   that is one more row, and at ledger 62 it is three more. At ledger 67 it is seven more. Each
    such table is forced by its own file and is judged by that file's own post-check
    (`docs/runbooks/m18-break-glass.md`, the later-tables section), not by this list.
 

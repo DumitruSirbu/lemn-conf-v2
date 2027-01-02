@@ -1,4 +1,4 @@
-// Offline: the 30 inserts that W9-2's owner arm sends (no-default.live.test.ts) each name their table and no organization, and they cover the 30 listed tenant tables both ways. The live arm asserts a not-null refusal on `organization_id`, which is only a finding if the statement was the one it was meant to be.
+// Offline: the 34 inserts that W9-2's owner arm sends (no-default.live.test.ts) each name their table and no organization, and they cover the 34 listed tenant tables both ways. The live arm asserts a not-null refusal on `organization_id`, which is only a finding if the statement was the one it was meant to be.
 import { describe, expect, it } from "vitest";
 
 import {
@@ -13,7 +13,7 @@ describe("the inserts that omit organization_id (W9-2)", () => {
 
   it("are one per tenant table, in the hand-written list's order, both ways", () => {
     expect(inserts.map(({ table }) => table)).toEqual([...TENANT_TABLES]);
-    expect(inserts).toHaveLength(30);
+    expect(inserts).toHaveLength(34);
   });
 
   it.each(inserts)(
@@ -28,7 +28,7 @@ describe("the inserts that omit organization_id (W9-2)", () => {
     },
   );
 
-  it("are the role's probe statements cut of their organization for the 23 tables the role can insert into: the column and the value are gone and nothing else", () => {
+  it("are the role's probe statements cut of their organization for the 27 tables the role can insert into: the column and the value are gone and nothing else", () => {
     for (const { table, statement: probe } of INSERT_STATEMENTS) {
       const cut = inserts.find((entry) => entry.table === table)?.statement;
       const named = probe("7");

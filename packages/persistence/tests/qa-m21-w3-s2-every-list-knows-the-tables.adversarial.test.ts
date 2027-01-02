@@ -9,10 +9,11 @@ import { TENANT_TABLES_ADDED_AFTER_M18 } from "./support/tenant-tables.js";
 
 /**
  * M21 W3 slices S2b and S2d, adversarial (no database): a sweep of the repository for any file that lists M18's tenant
- * tables and does not know the two M21 tables, which a plan's own list of files cannot catch. A file that names twelve
- * or more of the 27 tables is a list, a census, a runbook or a fixture of them. It must name both new tables, or take
- * them from a helper that does, or be one of the files below, each of which is M18's own frozen record or a document of
- * history. A new file that lists the tables and omits the new ones turns this red and is added to neither side by hand.
+ * tables and does not know a table added after M18, which a plan's own list of files cannot catch. A file that names
+ * twelve or more of the 27 tables is a list, a census, a runbook or a fixture of them. It must name every later table,
+ * or take them from a helper that does, or be one of the files below, each of which is M18's own frozen record or a
+ * document of history. A new file that lists the tables and omits a later one turns this red and is added to neither
+ * side by hand.
  */
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const LIST_THRESHOLD = 12;
@@ -33,9 +34,7 @@ const SKIPPED_DIRECTORIES = new Set([
   "migrations",
 ]);
 const TEXT_FILE = /\.(ts|tsx|mjs|js|sql|md|yml|yaml|json|sh)$/;
-const NEW_TABLES = TENANT_TABLES_ADDED_AFTER_M18.filter(
-  (table) => table !== "organization_settings",
-);
+const NEW_TABLES = TENANT_TABLES_ADDED_AFTER_M18;
 /** What a list takes its tables from: a file that imports one of these inherits the new tables. */
 const DERIVING_IMPORTS = [
   "entitlement-table-plants",
@@ -45,7 +44,7 @@ const DERIVING_IMPORTS = [
 ];
 
 /**
- * Files that name twelve or more of M18's tables and are right not to know the M21 ones, each for its own reason, read
+ * Files that name twelve or more of M18's tables and are right not to know the later ones, each for its own reason, read
  * in this tree on 2026-12-26 (the plan's D10 "Checked and unchanged" names only some of them):
  * - M18's frozen records, plans and rehearsals of its own 27 tables: `m18-tables.ts`, `m18-contract-catalogue.ts`,
  *   `m18-rehearsal-plants.ts`, `m18-rehearsal-plants-before-d10.ts`, `m18-key-opening-cases.ts` (global keys M18
@@ -77,7 +76,7 @@ const M18_FROZEN_OR_HISTORICAL = new Set([
   "packages/persistence/src/staff-fixtures-for-tests.ts",
 ]);
 
-describe("every list of M18's tenant tables knows the two M21 tables", () => {
+describe("every list of M18's tenant tables knows every table added after M18", () => {
   const lists = filesNamingManyTenantTables();
 
   it("finds the lists the plan names, so the sweep is reading the right tree", () => {
@@ -95,7 +94,7 @@ describe("every list of M18's tenant tables knows the two M21 tables", () => {
     );
   });
 
-  it("finds no list that omits either new table, except M18's own frozen records", () => {
+  it("finds no list that omits a table added after M18, except M18's own frozen records", () => {
     const unaware = lists
       .filter(({ path, text }) => !knowsTheNewTables(path, text))
       .map(({ path }) => path)
@@ -115,7 +114,7 @@ describe("every list of M18's tenant tables knows the two M21 tables", () => {
     }
   });
 
-  it("bites: a list of the 27 that names neither new table is found unaware", () => {
+  it("bites: a list of the 27 that names none of the later tables, or only one, is found unaware", () => {
     const text = M18_TENANT_TABLES.join("\n");
 
     expect(knowsTheNewTables("a/new-list.ts", text)).toBe(false);

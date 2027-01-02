@@ -173,6 +173,48 @@ export {
   FakeDailyAllowanceStore,
   FakeDailyAllowanceTables,
 } from "./fake-daily-allowance-store.js";
+// The per-account credit ledger, the only credit balance.
+export { CreditLedgerStoreError } from "./credit-ledger-store.js";
+export type {
+  CreditLedgerOperation,
+  CreditLedgerRefusalCode,
+  CreditLedgerStore,
+  CreditReversalOutcome,
+  CreditReversalRequest,
+  CreditSpendOutcome,
+  CreditSpendRequest,
+  CreditWriteOutcome,
+  StoredCreditEntry,
+  StoredCreditSpend,
+} from "./credit-ledger-store.js";
+export { FakeBillingTables } from "./fake-billing-tables.js";
+export type {
+  FakeBillingAccount,
+  FakeEventKey,
+  FakeIntentKey,
+  FakeLedgerAppend,
+} from "./fake-billing-tables.js";
+export { FakeCreditLedgerStore } from "./fake-credit-ledger-store.js";
+export { NeonCreditLedgerStore } from "./neon-credit-ledger-store.js";
+// Payment intents and the provider events that settle them, the only source of a grant.
+export { PaymentIntentStoreError } from "./payment-intent-store.js";
+export type {
+  AttachOutcome,
+  CreateIntentOutcome,
+  IntentMove,
+  MoveOutcome,
+  PaymentAttachment,
+  PaymentIntentOperation,
+  PaymentIntentRequest,
+  PaymentIntentStore,
+  SettlementKind,
+  SettlementOutcome,
+  SettlementReading,
+  StoredPaymentIntent,
+  UnledgeredStatus,
+} from "./payment-intent-store.js";
+export { NeonPaymentIntentStore } from "./neon-payment-intent-store.js";
+export { FakePaymentIntentStore } from "./fake-payment-intent-store.js";
 // The expiry of an account's premium pass.
 export {
   NO_PREMIUM_PASS,

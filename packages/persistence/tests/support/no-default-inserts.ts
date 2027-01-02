@@ -55,7 +55,7 @@ const HAND_WRITTEN_INSERTS: Readonly<Record<string, string>> = {
 
 /**
  * For each tenant table, in `TENANT_TABLES` order, an insert that does not name `organization_id` and is shaped to pass
- * every other not-null and check, so that the organization is the only thing that can be missing. The 23 tables the
+ * every other not-null and check, so that the organization is the only thing that can be missing. The 27 tables the
  * application role can insert into are the role's probe statements with the organization's column and value cut out;
  * the five singletons, `organization_settings` and `account_premium_passes` are written out above.
  */

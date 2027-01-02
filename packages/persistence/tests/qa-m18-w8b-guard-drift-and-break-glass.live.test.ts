@@ -1,4 +1,4 @@
-// Live, as the database owner, after migration 0054 (M18 W8b adversarial QA): 0054's drift guard against the four policy drifts the shipped file proves nothing about (restrictive, role-scoped, `using` only, `for select`), the break-glass generator and the deploy-order catalogue query run as written against a planted extra table, a listed table that lost its row security and a table that is enabled but not forced, and the whole disable followed by the re-enable of 0054's text and, for each later table the database holds (0057's, 0061's and 0062's), of that file's text. The generator is also run with each later table absent and with the two M21 tables absent together (dropped inside the rolled-back transaction), which is a database at 0054 to 0056 and one at 0057 to 0060. The owner holds BYPASSRLS, so nothing here shows the policy working on rows: it shows what the catalogue says and what the runbooks' SQL does with it. Every write is in a transaction that is always rolled back, and the last test shows the catalogue as it was found.
+// Live, as the database owner, after migration 0054 (M18 W8b adversarial QA): 0054's drift guard against the four policy drifts the shipped file proves nothing about (restrictive, role-scoped, `using` only, `for select`), the break-glass generator and the deploy-order catalogue query run as written against a planted extra table, a listed table that lost its row security and a table that is enabled but not forced, and the whole disable followed by the re-enable of 0054's text and, for each later table the database holds (0057's, 0061's, 0062's and 0064's to 0067's), of that file's text. The generator is also run with the later tables absent that an earlier ledger level lacks (dropped inside the rolled-back transaction): all seven at 54 to 56, the six of M21 and M22 at 57 to 60, five at 61, the four billing tables at 62 and 63, and those not yet created at 64, 65 and 66. The owner holds BYPASSRLS, so nothing here shows the policy working on rows: it shows what the catalogue says and what the runbooks' SQL does with it. Every write is in a transaction that is always rolled back, and the last test shows the catalogue as it was found.
 import type { Client } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -72,18 +72,69 @@ const LATER_TABLES: readonly LaterTable[] = [
       "packages/persistence/src/migrations/0062_create_account_premium_passes.sql",
     heading: "##### `0062`: `account_premium_passes`",
   },
+  {
+    table: "credit_ledger_entries",
+    migrationPath:
+      "packages/persistence/src/migrations/0064_create_credit_ledger_entries.sql",
+    heading: "##### `0064`: `credit_ledger_entries`",
+  },
+  {
+    table: "credit_balances",
+    migrationPath:
+      "packages/persistence/src/migrations/0065_create_credit_balances.sql",
+    heading: "##### `0065`: `credit_balances`",
+  },
+  {
+    table: "payment_intents",
+    migrationPath:
+      "packages/persistence/src/migrations/0066_create_payment_intents.sql",
+    heading: "##### `0066`: `payment_intents`",
+  },
+  {
+    table: "provider_events",
+    migrationPath:
+      "packages/persistence/src/migrations/0067_create_provider_events.sql",
+    heading: "##### `0067`: `provider_events`",
+  },
 ];
 const LATER_TABLE_NAMES: readonly string[] = LATER_TABLES.map(
   ({ table }) => table,
 );
 
-/** The later tables a database can lack, by ledger level: 54 to 56 holds none, 57 to 60 only the settings table. */
+/** The later tables a database lacks, by ledger level. Each file commits alone, so every level between is real. */
 const ABSENT_SETS: readonly (readonly string[])[] = [
-  ["organization_settings"],
-  ["daily_allowance_usage"],
-  ["account_premium_passes"],
-  ["daily_allowance_usage", "account_premium_passes"],
+  // 54 to 56: before `0057`.
   LATER_TABLE_NAMES,
+  // 57 to 60: before `0061`.
+  [
+    "daily_allowance_usage",
+    "account_premium_passes",
+    "credit_ledger_entries",
+    "credit_balances",
+    "payment_intents",
+    "provider_events",
+  ],
+  // 61: before `0062`.
+  [
+    "account_premium_passes",
+    "credit_ledger_entries",
+    "credit_balances",
+    "payment_intents",
+    "provider_events",
+  ],
+  // 62 and 63: before `0064`; `0063` adds no table.
+  [
+    "credit_ledger_entries",
+    "credit_balances",
+    "payment_intents",
+    "provider_events",
+  ],
+  // 64: before `0065`.
+  ["credit_balances", "payment_intents", "provider_events"],
+  // 65: before `0066`.
+  ["payment_intents", "provider_events"],
+  // 66: before `0067`.
+  ["provider_events"],
 ];
 const POLICY_EXPRESSION =
   "(organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint))";

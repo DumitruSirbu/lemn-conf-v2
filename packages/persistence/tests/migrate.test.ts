@@ -138,6 +138,10 @@ const ALL_MIGRATION_FILE_NAMES = [
   "0061_create_daily_allowance_usage.sql",
   "0062_create_account_premium_passes.sql",
   "0063_organization_settings_revision_and_shop_phone.sql",
+  "0064_create_credit_ledger_entries.sql",
+  "0065_create_credit_balances.sql",
+  "0066_create_payment_intents.sql",
+  "0067_create_provider_events.sql",
 ];
 
 /**
@@ -164,7 +168,7 @@ const FILES_BEFORE_THE_DEFAULT_DROP = readMigrationFiles().filter(
   (migration) => migration.fileName < ORGANIZATION_DEFAULT_DROP_FILE_NAME,
 );
 
-/** The file that drops the defaults and every later one (`0063` today): what a run applies after the files above. */
+/** The file that drops the defaults and every later one (`0067` today): what a run applies after the files above. */
 const FILES_FROM_THE_DEFAULT_DROP = readMigrationFiles().filter(
   (migration) => migration.fileName >= ORGANIZATION_DEFAULT_DROP_FILE_NAME,
 );
@@ -178,7 +182,7 @@ describe("this file's expectations match the migrations on disk", () => {
     );
   });
 
-  it("forgets only from 0036, and the file that drops the defaults is followed only by 0056 to 0063", () => {
+  it("forgets only from 0036, and the file that drops the defaults is followed only by 0056 to 0067", () => {
     const files = readMigrationFiles();
 
     expect(SEEDLESS_FILES[0]?.fileName).toBe(FIRST_SEEDLESS_FILE_NAME);
@@ -192,8 +196,12 @@ describe("this file's expectations match the migrations on disk", () => {
       "0061_create_daily_allowance_usage.sql",
       "0062_create_account_premium_passes.sql",
       "0063_organization_settings_revision_and_shop_phone.sql",
+      "0064_create_credit_ledger_entries.sql",
+      "0065_create_credit_balances.sql",
+      "0066_create_payment_intents.sql",
+      "0067_create_provider_events.sql",
     ]);
-    expect(SEEDLESS_FILE_NAMES.slice(-9)).toEqual(
+    expect(SEEDLESS_FILE_NAMES.slice(-13)).toEqual(
       FILES_FROM_THE_DEFAULT_DROP.map((file) => file.fileName),
     );
     expect(FILES_BEFORE_THE_DEFAULT_DROP).toHaveLength(

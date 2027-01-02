@@ -450,6 +450,8 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
 **Note 2026-12-12: the `FOR UPDATE` premise above is overtaken.** M18 W0 kept the Neon HTTP `sql.transaction` (ADR 0197, note of 2026-12-11), so the interactive form this entry depends on was not built. [ADR 0200](../decisions/0200-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) decision 4 makes each ledger write **one SQL statement** that locks the balance row inside the statement, inserts only when the balance covers the entry, and returns a row naming its outcome; `judgeCreditEntry` is the precheck and the statement re-asserts it. This is an inference, and M22 W2's live concurrency cases (W2-3, W2-4, W2-8) are its falsifiers. Credit lots stay deferred (backlog 357). Planned as [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) W1 (domain rules) and W2 (tables). Owner: M22.
 
+**Note 2026-12-31: "`judgeCreditEntry` is the precheck" above is withdrawn** (ADR 0200, note of 2026-12-31 (W2), item 1; M22 §12.2 D9): the store sends no precheck and re-reads the key before refusing a spend. The falsifiers are now W2-3, W2-4 (at a balance equal to the amount), W2-8 and W2-13 (M22 §12.4).
+
 ## 354. Consumer editor without prices, consumer accounts, English — RECORDED 2026-12-11 (platform roadmap, P4)
 
 **What.** Organization 1's editor hides every price surface; consumers register in organization 1; a worldwide product needs at least English (locales are `ro` and `ru` [src]; ADR 0095 amendment). **Blocked by.** OD-12; gate G4 before launch. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.

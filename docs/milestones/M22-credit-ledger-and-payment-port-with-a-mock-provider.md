@@ -1,5 +1,10 @@
 # M22 — Credit ledger and payment port, with a mock provider (roadmap §0, L5)
 
+> **Update 2026-12-31 (W2): W2 was re-planned against HEAD `ade13b37`** (branch `claude/m22-w2-plan`, which holds
+> W3a): read §12 before §3's executor bullet, §4's W2 row, §5.1's precheck ruling, §5.2, §6's W2 row, §7 W2, §9 and
+> §10, which it supersedes where they disagree. W2 is five dispatches; the first needs no database and no migration
+> number, the other four wait for M20 W4's migration to be on `main` (§12.2 D17).
+>
 > **Update 2026-12-31: W1 is on `main`** (`b5f2d9fc` is an ancestor of `origin/main` [git, run 2026-12-31]); the
 > "unmerged" below is history. **W3a was re-planned against HEAD `d009b81f`** (branch
 > `claude/m22-w3a-payment-routing`): read §11 before §2's bullet on the mock in production, §3's bullet on the
@@ -79,9 +84,12 @@ reconciliation (P2, backlog 342), the legal pages and gate G4 (backlog 369).
   ADR 0197's note of 2026-12-11 records the decision to keep the Neon HTTP driver (S0.2–S0.4). So `select … for
   update` followed by a decision in JavaScript and a second write is **not available**; backlog 355's *"spending
   needs `FOR UPDATE` … depends on the executor's interactive form"* rests on a form M18 did not build.
+  *Corrected 2026-12-31 (§12.1 T1): still true, but the cited lines moved, and each call now names its isolation and
+  repeat policy.*
 - **W0's measured constraints** [doc: ADR 0197 note of 2026-12-11]: an upsert whose conflict target lists
   `organization_id` needs a column grant (S0.4); a **targeted** `on conflict … do nothing` was **not measured**; a
-  retried committed scoped write left one row under a per-organization key with `do nothing` (S0.7).
+  retried committed scoped write left one row under a per-organization key with `do nothing` (S0.7). *Corrected
+  2026-12-31 (§12.1 T2): a targeted `do nothing` was measured in M18 W8b, and W2-5 is retired.*
 - **Precedent for refusing a fake in production.** `apps/web/src/lib/server/price-stores.ts:55-64`: the fake price
   stores are vetoed by the deployment environment variable, *"production is the choice that refuses to price"*. The
   mock's startup refusal follows that shape (W3a). *Corrected 2026-12-31 (§11.1 S3): that veto treats any
@@ -100,7 +108,7 @@ reconciliation (P2, backlog 342), the legal pages and gate G4 (backlog 369).
 | Piece | Waits on | Why |
 | --- | --- | --- |
 | W1 (domain) | Nothing | Pure |
-| W2 (tables) | M18 W3 (executor, done on its branch); M18's migrations through its last (`0055`) in the tree, so W2's are numbered and applied after the policies and the default drop; M18 W4b (accounts per organization) | Ledger rows belong to an account inside one organization and are born in M18's end state (M21 §6.7). The dependency is migration order and the executor, not W9's test code |
+| W2 (tables) | M18 W3 (executor, done on its branch); M18's migrations through its last (`0055`) in the tree, so W2's are numbered and applied after the policies and the default drop; M18 W4b (accounts per organization). *Superseded 2026-12-31 by §12.2 D17: all of M18 is met; W2-A waits on nothing; W2-B to W2-E wait for M20 W4's migration on `main`* | Ledger rows belong to an account inside one organization and are born in M18's end state (M21 §6.7). The dependency is migration order and the executor, not W9's test code |
 | W3a (routing, packs, refusal) | W1 | Configuration and a startup check; no table |
 | W3b (routes) | W2, W3a; M18 W3 (resolver), W4b (sessions) | The callback resolves its organization by host and writes under it |
 | W4 (reconciliation) | W3b; M18's job iteration pattern (ADR 0197 d11) | Iterates consumer organizations under their own context |
@@ -124,7 +132,11 @@ three). A grant always appends and pays debt first by arithmetic.
 - **`judgeCreditEntry` needs the account's full ledger.** Replay, conflict, the named grant of a reversal and the
   balance are all judged from it; a partial ledger (say, the last N entries) can answer `append` where the full one
   answers `IDEMPOTENCY_CONFLICT` or `UNKNOWN_GRANT`. W2 therefore uses it as a precheck over a full read, and the
-  statement re-asserts (§5.2).
+  statement re-asserts (§5.2). *Narrowed 2026-12-31 (§12.2 D9): the Neon store sends no precheck; the statement
+  judges the balance and the grant, `isSameCreditEntry` judges a key already held, and `judgeCreditEntry` is the
+  fake's judge, held equal to the statement by one contract suite.* *Corrected 2026-12-31 (coordinator, W2-A, §12.8):
+  `judgeCreditEntry` is the fake's judge of new reversals only; the fake judges a held key with `isSameCreditEntry` and
+  a spend on the balance row.*
 - **Malformed input is refused, not thrown.** A key or credit amount that is not a string or a number (input from an
   untyped boundary) answers `INVALID_IDEMPOTENCY_KEY` or `INVALID_CREDITS`; an unknown kind answers `INVALID_KIND`.
 - **`isSameCreditEntry(a, b)` is exported**: the one definition of "identical" (kind, credits, `reversesKey`) that
@@ -134,6 +146,10 @@ three). A grant always appends and pays debt first by arithmetic.
   (int8), and W2 states how an overflow is refused.
 
 ### 5.2 Persistence (W2)
+
+*Superseded 2026-12-31 where it disagrees with §12.2 (D9 to D16): the outcome set, the re-read rule, the
+reversal's targetless conflict, the grant read from the intent, the intent's transitions (D12 adds `pending →
+refunded`), the column shapes and the grants. The text below is kept as written.*
 
 Four tenant tables, born in M18's end state (M21 §6.7's rule: `organization_id` not null with no default, a foreign
 key, forced RLS with ADR 0197 d2's policy, keys led by `organization_id`, stores under the scoped executor):
@@ -250,7 +266,8 @@ also true on a replay. Two rules follow.
 
 ### 5.7 Handed over from M21 (copied 2026-12-28, when its plans were archived)
 
-M21 is merged and live (`b5eaa554`). Its plans left these to W5, which writes the first premium pass:
+M21 is merged and live (`b5eaa554`). Its plans left these to W5, which writes the first premium pass (*four more,
+found at HEAD on 2026-12-31, are in §12.6*):
 
 - **Bound `expires_at` when writing it.** The database check allows `'2000-01-01'` up to before `'10000-01-01'` only.
 - **Passes need a backup.** No nightly export covers `account_premium_passes` or `daily_allowance_usage`.
@@ -268,7 +285,7 @@ M21 is merged and live (`b5eaa554`). Its plans left these to W5, which writes th
 | Wave | Items | Production files | Reading | Tier | Depends |
 | --- | --- | --- | --- | --- | --- |
 | **W1 Ledger rules, port, mock** (dispatched 2026-12-12 from the coordinator's design, concurrently with this plan) | (1) credit amount and key rules; (2) `CreditEntry`, `balanceOf`, `isInDebt`; (3) `judgeCreditEntry` and its codes; (4) the port types and `ProviderEventVerifier`; (5) `createMockPaymentProvider` with its verifier | `src/billing/credit-rules.ts`, `credit-ledger.ts`, `judge-credit-entry.ts`, `payment-gateway.ts`, `mock-payment-gateway.ts` (+ the folder index) | This plan §2, §5.1, §5.3; the coordinator's design spec (M22 W1 section); ADR 0200; roadmap §3 *P3's payment port*; backlog 351, 355, 383 | Full | Nothing |
-| **W2 Ledger and payment tables** | (1) the four tables' migrations with their catalogue and privilege tests; (2) the spend, grant and reversal statements (§5.2) and the ledger store; (3) the intent and event stores; (4) fakes and contracts, two-organization case included; (5) the live falsifiers of §7 W2 on M18's test database | 4 migrations (excess, declared), `credit-ledger-statements.ts`, `neon-credit-ledger-store.ts`, `payment-intent-statements.ts`, `neon-payment-intent-store.ts`, the fake | §5.2; M18 §5.2 (statement rule), W8b, W9; ADR 0197 d2, d9–d12 and its W0 note (S0.4, S0.7); ADR 0006, 0145, 0146, 0151; `scoped-executor.ts`; `application-role-privileges.test.ts`; the grants runbook | Full (security reviewer added) | W1; M18 W3, W4b; M18's migrations through `0055` in the tree |
+| **W2 Ledger and payment tables** — *superseded 2026-12-31 by §12.3 (five dispatches, W2-A to W2-E, with corrected files and reading; M18's archived plans are not read)* | (1) the four tables' migrations with their catalogue and privilege tests; (2) the spend, grant and reversal statements (§5.2) and the ledger store; (3) the intent and event stores; (4) fakes and contracts, two-organization case included; (5) the live falsifiers of §7 W2 on M18's test database | 4 migrations (excess, declared), `credit-ledger-statements.ts`, `neon-credit-ledger-store.ts`, `payment-intent-statements.ts`, `neon-payment-intent-store.ts`, the fake | §5.2; M18 §5.2 (statement rule), W8b, W9; ADR 0197 d2, d9–d12 and its W0 note (S0.4, S0.7); ADR 0006, 0145, 0146, 0151; `scoped-executor.ts`; `application-role-privileges.test.ts`; the grants runbook | Full (security reviewer added) | W1; M18 W3, W4b; M18's migrations through `0055` in the tree |
 | **W3a Routing, packs, refusal** — *superseded 2026-12-31 by §11.3 (two dispatches, corrected files and reading)* | (1) the domain routing function and the merchant-of-record refusal; (2) the routing table and packs as validated configuration; (3) the startup refusal of `mock` in production; (4) the staging HMAC signer for the mock; (5) the gateway instance module that builds adapters from the table | `src/billing/route-payment.ts` (domain), `apps/web/src/lib/server/payments/payment-configuration.ts`, `payment-gateway-instance.ts`, `mock-signer.ts`, `refuse-mock-in-production.ts` | §5.3; ADR 0200 d5–d7; roadmap §3, OD-2 (c); `price-stores.ts:40-90`; `best-practices/environments-and-resources.md` | Full (security reviewer added) | W1 |
 | **W3b Checkout and callback** | (1) `POST` checkout: signed-in organization-1 account, pack id, intent row first, then `startCheckout`; (2) the provider callback: raw body, verify, then one batch (dedupe, transition, grant); (3) the mock's hosted page, staging only; (4) the return page reads the intent, never grants; (5) responses and failure logs (ADR 0146) | 2 route handlers, the mock page, `lib/server/payments/handle-provider-event.ts`, `start-checkout.ts` | §5.2 *The callback batch*, §5.4; ADR 0200 d2–d4; ADR 0146, 0155, 0197 d6; M18 §7 W3 amendment (S6) and rulings; research 06 §7.4 | Full (security reviewer added) | W2, W3a, M18 W3, W4b |
 | **W4 Reconciliation** | (1) the job over pending and unknown intents through `fetchPayment`; (2) the shared transition and grant path; (3) the balance-versus-ledger report; (4) the cron route and its auth (`cron-auth.ts`); (5) failure on empty organization lists and context mismatch | `lib/server/payments/reconcile-payments.ts`, the cron route, the persistence read for stale intents | §5.5; ADR 0197 d11; M18 §7 W1b T-4 (job shape); roadmap §3 *Reconciliation job*; backlog 306 (crons on a new host) | Full | W3b |
@@ -329,6 +346,10 @@ W3a, W3b, W5):** ADR 0200 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate)
   `bigint` columns and its refusal (§5.1).
 
 ### W2 Ledger and payment tables
+
+*Superseded 2026-12-31 by §12.4.* QA and review test §12.4, not the nine criteria below: as written, W2-4 used a
+balance that hides the same-key race (§12.1 T11 a), W2-2's four outcomes cannot express a reversal's refusals, and
+W2-5 measures what M18 W8b already measured.
 
 - **W2-1 (born scoped, append-only).** Catalogue query: the four tables have `organization_id` not null with no
   default, a foreign key to `organizations` and none to `accounts`, forced RLS with ADR 0197 d2's policy;
@@ -415,7 +436,9 @@ production on the next merge to `main`; QA and review test §11.4, not the three
 
 - **The one-statement spend is an inference** about Postgres's locking inside a data-modifying CTE over the HTTP
   driver. W2-3 and W2-4 are its falsifiers, run live in W2; if either fails, W2 stops and the design returns here (the
-  alternative is a `pg`-shaped executor, ADR 0197 d7, with W0's reuse rule).
+  alternative is a `pg`-shaped executor, ADR 0197 d7, with W0's reuse rule). *Amended 2026-12-31 (§12.4, §12.5): the
+  falsifiers are W2-3, W2-4 (at a balance equal to the amount), W2-8 and W2-13, run as `app_m18` on the database of
+  D17; they run in W2-C and W2-E, before anything is pushed, and a red one stops W2 there.*
 - **Callbacks need a reachable organization-1 host**, which is gated (M18 §2 amendment, backlog 388). W3b is proved
   on fakes and mapped test hosts; staging's live arm waits for that gate and for L2.
 - **Append-only meets the right to erasure.** G4 requires self-serve delete (roadmap §3, gate G4) and W2-1 grants no
@@ -437,7 +460,8 @@ production on the next merge to `main`; QA and review test §11.4, not the three
 Per wave: paired suites run by QA and re-run by the coordinator with `rtk proxy`; the sabotage pairs (R6) — e.g.
 removing the balance predicate from the spend statement must turn W2-3 red, removing the dedupe insert must leave
 W3b-2 green only because the grant key holds (and removing both must turn it red). Live cases on M18's test database
-only (ADR 0006). At the close: `pnpm ci:local`, the test audit, and the scribe's updates to STATUS, ADR 0200's status
+only (ADR 0006). *Corrected 2026-12-31: M18's test databases were dropped on 2026-12-25; W2's live cases run on the
+database of §12.2 D17, and W2's sabotage pairs are §12.5.* At the close: `pnpm ci:local`, the test audit, and the scribe's updates to STATUS, ADR 0200's status
 and backlog 351, 355 and 383. Each of the three already carries a dated note of 2026-12-12 pointing here, 355's saying
 that its `FOR UPDATE` premise is overtaken by ADR 0200 d4. At the close each is resolved or narrowed to what M22 left
 open.
@@ -720,3 +744,624 @@ fixes); `25178c0e` is the plan amendment.
 - **Not done:** test audit (owed at milestone close). W2 waits because migration 0063 belongs to M20; W3b, W4, W5 not started.
 - **Payments stay off everywhere.** After W3b, and after confirming which database Preview uses, the owner adds
   `PAYMENT_PROVIDER` and `MOCK_PAYMENT_SIGNING_SECRET` on Preview only.
+
+## 12. Amendment 2026-12-31 — W2 re-checked at HEAD
+
+Re-read against HEAD `ade13b37` on branch `claude/m22-w2-plan`, which holds W3a; M18, M21 and M23 have merged since
+`35c64aa5`. Nothing of W2 was built, so every item below is a **plan defect or contract gap**, not an implementation
+defect. Where a doubt would have gone to the owner, the architect decided on its recommendation under the owner's
+delegation of design doubts (relayed by the coordinator, 2026-12-31); each such ruling is marked **[rec]** and the owner
+may overturn it (§12.7). ADR 0200 carries a dated note of the same day for D9 to D14 and D18. No SQL file is written by
+this amendment, and no database was read for it.
+
+### 12.1 What was stale
+
+- **T1. The executor.** It is still one batch per call over the Neon HTTP driver, with no interactive transaction, but
+  §3's lines moved: `ScopedDriver` is `scoped-executor.ts:22-29`, the executor `:147-219` [src]. Each call now takes
+  `ExecutionOptions` (`:122-129`): `repeat` (`any-transient` by default, `cold-start-only` or `never`;
+  `repeat-policy.ts:16-18`), `isolation` and `signal`; the statement scope carries `isRetry`. M21's allowance spend names
+  `cold-start-only` and `ReadCommitted` (`neon-daily-allowance-store.ts:49-51`), the first because its spend has no key.
+  Scheduled jobs use `openJobScopedExecutor`, whose guard aborts a transaction under the wrong context [doc: ADR 0197 note
+  of 2026-12-14, D1]; W4 needs it (§12.6).
+- **T2. W0's unmeasured targeted `do nothing` is overtaken.** M18 W8b measured `ON CONFLICT (id) DO NOTHING` on presets
+  as the application role after `0054`: no row, no error [doc: ADR 0197 note of 2026-12-15, W8b]. `0061`'s spend
+  upserts on the target `(organization_id, account_id, day)` as `app_designs`, which holds table-level `SELECT` there;
+  the privilege test plans it as the role (`application-role-privileges.test.ts:2120-2137`) [src], and it is live since
+  2026-12-28 [doc: STATUS §2, M21 row]. W0's rule (a target
+  naming `organization_id` needs `SELECT` on it) is met by a table-level `SELECT`. **W2-5 is retired**; its intent is
+  W2-14.
+- **T3. Migrations.** The ledger is at 62 on preview and production [doc: STATUS §1]. `0063` belongs to M20 [brief,
+  2026-12-31], and M20's W4, W5 and W6 each add migrations [doc: M20 §6]. **The runner refuses a hole in the folder**
+  (`migration-files.test.ts:102`), so a W2 file numbered past one fails every test that reads the folder: **no W2 SQL
+  file can exist in the tree before M20 W4's file is on `main`**. The shape to copy is M21's pair: attended, listed in
+  `ATTENDED_MIGRATIONS`, row security enabled and forced with `organization_isolation`, no default, an account-id shape
+  check, no foreign key to `accounts`, a frozen header that says *apply before the code that reads it* and whether the
+  table is in the nightly export [src: `0061`, `0062`, `attended-migrations.ts`].
+- **T4. Grants.** §5.2 granted only "insert and select" on the ledger and said nothing of the other three tables. A row
+  lock (`for update`) needs an `UPDATE` privilege on the locked table [inf: the PostgreSQL manual's locking clause, not
+  re-fetched for this amendment; W2-14's planning case falsifies it], and intents move three columns. The exact grants
+  are D15. Grants are owner steps written in the grants runbook (the `0061` and `0062` section, `:3503-3958`, is the
+  shape) and asserted exactly by the privilege test (`application-role-privileges.test.ts:2048-2161`, M21's cases).
+- **T5. Roles.** `app_provisioning` (ADR 0201) exists on neither preview nor production [doc: STATUS §1] but does on
+  test databases, and the privilege test has a "no privilege for the provisioning role" case per table (`:2139-2161`). A
+  new organization needs no ledger, balance, intent or event row, so the four tables get **no provisioning grant, no
+  seed and no `0060` trigger** (`0060`'s header: a table joins the guard only when a new organization needs a row in
+  it). The owner roles bypass row security, so **only an `app_m18` run is evidence of isolation or grants** [doc: ADR
+  0197 note of 2026-12-15, W8b].
+- **T6. The account model.** An account belongs to one organization and has a global 21-character random id (ADR 0197
+  d4, d10). `0061` and `0062` store `account_id text` with the check `^[A-Za-z0-9_-]{21}$` and no foreign key [src].
+  §4's and §5.2's citation of the archived M21 §6.7 is replaced by those two files.
+- **T7. Test databases.** "M18's test database" (§7, §10) was dropped on 2026-12-25 [doc: environments-and-resources,
+  *Databases dropped 2026-12-25*]. Local live suites use `lemn-conf-v2-staging`; since ADR 0208, CI's eight persistence
+  jobs migrate a database each and the e2e jobs migrate `lemn-conf-v2-staging`. So **the first push of a commit that
+  holds W2's files migrates all nine ahead of every other branch**, whose live tests then fail until they take the files
+  (ADR 0203's consequences, now nine databases wide). `lemn_conf_m21_test` exists at `0062`, is off the test-URL
+  allowlist, and `app_m18` reaches it [doc: environments-and-resources, *M21's test database*; STATUS §3; grants runbook
+  `:3509-3511`].
+- **T8. Registries a new tenant table joins** [src, by grep for `account_premium_passes`]:
+  `tests/support/tenant-tables.ts:11-16` (a family of its own, last); `tests/support/test-organizations.ts:125-126`
+  (cleanup); `tests/tenant-table-agreement.test.ts:50-51`; `tests/support/tenant-insert-probes.ts`;
+  `tests/support/no-default-inserts.ts`; `tests/support/tables-without-a-seeded-row.ts`;
+  `tests/rls-organization-isolation.application-role.test.ts`; `tests/provisioning-statements.test.ts:465`;
+  `tests/migration-files.test.ts`; `tests/migrate.test.ts`; `tests/attended-pending-check.test.ts`;
+  `application-role-privileges.test.ts`; and `docs/runbooks/m18-break-glass.md`'s `expected_later` list (`:184`), which
+  `tests/m18-break-glass-runbook.test.ts:633-660` reads from the files. All paths under `packages/persistence/` unless
+  named.
+- **T9. Reading lists.** §6's W2 row and QA line cite M18's archived plans (§5.2, W8b, W9), which must not be read. §12.3
+  replaces them with ADR 0197's decisions and dated notes.
+- **T10. W5's handover misses four facts** found at HEAD (§12.6).
+- **T11. Defects in §5.2's design**, found by re-reading it against `ReadCommitted`, the isolation every keyed write
+  here runs under (D14):
+  - **(a) A same-key race can answer `insufficient`.** After waiting on the balance row's lock, `for update` returns the
+    row's newest version, but the rest of the statement keeps its starting snapshot. With a balance of 1 and two spends
+    of 1 under one key, the loser sees a balance of 0 and no entry under the key, so it answers `insufficient` instead
+    of a replay. §7 W2-4 did not catch it because nothing fixed the balance at the amount.
+  - **(b) Reversals have no outcomes.** W2-2's four cannot say `UNKNOWN_GRANT`, `ALREADY_REVERSED` or
+    `REVERSAL_EXCEEDS_GRANT`. A targeted `on conflict (… idempotency_key)` also raises `23505` when the row conflicts
+    on the partial "one reversal per grant" index instead, since only the named arbiter is absorbed. That index also
+    lacked `account_id`, although keys are per account.
+  - **(c) The callback's transition had no money predicate.** Only the grant compared the event's money with the
+    intent's, so a mismatched event would mark the intent `succeeded` and grant nothing, forever.
+  - **(d) Two stores cannot share one transaction.** The callback batch writes the event, the intent and the ledger; one
+    `queryAll` call is one transaction, so one store method must own it.
+  - **(e) Overflow was deferred to W2 (§5.1) with no criterion,** and nothing said how an `int8` is read back:
+    `isCount` (`neon-row-guards.ts:12`) wants a number, and the driver hands `int8` back as text [inf: the repository
+    selects `revision::text` everywhere, e.g. `configuration-statements.ts:45`].
+  - **(f) A spend on an account with no balance row** locks nothing, so a statement built only on the lock returns no
+    row at all.
+  - **(g) Intent status has five values** (§5.2: `pending`, `succeeded`, `declined`, `unknown`, `refunded`), the
+    domain's `PAYMENT_STATUSES` four (no `unknown`, `payment-gateway.ts:4-9`); no type named the intent's.
+  - **(h) A callback can arrive before the provider payment id is stored.** `startCheckout` returns the id after the
+    intent is written (`CheckoutSession`, `payment-gateway.ts`), so storing it is a second write that a lost reply or a
+    fast provider can overtake.
+
+### 12.2 Decisions
+
+- **D9. One row, one outcome, and a re-read before any refusal of a spend [rec].** Every ledger statement returns
+  exactly one row naming its outcome. Spend: `appended` (balance after), `existing` (the stored entry, its `effect_ref`
+  included), `insufficient` (the balance read, `0` when no row exists, T11 f) or `raced` (the insert absorbed a conflict
+  on a key the snapshot did not hold). **After `insufficient` and after `raced`, the store reads the key once more in a
+  new statement**: an identical entry (`isSameCreditEntry`) is a replay, a different one `IDEMPOTENCY_CONFLICT`; after
+  `insufficient` with no entry, `INSUFFICIENT_CREDIT`; after `raced` with no entry, a store error, never success (T11 a).
+  The locking CTE is referenced by the insert's condition [inf: a `select` in `with` runs only as far as the outer query
+  reads it; falsified by §12.5's sabotage pair]. **No precheck:** the Neon store validates the input with W1's
+  `isValidCreditAmount` and `isValidIdempotencyKey`, sends one statement, and calls only `isSameCreditEntry` on the stored
+  entry. The fake judges with `judgeCreditEntry` over its full in-memory ledger, and one contract suite holds the two
+  equal. This narrows §5.1's coordinator ruling (dated note there). *Alternative:* the full-ledger precheck (rejected: a
+  read that grows with the account on every spend, and it cannot prevent the race it is a precheck for).
+- **D10. Reversals [rec].** Outcomes `appended`, `existing`, `unknown_grant` (the key names no entry or a spend),
+  `already_reversed`, `exceeds_grant` and `raced`. The insert is a **targetless** `on conflict do nothing`, so a conflict
+  on either unique index is absorbed and reported `raced` (M18 W4a's precedent, ADR 0197 note of 2026-12-13, R2). The
+  partial unique index is `(organization_id, account_id, reverses_key) where kind = 'reversal'`. A spend's insert is
+  targetless too, for one rule. A reversal locks the balance row first, like a spend, and may take the balance below
+  zero; nothing else may. **After `raced` and after `unknown_grant`** (the grant may have been written after the
+  statement's snapshot, behind the lock), the store re-reads, in one new statement, **both its own key and the
+  reversals of `reverses_key`**: its own key holding an identical entry is a replay, a different one
+  `IDEMPOTENCY_CONFLICT`; another reversal of that grant is `ALREADY_REVERSED`; after `unknown_grant`, a grant now
+  present makes the store send the reversal statement once more, and that answer is final (a second `unknown_grant` is
+  a store error); after `raced` with none of these, a store error; after `unknown_grant` with no grant, `UNKNOWN_GRANT`. D9's own-key re-read alone would answer a store error to the loser of
+  two reversals of one grant under different keys.
+- **D11. A grant's credits and account come only from the intent, and one store method settles an event [rec].** The
+  only grant builder takes an order reference, a provider, a provider payment id and money, **never a credit count or an
+  account**, and inserts from a `select` over `payment_intents` in the executor's organization `where status =
+  'succeeded'` and the id and money equal the event's. The callback batch is one method,
+  `settleProviderEvent(event)`, on the intent store, sent as one `queryAll` (T11 d): (1) the dedupe insert, targetless
+  `do nothing`; (2) the transition, `where` the source state is allowed (D12) **and the money equals the intent's** and
+  the stored provider payment id is null or equal (T11 c, h), setting it when null; (3) for `succeeded`, the grant
+  statement (one statement: the entry and the balance together, below); for `refunded` of an intent that was
+  `succeeded`, a reversal of the whole grant under `reversal:<provider>:<id>`; (4) a read of the intent's state after. A later statement of a transaction sees an earlier
+  one's writes, and `queryAll` answers each statement's rows, so the store tells what **this** call did from the rows
+  of (1) and (3) with no variable in the batch. Its outcomes: `granted`, `reversed`, `recorded` (a `declined` or
+  `pending` reading, or a `refunded` reading of an intent still `pending`, D12), `already-settled`, `no-intent`,
+  `money-mismatch`, `payment-id-mismatch`, `transition-refused`. **The grant's entry insert and its balance upsert are
+  one statement:** the upsert is a CTE fed by the insert CTE's `returning`, so a replay whose insert absorbed the
+  conflict returns no row to the upsert and credits nothing. As two statements, the upsert could not tell whether this
+  call inserted the entry. The reversal has the same one-statement shape. A provider payment id that another intent
+  holds raises `23505` on the global key; the whole
+  batch rolls back and the store answers `payment-id-taken` by the constraint's name (`ScopedExecutorError.constraint`,
+  `scoped-executor.ts:104-120`). Reconciliation (W4) reuses builders (2) and (3) without (1); W2 exports them for that.
+- **D12. The intent's status is its own domain type [rec].** `INTENT_STATUSES` = `pending`, `succeeded`, `declined`,
+  `unknown`, `refunded`, in a new pure file beside `payment-gateway.ts`, with `isAllowedIntentTransition(from, to)` true
+  exactly for `pending → succeeded | declined | unknown | refunded` and `succeeded → refunded`. `unknown → succeeded |
+  declined` is a person's manual step (§5.5) with no code path in L5, so the function answers false for it. **`pending
+  → refunded` is allowed, with no ledger entry** (outcome `recorded`): a refund reported before the success it undoes,
+  by an event or by W4's `fetchPayment` reading, must still move the intent, and a `succeeded` that arrives after it is
+  then `transition-refused` and grants nothing. Without it, money refunded first would be granted later, and a pending
+  intent read as `refunded` could never move. This corrects §5.2's transition list. The table's status check lists
+  exactly `INTENT_STATUSES`, and a text test holds them equal.
+- **D13. `int8` and overflow [rec].** `credit_balances.balance` is `bigint` with a named check
+  `credit_balances_balance_is_safe` (between −9,007,199,254,740,991 and 9,007,199,254,740,991); `payment_intents.amount_minor`
+  is `bigint` with the same bound and positive. Both are selected `::text` and parsed by one strict reader:
+  `^(0|-?[1-9][0-9]*)$` and `Number.isSafeInteger`, or a store error; never `Number(text)` unchecked (*Corrected
+  2026-12-31, coordinator: the first pattern, `^-?(0|[1-9][0-9]*)$`, accepted `-0`, which W2-11 refuses*). A write that
+  would cross the bound fails the check, the whole transaction rolls back, and the store answers the named refusal
+  `BALANCE_OUT_OF_RANGE`, never a
+  generic database error and never success. In practice only a planted balance reaches it (about 9×10⁹ grants of the
+  largest size).
+- **D14. Isolation and repeats [rec].** Every ledger, intent and settle call names `isolation: "ReadCommitted"` (the
+  allowance spend's precedent: a stricter level raises on a concurrent conflict, and D9's re-read relies on
+  `ReadCommitted`'s newest-version lock). Every write keeps the default `repeat: "any-transient"`: unlike M21's
+  unkeyed spend, each is keyed (ledger key, `order_ref`, dedupe key), so a re-sent committed write answers `existing`,
+  `already-settled` or the same intent, and moves nothing twice (S0.7's measured shape).
+- **D15. Exact grants to `app_designs` [rec].** Nothing to `PUBLIC`, nothing with grant option, no `TRUNCATE`,
+  `REFERENCES` or `TRIGGER`, no `DELETE` on any of the four, and nothing to `app_provisioning`:
+
+  | Table | Table-level | Column-level |
+  | --- | --- | --- |
+  | `credit_ledger_entries` | `SELECT` | `INSERT (organization_id, account_id, idempotency_key, kind, credits, reverses_key, effect_ref)` |
+  | `credit_balances` | `SELECT` | `INSERT (organization_id, account_id, balance)`, `UPDATE (balance, updated_at)` |
+  | `payment_intents` | `SELECT` | `INSERT (organization_id, account_id, order_ref, provider, pack_id, credits, amount_minor, currency, status)`, `UPDATE (status, provider_payment_id, updated_at)` |
+  | `provider_events` | `SELECT` | `INSERT (organization_id, provider, dedupe_key, event_status)` |
+
+  The ledger is append-only by privilege. `SELECT` on the events is for the dedupe insert's `returning`; no `DELETE`
+  means events are never pruned in L5 (D19).
+- **D16. Table shapes [rec]** (the contract W2-A codes against; W2-B and W2-D write them as SQL). Every table:
+  `organization_id bigint not null references organizations (id)`, no default; `account_id text` with `0061`'s shape
+  check where it has one; row security enabled and forced with `organization_isolation`; no foreign key to `accounts`.
+
+  | Table | Columns and checks | Keys |
+  | --- | --- | --- |
+  | `credit_ledger_entries` | `idempotency_key` `^[A-Za-z0-9:_-]{1,200}$`; `kind` in the three; `credits integer` 1 to 1,000,000; `reverses_key` present exactly when `kind = 'reversal'`, same shape; `effect_ref` null unless `kind = 'spend'`, same shape; `created_at timestamptz not null default now()` | primary key `(organization_id, account_id, idempotency_key)`; unique `(organization_id, account_id, reverses_key) where kind = 'reversal'` |
+  | `credit_balances` | `balance bigint not null` with D13's named check; `updated_at timestamptz not null default now()` | primary key `(organization_id, account_id)` |
+  | `payment_intents` | `order_ref` `^[A-Za-z0-9_-]{21}$` (server-drawn, like every random id here); `provider` `^[a-z][a-z0-9-]{0,39}$`; `pack_id` `^[a-z0-9-]{1,40}$` (D6); `credits integer` 1 to 1,000,000; `amount_minor bigint` 1 to D13's bound; `currency` `^[A-Z]{3}$`; `status` in D12's five; `provider_payment_id` null or `^[A-Za-z0-9:_-]{1,150}$` (the key alphabet, and short enough that `reversal:`, a 40-character provider and `:` still leave a key of at most 200; an id outside it is refused by `attachProviderPaymentId` and by the settle, never stored); `created_at`, `updated_at` default `now()` | primary key `(organization_id, order_ref)`; unique `(provider, provider_payment_id)`, global per provider (ADR 0200 d3) |
+  | `provider_events` | `provider` as above; `dedupe_key` `^[!-~]{1,255}$`; `event_status` in `PAYMENT_STATUSES`; `received_at timestamptz not null default now()` | primary key `(provider, dedupe_key)`, global per provider (ADR 0200 d3) |
+
+  `outcome` in §5.2's `provider_events` becomes `event_status`: the batch inserts the event before it knows the
+  outcome, and the outcome is the store's answer, not a stored fact.
+- **D17. Numbers and the test database [brief; the database rec].** Migration numbers stay **assigned after M20 W4
+  lands**: W2-B starts only once M20 W4's migration file is on `origin/main`. The coordinator then merges
+  `origin/main` into the W2 branch and assigns all four W2 numbers at once, `<n>` to `<n+3>`, the next free numbers
+  after the last file on `origin/main`. **No number is reserved** on anyone else's branch: the runner refuses a hole
+  (T3), so a number taken past a file that is not on `main` yet, or a reservation that makes M20 skip one, breaks every
+  test that reads the folder. Until a file is applied to some database, a renumber is a rename; after that, a correction
+  is a new file, never an edit. When two branches hold the same number, the branch that merges second renumbers, and a
+  test database that holds a renumbered file is rebuilt only with the owner's yes. **Live cases run on `lemn_conf_m21_test`** as `app_m18`,
+  with its name added to the test-URL allowlist on M22's branch only and removed before the push (M21's pattern), and
+  with every file then on `origin/main` and W2's applied there, and D15's grants mirrored to `app_m18` by the
+  coordinator with the owner's yes, as for M21. *Alternatives:* a new `lemn_conf_m22_test` (rejected: a new resource where an idle one will do);
+  `lemn-conf-v2-staging` (rejected: T7, every other branch would fail its live tests from the first apply).
+- **D18. The order of W2's database part: the ADR 0203 shape, extended to the persistence stores [rec].** W2 lands on
+  `main` as a pull request of its own after W2-E: the four migrations, their registries and tests, and the
+  `packages/persistence` statements, stores and fakes, with **no importer in `apps/web`** (W2-18). **Merge first, then
+  the owner applies and grants**, preview then production, by a new grants-runbook section. That is safe for the reason
+  ADR 0203 d1 gives: nothing on `main` can reach the tables, so `main` runs the same at `<n-1>` and at `<n+3>`. **W3a
+  goes first:** it is on this branch, unmerged, and touches no table, so it merges before or with W2's pull request, never
+  after it. **The
+  invariant for every later M22 merge** (W3b, W4, W5) is ADR 0204's: the four tables and D15's grants are applied and
+  read back on preview and production before any merge that carries a caller. The branch holding W2's files is pushed
+  only after W2-E's review, and the merge follows the same day (T7). *Alternative:* hold W2 for one M22 pull request at
+  the close in ADR 0204's order (rejected: the four numbers would stay open while M20's W5 and W6 add migrations, and a
+  renumber after the test-database apply needs that database rebuilt). The decision record is written by the scribe when
+  the pull request is prepared, as 0203 and 0204 were; ADR 0200's note of 2026-12-31 names it now.
+- **D19. Backup and pruning [rec].** None of the four tables is in the nightly export, and each frozen header says so,
+  as `0061` and `0062` do: during L5 the credits are bought with the mock and carry no money. **Before a real provider
+  takes money** the tables join a backup (owner question Q8). No `DELETE` is granted, so provider events and ledger rows
+  are never pruned in L5.
+
+### 12.3 Work items: five dispatches
+
+Every dispatch is tier **Full, security reviewer added** (persistence, money, grants). They run in order; each starts
+after the one before is committed. W2-A needs nothing; W2-B to W2-E need D17's gate. **Forbidden in all five:** any
+file under `apps/web/src` (W2-18's census is a test); any `.env*` file, `vercel.json` or environment variable; any
+migration applied, or grant issued, on preview or production (the owner's, D18); a push of a commit holding W2's SQL
+before D18 allows it; editing a migration file once applied anywhere.
+
+| Slice | Items | Production files | Reading | Tier | Depends |
+| --- | --- | --- | --- | --- | --- |
+| **W2-A Ledger contract, no database** | (1) key composers `grantKeyOf`, `reversalKeyOf`, `spendKeyOf(purpose, clientSuffix)` with purposes `mint`, `copy`, `pass`, refusing with a named error any result `isValidIdempotencyKey` rejects; (2) the `CreditLedgerStore` port: `readBalance`, `readLedger`, `spend`, `reverse`, the outcome unions over W1's refusal codes plus `BALANCE_OUT_OF_RANGE`, `CreditLedgerStoreError` (ADR 0146); (3) the strict `int8` text reader (D13); (4) the fake over one shared `FakeBillingTables` (W2-E's fake intent store joins it), judging with `judgeCreditEntry`; (5) the shared contract suite, run on the fake now, two-organization case included | `packages/configurator-domain/src/billing/credit-keys.ts` (new), `billing/index.ts`; `packages/persistence/src/credit-ledger-store.ts`, `fake-billing-tables.ts`, `fake-credit-ledger-store.ts` (new), `index.ts` (four modules and two index files of export lines). Paired: `tests/billing/credit-keys.test.ts`; `tests/support/credit-ledger-contract.ts`, `tests/fake-credit-ledger-store.test.ts` | §12.1 T6, T11; §12.2 D9, D10, D13, D14, D16; §12.4 W2-2, W2-6, W2-7, W2-9, W2-11, W2-19; §5.1 and its note; §5.2 *Keys are composed by the server*; ADR 0200 d4 and its notes of 2026-12-31; ADR 0197 d2, d7, d10; ADR 0145, 0146; `src/billing/credit-ledger.ts`, `credit-rules.ts`, `judge-credit-entry.ts`; persistence `daily-allowance-store.ts`, `fake-daily-allowance-store.ts`, `premium-pass-store.ts`, `account-id-shape.ts` (shape precedents); `tests/fake-daily-allowance-store.test.ts` | Full + security | W1 (met) |
+| **W2-B Ledger tables, grants, registries** | (1) `<n>_create_credit_ledger_entries.sql` and `<n+1>_create_credit_balances.sql` (D16), both in `ATTENDED_MIGRATIONS`, with `migration-files`, `migrate`, `attended-pending-check` and a text test; (2) the two tables in every T8 registry (family `billing`, last); (3) the privilege test: D15's exact sets for both, nothing for `app_provisioning`, guarded by the table's existence; (4) the grants runbook section for all four W2 tables (the steps, the exact `GRANT` text, the read-backs, D18's order; the intent and event rows marked "added by W2-D") and the break-glass `expected_later` list; (5) `apps/web/tests/` census: nothing under `apps/web/src` imports W2's exports (W2-18) | `packages/persistence/src/migrations/<n>_…sql`, `<n+1>_…sql`, `attended-migrations.ts`; `docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md`, `docs/runbooks/m18-break-glass.md` (five, counting the two runbooks) | §12.1 T3 to T8; §12.2 D15 to D19; §12.4 W2-1, W2-14, W2-18, W2-20; `0061`, `0062` and their text test `tests/migration-0061-0062-text.test.ts`; `attended-migrations.ts`; `tests/migration-files.test.ts`; `tests/application-role-privileges.test.ts:2048-2161`; T8's registry files; the grants runbook `:3503-3958`; `m18-break-glass.md` `:99`, `:184-205`; ADR 0096 d5; ADR 0197 d2, d8, d10, d12 and its note of 2026-12-15 (W8b); ADR 0201 d2, d5; ADR 0203; ADR 0204 | Full + security | W2-A; D17's gate |
+| **W2-C Ledger statements, Neon store, live falsifiers** | (1) spend and reversal statements, one outcome row each (D9, D10); the exported spend builder runs `refusalOfMalformedSpend` before it builds, so a caller outside the store (W5) cannot skip it (§12.8); (2) the ledger and balance reads, `int8` as text; (3) `NeonCreditLedgerStore`: D14's options, D9's re-read, D13's refusal by constraint name; (4) planning of every statement in the privilege test, and the contract suite on Neon as `app_m18`, with grant entries planted by the owner in a test-support file; (5) the live falsifiers W2-3, W2-4, W2-6 (live, spends and reversals over planted grants), W2-10 (reversal arm), W2-12, W2-13 | `packages/persistence/src/credit-ledger-statements.ts`, `neon-credit-ledger-store.ts` (new), `index.ts`. Paired: `tests/credit-ledger-statements.test.ts`, `tests/neon-credit-ledger-store.live.test.ts`, `tests/credit-ledger-concurrency.live.test.ts`, `tests/credit-ledger-store.application-role.test.ts`, `tests/support/plant-credit-grant.ts` | §12.1 T1, T2, T11 a, b, e, f; §12.2 D9, D10, D13, D14, D17; §12.4 W2-2 to W2-4, W2-6, W2-10 to W2-13, W2-19; §12.8; W2-A's files; `scoped-executor.ts:104-219`; `repeat-policy.ts`; `daily-allowance-statements.ts`, `neon-daily-allowance-store.ts`; `tests/daily-allowance-concurrency.live.test.ts`, `tests/daily-allowance-store.application-role.test.ts`, `tests/support/plant-premium-pass.ts`; ADR 0197's notes of 2026-12-11 (S0.4, S0.7) and 2026-12-15 (W8b); ADR 0145, 0149; ADR 0006, 0151 | Full + security | W2-B; the owner's yes for D17's database |
+| **W2-D Intent and event tables** | (1) `<n+2>_create_payment_intents.sql` and `<n+3>_create_provider_events.sql` (D16), attended, with the file tests; (2) both in every T8 registry; (3) the privilege test's exact sets for both and nothing for `app_provisioning`; (4) the runbook section's intent and event rows completed; (5) `INTENT_STATUSES` and `isAllowedIntentTransition` (D12), with the text test that the status check lists exactly them | the two SQL files, `attended-migrations.ts`, the grants runbook, `m18-break-glass.md`; `packages/configurator-domain/src/billing/payment-intent-status.ts` (new), `billing/index.ts`. **Over five, declared:** item (5) is reviewed as its own unit in a mini-review before items (1) to (4) are dispatched to QA | §12.1 T3 to T5, T8, T11 g; §12.2 D12, D15 to D17; §12.4 W2-1, W2-14, W2-15, W2-20; W2-B's files and reading; `src/billing/payment-gateway.ts` (`PAYMENT_STATUSES`); ADR 0200 d2, d3 | Full + security | W2-C, its falsifiers green |
+| **W2-E Intents, events and settlement** | (1) intent statements and their store methods: `createPendingIntent` (keyed by `order_ref`), `attachProviderPaymentId` (set when null, the same id a no-op, a different one refused), `findIntent` by `order_ref`, the transition (D12); (2) `settleProviderEvent` and its builders (D11), exported for W4; (3) the port `PaymentIntentStore`, `NeonPaymentIntentStore`, and the fake over `FakeBillingTables`; (4) the intent contract suite on the fake and on Neon, two organizations included; (5) the live cases W2-7, W2-8, W2-10 (grant arm), W2-16 and planning in the privilege test | `packages/persistence/src/payment-intent-statements.ts`, `payment-intent-store.ts`, `neon-payment-intent-store.ts`, `fake-payment-intent-store.ts` (new), `index.ts`. Paired: `tests/payment-intent-statements.test.ts`, `tests/support/payment-intent-contract.ts`, `tests/fake-payment-intent-store.test.ts`, `tests/neon-payment-intent-store.live.test.ts`, `tests/settle-provider-event.live.test.ts` | §12.1 T11 c, d, h; §12.2 D11 to D14, D16; §12.4 W2-7, W2-8, W2-10, W2-15 to W2-17, W2-19; §5.2 *The callback batch*; §5.4; W2-A's and W2-C's files; `src/billing/payment-gateway.ts`, `mock-callback.ts` (the dedupe key's shape); ADR 0200 d2 to d4; ADR 0197 d2, d10 | Full + security | W2-D |
+
+**Reading lines.**
+
+- **QA (each slice):** §2 *Must not happen*; §12.2 and the slice's §12.4 criteria; ADR 0200 and its notes of
+  2026-12-31; `best-practices/engineering-conventions.md`, *Coverage an adversarial pass owes*; ADR 0006 and 0151; for
+  W2-C to W2-E also `best-practices/environments-and-resources.md`, *Test-database isolation*, and ADR 0197's note of
+  2026-12-15 (W8b: an owner-run green is not isolation evidence). QA runs the live cases as `app_m18` and plants D13's
+  and D11's edge rows as the owner.
+- **Logic reviewer:** §5.1 and §5.2 as amended; §12.1 T11; §12.2; §12.8; ADR 0200 d2 to d4 and its notes; ADR 0197 d2,
+  d10 and its note of 2026-12-11 (W0); the slice's diff.
+- **Clean-code reviewer:** `best-practices/engineering-conventions.md`; the slice's diff.
+- **Security reviewer:** §12.2 D11, D15, D17, D18; ADR 0197 d2, d8, d10 and its note of 2026-12-15; ADR 0201 d2, d5;
+  ADR 0203; ADR 0204; `best-practices/environments-and-resources.md` (rule 1 and *Test-database isolation*); the
+  runbook section the slice writes; the slice's diff. The questions to answer: can `app_designs` update or delete a
+  ledger row, or move a key column of any of the four; does any role but `app_designs` hold a privilege on them; can a
+  client-chosen string become a grant or reversal key; can an event grant credits, or to an account, other than its
+  intent's; can a statement name an organization other than the executor's; does any refusal or log carry a value.
+
+### 12.4 Acceptance criteria (replace §7 W2)
+
+Live cases run as `app_m18` on D17's database; "fake" means the shared contract suite on the fake.
+
+- **W2-1 (born scoped, append-only).** A catalogue query shows, for each of the four tables, `organization_id bigint
+  not null` with no default, a foreign key to `organizations` and none to `accounts`, row security enabled and forced,
+  exactly one policy `organization_isolation` with ADR 0197 d2's expression, and every check of D16 by name. Each file
+  is in `ATTENDED_MIGRATIONS`; its header says it is not in the nightly export and is applied before the code that reads
+  it.
+- **W2-2 (one row, one outcome).** Each ledger statement returns exactly one row whose outcome belongs to its closed set
+  (D9, D10). A reply of no row, two rows or an unknown outcome is a `CreditLedgerStoreError`. A driver double answering
+  `raced` and then a re-read with no entry makes the store throw: no method answers `appended` or a replay when no
+  identical entry exists under the key.
+- **W2-3 (the last credit, live).** With a balance of 1, two concurrent spends of 1 under different keys give exactly
+  one `appended` and one `INSUFFICIENT_CREDIT`, a balance of 0 and one spend row. Fifty repetitions, no failure.
+- **W2-4 (same key, live).** With a balance **exactly 1**, two concurrent spends of 1 under one key give one `appended`
+  and one replay, **never `INSUFFICIENT_CREDIT` or a conflict**, one row and a balance of 0; fifty repetitions. With a
+  balance of 2 (the `raced` path), one row and a balance of 1. The same key with a different amount or kind:
+  `IDEMPOTENCY_CONFLICT`. The same key with a different `effect_ref`: a replay that answers the **stored** `effect_ref`,
+  since `effect_ref` is not part of an entry's identity (`isSameCreditEntry`).
+- **W2-5** is retired (§12.1 T2); W2-14 carries its intent.
+- **W2-6 (consistency).** After any seeded sequence of grants, spends and reversals (fast-check on the fake; 200
+  operations live, concurrent pairs included), every account's balance equals grants − spends − reversals of its
+  entries, and an account has a balance row exactly when it has an entry.
+- **W2-7 (two organizations).** On the fake and live, A's entries, balances, intents and events are invisible to B's
+  stores. A dedupe key under A makes B's insert of the same `(provider, dedupe_key)` record nothing. A provider payment
+  id A's intent holds makes B's attach answer `payment-id-taken`.
+- **W2-8 (first grants, live).** For an account with no balance row, ten concurrent settles of ten distinct succeeded
+  intents leave one balance row equal to their sum and ten grant entries.
+- **W2-9 (key namespaces, property).** No client suffix yields a key starting `grant:` or `reversal:`; `spend:mint:`,
+  `spend:copy:` and `spend:pass:` keys of one suffix differ; a composed key either passes `isValidIdempotencyKey` or the
+  composer throws its named error, never a truncated or rewritten key. Every provider payment id that D16's column
+  check accepts, with every provider name it accepts, composes a valid grant key and a valid reversal key (property up
+  to the bounds: a 40-character provider and a 150-character id).
+- **W2-10 (overflow, live).** *Reversal arm (W2-C):* with a balance planted at −9,007,199,254,740,990 and a planted
+  grant, a reversal of 2 answers `BALANCE_OUT_OF_RANGE` and appends no entry. *Grant arm (W2-E):* with a balance planted
+  at 9,007,199,254,740,990, settling a grant of 2 answers `BALANCE_OUT_OF_RANGE`; afterwards there is no new ledger
+  entry, the intent is unchanged and no event row exists (the batch rolled back).
+- **W2-11 (`int8`, property).** The reader accepts exactly the decimal texts of safe integers. `"9007199254740993"`,
+  `"1e3"`, `" 1"`, `"01"`, `"-0"`, `""` and a number value are store errors.
+- **W2-12 (no balance row).** A spend for an account with no balance row returns one row, `insufficient` with a balance
+  of 0, and writes nothing.
+- **W2-13 (reversals, live).** `UNKNOWN_GRANT` for a key that names nothing or a spend; `ALREADY_REVERSED` for a second
+  reversal under a new key, sequentially and concurrently (the concurrent loser answers `ALREADY_REVERSED`, never a
+  store error); `REVERSAL_EXCEEDS_GRANT` above the grant; the exact grant appends. Only a reversal takes a balance below
+  zero, and a spend in debt is `INSUFFICIENT_CREDIT`.
+- **W2-14 (grants and planning).** Guarded by each table's existence, the privilege test asserts D15's exact sets, no
+  grant to `PUBLIC` or with grant option, and, where `app_provisioning` exists, no privilege for it on any of the four.
+  Every W2 statement builder is planned with plain `explain` as the role under the probe organization; a grant removed
+  turns its case red with `42501`, naming the statement.
+- **W2-15 (intent transitions).** `isAllowedIntentTransition` is true for exactly D12's pairs (all 25 pairs
+  enumerated); the status check's list equals `INTENT_STATUSES` (text test); live, the transition changes a row for
+  exactly the allowed pairs.
+- **W2-16 (settlement).** On the fake and live: one `succeeded` event settled 1, 2 and 10 times, sequentially and
+  concurrently, gives one grant entry, one balance change and an intent `succeeded`, and every call but one answers
+  `already-settled`. A `declined` after `succeeded` changes nothing (`transition-refused`). Different money leaves the
+  intent `pending` with no grant (`money-mismatch`). An unknown `order_ref` writes only the event row (`no-intent`). A
+  null stored provider payment id is set by the event; a different stored one refuses (`payment-id-mismatch`) with
+  nothing changed. A provider payment id outside D16's shape is refused before anything is written. A `refunded` event
+  for an intent still `pending` sets `refunded` with no ledger entry (`recorded`), and a `succeeded` event after it is
+  `transition-refused` and grants nothing. `refunded` after `succeeded` appends one reversal of the whole grant and sets
+  `refunded`; again,
+  nothing more. Each answer is a named outcome, never a bare success.
+- **W2-17 (grants only from the intent).** The only exported grant builder accepts no credit count and no account (a
+  type test with `@ts-expect-error`), and a text census finds `'grant'` inserted by no other statement in
+  `packages/persistence/src`.
+- **W2-18 (nothing reaches the tables yet).** A census in `apps/web/tests/` fails if any file under `apps/web/src`
+  imports a W2 export; W3b narrows it deliberately, naming its routes. The coordinator checks that the W2 diffs touch no
+  `apps/web/src` file, no `.env*` file and no `vercel.json` (`rtk proxy git diff --stat`).
+- **W2-19 (a repeat moves nothing twice).** A driver double that commits and then fails transiently makes the executor
+  send again; the store answers a replay (spend) or `already-settled` (settle), with the balance moved once. Live, the
+  S0.7 shape once for each.
+- **W2-20 (registries).** The four tables are in every T8 registry; the application-role isolation suite covers them;
+  test-organization cleanup removes their rows; the break-glass `expected_later` list names them, and its test reads
+  them from the files.
+
+### 12.5 Verification
+
+Per slice: the paired suites run by QA and re-run by the coordinator with `rtk proxy`; `pnpm typecheck`, `pnpm lint`,
+`pnpm format:check`, `pnpm gate:boundary`; for W2-B to W2-E the persistence suite on D17's database as `app_m18`, the
+allowlist change named in the diff. **Sabotage pairs (R6)**, each must turn its criterion red: drop D9's re-read after
+`insufficient` (W2-4 at balance 1); drop the balance predicate from the spend (W2-3); leave the locking CTE unreferenced
+(W2-3); make the reversal's conflict targeted (W2-13's concurrent case becomes a store error); drop D10's re-read of
+`reverses_key` (W2-13's concurrent loser answers a store error); send the grant's entry and its balance upsert as two
+statements (W2-16, a replay credits twice); refuse `pending → refunded` (W2-16's refund-first case grants); drop the money
+predicate from the transition (W2-16, `money-mismatch`); drop the dedupe insert (W2-16 stays green on the grant key
+alone) and then the grant key's conflict as well (W2-16 red); drop the named balance check (W2-10); read `int8` with
+`Number` (W2-11); pass credits into the grant (W2-17); use `RepeatableRead` (W2-3 or W2-4 raises). **Stop rule:** a red
+falsifier in W2-C or W2-E stops W2 and returns it here, with nothing pushed; the alternative is ADR 0200's alternative
+5. At W2's pull request: `pnpm ci:local` and GitHub's run of the merge candidate, then D18's order.
+
+*Note 2026-12-31 (W2-A close):* the sabotage pairs "make the reversal's conflict targeted" and "drop D10's re-read of
+`reverses_key`" are not expected to go red through `reverse()`, because reversal keys are derived from the grant key
+(§12.8) [inference until W2-C runs them]. W2-C must exercise them with rows planted through a `plantReversal` hook.
+
+### 12.6 Handed on
+
+**To W3b.** The checkout calls `createPendingIntent` before `startCheckout` and attaches the returned id after; the
+callback calls `settleProviderEvent` with the verified event and maps each named outcome to a response (an unknown
+`order_ref` answers `200`, §5.4); the return page reads the intent and never settles. W3b's merge needs the four tables
+and D15's grants on preview and production first (D18). The callbacks still need a reachable organization-1 host,
+which is gated (STATUS §1; M20 E5).
+
+**To W4.** The job runs through `openJobScopedExecutor` (ADR 0197 note of 2026-12-14, D1), iterates every consumer
+organization of any status (a suspended one's money must still settle, as the prune iterates every status), writes
+lines that carry `organizationId`, reuses D11's transition and grant builders without the dedupe (a `pending` intent
+read as `refunded` moves to `refunded` with no entry, D12), and compares balances
+with ledger sums in SQL, read as `int8` text. Its route is a cron path (host check exempt, `CRON_SECRET`), and its
+schedule in `apps/web/vercel.json` is a reader: it merges only after the tables and grants are in place (ADR 0204's
+invariant). Backlog 306 still applies.
+
+**To W5, beside §5.7:**
+
+- **The pass table holds `SELECT` only.** W5 brings `INSERT` and `UPDATE` on `account_premium_passes`, with no
+  migration, and changes the exact-grant case at `application-role-privileges.test.ts:2084-2115` in the same commit; the
+  grant is applied on both environments before W5's merge.
+- **The allowance serves the mint and the copy.** `spendConsumerNewKitchen` (`request-entitlements.ts:111`) is called by
+  the mint (`consumer-mint.ts:56`) and by the copy (`kitchen-mutations.ts:133`). W5-1 and W5-2 cover both, under
+  `spend:mint:` and `spend:copy:` (W2-A's purposes).
+- **No attempt key exists at HEAD.** `mintStatements` (`configuration-statements.ts:38`) keys a repeat by the
+  server-drawn id, and the allowance is spent in its own transaction before the mint. W5 adds a client attempt key to
+  the mint and the copy and looks it up **before** spending the allowance or a credit; otherwise a replay burns a free
+  unit or a credit. The credit spend is tried only after the allowance answers `refused`, inside the mint's own
+  statement list, through W2-C's exported spend builder.
+- **Prices.** ADR 0197's amendment of 2026-12-27 says consumer pages show no price. The architect's reading **[rec]**:
+  it covers furniture prices; a credit balance is a count, not money, and may be shown; a pack's amount is the
+  platform's own fee and is shown only on W3b's checkout surface, which production does not serve while payments are
+  off (Q11). It gates W3b's and W5's screens, not W2.
+
+### 12.7 For the owner (nothing here blocks W2-A)
+
+| # | Question | Recommendation (the plan proceeds on it) |
+| --- | --- | --- |
+| Q8 | Must the ledger and payment tables be in a backup before real money | **Yes, before a real provider takes money; not during L5**, where credits come from the mock (D19). A backlog item, gating the real-provider milestone |
+| Q9 | May M22 use `lemn_conf_m21_test` for W2's live cases | **Yes**: on M22's branch allowlist only, M20's then W2's files applied there, D15's grants mirrored to `app_m18` by the coordinator (D17). Needs the owner's yes, as M21's database did |
+| Q10 | May W2's database part merge on its own, before the rest of M22 | **Yes, in ADR 0203's order extended to the stores (D18)**: merge, then the owner applies and grants on preview then production; no `apps/web` code reads the tables until W3b |
+| Q11 | Do consumer pages that must show no price (ADR 0197, 2026-12-27) forbid showing credit balances and pack amounts | **No for balances, which are counts; pack amounts appear only on the checkout**, and production serves none while payments are off (§12.6) |
+| Q12 | Are provider events and ledger rows ever pruned | **Not in L5** (no `DELETE` granted, D19); retention is decided with the accountant (Q7, OD-1) |
+
+Also open: D9 to D19 (all [rec]; D17's "numbers after M20 W4" is the coordinator's brief) and ADR 0200, still
+Proposed. **Owner steps W2 will need:** the yes for Q9, and after D18's merge the apply and grants on preview, then on
+production, from the runbook section W2-B and W2-D write.
+
+### 12.8 Coordinator rulings during W2-A
+
+Ruled after W2-A's adversarial QA and reviews. They narrow D9, D10, W2-4 and W2-13 where named; the text above is
+kept as written.
+
+- **2026-12-31:** a spend is judged on the **balance row**, not on the sum of the entries, by the fake as by the
+  database statement. A key the ledger already holds is judged first (replay or conflict), then the balance row. A
+  reversal is still judged with `judgeCreditEntry` in the fake. The shared contract suite holds both stores to it with
+  planted rows. This narrows D9's *"the fake judges with `judgeCreditEntry` over its full in-memory ledger"*.
+- **2026-12-31:** a **spend** key that begins `grant:` or `reversal:` (the prefixes the composers use) is refused as
+  `INVALID_IDEMPOTENCY_KEY` by both stores, before the database is asked and before the credits are judged, so a spend
+  can never absorb a later grant. The one shared check is `refusalOfMalformedSpend` over the domain's
+  `isGrantOrReversalKey`; W2-C's Neon store calls it. This narrows D9's input check, and W2-4: a spend under a grant's
+  key answers `INVALID_IDEMPOTENCY_KEY`, not `IDEMPOTENCY_CONFLICT`. Reversal keys are not judged by this rule.
+  *Superseded the same day by the next two items: the deny-list and `isGrantOrReversalKey` are gone.*
+- **2026-12-31, after the reviews:** a **spend** key is accepted only as `spend:<purpose>:<non-empty>`, the purpose one
+  of `SPEND_PURPOSES` (`isSpendKey`). Anything else is `INVALID_IDEMPOTENCY_KEY`.
+- **2026-12-31, after the reviews:** a **reversal** key is derived from the grant it reverses: `reversesKey` begins
+  `grant:` and `idempotencyKey` is `reversal:` followed by the rest of it (`isReversalKeyFor`). Anything else is
+  `INVALID_IDEMPOTENCY_KEY`. Both stores run the shared checks, `refusalOfMalformedSpend` and
+  `refusalOfMalformedReversal`, and W2-C's exported spend builder runs the first.
+- **What the two rules above change** (consequences, not separate rulings):
+  - **W2-4:** no store writes one key for two kinds, so a repeat under another kind is `INVALID_IDEMPOTENCY_KEY`;
+    `IDEMPOTENCY_CONFLICT` for another kind remains only over a row no store writes.
+  - **W2-13 and D10:** a reversal naming a spend or another reversal, and a second reversal of one grant under another
+    key, are `INVALID_IDEMPOTENCY_KEY`. Two concurrent reversals of one grant share one key, so the loser is a replay,
+    or `IDEMPOTENCY_CONFLICT` when the amount differs. `ALREADY_REVERSED` and the partial unique index remain as a
+    backstop against a row no store writes; the contract plants one.
+  - **§12.5:** the two pairs that rest on two reversals of one grant under different keys, a targeted conflict and no
+    re-read of `reverses_key`, are not expected to turn red through `reverse()` [inf; falsified by running them in
+    W2-C].
+- **2026-12-31, after the reviews:** `FakeBillingTables.append` throws for a key the account already holds and for a
+  second reversal of one grant, so a fake that writes without judging cannot pass. W2-E's fake checks before it appends.
+
+### 12.9 W2-A result (2026-12-31)
+
+W2-A (the credit ledger contract, keys and fake) is **built and committed** on `claude/m22-w2a-ledger-contract`
+(last commit `3bb845c7`), **not pushed and not merged**. W2-B to W2-E wait for M20's migration 0063 on `main`.
+Reviews done: logic, security and clean-code, no blocker; the findings were fixed. Reported passing by the
+implementer and coordinator (not re-run here): domain billing 488 tests, and the W2-A persistence files 161 tests.
+**Not run:** the full persistence suite and the live (database) suites. Deviations: §12.8's rulings and the §12.5
+note above.
+
+### 12.10 W2-B result (2027-01-01)
+
+**Q9 is answered.** The owner, 2027-01-01: *"just continue based on recomendations of the advisor, dont' block on my
+decissions"*, after Q9 had been put to them with its scope. Read by the coordinator as a yes for `lemn_conf_m21_test`
+within D17, and not for a push, a merge, preview, production, a delete or an environment variable.
+
+W2-B is built on `claude/m22-w2b-ledger-tables`, not pushed. Adversarial QA was green; the logic, security and clean-code
+reviews found no blocker and their findings were fixed. The SQL of `0064` and `0065` did not change after the reviews.
+
+**Run by the coordinator on `lemn_conf_m21_test`:** `0063` to `0065` applied by the runner (ledger 62 to 65); D15's grants
+for the two tables given to `app_m18` and read back. As the owner, six live files: 146 passed. As `app_m18`, the
+privilege, row-isolation and foreign-key application-role files: 253 passed, 1 failed. The failure is `0063`'s own column
+grant, which was not given to `app_m18` there (outside D17's scope).
+
+**Not run:** the full persistence suite (§12.5 asks for it per slice; it is left to the pull request's CI), and the
+runbook's SQL.
+
+**Not added:** the security review's optional check tying a key's prefix to its kind. The contract suite plants rows it
+would refuse, and `0064` is frozen now that it has been applied.
+
+
+### 12.11 W2-C result (2027-01-01)
+
+W2-C (the ledger statements, `NeonCreditLedgerStore` and the live falsifiers) is built on
+`claude/m22-w2b-ledger-tables`, not pushed. Reviews found no blocker (reported by the coordinator).
+
+**Departure from D10 (2027-01-01, accepted at logic review).** D10 says that the answer to a reversal sent again after
+`unknown_grant` is final. The store departs from that in one case: when the reversal sent again answers `raced`, the
+store reads again, its own key and the grant's reversals, as after a first `raced`, and answers a store error only if
+that read settles nothing. A second `unknown_grant` is still a store error.
+
+**For W5** (beside §5.6, §5.7 and §12.6):
+
+- The spend statement's `insufficient` and `raced` are not final. Read the key again with `creditEntryStatement`, in a
+  new statement.
+- Judge that row as the store does: extract the row readers from `neon-credit-ledger-store.ts`, do not copy them.
+- Validate the input before the executor call.
+- Draw the design id once, send it as the spend's `effectRef`, and guard the design insert on the key **and**
+  `effect_ref`. Answer a replay from the stored `effect_ref`.
+- The premium pass needs a fragment form of the spend, or a dedicated statement: the finished builder cannot be used
+  there, because the pass is extended in the same statement as its spend (§5.6).
+- `readLedger` needs a limit before any route exposes it.
+- Routes take `accountId` from the session, and never expose `reverse()` to customers.
+
+**For W2-E:**
+
+- The refund statement locks the balance row first, and its entry insert selects from that lock. Without that it can
+  deadlock with `reverse()`.
+- Add a held-lock case of a refund settlement against `reverse()`.
+- A held partial reversal of another amount under the same key needs a named outcome of its own: not `reversed` and not
+  `already-settled`.
+
+**Running mutants.** `best-practices/engineering-conventions.md`, *A mutant of a destructive statement never touches a
+database* (ADR 0155), conflicts with §12.5's live sabotage pairs. W2-C had already run its live pairs against
+`lemn_conf_m21_test` as `app_m18`, on test organizations, when the conflict was raised; some of them changed statements
+that update rows. **W2-E runs such mutants offline only**, against a driver double.
+
+### 12.12 W2-D result and rules for W2-E (2027-01-01)
+
+W2-D (`payment_intents`, `provider_events`, their grants and registries, and D12's status type) is built on
+`claude/m22-w2b-ledger-tables`, not pushed. Adversarial QA is committed with it. The reviews found no blocker (reported
+by the coordinator), and `0066` and `0067` do not change after them.
+
+**Not run by the implementer:** any live or application-role suite, and the runbook's SQL. The implementer applied
+`0066` and `0067` to no database and granted nothing. The runbook section stays **Not ready to run** until W2-E names
+its planning cases in step 4. **Still owed:** W2-15's live half (the transition changes a row for exactly the allowed
+pairs).
+
+**Rules for W2-E.** They add to D11 and D16 and, where named, correct them. None of this is built yet.
+
+- **The provider is compared.** The transition **and** the grant require the event's provider to equal the intent's, as
+  they do the money and the payment id. A difference changes nothing and has its own named outcome,
+  `provider-mismatch`, with a contract case. This adds to D11's conditions and to its list of outcomes.
+- **Nothing is gated on the dedupe insert.** Neither the transition nor the grant waits for statement (1) to return a
+  row. The event key is global (`provider_events_pkey` on `(provider, dedupe_key)`), and an event is recorded even when
+  it moves nothing, so a recorded key says only that the key was seen, not that the event settled. This narrows D11's
+  *"the store tells what this call did from the rows of (1) and (3)"*: row (1) alone never answers `already-settled`.
+  Two cases hold it:
+  - the same event settled under organization B (which answers `no-intent` and records it) and then under A still
+    grants A;
+  - an event that was refused and is delivered again is judged again.
+- **A repeat of a refusal is the same refusal.** A repeated `no-intent` or `money-mismatch` answers that again, never
+  `already-settled`. W2-16's *"every call but one answers `already-settled`"* is about an event that did settle.
+- **Not ruled yet:** what a repeated `declined` answers, or a repeated `refunded` of an intent that went
+  `pending → refunded`. No ledger entry shows that either was handled, and the transition alone would answer
+  `transition-refused`. The coordinator rules on it before W2-E writes its contract cases.
+- **The payment id is guarded in the statement.** Every `UPDATE` that touches `provider_payment_id` carries
+  `provider_payment_id is null or provider_payment_id = <id>` in its own `where`, so the database decides and no earlier
+  read does. The column grant lets a stored id be changed, so nothing else stops it. Two cases hold it: two concurrent
+  attaches of different ids, and an attach of a second id on a `succeeded` intent.
+- **A payment id another intent holds** raises `23505` on `payment_intents_provider_payment_id_is_unique`; that name is
+  what maps to `payment-id-taken` (D11).
+- **The refund reversal selects from the ledger's grant entry**, so its account and credits are what was granted, and
+  with no grant entry nothing is reversed. It still locks the balance row first (§12.11).
+- **Shapes are checked before sending.** The event's `dedupeKey` and `providerPaymentId` are validated against the
+  column shapes of D16 (`^[!-~]{1,255}$` and `^[A-Za-z0-9:_-]{1,150}$`) before the batch. A check violation inside the
+  batch would roll all of it back and reach the caller as a store error.
+- **Statuses.** The source states in the SQL transition are derived from `isAllowedIntentTransition`, or all 25 pairs
+  are tested against the statement. A row's `status` is narrowed to `IntentStatus` when it is read; any other text is a
+  store error.
+
+**For W3b** (beside §12.6):
+
+- Draw **21-character** order references: the column requires that shape, while the domain's `assertValidOrderRef` only
+  requires a non-empty string.
+- Rate-limit the checkout.
+- Take `accountId` from the session, never from the request.
+- Settle only after the event's signature has been verified.
+- Do not log the message of `UnknownPaymentError` or `DuplicatePaymentIdError` raw: it carries the payment id as it
+  was given.
+
+**For W4** (beside §5.5):
+
+- Give abandoned `pending` intents an age limit or a back-off, so that the job does not read them forever.
+- Give old intents that hold no payment id a rule of their own: `fetchPayment` cannot read them.
+- Add no index yet for the scan of pending intents.
+
+**Before a real provider takes money:**
+
+- The two global keys, `(provider, provider_payment_id)` and `(provider, dedupe_key)`, assume **one platform-held
+  merchant account per provider name**. Accounts held by organizations could repeat an id between them.
+- `provider_events` stores no `order_ref` and no payment id, so a row alone does not say which payment it was about.
+
+**Decided, not added:** a check forbidding a `succeeded` or `refunded` intent with a null `provider_payment_id`. The
+database accepts such a row; the code is what keeps it from being written.
+
+### 12.13 W2-D on the test database, and a ruling before W2-E (2027-01-01)
+
+**Run by the coordinator on `lemn_conf_m21_test`:** `0066` and `0067` applied by the runner (ledger 65 to 67) and D15's
+grants for both given to `app_m18`, read back. As the owner, ten live files: 347 passed. As `app_m18`, the privilege,
+row-isolation, foreign-key and ledger application-role files: 384 passed, 1 failed (`0063`'s own column grant, §12.10).
+
+**Ruling [rec] on §12.12's open question (a repeated reading).** The answer comes from the intent's state, never from
+the dedupe row: when the event's organization, provider, provider payment id and money match the intent and the intent
+already holds the status the event reports (`succeeded`, `declined` or `refunded`), the outcome is `already-settled` and
+nothing is written to the intent or the ledger. A `pending` reading of a `pending` intent stays `recorded`. Any other
+pair that `isAllowedIntentTransition` refuses stays `transition-refused`.
+
+### 12.14 W2-E after adversarial QA (2027-01-01)
+
+**Rulings (coordinator).**
+
+- **A `declined` repeat on an intent with no stored payment id is `already-settled`.** There is no id to compare, and a
+  `declined` reading grants nothing. A stored id that differs is still `payment-id-mismatch`.
+- **Text that cannot be sent is an unknown order reference.** An order reference holding a NUL or a surrogate without its
+  pair is answered `undefined` by `findIntent` and `no-intent` by `attachProviderPaymentId`, `transition` and
+  `settleProviderEvent`, before any SQL, so no event is recorded. Before this, the settlement answered a NUL
+  `invalid-event`. The other caller-supplied strings are refused by their column shapes.
+
+**For W3b and W4** (beside §12.6):
+
+- `declined` and `unknown` have no allowed moves (D12), so a later `succeeded` event on such an intent answers
+  `transition-refused` and grants nothing. Recovery for `unknown` is the manual step of §5.5.
+- **W3b** alerts on any `succeeded` event that ends in anything but `granted` or `already-settled`, and on any
+  `refunded` event that ends in anything but `reversed`, `recorded` or `already-settled`. It reads the intent's status
+  to tell a `succeeded` event redelivered after a refund from a paid payment nothing was granted for. A thrown store
+  error stays a non-2xx answer.
+- **W3b's** return page compares `intent.accountId` with the session's account and answers a mismatch exactly as an
+  unknown reference, with a test.
+- **W4** adds a store method that settles a reading, inside the persistence package. It does not copy `judgeSettlement`.
+- No production caller of `reverse()` may reverse part of a payment's grant: the one-reversal index leaves the rest
+  unrecoverable.
+
+**Change to D11.** The settlement builders are not exported from the package root. D11's *"W2 exports them"* for W4 is
+replaced by the store method above.
+
+**Outcome names beyond D11's list** (`provider-mismatch` is §12.12's): `invalid-event`, `invalid-payment-id`,
+`order-ref-conflict`, `partial-reversal-held`. Mismatches are judged in this order: provider, payment id, money.
+`partial-reversal-held` is an exception to §12.13: a repeated `refunded` reading over a partial reversal keeps that name
+instead of `already-settled`.
+
+**Open before a real adapter.**
+
+- Whether `ProviderEvent.money` on a refund is the original payment or the refunded amount.
+- `declined` and `unknown` being terminal.
+- A `pending` event's payment id is discarded (W4).
+
+**Application-role runs** on `lemn_conf_m21_test` as `app_m18`:
+
+| File | On `6132c772` | On `18877c62` |
+|---|---|---|
+| `qa-m22-w2e-payment-settlement.application-role.test.ts` | 42 passed | 35 passed |
+| `payment-intent-store.application-role.test.ts` | 92 passed | 92 passed |
+
+The QA file lost its block on unsendable order references, which repeated the contract's cases. Before it went, fourteen
+faults were planted one at a time in the fake (`findIntent`, attach, move, each with a NUL and a lone surrogate, and the
+settlement with a lone surrogate; each throwing or answering wrongly): every one turned a case of the block and a case of
+the contract red.

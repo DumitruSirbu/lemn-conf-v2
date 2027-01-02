@@ -26,6 +26,7 @@ import {
   plantStatementsFor,
   sha256Of,
 } from "./support/m18-rehearsal-plants.js";
+import { billingPlantStatements } from "./support/billing-table-plants.js";
 import { entitlementPlantStatements } from "./support/entitlement-table-plants.js";
 import { PNG_BYTES } from "./support/png-probe-bytes.js";
 import type {
@@ -430,6 +431,7 @@ async function orphanRefusals(client: Client): Promise<TableRefusal[]> {
       b: stranger,
     }),
     ...entitlementPlantStatements(missing),
+    ...billingPlantStatements(missing),
   ];
   const outcomes: TableRefusal[] = [];
   for (const table of TENANT_TABLES) {
