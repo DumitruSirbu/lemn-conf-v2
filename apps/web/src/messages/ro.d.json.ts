@@ -1292,7 +1292,22 @@ declare const messages: {
     "pagesLabel": "Pagini",
     "previousPage": "Pagina anterioară",
     "nextPage": "Pagina următoare",
-    "pageNumber": "Pagina {page, number, ::group-off}"
+    "pageNumber": "Pagina {page, number, ::group-off}",
+    "gettingStarted": {
+      "title": "Primii pași",
+      "intro": "Câțiva pași înainte de primii clienți. Fiecare dispare când e gata.",
+      "pricesTitle": "Revizuiește și publică prețurile",
+      "pricesBody": "Prețurile de acum sunt cele de exemplu. Pasul dispare după prima publicare.",
+      "pricesLink": "Deschide prețurile",
+      "presetTitle": "Creează primul preset",
+      "presetBody": "Clienții pornesc mai repede de la un preset. Desenează o bucătărie și apasă „Salvează ca preset”. Pasul dispare când ai un preset publicat.",
+      "presetLink": "Desenează o bucătărie",
+      "shareTitle": "Trimite linkul clienților",
+      "shareBody": "Clienții își desenează bucătăria la această adresă. Pasul dispare când primești prima bucătărie.",
+      "shareCopy": "Copiază linkul",
+      "shareCopied": "Linkul a fost copiat.",
+      "shareCopyFailed": "Nu s-a putut copia. Selectează linkul și copiază-l."
+    }
   },
   "staffKitchen": {
     "title": "Bucătăria clientului",

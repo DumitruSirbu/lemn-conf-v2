@@ -23,6 +23,7 @@ import {
 } from "../../../src/lib/server/rate-limit/limit-policy";
 import { bucketKeyOfBlock, secretOfThisRun } from "./e2e-rate-limit-run";
 import { deleteMintedDesigns } from "./minted-designs";
+import { pressContinueUntilShown } from "./open-step-one";
 import { sessionTokenHashOf } from "./staff-session";
 import {
   plantSignedInAdministrator,
@@ -237,13 +238,12 @@ export async function generateKitchen(
     "data-room-substate",
     "1D",
   );
-  await page.getByTestId("room-continue").click();
   const list = page.getByTestId("room-presets-list");
   // Step 1 wears the same pill ("1/4"), so the editor is told by its own "2/4".
   const editorStep = page
     .getByTestId("top-bar-step")
     .filter({ hasText: "2/4" });
-  await expect(list.or(editorStep)).toBeVisible();
+  await pressContinueUntilShown(page, list.or(editorStep));
   if (await list.isVisible()) {
     // The list is drawn by the server before the page can answer a press; a press that came too early is made again.
     await expect(async () => {

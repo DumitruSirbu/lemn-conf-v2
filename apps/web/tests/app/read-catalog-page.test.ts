@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CurrentSession } from "@/lib/server/account/current-session";
 import { SESSION_COOKIE_NAME } from "@/lib/server/account/session-cookie";
+import { gateSessionOf } from "../support/staff-gate-session";
 
 /** The seeded fake world every page test reads holds no draft. */
 const SEEDED_WORLD_PENDING_PRICES = 0;
@@ -258,6 +259,8 @@ describe("what each kind of account is shown", () => {
 
     expect(await readCatalogPage({ locale: "ro", page: "cabinets" })).toEqual({
       kind: "signed-in",
+      organizationKind: "manufacturer",
+      ...gateSessionOf("administrator"),
       shell: {
         role: "administrator",
         email: STAFF_ADDRESS,

@@ -17,6 +17,10 @@ import {
 import { StaffForbiddenScreen } from "@/staff/staff-shell";
 
 import roMessages from "../../../../src/messages/ro.json";
+import {
+  gateSessionOf,
+  type GateSession,
+} from "../../../support/staff-gate-session";
 
 const reading = vi.hoisted(() => ({
   session: { kind: "anonymous" } as CurrentSession,
@@ -132,10 +136,12 @@ type Expected =
   | { readonly kind: "redirect"; readonly to: string }
   | { readonly kind: "unavailable" }
   | { readonly kind: "forbidden" }
-  | {
-      readonly kind: "staff-forbidden" | "signed-in";
+  | { readonly kind: "staff-forbidden"; readonly shell: object }
+  | (GateSession & {
+      readonly kind: "signed-in";
       readonly shell: object;
-    };
+      readonly organizationKind: "manufacturer";
+    });
 
 const MATRIX: readonly (readonly [Caller, Expected])[] = [
   [VISITOR, { kind: "redirect", to: "/ro/account/login" }],
@@ -198,7 +204,12 @@ const MATRIX: readonly (readonly [Caller, Expected])[] = [
       session: signedIn("administrator"),
       hasSessionCookie: true,
     },
-    { kind: "signed-in", shell: ADMINISTRATOR_FRAME },
+    {
+      kind: "signed-in",
+      shell: ADMINISTRATOR_FRAME,
+      organizationKind: "manufacturer",
+      ...gateSessionOf("administrator"),
+    },
   ],
 ];
 
@@ -244,9 +255,7 @@ describe("the gate of the presets page, outcome by outcome (A3-2)", () => {
       if (expected.kind === "redirect") {
         expect(outcome).toEqual({ redirect: expected.to });
       } else if ("shell" in expected) {
-        expect(outcome).toEqual({
-          result: { kind: expected.kind, shell: expected.shell },
-        });
+        expect(outcome).toEqual({ result: expected });
       } else {
         expect(outcome).toEqual({ result: { kind: expected.kind } });
       }

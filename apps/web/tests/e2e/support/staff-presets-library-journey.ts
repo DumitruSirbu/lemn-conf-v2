@@ -4,8 +4,14 @@
 // The three presets are saved through the real route in `plantThreePresets`, and Step 1 is read the way a customer reads
 // it: a context of its own with no session and an empty cache, because the listing is cached by the browser for a minute
 // (O-4) and a page of the staff's own context would show the old list. Nothing is faked.
-import { expect, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  type Browser,
+  type Page,
+  type Response,
+} from "@playwright/test";
 
+import { STAFF_PRESET_LIST_PATH } from "../../../src/staff/staff-preset-wire";
 import {
   generateKitchen,
   presetNameOf,
@@ -30,6 +36,13 @@ import { romanian, signIn } from "./staff-world";
 const THUMBNAIL_WIDTH_PX = 1280;
 const NOT_FOUND = 404;
 const OK = 200;
+const CONFLICT = 409;
+const MOVE_ROUTE = new RegExp(
+  `^${STAFF_PRESET_LIST_PATH}/[^/]+/position$`,
+  "u",
+);
+/** A press the page dropped sends no move, and fails at that press instead of at the order read after it. */
+const MOVE_ANSWER_WAIT_MS = 15_000;
 /** A move that is overtaken by a write elsewhere answers "order changed" and reloads: the person presses again. */
 const MOVE_ATTEMPTS = 3;
 const DELETE_ATTEMPTS = 3;
@@ -362,22 +375,35 @@ function escapedForRegExp(text: string): string {
 /**
  * One press of "Mută mai sus" or "Mută mai jos" on the card of `name`, until the screen says the order is saved. A move
  * another worker overtook is reported by the screen ("Altcineva a schimbat ordinea") and reloaded, and the press is made
- * again on the order that was loaded.
+ * again on the order that was loaded. The line is read only once the move is answered: until the page has handled the
+ * press, it still says what the move before it left.
  */
 async function moveCard(
   page: Page,
   name: string,
   control: "staff-preset-move-up" | "staff-preset-move-down",
 ): Promise<void> {
-  const saved = romanian("staffPresets.orderSaved");
-  const overtaken = romanian("staffPresets.orderChanged");
   const notice = page.getByTestId("staff-presets-notice");
   for (let attempt = 0; attempt < MOVE_ATTEMPTS; attempt += 1) {
-    await pressCard(page, cardOf(page, name), control);
-    await expect(notice).toContainText(new RegExp(`${saved}|${overtaken}`));
-    if ((await notice.textContent())?.includes(saved) === true) return;
+    const [answer] = await Promise.all([
+      page.waitForResponse(isPresetMove, { timeout: MOVE_ANSWER_WAIT_MS }),
+      pressCard(page, cardOf(page, name), control),
+    ]);
+    if (answer.status() === OK) {
+      await expect(notice).toContainText(romanian("staffPresets.orderSaved"));
+      return;
+    }
+    expect(answer.status(), `the move of ${name}`).toBe(CONFLICT);
+    await expect(notice).toContainText(romanian("staffPresets.orderChanged"));
   }
   throw new Error(
     `The move of ${name} was overtaken ${String(MOVE_ATTEMPTS)} times`,
+  );
+}
+
+function isPresetMove(response: Response): boolean {
+  return (
+    response.request().method() === "POST" &&
+    MOVE_ROUTE.test(new URL(response.url()).pathname)
   );
 }

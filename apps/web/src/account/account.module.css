@@ -547,10 +547,20 @@
   clip-path: inset(50%);
 }
 
+/* A shop's name runs to 120 characters, so it takes what the title leaves and is cut with an ellipsis. It never shrinks
+ * under 7.5em, or under its own width when that is less, as the platform's is. The padding, taken back by the margin,
+ * keeps the clip off the diacritics of a line as tall as its font. */
 .wordmark {
-  flex: 0 0 auto;
+  flex: 1 0 7.5em;
+  min-width: 0;
+  max-width: max-content;
+  padding-block: 3px;
+  margin-block: -3px;
+  overflow: hidden;
   font: 700 12px/1 var(--font-ui);
+  text-overflow: ellipsis;
   text-transform: uppercase;
+  white-space: nowrap;
   letter-spacing: 0.2em;
 }
 
@@ -561,14 +571,15 @@
   background: var(--line);
 }
 
-/* The title wraps rather than truncates: a longer language must not lose its words. */
+/* The title wraps rather than truncates: a longer language must not lose its words. A word is broken only when it is
+ * wider than all the row has left, since a shop can write its own title and one long word must not widen the page. */
 .navTitle {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   padding-block: 4px;
   font: 700 15px/1.2 var(--font-ui);
   letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .localeNav {

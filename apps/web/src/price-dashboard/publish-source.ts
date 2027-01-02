@@ -11,6 +11,7 @@ import {
   readFirstVersionPage,
   readPredecessorOf,
   readStateReading,
+  readStateWire,
   readVersion,
 } from "./admitted-state-read";
 import { pendingPriceCountOf } from "./cabinet-list-model";
@@ -160,6 +161,18 @@ export async function readPendingPriceCount(): Promise<number | undefined> {
     return undefined;
   }
   return pendingPriceCountOf(read.value.draft);
+}
+
+/**
+ * The active price version's sequence number of the organization named, or nothing when its price state cannot be read.
+ * The host is not asked: the caller already holds the organization.
+ */
+export async function readActivePriceSequence(
+  organization: OrganizationId,
+): Promise<number | undefined> {
+  const read = await readAdmitted(() => readStateWire(organization));
+  if (read.kind !== "read" || read.value.kind !== "ready") return undefined;
+  return readDashboardStateWire(read.value.wire)?.active.sequenceNumber;
 }
 
 async function readStateOfPage(): Promise<StateOfPage> {

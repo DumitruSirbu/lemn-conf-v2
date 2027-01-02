@@ -2,11 +2,17 @@
 
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 
+import type {
+  GettingStartedFacts,
+  StaffKitchenSegment,
+} from "@lemnaria/configurator-domain";
+
 import { useReloadOnPageRestore } from "@/account/use-claim";
 import type { AppLocale } from "@/i18n/routing";
 import { useStaffKitchensCopy } from "@/i18n/use-content";
 import { matchesMedia } from "@/lib/matches-media";
 
+import { GettingStartedPanel } from "./getting-started-panel";
 import styles from "./staff-kitchens.module.css";
 import { StaffKitchenFilters } from "./staff-kitchen-filters";
 import {
@@ -41,9 +47,14 @@ const DESKTOP_MEDIA_QUERY = "(min-width: 900px)";
 export function StaffKitchensScreen({
   locale,
   context,
+  segments,
+  gettingStartedFacts,
 }: {
   readonly locale: AppLocale;
   readonly context: StaffShellContext;
+  readonly segments: readonly StaffKitchenSegment[];
+  /** What the server read for the first-run panel; none for a viewer who gets no panel. */
+  readonly gettingStartedFacts?: GettingStartedFacts | undefined;
 }) {
   const kitchens = useStaffKitchens();
   useReloadOnPageRestore();
@@ -54,16 +65,25 @@ export function StaffKitchensScreen({
   }
   return (
     <StaffShell locale={locale} page="kitchens" context={context}>
-      <StaffKitchensContent locale={locale} kitchens={kitchens} />
+      <StaffKitchensContent
+        locale={locale}
+        segments={segments}
+        gettingStartedFacts={gettingStartedFacts}
+        kitchens={kitchens}
+      />
     </StaffShell>
   );
 }
 
 function StaffKitchensContent({
   locale,
+  segments,
+  gettingStartedFacts,
   kitchens,
 }: {
   readonly locale: AppLocale;
+  readonly segments: readonly StaffKitchenSegment[];
+  readonly gettingStartedFacts: GettingStartedFacts | undefined;
   readonly kitchens: StaffKitchens;
 }) {
   const copy = useStaffKitchensCopy();
@@ -92,9 +112,15 @@ function StaffKitchensContent({
       <h1 className={styles.heading}>{copy.title}</h1>
       <StaffKitchenFilters
         {...withFocusKept}
+        segments={segments}
         searchRef={searchRef}
         statusRef={statusRef}
         changedRef={changedRef}
+      />
+      <GettingStartedPanel
+        locale={locale}
+        facts={gettingStartedFacts}
+        sentKitchenTotal={kitchens.unfilteredSentTotal}
       />
       <div className={styles.results}>
         {state.phase === "loading" ? <LoadingKitchens /> : null}

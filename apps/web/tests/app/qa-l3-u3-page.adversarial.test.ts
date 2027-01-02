@@ -19,6 +19,7 @@ import type { StaffPageRead } from "@/lib/server/staff/staff-page";
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
 import { withoutPriceBook } from "../support/price-book-wrapper";
+import { GATE_SESSION } from "../support/staff-gate-session";
 
 const world = vi.hoisted(() => ({
   answer: undefined as StaffPageRead | "redirect" | undefined,
@@ -62,7 +63,12 @@ const SHELL: StaffShellContext = {
   email: "staff@example.test",
   navigation: ["kitchens"],
 };
-const SIGNED_IN: StaffPageRead = { kind: "signed-in", shell: SHELL };
+const SIGNED_IN: StaffPageRead = {
+  kind: "signed-in",
+  shell: SHELL,
+  organizationKind: "manufacturer",
+  ...GATE_SESSION,
+};
 const KITCHEN_ID = "k".repeat(21);
 /** The shape of a design id, written out here again so the page is not its own witness. */
 const A_DESIGN_ID = /^[A-Za-z0-9_-]{21}$/;

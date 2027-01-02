@@ -1,11 +1,18 @@
 # M20 — Organization admin (launch step L3)
 
-> **STATUS: PLANNED — written 2026-12-12, re-checked 2026-12-27.** W0 built on local branch `m20-organization-admin`, unwired, not pushed.
-> **W1 is built** (2026-12-29, both slices, on the same branch, not pushed): pages, navigation, the capability
+> **STATUS: IN PROGRESS — written 2026-12-12, re-checked 2026-12-27, updated 2026-12-30.** W0 and W1 are merged into `main`
+> (PR #44, merge `f5b2503c`; PRs #45, #46 also merged). **W3 is partly built** on `claude/m20-w3-w4` (pushed and its PR opened 2027-01-01, hook skipped on the owner's yes; `main` merged in): S1 to S4,
+> S1b, S2b, S3a, S3b built, QA'd, reviewed and committed (update 2026-12-31); **W3 not closed**: S5 (live pass) ran 2026-12-30 on
+> `lemn_conf_m23_test` and passed on its second run (2 tests, 4.7 min; relayed); the Lemnaria default e2e and `ci:local`
+> have not run (after merging `main`, the local e2e and e2e-shard-budget fail for want of `TEST_DATABASE_URL`; the default
+> e2e has not passed). See the [W3 plan](M20-W3-first-run-plan.md) status. W4 planned
+> ([plan](M20-W4-settings-plan.md)); only S1 (migration `0063`) is built, merged as PR #49 (`8cd53f3e`, 2027-01-01) and not
+> applied on preview or production; its owner questions are open.
+> **W1 was built** (2026-12-29, both slices): pages, navigation, the capability
 > census, the price APIs' `404` and the consumer organization's sent-only kitchens (ADR 0173, note of 2026-12-29).
 > The new SQL has not run against Postgres. The `settings` and `team` page names arrive with their screens (W4, W6);
 > the consumer list's always-empty "drafts" segment is W3's.
-> W3 to W7 not started; their gate is [M23](M23-organization-sign-up.md) (merged, PR 40). **W2 (platform translations) merges
+> W4 to W7 not started; their gate is [M23](M23-organization-sign-up.md) (merged, PR 40). **W2 (platform translations) merges
 > by itself, after M20's close**, when production serves by host (§5.2).
 > Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0, row L3; backlog 381, 346 (name and logo only), 347.
 > Governing records: ADR 0197, 0172, 0173, 0178, 0186, 0188, 0201, 0202 (Proposed). Every wave follows
@@ -16,7 +23,7 @@
 record. **[inf]** the architect's reasoning. Nothing was run; no database was read.
 
 **Numbers.** New ADRs start at **0205** (0204 is M21's), taken when written. M20's migrations come after everything M23
-and M21 hold (M21: `0061`, `0062`; M23 starts new ones at `0063`), assigned at the branch cut.
+and M21 hold (M21: `0061`, `0062`; M23 starts new ones at `0063`), assigned at the branch cut. `0063` went to W4 S1 (on `main`, 2027-01-01); the next new number is `0064`.
 
 ## 1. Goal
 
@@ -140,6 +147,8 @@ A brand-new organization renders a deliberate state on every staff and customer 
 and step 1 without presets is handled (`preset-offers.ts`); W3 checks them on a freshly provisioned organization, with
 review and contact priced from version 1 and the privacy-notice placeholder (M23 Q8).
 A stateless "getting started" panel (manufacturers only): review prices, set phone and address, share the link.
+*Settled 2026-12-30 in the [W3 plan](M20-W3-first-run-plan.md) D1 to D7:* W3 ships the prices and share steps (and,
+owner 2026-12-31, "create your first preset", D8 and D9); the phone step arrives with W4; there is no address step, since the sign-up's address is the notification address at birth.
 The price criteria apply to manufacturers only; the consumer organization's customer side is M21's.
 
 ### 5.4 Settings (W4) and logo (W5)
@@ -201,7 +210,7 @@ a wave over about five production files is sliced in its dispatch plan with a mi
 | **W0 Ahead of M23** | (1) domain: `organization.manage` and pure `staffPagesFor`; (2) domain: invitation, last-administrator and language-selection rules (display name and address checks are M23's); (3) an unwired logo re-encoder with its tests (`sharp`); (4) ADR drafts and the owner pictures (settings, team, logo header) | (1)–(3) Full; (4) none | **Nothing.** `main` only |
 | **W1 Navigation** | (1) navigation from `staffPagesFor` with the kind (translations unchanged until W2); (2) catalog pages and APIs `404` for the consumer organization; (3) `settings` and `team` page names, `settings` in the proxy list; (4) capability judgement added to M23's organization census | Full | E1, W0 |
 | **W3 First run** | (1) getting-started panel; (2) staff and customer pass on a freshly provisioned organization, fixing what it finds | Light + visual | W1 |
-| **W4 Settings** | (1) migration and grant; (2) settings store write with CAS and audit, reader, fake, export; (3) page and API; (4) phone resolution (flag, else column) and launch gate over manufacturers; (5) brand and sender name from settings | Full + visual | W1; E8 |
+| **W4 Settings** | (1) migration and grant; (2) settings store write with CAS and audit, reader, fake, export; (3) page and API; (4) phone resolution (flag, else column) and launch gate over manufacturers, and the getting-started panel's phone step, hidden once the effective phone is set ([W3 plan](M20-W3-first-run-plan.md) D1); (5) brand and sender name from settings | Full + visual | W1; E8 |
 | **W5 Logo** | (1) table and store; (2) upload API; (3) public route; (4) header and staff frame | Full + security + visual | W4; E8 |
 | **W6 Team** | (1) migration: invitations, `disabled_at`, guard replacement, grants; (2) invite, revoke, list, mail; (3) accept through the provisioning store; (4) remove and guards; (5) disabled refused on all four paths | Full + security + visual | W1; E6, E8. Independent of W4 and W5 |
 | **W7 Proof and close** | (1) IDOR suite generated from the route census (`api/staff/*`, `api/account/*`, M21's and M20's new routes); (2) host swap; (3) remaining ceilings; (4) two-organization e2e on M23's journey harness; (5) test audit | Full + security | W1, W3–W6 |

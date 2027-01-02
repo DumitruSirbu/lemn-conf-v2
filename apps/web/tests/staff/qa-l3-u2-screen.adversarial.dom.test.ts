@@ -4,6 +4,7 @@
 // carry, strings no client should be able to store but that the screen must still draw as text, the order a keyboard walks the
 // filters in, the window of page numbers and the "a to b of n" line at the edges, the width that changes under a mounted
 // list, and a server render that must agree with its hydration. The server is the project's stand-in for `fetch`.
+import { STAFF_KITCHEN_SEGMENTS } from "@lemnaria/configurator-domain";
 import fc from "fast-check";
 import { NextIntlClientProvider } from "next-intl";
 import { act, createElement } from "react";
@@ -707,6 +708,7 @@ describe("the server's render and its hydration", () => {
       timeZone: "Europe/Chisinau",
       children: createElement(StaffKitchensScreen, {
         locale: "ro",
+        segments: STAFF_KITCHEN_SEGMENTS,
         context: {
           role: "operator",
           email: STAFF_ADDRESS,

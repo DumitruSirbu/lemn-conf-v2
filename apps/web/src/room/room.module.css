@@ -68,11 +68,22 @@
   border-bottom: 1px solid var(--line-soft);
 }
 
+/* A shop's name runs to 120 characters, so it takes what the pill and the title leave and is cut with an ellipsis. In a
+ * short row the title gives way first, down to nothing, and only then does the name go under its 7.5em (the platform's
+ * own name is shorter than that). The padding, taken back by the margin, keeps the clip off the diacritics of a line as
+ * tall as its font. */
 .wordmark {
-  flex: 0 0 auto;
+  flex: 1 1 7.5em;
+  min-width: 0;
+  max-width: max-content;
+  padding-block: 3px;
+  margin-block: -3px;
+  overflow: hidden;
   font: 700 12px/1 var(--font-ui);
   letter-spacing: 0.2em;
+  text-overflow: ellipsis;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 /* The step, as the frame draws it. `tabular-nums` is the mockups' own `.num` class: the numerator
@@ -90,9 +101,10 @@
 
 /* `min-width: 0` is what makes the ellipsis possible: a flex item's automatic minimum size is its
  * min-content width, so without it a long title grows the row and pushes the locale chip off a
- * 390 px screen (ADR 0082 decision 1, one level down). */
+ * 390 px screen (ADR 0082 decision 1, one level down). The large shrink factor makes a short row cut the title
+ * before it takes the wordmark under its 7.5em. */
 .title {
-  flex: 1;
+  flex: 0 1000 auto;
   min-width: 0;
   overflow: hidden;
   font: 700 15px/1 var(--font-ui);

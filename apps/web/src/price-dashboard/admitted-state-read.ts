@@ -8,11 +8,14 @@ import {
   readDashboardReadingForAdmittedPage,
   readDashboardStateForAdmittedPage,
   readDraftForAdmittedPage,
+  readStateWire,
   type StateWireReading,
 } from "@/lib/server/price-dashboard/price-dashboard-service";
 
 import type { DashboardStateWire } from "./price-dashboard-wire-contract";
 
+/** Deliberately not memoised, unlike the reads below: the caller names the organization. */
+export { readStateWire };
 export { readDeletionFactsOfPage } from "@/lib/server/price-dashboard/deletion-facts";
 export {
   readFirstVersionPage,

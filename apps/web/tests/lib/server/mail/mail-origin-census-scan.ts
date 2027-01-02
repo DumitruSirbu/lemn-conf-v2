@@ -89,6 +89,7 @@ const OUTSIDE_OF_SRC = [
   "playwright.config.ts",
   "playwright.payments.config.ts",
   "playwright.payments-production.config.ts",
+  "playwright.first-run.config.ts",
   "playwright.signup.config.ts",
   "playwright.signup-journey.config.ts",
   "playwright.translations-overrides.config.ts",
