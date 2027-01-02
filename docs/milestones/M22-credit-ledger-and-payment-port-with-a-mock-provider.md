@@ -1704,7 +1704,7 @@ Logic and security found no blocker.
 
 - **W3b-12 run, 2027-01-02,** by the coordinating session on `lemn_conf_m21_test` (allowlist entry added for the run and
   reverted, not committed), the server connected as the application role: journey 8/8; production-build check 9/9 after a
-  rebuild.
+  rebuild. Run again the same day after `origin/main` (`b81be55b`) was merged in, at `92c91e8d`: 8/8 and 9/9.
 - **Visual review:** 20 captures pass. Not captured: the unavailable, forbidden, sending and failed states. Accepted for
   the mock: no busy indicator while sending, and the generic failed wording. Its two fixes, made after the captures: the
   confirming state has a reload button (no polling), and the neutral mark carries a question mark.
