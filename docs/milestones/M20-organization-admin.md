@@ -1,13 +1,17 @@
 # M20 — Organization admin (launch step L3)
 
 > **STATUS: IN PROGRESS — written 2026-12-12, re-checked 2026-12-27, updated 2026-12-30.** W0 and W1 are merged into `main`
-> (PR #44, merge `f5b2503c`; PRs #45, #46 also merged). **W3 is partly built** on `claude/m20-w3-w4` (pushed and its PR opened 2027-01-01, hook skipped on the owner's yes; `main` merged in): S1 to S4,
+> (PR #44, merge `f5b2503c`; PRs #45, #46 also merged). **W3 closed 2027-01-02:** PR #50 merged (`9bf6512d`, head `5f674354`)
+> and every check on the head succeeded, e2e included [`gh`, relayed]; `main`'s push run 53281106026 finished with FAILURE (one e2e test, mobile shard (6, 14), `qa-7e3b-s6-lock`; cause not investigated, backlog 463) and `pnpm ci:local` as one command on the head is unverified; caveats and flakes (backlog 463) in the
+> [W3 plan](M20-W3-first-run-plan.md) banner. **W4 S2a onward may start; owner questions Q3 to Q10 are still open.** The
+> next paragraph is the state before the merge and is superseded where it says W3 is not closed.
+> **W3 was partly built** on `claude/m20-w3-w4` (pushed and its PR opened 2027-01-01, hook skipped on the owner's yes; `main` merged in): S1 to S4,
 > S1b, S2b, S3a, S3b built, QA'd, reviewed and committed (update 2026-12-31); **W3 not closed**: S5 (live pass) ran 2026-12-30 on
 > `lemn_conf_m23_test` and passed on its second run (2 tests, 4.7 min; relayed); the Lemnaria default e2e and `ci:local`
 > have not run (after merging `main`, the local e2e and e2e-shard-budget fail for want of `TEST_DATABASE_URL`; the default
 > e2e has not passed). See the [W3 plan](M20-W3-first-run-plan.md) status. W4 planned
-> ([plan](M20-W4-settings-plan.md)); only S1 (migration `0063`) is built, merged as PR #49 (`8cd53f3e`, 2027-01-01) and not
-> applied on preview or production; its owner questions are open.
+> ([plan](M20-W4-settings-plan.md)); only S1 (migration `0063`) is built, merged as PR #49 (`8cd53f3e`, 2027-01-01) and, with its
+> grant, applied on preview and production on 2027-01-01 (`docs/STATUS.md` section 1); its owner questions are open.
 > **W1 was built** (2026-12-29, both slices): pages, navigation, the capability
 > census, the price APIs' `404` and the consumer organization's sent-only kitchens (ADR 0173, note of 2026-12-29).
 > The new SQL has not run against Postgres. The `settings` and `team` page names arrive with their screens (W4, W6);
@@ -23,7 +27,7 @@
 record. **[inf]** the architect's reasoning. Nothing was run; no database was read.
 
 **Numbers.** New ADRs start at **0205** (0204 is M21's), taken when written. M20's migrations come after everything M23
-and M21 hold (M21: `0061`, `0062`; M23 starts new ones at `0063`), assigned at the branch cut. `0063` went to W4 S1 (on `main`, 2027-01-01); the next new number is `0064`.
+and M21 hold (M21: `0061`, `0062`; M23 starts new ones at `0063`), assigned at the branch cut. `0063` went to W4 S1 (on `main`, 2027-01-01); M22 W2 has since taken `0064` to `0067` (PR #51), so the next new number is `0068`.
 
 ## 1. Goal
 

@@ -488,6 +488,7 @@ status corrections, in one of these two files:
 | 460 | The configurator's 1/4 step pill is crushed by a long organization name at 390 px | resolved.md — recorded 2026-12-30 (M20 W3 S5), fixed 2026-12-31; 320 px and staff-header residuals listed there |
 | 461 | The header title breaks mid-word on ru account pages at 390 px | resolved.md — recorded 2026-12-30 (M20 W3 S5), fixed 2026-12-31; 320 px residual listed there |
 | 462 | Smaller visual and copy findings from the S5 capture review, not verified | open.md — recorded 2026-12-30 (M20 W3 S5); a checking agent's report; owner has not chosen |
+| 463 | Browser specs that press Continuă at Step 1 once, with no retry, may flake; mobile shard 5 (`qa-7e3b`) failed once; main push run 53281106026 failed on mobile shard (6, 14), `qa-7e3b-s6-lock` | open.md — recorded 2027-01-02 (M20 W3 close); causes inferred or not investigated, not reproduced |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 
