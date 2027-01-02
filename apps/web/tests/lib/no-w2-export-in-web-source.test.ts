@@ -1,6 +1,5 @@
-// No code of the web application reaches the credit ledger or payment tables yet (M22 plan D18, W2-18): W2 merges
-// before the tables exist on preview and production, and that is safe only while nothing under `src` can call them.
-// Wave W3b narrows this deliberately, naming its routes.
+// The web application reaches the credit ledger and payment tables only from the files and under the names listed
+// below (M22 plan D18, W2-18, W3b-11): their migrations are attended, so a new caller is a recorded choice.
 import { readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
@@ -55,6 +54,20 @@ const PERSISTENCE_SOURCE_DIR = join(
   REPOSITORY_ROOT,
   "packages/persistence/src",
 );
+
+/** Each file under `src` that may use W2, with exactly the names it uses. */
+const PERMITTED_USES: readonly string[] = [
+  "lib/server/payments/handle-provider-event.ts: IntentStatus",
+  "lib/server/payments/handle-provider-event.ts: PaymentIntentStore",
+  "lib/server/payments/handle-provider-event.ts: SettlementOutcome",
+  "lib/server/payments/payment-intent-store-instance.ts: NeonPaymentIntentStore",
+  "lib/server/payments/payment-intent-store-instance.ts: PaymentIntentStore",
+  "lib/server/payments/payment-log.ts: AttachOutcome",
+  "lib/server/payments/payment-log.ts: IntentStatus",
+  "lib/server/payments/payment-log.ts: SettlementOutcome",
+  "lib/server/payments/read-order-of-page.ts: IntentStatus",
+  "lib/server/payments/read-own-payment-intent.ts: StoredPaymentIntent",
+];
 
 /** A comment inside an export block would otherwise become part of the next name, which then matches nothing. */
 function withoutComments(source: string): string {
@@ -111,20 +124,20 @@ function belongsToW2(source: string): boolean {
   );
 }
 
-describe("nothing under apps/web/src reaches W2's exports (a scan of the source text)", () => {
+describe("apps/web/src reaches W2's exports only where listed (a scan of the source text)", () => {
   const files = filesUnder(WEB_SOURCE_DIR, SOURCE_FILE).map((path) => ({
     relativePath: relative(WEB_SOURCE_DIR, path).replaceAll("\\", "/"),
     source: readFileSync(path, "utf8"),
   }));
 
-  it("names no W2 export and imports no W2 module", () => {
+  it("names a W2 export or imports a W2 module only as listed", () => {
     expect(files.length).toBeGreaterThan(20);
 
-    const offenders = files.flatMap(({ relativePath, source }) =>
+    const uses = files.flatMap(({ relativePath, source }) =>
       w2ReachedBy(source).map((name) => `${relativePath}: ${name}`),
     );
 
-    expect(offenders).toEqual([]);
+    expect(uses.sort()).toEqual(PERMITTED_USES);
   });
 
   it("reads the names out of both package indexes, values and types", () => {

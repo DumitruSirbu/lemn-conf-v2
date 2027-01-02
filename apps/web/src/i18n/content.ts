@@ -1462,6 +1462,38 @@ export type AccountForbiddenCopy = ReturnType<
   typeof resolveAccountForbiddenCopy
 >;
 
+/** The return page of a checkout. A count of credits is the only figure any of it holds. */
+export function resolveAccountCreditsCopy(translate: ContentTranslator) {
+  return {
+    metaTitle: translate("accountCredits.metaTitle", {
+      brand: translate("brand"),
+    }),
+    confirmingTitle: translate("accountCredits.confirmingTitle"),
+    confirmingBody: translate("accountCredits.confirmingBody"),
+    addedTitle: translate("accountCredits.addedTitle"),
+    addedBody: (count: number) =>
+      translate("accountCredits.addedBody", { count }),
+    notCompletedTitle: translate("accountCredits.notCompletedTitle"),
+    notCompletedBody: translate("accountCredits.notCompletedBody"),
+    refundedTitle: translate("accountCredits.refundedTitle"),
+    refundedBody: translate("accountCredits.refundedBody"),
+    unavailableBody: translate("accountCredits.unavailableBody"),
+  };
+}
+
+/** The mock provider's own page: it says that it is a test, and offers its two ends. */
+export function resolveAccountTestPaymentCopy(translate: ContentTranslator) {
+  return {
+    metaTitle: translate("accountTestPayment.metaTitle", {
+      brand: translate("brand"),
+    }),
+    title: translate("accountTestPayment.title"),
+    body: translate("accountTestPayment.body"),
+    complete: translate("accountTestPayment.complete"),
+    decline: translate("accountTestPayment.decline"),
+  };
+}
+
 /** The account control in the configurator's top bar: the way in, the name of the signed-in menu, what it says and the
  *  two ways out of it. */
 export function resolveAccountControlCopy(translate: ContentTranslator) {

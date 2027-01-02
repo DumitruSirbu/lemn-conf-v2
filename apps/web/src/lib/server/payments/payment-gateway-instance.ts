@@ -4,11 +4,13 @@ import { randomUUID } from "node:crypto";
 
 import {
   createMockPaymentProvider,
+  type CheckoutRequest,
   type CreditPack,
   type MockPaymentProvider,
   type PaymentRouting,
 } from "@lemnaria/configurator-domain";
 
+import { routing as localeRouting } from "@/i18n/routing";
 import {
   createMockSigner,
   MOCK_PAYMENT_SIGNING_SECRET_VARIABLE,
@@ -99,10 +101,32 @@ function paymentsOnWithMock(
     ),
     // Random, never a counter: provider events are deduplicated across every process (ADR 0200 d3).
     nextPaymentId: () => `mock_${randomUUID()}`,
+    hostedPageUrlOf: mockPageAddressOf,
   });
   const routing = { table, adapters: [mock.gateway] };
   assertUsablePaymentOffer({ ...routing, packs });
   return { kind: "on", mock, routing, packs };
+}
+
+/**
+ * The stand-in's own page for a checkout, in the language of the address the buyer returns to. Throws unless that
+ * address is exactly the order's own credits page, so that nothing else is ever handed on.
+ */
+function mockPageAddressOf({ orderRef, returnUrl }: CheckoutRequest): string {
+  const locale = localeRouting.locales.find(
+    (candidate) =>
+      returnUrl === `/${candidate}/account/credits?order=${orderRef}`,
+  );
+  if (locale === undefined) throw new UnexpectedReturnAddressError();
+  return `/${locale}/account/test-payment?order=${orderRef}`;
+}
+
+/** Holds nothing of the address it refuses. */
+class UnexpectedReturnAddressError extends Error {
+  constructor() {
+    super("A checkout's return address is not its order's credits page");
+    this.name = "UnexpectedReturnAddressError";
+  }
 }
 
 function reportUnrecognisedSelectionOnce(): void {

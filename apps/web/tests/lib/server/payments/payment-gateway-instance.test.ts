@@ -5,6 +5,7 @@ import {
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { routing } from "@/i18n/routing";
 import {
   createMockSigner,
   MockSigningSecretUnavailableError,
@@ -317,7 +318,7 @@ describe("payments on", () => {
     const session = await mock.gateway.startCheckout({
       orderRef: "order-1",
       money: { amountMinor: 500, currency: "USD" },
-      returnUrl: "https://shop.example/return",
+      returnUrl: "/ro/account/credits?order=order-1",
     });
     const callback = mock.completeCheckout(
       session.providerPaymentId,
@@ -344,7 +345,7 @@ describe("payments on", () => {
       const session = await mock.gateway.startCheckout({
         orderRef: `order-${String(index)}`,
         money: { amountMinor: 500, currency: "USD" },
-        returnUrl: "https://shop.example/return",
+        returnUrl: `/ro/account/credits?order=order-${String(index)}`,
       });
       ids.push(session.providerPaymentId);
     }
@@ -355,6 +356,57 @@ describe("payments on", () => {
         /^mock_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
       );
     }
+  });
+});
+
+describe("the mock's page for a checkout", () => {
+  const ORDER_REF = "V1StGXR8_Z5jdHi6B-myT";
+
+  function checkoutReturningTo(returnUrl: string) {
+    return paymentsOn(permitted()).mock.gateway.startCheckout({
+      orderRef: ORDER_REF,
+      money: { amountMinor: 500, currency: "USD" },
+      returnUrl,
+    });
+  }
+
+  it.each(routing.locales)(
+    "is the test page of the same order in %s",
+    async (locale) => {
+      const session = await checkoutReturningTo(
+        `/${locale}/account/credits?order=${ORDER_REF}`,
+      );
+
+      expect(session.redirectUrl).toBe(
+        `/${locale}/account/test-payment?order=${ORDER_REF}`,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "an absolute address",
+      `https://shop.example/ro/account/credits?order=${ORDER_REF}`,
+    ],
+    [
+      "a protocol-relative address",
+      `//shop.example/ro/account/credits?order=${ORDER_REF}`,
+    ],
+    [
+      "a locale the platform does not have",
+      `/en/account/credits?order=${ORDER_REF}`,
+    ],
+    ["no locale", `/account/credits?order=${ORDER_REF}`],
+    ["another page", `/ro/account/kitchens?order=${ORDER_REF}`],
+    ["another order", "/ro/account/credits?order=another"],
+    ["no order", "/ro/account/credits"],
+    ["a second parameter", `/ro/account/credits?order=${ORDER_REF}&next=x`],
+    ["a fragment", `/ro/account/credits?order=${ORDER_REF}#x`],
+    ["a trailing newline", `/ro/account/credits?order=${ORDER_REF}\n`],
+  ])("refuses a return address with %s", async (_case, returnUrl) => {
+    await expect(checkoutReturningTo(returnUrl)).rejects.toThrow(
+      "A checkout's return address is not its order's credits page",
+    );
   });
 });
 

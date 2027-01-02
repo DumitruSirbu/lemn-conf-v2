@@ -512,6 +512,16 @@ const NOT_FOUND: readonly VisitedPage[] = [
     "the e-mail change is off",
     ACCOUNT_NOT_FOUND,
   ),
+  notFoundPage(
+    "account/credits",
+    "a manufacturer has no payment page",
+    ACCOUNT_NOT_FOUND,
+  ),
+  notFoundPage(
+    "account/test-payment",
+    "a manufacturer has no payment page",
+    ACCOUNT_NOT_FOUND,
+  ),
   notFoundPage("[...unmatched]", "an address no page answers", {
     by: "framework-404",
     source: {

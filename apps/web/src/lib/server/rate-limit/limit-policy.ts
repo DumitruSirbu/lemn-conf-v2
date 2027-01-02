@@ -293,6 +293,8 @@ export const STAFF_TRANSLATION_PREVIEW_PER_ACCOUNT_HOUR_FIGURE = 120;
 /** How many kitchens an account may copy in a UTC day, on top of the mint's own per-network bucket (a copy is a mint,
  *  ADR 0147's intent). */
 export const DESIGN_DUPLICATE_PER_ACCOUNT_DAY_FIGURE = 20;
+/** How many checkouts for credits an account may start in the clock hour (M22 plan D30). */
+export const PAYMENT_CHECKOUT_PER_ACCOUNT_HOUR_FIGURE = 10;
 
 /**
  * Three times what one whole e2e run sends of each of the three buckets the suite's one shared block counts, rounded up
@@ -738,6 +740,14 @@ export const DESIGN_DUPLICATE_BY_ACCOUNT_POLICY = policyOf(
   },
 );
 
+export const PAYMENT_CHECKOUT_BY_ACCOUNT_POLICY = policyOf(
+  "payment-checkout-by-account",
+  {
+    figure: PAYMENT_CHECKOUT_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
 /** The session twin of the write credential's bucket: the same figure and window, under a name of its own, so an
  *  account's saves and a write token's are counted apart (ADR 0156). */
 export const SAVE_BY_ACCOUNT_POLICY = policyOf("design-save-by-account", {
@@ -790,6 +800,7 @@ export type PolicyPurpose =
   | "account-email-change-by-account"
   | "account-export-by-account"
   | "duplicate-by-account"
+  | "payment-checkout-by-account"
   | "staff-kitchens-list-by-account"
   | "staff-kitchen-open-by-account"
   | "staff-audit-page-by-account"
@@ -912,6 +923,9 @@ const TWINS_OF_PURPOSE: Readonly<Record<PolicyPurpose, Twins>> = {
     ACCOUNT_EXPORT_BY_ACCOUNT_POLICY,
   ),
   "duplicate-by-account": sameInProduction(DESIGN_DUPLICATE_BY_ACCOUNT_POLICY),
+  "payment-checkout-by-account": sameInProduction(
+    PAYMENT_CHECKOUT_BY_ACCOUNT_POLICY,
+  ),
   "staff-kitchens-list-by-account": sameInProduction(
     STAFF_KITCHENS_LIST_BY_ACCOUNT_POLICY,
   ),

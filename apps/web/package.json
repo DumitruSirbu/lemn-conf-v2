@@ -15,6 +15,8 @@
     "start": "next start",
     "test": "pnpm run build:deps && vitest run --config vitest.config.ts",
     "test:e2e": "pnpm run build:deps && playwright test",
+    "test:e2e:payments": "pnpm run build:deps && playwright test --config playwright.payments.config.ts",
+    "test:e2e:payments-production": "pnpm run build && playwright test --config playwright.payments-production.config.ts",
     "test:e2e:first-run": "pnpm run build:deps && playwright test --config playwright.first-run.config.ts",
     "test:e2e:signup": "pnpm run build:deps && playwright test --config playwright.signup.config.ts",
     "test:e2e:signup-journey": "pnpm run build:deps && playwright test --config playwright.signup-journey.config.ts",

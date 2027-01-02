@@ -507,7 +507,8 @@ describe.each(ROUTES.map((route) => [route.directory, route] as const))(
  * - the directory is asked for the suspended host and for no other, so the fallback was never consulted;
  * - at least one caller is refused as suspended, for every method outside a closed list of methods that never resolve by
  *   host: the cron jobs (they iterate organizations), the two unmatched catch-alls (an empty `404`), the sign-up host's
- *   handlers named below and a `HEAD` handler that answers `405`. A method on that list must really never reach the
+ *   handlers named below, a `HEAD` handler that answers `405` and, on a route named below, the methods that are the
+ *   catch-all's own handlers. A method on that list must really never reach the
  *   resolver from this host. A new route that resolves nothing is therefore a red test here until someone puts it on the
  *   list with a reason. This census says nothing of what a sign-up handler reads on the sign-up host itself: that is
  *   held by the handler's own tests (the availability route's reads nothing of an organization or a translation).
@@ -541,7 +542,14 @@ const UNMATCHED_CATCH_ALLS: ReadonlySet<string> = new Set([
   "api/[...unmatched]",
   "internal/[...unmatched]",
 ]);
+/** The payment routes, whose every method but `POST` is the catch-all's handler (M22 plan D20). */
+const ROUTES_ANSWERING_POST_ALONE: ReadonlySet<string> = new Set([
+  "api/payments/callback/[provider]",
+  "api/payments/checkout",
+  "api/payments/mock/completion",
+]);
 const METHOD_NOT_ALLOWED = 405;
+const NOT_FOUND = 404;
 
 function arrangeSuspendedHostWithFallback() {
   freshWorld();
@@ -689,6 +697,11 @@ function reasonToNeverResolve(
   const signUpHandlerReason = SIGN_UP_HANDLER_REASONS.get(directoryName);
   if (signUpHandlerReason !== undefined) return signUpHandlerReason;
   if (UNMATCHED_CATCH_ALLS.has(directoryName)) return "an unmatched catch-all";
+  const isCatchAllMethod =
+    ROUTES_ANSWERING_POST_ALONE.has(directoryName) &&
+    method !== "POST" &&
+    healthyStatuses.every((status) => status === NOT_FOUND);
+  if (isCatchAllMethod) return "the catch-all's own handler";
   const isHeadAnsweringNotAllowed =
     method === "HEAD" &&
     healthyStatuses.every((status) => status === METHOD_NOT_ALLOWED);

@@ -58,6 +58,8 @@ const ACCOUNT_SIGNED_IN_PAGES: readonly string[] = [
   "password",
   "export",
   "delete",
+  "credits",
+  "test-payment",
 ];
 
 /** The staff area, `/{locale}/staff/{page}`, `/{locale}/staff/kitchens/{id}` and `/{locale}/staff/kitchens/{id}/3d`. Every

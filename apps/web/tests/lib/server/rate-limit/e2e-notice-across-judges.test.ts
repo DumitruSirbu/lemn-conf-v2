@@ -62,6 +62,7 @@ async function freshJudges() {
     "account-email-change-by-account": () => Promise.resolve(undefined),
     "account-export-by-account": () => Promise.resolve(undefined),
     "duplicate-by-account": () => Promise.resolve(undefined),
+    "payment-checkout-by-account": () => Promise.resolve(undefined),
     "staff-kitchens-list-by-account": () => Promise.resolve(undefined),
     "staff-kitchen-open-by-account": () => Promise.resolve(undefined),
     "staff-audit-page-by-account": () => Promise.resolve(undefined),

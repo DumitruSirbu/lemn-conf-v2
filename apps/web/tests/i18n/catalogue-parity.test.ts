@@ -29,8 +29,9 @@ import { catalogueLeaves, CATALOGUES } from "../support/catalogues";
  *  added one: `priceDashboard.nav.changedKitchens`. The digest's line about kitchens left for the next e-mail (wave K4)
  *  added one: `staffChanges.digest.moreWaiting`. The staff cabinet list's group count (M12 W6c) added one:
  *  `staffChanges.cabinetGroupCount`. The consumer review's hardware counts (M21 W7 S5) added five:
- *  `review.hardwareCounts.*`. The sign-up verification mail (M23 W5-S4a) added one: `signUp.mail.note`. */
-const PLURAL_NODES_PER_CATALOGUE = 60;
+ *  `review.hardwareCounts.*`. The sign-up verification mail (M23 W5-S4a) added one: `signUp.mail.note`. The checkout's return
+ *  page (M22 W3b-E) added one: `accountCredits.addedBody`. */
+const PLURAL_NODES_PER_CATALOGUE = 61;
 
 /** A leaf whose Russian `one` arm writes the count as `#` while the Romanian `one` arm does not. */
 function russianPoundIn(argument: string) {

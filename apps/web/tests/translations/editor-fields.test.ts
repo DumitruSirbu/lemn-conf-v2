@@ -47,8 +47,9 @@ const LEAVES = FILES.flatMap(([locale, messages]) =>
 
 describe("A1-8 the editor round-trips", () => {
   it("serialises the fields of every leaf, unchanged, to exactly that leaf", () => {
-    // 4148 until 2026-12-30, when the getting-started panel added 13 keys in each language (M20 W3).
-    expect(LEAVES).toHaveLength(4174);
+    // 4148 until the getting-started panel added 13 keys in each language (M20 W3) and the payment pages 17
+    // (M22 W3b).
+    expect(LEAVES).toHaveLength(4208);
     for (const { locale, key, text } of LEAVES) {
       expect(
         serialiseEditorModel(editorModelOf(text, locale)),
@@ -106,7 +107,7 @@ describe("A1-8 the editor round-trips", () => {
         ).toEqual(cldrPluralCategories(locale, node.pluralType));
       }
     }
-    expect(pluralLeaves).toBe(2 * 59);
+    expect(pluralLeaves).toBe(2 * 60);
     expect(
       editorFieldsOf(editorModelOf(ru.accountKitchens.count, "ru")).filter(
         (field) => field.id.startsWith("plural:"),
@@ -141,7 +142,7 @@ describe("A1-9 groups", () => {
   it("maps every namespace of the catalogue to exactly one of the eight groups, and nothing else", () => {
     expect(GROUP_IDS).toHaveLength(8);
     const namespaces = Object.keys(shopCatalogueOf(ro));
-    expect(namespaces).toHaveLength(62);
+    expect(namespaces).toHaveLength(64);
     expect([...GROUPED_NAMESPACES].sort()).toEqual([...namespaces].sort());
     expect(Object.keys(shopCatalogueOf(ru as typeof ro)).sort()).toEqual(
       [...namespaces].sort(),

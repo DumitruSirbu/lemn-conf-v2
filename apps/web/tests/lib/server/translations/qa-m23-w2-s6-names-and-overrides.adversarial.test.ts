@@ -157,8 +157,8 @@ function renderSentence(
 }
 
 describe("every sentence that takes {brand}, under awkward names", () => {
-  it("is 34 keys, of which S6 changed three and W2b S7a eighteen, and they are the same 34 in the Russian file", () => {
-    expect(KEYS_TAKING_BRAND).toHaveLength(34);
+  it("is 36 keys, and they are the same 36 in the Russian file", () => {
+    expect(KEYS_TAKING_BRAND).toHaveLength(36);
     expect(
       keysTakingBrand(shopCatalogueOf(ruMessages as typeof roMessages)),
     ).toEqual(KEYS_TAKING_BRAND);

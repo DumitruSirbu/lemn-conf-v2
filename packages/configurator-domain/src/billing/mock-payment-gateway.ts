@@ -19,6 +19,7 @@ import {
   type CheckoutResult,
   type CheckoutSession,
   type PaymentGateway,
+  type PaymentReading,
   type ProviderEventVerifier,
   type RawProviderEvent,
   type RefundOutcome,
@@ -36,6 +37,8 @@ const MOCK_HOSTED_PAGE_URL = "https://mock-payments.invalid/pay";
 export interface MockPaymentDependencies {
   readonly sign: Signer;
   readonly nextPaymentId: () => string;
+  /** The hosted page's address; absent, a placeholder one. A throw refuses the page and records no payment. */
+  readonly hostedPageUrlOf?: (request: CheckoutRequest) => string;
 }
 
 export type ScriptedCharge = "succeeded" | "declined" | "unknown";
@@ -46,6 +49,11 @@ export interface MockPaymentProvider {
   /** Simulates the hosted page: the returned callback is signed and passes `verifier`. */
   completeCheckout(
     providerPaymentId: string,
+    result: CheckoutResult,
+  ): RawProviderEvent;
+  /** The callback `completeCheckout` signs, for a payment held elsewhere: nothing is read or recorded here. */
+  signCompletion(
+    payment: Omit<PaymentReading, "status">,
     result: CheckoutResult,
   ): RawProviderEvent;
   /** Charges consume scripted outcomes in order; with none left a charge succeeds. */
@@ -59,22 +67,39 @@ export function createMockPaymentProvider(
   const scriptedCharges: ScriptedCharge[] = [];
 
   return {
-    gateway: createMockGateway(store, scriptedCharges),
+    gateway: createMockGateway({
+      store,
+      scriptedCharges,
+      hostedPageUrlOf: dependencies.hostedPageUrlOf,
+    }),
     verifier: createMockVerifier(dependencies.sign),
     completeCheckout: (providerPaymentId, result) => {
       settleCheckout(store, providerPaymentId, result);
       return signCallback(dependencies.sign, store.read(providerPaymentId));
     },
+    signCompletion: (payment, result) =>
+      signCallback(dependencies.sign, { ...payment, status: result }),
     scriptNextCharge: (outcome) => {
       scriptedCharges.push(outcome);
     },
   };
 }
 
-function createMockGateway(
-  store: PaymentStore,
-  scriptedCharges: ScriptedCharge[],
-): PaymentGateway {
+interface MockGatewayState {
+  readonly store: PaymentStore;
+  readonly scriptedCharges: ScriptedCharge[];
+  readonly hostedPageUrlOf: MockPaymentDependencies["hostedPageUrlOf"];
+}
+
+function createMockGateway({
+  store,
+  scriptedCharges,
+  hostedPageUrlOf,
+}: MockGatewayState): PaymentGateway {
+  const openHostedPage = (request: CheckoutRequest, origin: HostedPageOrigin) =>
+    asPromise(() =>
+      startHostedPage(store, { request, origin, hostedPageUrlOf }),
+    );
   return {
     provider: MOCK_PROVIDER,
     capabilities: {
@@ -83,11 +108,9 @@ function createMockGateway(
       revenueLines: REVENUE_LINES,
     },
     startCheckout: (request: CheckoutRequest) =>
-      asPromise(() => startHostedPage(store, { request, origin: "checkout" })),
+      openHostedPage(request, "checkout"),
     registerCardForRecurring: (request: CardRegistrationRequest) =>
-      asPromise(() =>
-        startHostedPage(store, { request, origin: "registration" }),
-      ),
+      openHostedPage(request, "registration"),
     chargeSavedCard: (request) =>
       asPromise(() => chargeSavedCard(store, { request, scriptedCharges })),
     refund: (request) => asPromise(() => refund(store, request)),
@@ -103,25 +126,40 @@ function asPromise<Result>(work: () => Result): Promise<Result> {
   });
 }
 
+type HostedPageOrigin = "checkout" | "registration";
+
+interface HostedPage {
+  readonly request: CheckoutRequest;
+  readonly origin: HostedPageOrigin;
+  readonly hostedPageUrlOf: MockPaymentDependencies["hostedPageUrlOf"];
+}
+
 function startHostedPage(
   store: PaymentStore,
-  {
-    request,
-    origin,
-  }: { request: CheckoutRequest; origin: "checkout" | "registration" },
+  { request, origin, hostedPageUrlOf }: HostedPage,
 ): CheckoutSession {
   assertValidMoney(request.money);
   assertValidOrderRef(request.orderRef);
+  // Asked before the record, so that a refused address leaves no payment behind.
+  const suppliedUrl = hostedPageUrlOf?.(request);
   const providerPaymentId = store.record({
     ...request,
     origin,
     status: "pending",
   });
-  const returnQuery = encodeURIComponent(request.returnUrl);
   return {
     providerPaymentId,
-    redirectUrl: `${MOCK_HOSTED_PAGE_URL}/${providerPaymentId}?return=${returnQuery}`,
+    redirectUrl:
+      suppliedUrl ?? placeholderPageUrl(providerPaymentId, request.returnUrl),
   };
+}
+
+function placeholderPageUrl(
+  providerPaymentId: string,
+  returnUrl: string,
+): string {
+  const returnQuery = encodeURIComponent(returnUrl);
+  return `${MOCK_HOSTED_PAGE_URL}/${providerPaymentId}?return=${returnQuery}`;
 }
 
 function chargeSavedCard(

@@ -83,6 +83,7 @@ const PURPOSE_RECORD: Record<PolicyPurpose, true> = {
   "account-email-change-by-account": true,
   "account-export-by-account": true,
   "duplicate-by-account": true,
+  "payment-checkout-by-account": true,
   "staff-kitchens-list-by-account": true,
   "staff-kitchen-open-by-account": true,
   "staff-audit-page-by-account": true,
@@ -163,6 +164,21 @@ describe("the policies as data", () => {
 });
 
 const HOUR = { kind: "utc-minutes", minutes: 60 };
+
+describe("the checkout's policy as data", () => {
+  it("is ten an hour for each account, with no e2e figure of its own", () => {
+    const policy = {
+      name: "payment-checkout-by-account-per-60-utc-minutes",
+      figure: 10,
+      window: HOUR,
+    };
+
+    expect(choosePolicy({}, "payment-checkout-by-account")).toEqual({
+      status: "chosen",
+      policy,
+    });
+  });
+});
 
 describe("the policies of saves, shares and reads as data", () => {
   const ROWS: readonly [string, LimitPolicy, LimitPolicy][] = [

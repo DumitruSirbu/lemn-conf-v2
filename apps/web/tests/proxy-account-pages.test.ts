@@ -32,7 +32,14 @@ const TOKEN_PAGES = [
   "revert-email",
 ];
 const CHALLENGE_PAGES = ["register", "login", "forgot-password"];
-const SIGNED_IN_PAGES = ["kitchens", "profile", "password", "export"];
+const SIGNED_IN_PAGES = [
+  "kitchens",
+  "profile",
+  "password",
+  "export",
+  "credits",
+  "test-payment",
+];
 /** Named by the proxy ahead of its page: the erase-account screen is blocked on a record that does not exist yet. */
 const SIGNED_IN_PAGE_WITHOUT_A_DIRECTORY = "delete";
 

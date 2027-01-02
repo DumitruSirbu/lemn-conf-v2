@@ -111,6 +111,11 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
         "names the organization on every failure line the presets backup writes",
       runLevelLines: BACKUP_RUN_LEVEL_LINES,
     },
+    "lib/server/payments/payment-log.ts": {
+      kind: "carries",
+      test: "lib/server/payments/payment-log.test.ts",
+      title: "names the organization it was written for",
+    },
     "lib/server/account/account-log.ts": {
       kind: "carries",
       test: "lib/server/account/account-log.test.ts",

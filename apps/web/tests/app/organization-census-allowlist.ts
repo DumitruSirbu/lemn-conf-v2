@@ -112,8 +112,19 @@ function headRefusals(paths: readonly string[]): MethodAllowlistEntry[] {
   }));
 }
 
-/** Route methods, outside the files of `ALLOWLIST`, that may answer without asking the directory (the runtime census). */
-export const METHOD_ALLOWLIST: readonly MethodAllowlistEntry[] = headRefusals([
+const UNMATCHED_404_REASON =
+  "Is `api/[...unmatched]`'s own handler, which answers the same empty 404 whatever the host (M22 plan D20).";
+
+function unmatchedMethods(path: string): MethodAllowlistEntry[] {
+  return ["DELETE", "GET", "OPTIONS", "PATCH", "PUT"].map((method) => ({
+    method,
+    path,
+    answers: 404,
+    reason: UNMATCHED_404_REASON,
+  }));
+}
+
+const HEAD_REFUSALS = headRefusals([
   "api/staff/audit/route.ts",
   "api/staff/kitchens/route.ts",
   "api/staff/kitchens/[id]/route.ts",
@@ -137,6 +148,14 @@ export const METHOD_ALLOWLIST: readonly MethodAllowlistEntry[] = headRefusals([
   "api/staff/translations/versions/route.ts",
   "api/staff/translations/versions/[id]/restore/route.ts",
 ]);
+
+/** Route methods, outside the files of `ALLOWLIST`, that may answer without asking the directory (the runtime census). */
+export const METHOD_ALLOWLIST: readonly MethodAllowlistEntry[] = [
+  ...HEAD_REFUSALS,
+  ...unmatchedMethods("api/payments/callback/[provider]/route.ts"),
+  ...unmatchedMethods("api/payments/checkout/route.ts"),
+  ...unmatchedMethods("api/payments/mock/completion/route.ts"),
+];
 
 /**
  * How the census knows a named reader resolves.
@@ -191,6 +210,10 @@ export const ENTRY_READERS: readonly EntryReader[] = [
     "readPresetRouteOrganization",
   ]),
   ...readersOf("lib/server/visitor-resume", "driven", ["resumeVisitorRoute"]),
+  ...readersOf("lib/server/payments/payment-surface", "driven", [
+    "admitPaymentRoute",
+    "admitPaymentPage",
+  ]),
   ...readersOf("lib/server/account/signed-in-page", "driven", [
     "readSignedInPage",
   ]),

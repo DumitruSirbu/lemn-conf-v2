@@ -708,6 +708,11 @@
   outline-offset: 2px;
 }
 
+.secondary:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 /* The challenge's slot is Cloudflare's widget size, reserved before its script runs so nothing moves when it appears. */
 .challengeSlot {
   position: relative;

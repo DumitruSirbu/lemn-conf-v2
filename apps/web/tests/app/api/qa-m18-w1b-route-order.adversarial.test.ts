@@ -17,7 +17,7 @@ const SRC = join(import.meta.dirname, "..", "..", "..", "src");
 const JUDGE_MODULE =
   /@\/lib\/server\/(?:rate-limit\/(?:judge-[a-z-]+|limits-unless-exempt|page-limit-response|enforce-rate-limit)|csp\/judge-csp-report)/;
 const RESOLVER_CALL =
-  /\b(?:readRouteOrganization|readDesignRouteOrganization|readPresetRouteOrganization|resolveRequestOrganization|organizationOfReport)\(/;
+  /\b(?:readRouteOrganization|readDesignRouteOrganization|readPresetRouteOrganization|resolveRequestOrganization|organizationOfReport|admitPaymentRoute)\(/;
 const IMPORT_FROM_JUDGE_MODULE = new RegExp(
   `import\\s*(?:type\\s*)?\\{([^}]*)\\}\\s*from\\s*"(${JUDGE_MODULE.source})"`,
   "g",
@@ -139,6 +139,15 @@ export async function GET(request) {
 }
 `;
 
+    const admitsFirst = `
+import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
+export async function POST(request) {
+  const admission = await admitPaymentRoute();
+  return judgeAccountSubject({ organization: admission.organization, purpose: "payment-checkout" });
+}
+`;
+
+    expect(violationsIn("planted-d.ts", admitsFirst, true)).toEqual([]);
     expect(violationsIn("planted-a.ts", judgeFirst, true)).toMatchObject([
       { problem: "judge-before-resolver" },
     ]);

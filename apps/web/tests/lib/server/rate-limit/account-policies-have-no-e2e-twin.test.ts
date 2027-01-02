@@ -46,6 +46,7 @@ const ACCOUNT_PURPOSES: Record<
     | "account-email-change-by-account"
     | "account-export-by-account"
     | "duplicate-by-account"
+    | "payment-checkout-by-account"
     | "staff-kitchens-list-by-account"
     | "staff-kitchen-open-by-account"
     | "staff-audit-page-by-account"
@@ -71,6 +72,7 @@ const ACCOUNT_PURPOSES: Record<
   "account-email-change-by-account": true,
   "account-export-by-account": true,
   "duplicate-by-account": true,
+  "payment-checkout-by-account": true,
   "staff-kitchens-list-by-account": true,
   "staff-kitchen-open-by-account": true,
   "staff-audit-page-by-account": true,
@@ -181,6 +183,7 @@ describe("the e2e notice and the account judges", () => {
       "kitchen-hide",
       "kitchen-delete",
       "kitchen-duplicate",
+      "payment-checkout",
     ] as const) {
       await judgeAccountSubject({
         purpose,

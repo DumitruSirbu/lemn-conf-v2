@@ -124,6 +124,12 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     STORE_GETTER_TEST,
   ),
   storeMapOf(
+    "payments/payment-intent-store-instance.ts",
+    "storesByOrganization",
+    "lib/server/payments/payment-intent-store-instance.test.ts",
+    STORE_GETTER_TEST,
+  ),
+  storeMapOf(
     "entitlement/premium-pass-store-instance.ts",
     "storesByOrganization",
     "lib/server/entitlement/premium-pass-store-instance.test.ts",
@@ -579,11 +585,30 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     "globalThis",
     NO_VIA,
     noTenantData(
-      "The one payment stand-in of the process, which plays an external provider that the whole platform shares, and the flag of its one configuration line. Its records are that provider's play payments, found by a random id and refused in production; nothing calls it until the checkout routes (M22 W3b), which must judge this entry again.",
+      "The one payment stand-in of the process, which plays an external provider that the whole platform shares, and the flag of its one configuration line. Its records are that provider's play payments, refused in production; nothing under src reads them back, and a completion is signed only from what its caller hands over.",
+    ),
+  ),
+
+  binding(
+    "payments/payment-log.ts",
+    "writtenFirstLines",
+    "new",
+    "Set",
+    noTenantData(
+      "Which payment lines this process has already written: an organization's id or the word for none, then a fixed word or an error's clamped name. No order, account, payment or money.",
     ),
   ),
 
   // Constants built by a call or a constructor.
+  binding(
+    "payments/read-signed-body.ts",
+    "EXACT_UTF8",
+    "new",
+    "TextDecoder",
+    noTenantData(
+      "A UTF-8 decoder that is never given part of a character to keep, since every call decodes a whole body. It holds no request's bytes between calls.",
+    ),
+  ),
   everyBuiltBy(
     "payments/payment-configuration.ts",
     "call",

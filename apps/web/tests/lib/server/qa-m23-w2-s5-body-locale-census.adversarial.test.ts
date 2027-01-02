@@ -6,12 +6,12 @@ import { readSource, sourceFilesMatching } from "./server-source-support";
 
 /**
  * Every place on the server that takes a language from a request, so that a new one is read
- * before it is trusted (two do: registration and contact). The classification is the answer to "which store or
+ * before it is trusted (three do: registration, contact and the checkout). The classification is the answer to "which store or
  * mail a language the organization dropped": the two checks refuse it, the staff's translation routes accept any
  * platform language for a draft, and an account keeps the language it registered with for every mail it is sent.
  */
 const JUDGES_A_REQUEST_LOCALE =
-  /\bvalidateRegistration\(|\bvalidateContactSubmission\(|\bparseContactRequest\(|\bisDeclaredLocale\(/;
+  /\bvalidateRegistration\(|\bvalidateContactSubmission\(|\bparseContactRequest\(|\bisDeclaredLocale\(|\bisLocaleRefused\(/;
 
 const SERVER_PREFIXES = ["lib/server/", "app/api/"];
 
@@ -24,6 +24,12 @@ const CLASSIFIED: Readonly<Record<string, string>> = {
     "body: the first parse (platform) and the list the judgement is given",
   "lib/server/contact/submit-contact.ts":
     "body: the judgement, with the list the ports carry",
+  "lib/server/organization/organization-presentation-of-request.ts":
+    "the judgement itself: a locale the organization does not offer, and only when its settings were read",
+  "lib/server/payments/start-pack-checkout.ts":
+    "body: the language of the return page, judged against the platform's, then against the organization's offer",
+  "lib/server/visitor-resume.ts":
+    "path: the locale of the address a visitor resumes on, which is a 404 where the organization does not offer it",
   "lib/server/translations/translation-requests.ts":
     "staff: a draft's language and the page's, judged against every platform language, never the organization's offer",
 };
@@ -35,7 +41,7 @@ function serverFilesJudgingALocale(): string[] {
 }
 
 describe("the places on the server that judge a language a request names", () => {
-  it("are the five classified, and a sixth is read before it is trusted", () => {
+  it("are the eight classified, and a ninth is read before it is trusted", () => {
     expect(serverFilesJudgingALocale()).toEqual(Object.keys(CLASSIFIED).sort());
   });
 

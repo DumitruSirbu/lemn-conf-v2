@@ -1191,6 +1191,25 @@
     "downloadAgain": "Descarcă din nou",
     "backToProfile": "Înapoi la Profil"
   },
+  "accountCredits": {
+    "metaTitle": "Credite — {brand}",
+    "confirmingTitle": "Plata se confirmă",
+    "confirmingBody": "Creditele apar după ce plata este confirmată. Reîncarcă pagina peste puțin timp.",
+    "addedTitle": "Creditele au fost adăugate",
+    "addedBody": "{count, plural, one {S-a adăugat # credit} few {S-au adăugat # credite} other {S-au adăugat # de credite}} în contul tău.",
+    "notCompletedTitle": "Plata nu a fost finalizată",
+    "notCompletedBody": "Nu s-au adăugat credite.",
+    "refundedTitle": "Plata a fost rambursată",
+    "refundedBody": "Ai primit înapoi banii pentru această comandă.",
+    "unavailableBody": "Nu am putut citi starea comenzii. Revino la această pagină peste puțin timp."
+  },
+  "accountTestPayment": {
+    "metaTitle": "Plată de test — {brand}",
+    "title": "Plată de test",
+    "body": "Aceasta este o pagină de test. Nu se ia niciun ban.",
+    "complete": "Finalizează plata",
+    "decline": "Refuză plata"
+  },
   "privacyNotice": {
     "metaTitle": "Notă de confidențialitate — {brand}",
     "badge": "Pagină provizorie",
@@ -2416,6 +2435,8 @@
       "accountEmailChange": "Schimbarea adresei",
       "accountRevertEmail": "Anularea schimbării adresei",
       "accountExport": "Exportul datelor",
+      "accountCredits": "Rezultatul plății",
+      "accountTestPayment": "Plata de test",
       "privacyNotice": "Nota de confidențialitate",
       "accountMail": "Mesajele trimise clienților",
       "leadNotice": "Notificarea pentru magazin",

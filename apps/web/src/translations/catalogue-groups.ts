@@ -72,6 +72,8 @@ const GROUP_OF_NAMESPACE = {
   accountEmailChange: "account",
   accountRevertEmail: "account",
   accountExport: "account",
+  accountCredits: "account",
+  accountTestPayment: "account",
   privacyNotice: "account",
 
   accountMail: "mail",
